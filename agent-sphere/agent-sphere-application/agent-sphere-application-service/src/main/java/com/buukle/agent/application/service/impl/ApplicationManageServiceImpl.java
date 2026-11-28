@@ -1,0 +1,761 @@
+package com.buukle.agent.application.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.application.domain.BizApplication;
+import com.buukle.agent.application.domain.BizApplicationMember;
+import com.buukle.agent.application.domain.BizApplicationRun;
+import com.buukle.agent.application.domain.BizApplicationScene;
+import com.buukle.agent.application.domain.SysI18nText;
+import com.buukle.agent.application.dtvo.ApplicationMemberRoleDTO;
+import com.buukle.agent.application.dtvo.ApplicationMemberVO;
+import com.buukle.agent.application.dtvo.ApplicationSceneValidateDTO;
+import com.buukle.agent.application.dtvo.ApplicationSceneValidationVO;
+import com.buukle.agent.application.dtvo.ApplicationSceneVO;
+import com.buukle.agent.application.dtvo.ApplicationVO;
+import com.buukle.agent.application.dtvo.CreateApplicationDTO;
+import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
+import com.buukle.agent.application.repository.BizApplicationMapper;
+import com.buukle.agent.application.repository.BizApplicationMemberMapper;
+import com.buukle.agent.application.repository.BizApplicationRunMapper;
+import com.buukle.agent.application.repository.BizApplicationSceneMapper;
+import com.buukle.agent.application.repository.SysI18nTextMapper;
+import com.buukle.agent.application.service.ApplicationManageService;
+import com.buukle.agent.application.service.validation.SceneConfigValidator;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.LocaleContext;
+import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.util.PageResult;
+import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
+import com.buukle.agent.instance.spi.UserSpi;
+import com.buukle.agent.util.json.JsonUtils;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/** Implementation of administrative application and scene management. */
+@Service
+@RequiredArgsConstructor
+public class ApplicationManageServiceImpl implements ApplicationManageService {
+
+    private static final String APP_TYPE_SYSTEM = "SYSTEM";
+    private static final String APP_TYPE_EXTERNAL = "EXTERNAL";
+    private static final String STATUS_ACTIVE = "ACTIVE";
+    private static final String STATUS_DISABLED = "DISABLED";
+    private static final String VISIBILITY_TENANT = "TENANT";
+    private static final String VISIBILITY_PRIVATE = "PRIVATE";
+    private static final String ENTRY_MODE_MICRO = "MICRO";
+    private static final String DEFAULT_MEMBER_ROLE = "MEMBER";
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final Pattern APP_KEY = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
+    private static final Pattern SCENE_KEY = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
+    private static final Set<String> STATUSES = Set.of(STATUS_ACTIVE, STATUS_DISABLED);
+    private static final Set<String> VISIBILITIES = Set.of(VISIBILITY_TENANT, VISIBILITY_PRIVATE);
+    private static final Set<String> ACTIVE_RUN_STATUSES =
+            Set.of("QUEUED", "RUNNING", "WAITING_APPROVAL");
+
+    private final BizApplicationMapper applicationMapper;
+    private final BizApplicationSceneMapper sceneMapper;
+    private final BizApplicationMemberMapper memberMapper;
+    private final BizApplicationRunMapper runMapper;
+    private final SysI18nTextMapper i18nTextMapper;
+    private final UserSpi userSpi;
+    private final SceneConfigValidator sceneConfigValidator;
+
+    @Override
+    public PageResult<ApplicationVO> page(String keyword, String appType, String status,
+                                          String visibility, Long ownerUserId,
+                                          Boolean includeSystem, int page, int pageSize) {
+        int size = Math.max(1, Math.min(pageSize, MAX_PAGE_SIZE));
+        LambdaQueryWrapper<BizApplication> wrapper = manageWrapper();
+        if (StringUtils.hasText(keyword)) {
+            wrapper.and(w -> w.like(BizApplication::getName, keyword.trim())
+                    .or().like(BizApplication::getAppKey, keyword.trim())
+                    .or().like(BizApplication::getDescription, keyword.trim()));
+        }
+        if (StringUtils.hasText(appType)) {
+            wrapper.eq(BizApplication::getAppType, appType.trim().toUpperCase(Locale.ROOT));
+        }
+        if (StringUtils.hasText(status)) {
+            wrapper.eq(BizApplication::getStatus, status.trim().toUpperCase(Locale.ROOT));
+        }
+        if (StringUtils.hasText(visibility)) {
+            wrapper.eq(BizApplication::getVisibility, visibility.trim().toUpperCase(Locale.ROOT));
+        }
+        if (ownerUserId != null) {
+            wrapper.eq(BizApplication::getOwnerUserId, ownerUserId);
+        }
+        if (Boolean.FALSE.equals(includeSystem)) {
+            wrapper.ne(BizApplication::getAppType, APP_TYPE_SYSTEM);
+        }
+        wrapper.orderByAsc(BizApplication::getSortOrder).orderByDesc(BizApplication::getId);
+        Page<BizApplication> result = applicationMapper.selectPage(Page.of(page, size), wrapper);
+        Map<Long, UserIdentityVO> owners = identities(result.getRecords().stream()
+                .map(BizApplication::getOwnerUserId).filter(id -> id != null).toList());
+        Map<String, String> texts = resolveTexts(result.getRecords());
+        List<ApplicationVO> records = result.getRecords().stream()
+                .map(app -> toVO(app, owners, texts))
+                .toList();
+        return PageResult.of(records, result.getTotal(), page, size);
+    }
+
+    @Override
+    public ApplicationVO detail(Long id) {
+        BizApplication app = requireReadable(id);
+        return toVO(app, identities(List.of(app.getOwnerUserId())),
+                resolveTexts(List.of(app)));
+    }
+
+    @Override
+    @Transactional
+    public Long create(CreateApplicationDTO dto) {
+        if (dto == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "application payload is required");
+        }
+        Long tenantId = currentTenant();
+        Long userId = currentUser();
+        String appKey = trim(dto.getAppKey());
+        if (!APP_KEY.matcher(appKey).matches()) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "appKey must match ^[a-z][a-z0-9-]{0,63}$");
+        }
+        if (appKey.startsWith("system-")) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "system- prefix is reserved");
+        }
+        if (applicationMapper.selectCount(new LambdaQueryWrapper<BizApplication>()
+                .eq(BizApplication::getTenantId, tenantId)
+                .eq(BizApplication::getAppKey, appKey)) > 0) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "application key already exists");
+        }
+        String appType = normalizeAppType(dto.getAppType());
+        boolean external = APP_TYPE_EXTERNAL.equals(appType);
+        if (external && !StringUtils.hasText(dto.getEntryUrl())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "entryUrl is required for external apps");
+        }
+        BizApplication app = new BizApplication();
+        app.setTenantId(tenantId);
+        app.setAppKey(appKey);
+        app.setAppType(appType);
+        app.setName(requiredName(dto.getName()));
+        app.setNameKey(trimToNull(dto.getNameKey()));
+        app.setDescription(dto.getDescription());
+        app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
+        app.setIcon(dto.getIcon());
+        app.setDefaultLocale("zh-CN");
+        app.setEntryMode(external
+                ? defaultIfBlank(dto.getEntryMode(), ENTRY_MODE_MICRO).toUpperCase(Locale.ROOT)
+                : "WORKBENCH");
+        app.setEntryKey(trimToNull(dto.getEntryKey()));
+        app.setEntryUrl(trimToNull(dto.getEntryUrl()));
+        app.setActiveRule(defaultIfBlank(dto.getActiveRule(),
+                external ? "/apps/" + appKey : null));
+        app.setAppVersion(trimToNull(dto.getAppVersion()));
+        app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
+        app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
+        app.setHealthUrl(trimToNull(dto.getHealthUrl()));
+        app.setVisibility(normalizeVisibility(dto.getVisibility()));
+        app.setOwnerUserId(resolveOwner(dto.getOwnerUserId(), userId));
+        app.setSortOrder(normalizeSort(dto.getSortOrder()));
+        app.setStatus(normalizeStatus(dto.getStatus()));
+        app.setRemark(trimToNull(dto.getRemark()));
+        app.setConfig(normalizeConfig(dto.getConfig()));
+        applicationMapper.insert(app);
+        return app.getId();
+    }
+
+    @Override
+    @Transactional
+    public void update(Long id, CreateApplicationDTO dto) {
+        BizApplication app = requireWritable(id);
+        if (APP_TYPE_SYSTEM.equals(app.getAppType())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
+        }
+        if (dto == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "application payload is required");
+        }
+        boolean external = APP_TYPE_EXTERNAL.equals(app.getAppType());
+        if (external && !StringUtils.hasText(dto.getEntryUrl())
+                && !StringUtils.hasText(app.getEntryUrl())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "entryUrl is required for external apps");
+        }
+        app.setName(requiredName(dto.getName()));
+        app.setNameKey(trimToNull(dto.getNameKey()));
+        app.setDescription(dto.getDescription());
+        app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
+        app.setIcon(dto.getIcon());
+        if (external) {
+            app.setEntryMode(defaultIfBlank(dto.getEntryMode(), app.getEntryMode())
+                    .toUpperCase(Locale.ROOT));
+            if (StringUtils.hasText(dto.getEntryUrl())) {
+                app.setEntryUrl(dto.getEntryUrl().trim());
+            }
+            if (StringUtils.hasText(dto.getActiveRule())) {
+                app.setActiveRule(dto.getActiveRule().trim());
+            }
+            app.setAppVersion(trimToNull(dto.getAppVersion()));
+            app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
+            app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
+            app.setHealthUrl(trimToNull(dto.getHealthUrl()));
+        }
+        if (dto.getEntryKey() != null) {
+            app.setEntryKey(trimToNull(dto.getEntryKey()));
+        }
+        app.setVisibility(normalizeVisibility(dto.getVisibility()));
+        if (dto.getOwnerUserId() != null && !dto.getOwnerUserId().equals(app.getOwnerUserId())) {
+            if (!canManageTenant()) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "only tenant administrators can transfer ownership");
+            }
+            app.setOwnerUserId(requireUser(dto.getOwnerUserId()));
+        }
+        if (dto.getSortOrder() != null) {
+            app.setSortOrder(normalizeSort(dto.getSortOrder()));
+        }
+        app.setRemark(trimToNull(dto.getRemark()));
+        if (dto.getConfig() != null) {
+            app.setConfig(normalizeConfig(dto.getConfig()));
+        }
+        applicationMapper.updateById(app);
+    }
+
+    @Override
+    @Transactional
+    public void changeStatus(Long id, String status) {
+        BizApplication app = requireWritable(id);
+        if (APP_TYPE_SYSTEM.equals(app.getAppType())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
+        }
+        String normalized = normalizeStatus(status);
+        if (STATUS_ACTIVE.equals(normalized)
+                && APP_TYPE_EXTERNAL.equals(app.getAppType())
+                && !StringUtils.hasText(app.getEntryUrl())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "entryUrl is required before enabling an external app");
+        }
+        app.setStatus(normalized);
+        applicationMapper.updateById(app);
+    }
+
+    @Override
+    @Transactional
+    public void delete(Long id) {
+        if (!AuthContext.isSuperAdmin()) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "only a platform administrator can delete an application");
+        }
+        BizApplication app = requireById(id);
+        if (APP_TYPE_SYSTEM.equals(app.getAppType())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "system application cannot be deleted");
+        }
+        if (hasActiveRun(new LambdaQueryWrapper<BizApplicationRun>()
+                .eq(BizApplicationRun::getApplicationId, id))) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "application has active runs");
+        }
+        sceneMapper.delete(new LambdaQueryWrapper<BizApplicationScene>()
+                .eq(BizApplicationScene::getApplicationId, id));
+        memberMapper.delete(new LambdaQueryWrapper<BizApplicationMember>()
+                .eq(BizApplicationMember::getApplicationId, id));
+        applicationMapper.deleteById(id);
+    }
+
+    @Override
+    public List<ApplicationMemberVO> members(Long applicationId) {
+        requireReadable(applicationId);
+        List<BizApplicationMember> rows = memberMapper.selectList(
+                new LambdaQueryWrapper<BizApplicationMember>()
+                        .eq(BizApplicationMember::getApplicationId, applicationId)
+                        .orderByAsc(BizApplicationMember::getId));
+        Map<Long, UserIdentityVO> identities = identities(
+                rows.stream().map(BizApplicationMember::getUserId).toList());
+        return rows.stream().map(row -> {
+            ApplicationMemberVO vo = new ApplicationMemberVO();
+            vo.setId(row.getId());
+            vo.setApplicationId(row.getApplicationId());
+            vo.setUserId(row.getUserId());
+            vo.setMemberRole(row.getMemberRole());
+            vo.setCreatedAt(row.getCreatedAt());
+            UserIdentityVO identity = identities.get(row.getUserId());
+            if (identity != null) {
+                vo.setDisplayName(StringUtils.hasText(identity.getDisplayName())
+                        ? identity.getDisplayName() : identity.getUsername());
+            }
+            return vo;
+        }).toList();
+    }
+
+    @Override
+    @Transactional
+    public void addMember(Long applicationId, Long userId, String memberRole) {
+        BizApplication app = requireWritable(applicationId);
+        Long memberId = requireUser(userId);
+        if (memberMapper.selectCount(new LambdaQueryWrapper<BizApplicationMember>()
+                .eq(BizApplicationMember::getApplicationId, applicationId)
+                .eq(BizApplicationMember::getUserId, memberId)) > 0) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "user is already a member");
+        }
+        BizApplicationMember member = new BizApplicationMember();
+        member.setApplicationId(applicationId);
+        member.setUserId(memberId);
+        member.setMemberRole(defaultIfBlank(memberRole, DEFAULT_MEMBER_ROLE).toUpperCase(Locale.ROOT));
+        member.setTenantId(app.getTenantId() == null ? currentTenant() : app.getTenantId());
+        memberMapper.insert(member);
+    }
+
+    @Override
+    @Transactional
+    public void updateMemberRole(Long applicationId, Long userId,
+                                 ApplicationMemberRoleDTO dto) {
+        requireWritable(applicationId);
+        BizApplicationMember member = requireMember(applicationId, userId);
+        member.setMemberRole(defaultIfBlank(
+                dto == null ? null : dto.getMemberRole(), DEFAULT_MEMBER_ROLE)
+                .toUpperCase(Locale.ROOT));
+        memberMapper.updateById(member);
+    }
+
+    @Override
+    @Transactional
+    public void removeMember(Long applicationId, Long userId) {
+        requireWritable(applicationId);
+        memberMapper.delete(new LambdaQueryWrapper<BizApplicationMember>()
+                .eq(BizApplicationMember::getApplicationId, applicationId)
+                .eq(BizApplicationMember::getUserId, userId));
+    }
+
+    @Override
+    public List<ApplicationSceneVO> scenes(Long applicationId, boolean includeDisabled) {
+        requireReadable(applicationId);
+        return sceneMapper.selectList(new LambdaQueryWrapper<BizApplicationScene>()
+                        .eq(BizApplicationScene::getApplicationId, applicationId)
+                        .eq(!includeDisabled, BizApplicationScene::getStatus, STATUS_ACTIVE)
+                        .orderByAsc(BizApplicationScene::getSortOrder)
+                        .orderByAsc(BizApplicationScene::getId))
+                .stream().map(this::toSceneVO).toList();
+    }
+
+    @Override
+    @Transactional
+    public Long createScene(Long applicationId, CreateApplicationSceneDTO dto) {
+        BizApplication app = requireWritable(applicationId);
+        if (dto == null || !StringUtils.hasText(dto.getSceneKey())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "sceneKey is required");
+        }
+        String sceneKey = dto.getSceneKey().trim();
+        if (!SCENE_KEY.matcher(sceneKey).matches()) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "sceneKey must match ^[a-z][a-z0-9-]{0,63}$");
+        }
+        if (sceneMapper.selectCount(new LambdaQueryWrapper<BizApplicationScene>()
+                .eq(BizApplicationScene::getApplicationId, applicationId)
+                .eq(BizApplicationScene::getSceneKey, sceneKey)) > 0) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "scene key already exists");
+        }
+        String status = normalizeStatus(dto.getStatus());
+        String type = dto.getSceneType().trim().toUpperCase(Locale.ROOT);
+        validateSceneOrThrow(app, null, type, dto.getConfig(), status);
+        BizApplicationScene scene = new BizApplicationScene();
+        scene.setApplicationId(applicationId);
+        scene.setTenantId(app.getTenantId() == null ? currentTenant() : app.getTenantId());
+        scene.setSceneKey(sceneKey);
+        scene.setName(StringUtils.hasText(dto.getName()) ? dto.getName().trim() : sceneKey);
+        scene.setNameKey(trimToNull(dto.getNameKey()));
+        scene.setDescription(dto.getDescription());
+        scene.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
+        scene.setDefaultLocale(app.getDefaultLocale());
+        scene.setSceneType(type);
+        scene.setConfig(normalizeConfig(dto.getConfig()));
+        scene.setSortOrder(normalizeSort(dto.getSortOrder()));
+        scene.setStatus(status);
+        scene.setRemark(trimToNull(dto.getRemark()));
+        sceneMapper.insert(scene);
+        return scene.getId();
+    }
+
+    @Override
+    @Transactional
+    public void updateScene(Long sceneId, CreateApplicationSceneDTO dto) {
+        BizApplicationScene scene = requireScene(sceneId);
+        BizApplication app = requireWritable(scene.getApplicationId());
+        if (dto == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "scene payload is required");
+        }
+        if (StringUtils.hasText(dto.getSceneKey())
+                && !scene.getSceneKey().equals(dto.getSceneKey().trim())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "sceneKey is immutable");
+        }
+        String status = normalizeStatus(dto.getStatus() == null ? scene.getStatus() : dto.getStatus());
+        String type = StringUtils.hasText(dto.getSceneType())
+                ? dto.getSceneType().trim().toUpperCase(Locale.ROOT) : scene.getSceneType();
+        String config = dto.getConfig() == null ? scene.getConfig() : dto.getConfig();
+        validateSceneOrThrow(app, sceneId, type, config, status);
+        scene.setName(StringUtils.hasText(dto.getName()) ? dto.getName().trim() : scene.getName());
+        scene.setNameKey(trimToNull(dto.getNameKey()));
+        scene.setDescription(dto.getDescription());
+        scene.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
+        scene.setSceneType(type);
+        scene.setConfig(normalizeConfig(config));
+        scene.setSortOrder(dto.getSortOrder() == null
+                ? scene.getSortOrder() : normalizeSort(dto.getSortOrder()));
+        scene.setStatus(status);
+        scene.setRemark(trimToNull(dto.getRemark()));
+        sceneMapper.updateById(scene);
+    }
+
+    @Override
+    @Transactional
+    public void changeSceneStatus(Long sceneId, String status) {
+        BizApplicationScene scene = requireScene(sceneId);
+        BizApplication app = requireWritable(scene.getApplicationId());
+        String normalized = normalizeStatus(status);
+        validateSceneOrThrow(app, sceneId, scene.getSceneType(), scene.getConfig(), normalized);
+        scene.setStatus(normalized);
+        sceneMapper.updateById(scene);
+    }
+
+    @Override
+    @Transactional
+    public void deleteScene(Long sceneId) {
+        BizApplicationScene scene = requireScene(sceneId);
+        requireWritable(scene.getApplicationId());
+        if (hasActiveRun(new LambdaQueryWrapper<BizApplicationRun>()
+                .eq(BizApplicationRun::getSceneId, sceneId))) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "scene has active runs");
+        }
+        sceneMapper.deleteById(sceneId);
+    }
+
+    @Override
+    public ApplicationSceneValidationVO validateScene(Long applicationId, Long sceneId,
+                                                      ApplicationSceneValidateDTO dto) {
+        BizApplicationScene scene = sceneId == null ? null : requireScene(sceneId);
+        BizApplication app = applicationId == null
+                ? requireReadable(scene.getApplicationId())
+                : requireReadable(applicationId);
+        String type = dto != null && StringUtils.hasText(dto.getSceneType())
+                ? dto.getSceneType() : scene == null ? null : scene.getSceneType();
+        String config = dto != null && dto.getConfig() != null
+                ? dto.getConfig() : scene == null ? null : scene.getConfig();
+        return sceneConfigValidator.validate(app, sceneId, type, config);
+    }
+
+    private void validateSceneOrThrow(BizApplication app, Long sceneId, String type,
+                                      String config, String status) {
+        if (!STATUS_ACTIVE.equals(status)) {
+            return;
+        }
+        ApplicationSceneValidationVO validation =
+                sceneConfigValidator.validate(app, sceneId, type, config);
+        if (!validation.isValid()) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    String.join("; ", validation.getErrors()));
+        }
+    }
+
+    private LambdaQueryWrapper<BizApplication> manageWrapper() {
+        Long tenantId = currentTenant();
+        Long userId = currentUser();
+        LambdaQueryWrapper<BizApplication> wrapper = new LambdaQueryWrapper<>();
+        if (!AuthContext.isSuperAdmin()) {
+            wrapper.and(w -> w.eq(BizApplication::getTenantId, 0L)
+                    .or().eq(BizApplication::getTenantId, tenantId));
+            if (!canManageTenant()) {
+                wrapper.and(w -> w.eq(BizApplication::getOwnerUserId, userId)
+                        .or().inSql(BizApplication::getId,
+                                "select application_id from biz_application_member"
+                                        + " where delete_flag = false and user_id = " + userId));
+            }
+        }
+        return wrapper;
+    }
+
+    private BizApplication requireReadable(Long id) {
+        BizApplication app = requireById(id);
+        if (AuthContext.isSuperAdmin()) {
+            return app;
+        }
+        Long tenantId = currentTenant();
+        boolean sameTenant = tenantId.equals(app.getTenantId());
+        boolean platform = Long.valueOf(0L).equals(app.getTenantId());
+        if (!(sameTenant || platform)) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
+        }
+        if (canManageTenant() || VISIBILITY_TENANT.equals(app.getVisibility())) {
+            return app;
+        }
+        Long userId = currentUser();
+        if (userId.equals(app.getOwnerUserId()) || isMember(app.getId(), userId)) {
+            return app;
+        }
+        throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
+    }
+
+    private BizApplication requireWritable(Long id) {
+        BizApplication app = requireReadable(id);
+        if (APP_TYPE_SYSTEM.equals(app.getAppType())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
+        }
+        if (AuthContext.isSuperAdmin()) {
+            return app;
+        }
+        Long tenantId = currentTenant();
+        if (Long.valueOf(0L).equals(app.getTenantId())
+                || !tenantId.equals(app.getTenantId())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "application is outside your tenant");
+        }
+        if (canManageTenant() || currentUser().equals(app.getOwnerUserId())) {
+            return app;
+        }
+        throw new BizException(CommonErrorCode.FORBIDDEN, "only the owner or a tenant administrator can modify it");
+    }
+
+    private BizApplication requireById(Long id) {
+        BizApplication app = id == null ? null : applicationMapper.selectById(id);
+        if (app == null) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
+        }
+        return app;
+    }
+
+    private BizApplicationScene requireScene(Long sceneId) {
+        BizApplicationScene scene = sceneId == null ? null : sceneMapper.selectById(sceneId);
+        if (scene == null) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "scene not found");
+        }
+        return scene;
+    }
+
+    private BizApplicationMember requireMember(Long applicationId, Long userId) {
+        BizApplicationMember member = memberMapper.selectOne(
+                new LambdaQueryWrapper<BizApplicationMember>()
+                        .eq(BizApplicationMember::getApplicationId, applicationId)
+                        .eq(BizApplicationMember::getUserId, userId));
+        if (member == null) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application member not found");
+        }
+        return member;
+    }
+
+    private boolean isMember(Long applicationId, Long userId) {
+        return memberMapper.selectCount(new LambdaQueryWrapper<BizApplicationMember>()
+                .eq(BizApplicationMember::getApplicationId, applicationId)
+                .eq(BizApplicationMember::getUserId, userId)) > 0;
+    }
+
+    private boolean hasActiveRun(LambdaQueryWrapper<BizApplicationRun> wrapper) {
+        wrapper.in(BizApplicationRun::getStatus, ACTIVE_RUN_STATUSES);
+        return runMapper.selectCount(wrapper) > 0;
+    }
+
+    private Long resolveOwner(Long requestedOwner, Long currentUserId) {
+        if (requestedOwner == null || requestedOwner.equals(currentUserId)) {
+            return currentUserId;
+        }
+        if (!canManageTenant()) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "only tenant administrators can assign an owner");
+        }
+        return requireUser(requestedOwner);
+    }
+
+    private Long requireUser(Long userId) {
+        if (userId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "userId is required");
+        }
+        if (!identities(List.of(userId)).containsKey(userId)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "user not found: " + userId);
+        }
+        return userId;
+    }
+
+    private Map<Long, UserIdentityVO> identities(List<Long> userIds) {
+        List<Long> distinct = userIds.stream().filter(id -> id != null).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, UserIdentityVO> source = userSpi.identityMap(distinct);
+        return source == null ? Map.of() : source;
+    }
+
+    private Map<String, String> resolveTexts(List<BizApplication> apps) {
+        List<String> keys = apps.stream()
+                .flatMap(app -> java.util.stream.Stream.of(
+                        app.getNameKey(), app.getDescriptionKey()))
+                .filter(StringUtils::hasText)
+                .distinct()
+                .toList();
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        String locale = LocaleContext.get();
+        Long tenantId = currentTenant();
+        List<SysI18nText> rows = i18nTextMapper.selectList(
+                new LambdaQueryWrapper<SysI18nText>()
+                        .in(SysI18nText::getMessageKey, keys)
+                        .in(SysI18nText::getLocale, locale, "zh-CN")
+                        .in(SysI18nText::getTenantId, 0L, tenantId)
+                        .eq(SysI18nText::getStatus, STATUS_ACTIVE)
+                        .orderByAsc(SysI18nText::getTenantId));
+        Map<String, String> fallback = new HashMap<>();
+        Map<String, String> exact = new HashMap<>();
+        for (SysI18nText row : rows) {
+            Map<String, String> target = locale.equals(row.getLocale()) ? exact : fallback;
+            target.put(row.getMessageKey(), row.getText());
+        }
+        fallback.putAll(exact);
+        return fallback;
+    }
+
+    private ApplicationVO toVO(BizApplication app, Map<Long, UserIdentityVO> owners,
+                               Map<String, String> texts) {
+        ApplicationVO vo = new ApplicationVO();
+        vo.setId(app.getId());
+        vo.setAppKey(app.getAppKey());
+        vo.setName(StringUtils.hasText(app.getName())
+                ? app.getName() : texts.get(app.getNameKey()));
+        vo.setNameKey(app.getNameKey());
+        vo.setDescription(StringUtils.hasText(app.getDescription())
+                ? app.getDescription() : texts.get(app.getDescriptionKey()));
+        vo.setDescriptionKey(app.getDescriptionKey());
+        vo.setDefaultLocale(app.getDefaultLocale());
+        vo.setIcon(app.getIcon());
+        vo.setAppType(app.getAppType());
+        vo.setEntryMode(app.getEntryMode());
+        vo.setEntryKey(app.getEntryKey());
+        vo.setEntryUrl(app.getEntryUrl());
+        vo.setActiveRule(app.getActiveRule());
+        vo.setAppVersion(app.getAppVersion());
+        vo.setCompatibleAs(app.getCompatibleAs());
+        vo.setAllowedOrigins(app.getAllowedOrigins());
+        vo.setHealthUrl(app.getHealthUrl());
+        vo.setVisibility(app.getVisibility());
+        vo.setOwnerUserId(app.getOwnerUserId());
+        UserIdentityVO owner = owners.get(app.getOwnerUserId());
+        if (owner != null) {
+            vo.setOwnerName(StringUtils.hasText(owner.getDisplayName())
+                    ? owner.getDisplayName() : owner.getUsername());
+        }
+        vo.setSortOrder(app.getSortOrder());
+        vo.setStatus(app.getStatus());
+        vo.setRemark(app.getRemark());
+        vo.setConfig(app.getConfig());
+        vo.setSceneCount(sceneMapper.selectCount(new LambdaQueryWrapper<BizApplicationScene>()
+                .eq(BizApplicationScene::getApplicationId, app.getId())));
+        vo.setMemberCount(memberMapper.selectCount(new LambdaQueryWrapper<BizApplicationMember>()
+                .eq(BizApplicationMember::getApplicationId, app.getId())));
+        vo.setCreatedAt(app.getCreatedAt());
+        vo.setUpdatedAt(app.getUpdatedAt());
+        return vo;
+    }
+
+    private ApplicationSceneVO toSceneVO(BizApplicationScene scene) {
+        ApplicationSceneVO vo = new ApplicationSceneVO();
+        vo.setId(scene.getId());
+        vo.setApplicationId(scene.getApplicationId());
+        vo.setSceneKey(scene.getSceneKey());
+        vo.setName(StringUtils.hasText(scene.getName()) ? scene.getName() : scene.getNameKey());
+        vo.setNameKey(scene.getNameKey());
+        vo.setDescription(StringUtils.hasText(scene.getDescription())
+                ? scene.getDescription() : scene.getDescriptionKey());
+        vo.setDescriptionKey(scene.getDescriptionKey());
+        vo.setTenantId(scene.getTenantId());
+        vo.setSceneType(scene.getSceneType());
+        vo.setConfig(scene.getConfig());
+        vo.setSortOrder(scene.getSortOrder());
+        vo.setStatus(scene.getStatus());
+        vo.setRemark(scene.getRemark());
+        vo.setCreatedAt(scene.getCreatedAt());
+        vo.setUpdatedAt(scene.getUpdatedAt());
+        return vo;
+    }
+
+    private boolean canManageTenant() {
+        return AuthContext.isSuperAdmin()
+                || AuthContext.hasPermission(PermissionCodes.APPLICATION_TENANT_MANAGE);
+    }
+
+    private Long currentTenant() {
+        Long tenantId = TenantContext.get();
+        return tenantId == null ? 0L : tenantId;
+    }
+
+    private Long currentUser() {
+        Long userId = AuthContext.getUserId();
+        if (userId == null) {
+            throw new BizException(CommonErrorCode.UNAUTHORIZED);
+        }
+        return userId;
+    }
+
+    private static String normalizeAppType(String raw) {
+        String type = StringUtils.hasText(raw) ? raw.trim().toUpperCase(Locale.ROOT) : "CUSTOM";
+        if (!Set.of("CUSTOM", APP_TYPE_EXTERNAL).contains(type)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported application type");
+        }
+        return type;
+    }
+
+    private static String normalizeStatus(String raw) {
+        String status = StringUtils.hasText(raw) ? raw.trim().toUpperCase(Locale.ROOT) : STATUS_ACTIVE;
+        if (!STATUSES.contains(status)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported status: " + raw);
+        }
+        return status;
+    }
+
+    private static String normalizeVisibility(String raw) {
+        String visibility = StringUtils.hasText(raw)
+                ? raw.trim().toUpperCase(Locale.ROOT) : VISIBILITY_TENANT;
+        if (!VISIBILITIES.contains(visibility)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported visibility: " + raw);
+        }
+        return visibility;
+    }
+
+    private static Integer normalizeSort(Integer sortOrder) {
+        return sortOrder == null ? 100 : sortOrder;
+    }
+
+    private static String normalizeConfig(String config) {
+        if (!StringUtils.hasText(config)) {
+            return null;
+        }
+        try {
+            JsonUtils.getMapper().readTree(config);
+            return config.trim();
+        } catch (Exception e) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "config is not valid JSON");
+        }
+    }
+
+    private static String requiredName(String name) {
+        if (!StringUtils.hasText(name)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "name is required");
+        }
+        return name.trim();
+    }
+
+    private static String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private static String trimToNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private static String defaultIfBlank(String value, String fallback) {
+        return StringUtils.hasText(value) ? value.trim() : fallback;
+    }
+}

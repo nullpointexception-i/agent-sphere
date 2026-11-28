@@ -32,4 +32,14 @@ public class CreateApplicationDTO {
     @Size(max = 1024)
     private String healthUrl;
     private String visibility;
+    @Size(max = 160)
+    private String nameKey;
+    @Size(max = 160)
+    private String descriptionKey;
+    private Integer sortOrder;
+    private Long ownerUserId;
+    private String status;
+    @Size(max = 512)
+    private String remark;
+    private String config;
 }

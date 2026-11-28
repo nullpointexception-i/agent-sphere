@@ -1,3 +1,4 @@
+import applications from './en-US/applications';
 import apps from './en-US/apps';
 import component from './en-US/component';
 import desktop from './en-US/desktop';
@@ -26,6 +27,7 @@ export default {
   ...pages,
   ...workspace,
   ...apps,
+  ...applications,
   ...projects,
   ...desktop,
   ...notifications,

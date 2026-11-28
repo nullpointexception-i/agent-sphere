@@ -77,6 +77,17 @@ export const PERM = {
   superAgentUpdate: 'super-agent:update',
   userPasswordUpdate: 'user:password:update',
   userProfileUpdate: 'user:profile:update',
+  applicationRead: 'application:read',
+  applicationCreate: 'application:create',
+  applicationUpdate: 'application:update',
+  applicationDelete: 'application:delete',
+  applicationTenantManage: 'application:tenant:manage',
+  applicationMemberManage: 'application:member:manage',
+  applicationSceneRead: 'application:scene:read',
+  applicationSceneCreate: 'application:scene:create',
+  applicationSceneUpdate: 'application:scene:update',
+  applicationSceneDelete: 'application:scene:delete',
+  applicationSceneValidate: 'application:scene:validate',
 } as const;
 
 export type PermissionCode = (typeof PERM)[keyof typeof PERM];

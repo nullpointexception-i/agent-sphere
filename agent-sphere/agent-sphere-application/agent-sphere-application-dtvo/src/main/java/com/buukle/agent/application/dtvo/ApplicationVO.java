@@ -25,7 +25,13 @@ public class ApplicationVO {
     private String healthUrl;
     private String visibility;
     private Long ownerUserId;
+    private String ownerName;
     private Integer sortOrder;
     private String status;
+    private String remark;
+    private String config;
+    private Long sceneCount;
+    private Long memberCount;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

@@ -1,0 +1,739 @@
+﻿import { useIntl } from '@umijs/max';
+import {
+  Alert,
+  App,
+  Button,
+  Col,
+  Drawer,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Row,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tag,
+} from 'antd';
+import { useEffect, useState } from 'react';
+import {
+  APPLICATION_SCENE_TYPE,
+  APPLICATION_STATUS,
+} from '@/constants/application';
+import { PERM } from '@/constants/permissions';
+import { useCan } from '@/hooks/usePermission';
+import { agentApi } from '@/services/agentSphere/api';
+import {
+  type ApplicationSceneInput,
+  type ApplicationSceneValidation,
+  type ApplicationSceneVO,
+  type ApplicationVO,
+  applicationManageApi,
+} from '@/services/agentSphere/application';
+import {
+  asStringList,
+  parseJsonObject,
+  RUN_MODE_OPTIONS,
+  SCENE_TYPE_OPTIONS,
+  sceneConfigTemplate,
+} from './model';
+
+interface Props {
+  open: boolean;
+  app: ApplicationVO | null;
+  onClose: () => void;
+}
+
+export function SceneDrawer({ open, app, onClose }: Props) {
+  const intl = useIntl();
+  const { message } = App.useApp();
+  const [scenes, setScenes] = useState<ApplicationSceneVO[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<ApplicationSceneVO | null>(null);
+  const canCreate =
+    useCan(PERM.applicationSceneCreate) && app?.appType !== 'SYSTEM';
+  const canUpdate =
+    useCan(PERM.applicationSceneUpdate) && app?.appType !== 'SYSTEM';
+  const canDelete =
+    useCan(PERM.applicationSceneDelete) && app?.appType !== 'SYSTEM';
+  const t = (id: string) => intl.formatMessage({ id });
+
+  const load = () => {
+    if (!app) return;
+    setLoading(true);
+    applicationManageApi
+      .scenes(app.id, true)
+      .then(setScenes)
+      .catch(() => message.error(t('applications.scene.loadFailed')))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    if (open) load();
+  }, [open, app?.id]);
+
+  const changeStatus = async (scene: ApplicationSceneVO) => {
+    const next =
+      scene.status === APPLICATION_STATUS.ACTIVE
+        ? APPLICATION_STATUS.DISABLED
+        : APPLICATION_STATUS.ACTIVE;
+    try {
+      await applicationManageApi.changeSceneStatus(scene.id, next);
+      load();
+    } catch (error: any) {
+      message.error(error?.message ?? t('applications.scene.invalid'));
+    }
+  };
+
+  const remove = async (scene: ApplicationSceneVO) => {
+    try {
+      await applicationManageApi.removeScene(scene.id);
+      load();
+    } catch (error: any) {
+      message.error(error?.message ?? t('applications.scene.loadFailed'));
+    }
+  };
+
+  const validate = async (scene: ApplicationSceneVO) => {
+    try {
+      const result = await applicationManageApi.validateScene(scene.id, {});
+      showValidation(result);
+    } catch (error: any) {
+      message.error(error?.message ?? t('applications.scene.invalid'));
+    }
+  };
+
+  const showValidation = (result: ApplicationSceneValidation) => {
+    Modal.info({
+      title: result.valid
+        ? t('applications.scene.valid')
+        : t('applications.scene.invalid'),
+      width: 640,
+      content: (
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          {result.errors.length ? (
+            <Alert
+              type="error"
+              showIcon
+              title={t('applications.scene.errors')}
+              description={result.errors.join('; ')}
+            />
+          ) : null}
+          {result.warnings.length ? (
+            <Alert
+              type="warning"
+              showIcon
+              title={t('applications.scene.warnings')}
+              description={result.warnings.join('; ')}
+            />
+          ) : null}
+          <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+            {JSON.stringify(result.resolved, null, 2)}
+          </pre>
+        </Space>
+      ),
+    });
+  };
+
+  return (
+    <Drawer
+      open={open}
+      title={
+        app
+          ? `${app.name ?? app.appKey} · ${t('applications.scene.title')}`
+          : ''
+      }
+      size={960}
+      onClose={onClose}
+      destroyOnHidden
+      extra={
+        canCreate ? (
+          <Button
+            type="primary"
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            {t('applications.scene.create')}
+          </Button>
+        ) : null
+      }
+    >
+      <Table
+        size="small"
+        rowKey="id"
+        loading={loading}
+        dataSource={scenes}
+        locale={{ emptyText: t('applications.scene.empty') }}
+        pagination={false}
+        columns={[
+          {
+            title: t('applications.scene.key'),
+            dataIndex: 'sceneKey',
+            width: 160,
+          },
+          { title: t('applications.scene.name'), dataIndex: 'name' },
+          {
+            title: t('applications.scene.type'),
+            dataIndex: 'sceneType',
+            width: 100,
+            render: (value: string) => <Tag>{value}</Tag>,
+          },
+          {
+            title: t('applications.scene.status'),
+            dataIndex: 'status',
+            width: 100,
+            render: (value: string) => (
+              <Tag
+                color={
+                  value === APPLICATION_STATUS.ACTIVE ? 'green' : 'default'
+                }
+              >
+                {value === APPLICATION_STATUS.ACTIVE
+                  ? t('applications.status.active')
+                  : t('applications.status.disabled')}
+              </Tag>
+            ),
+          },
+          {
+            title: t('applications.scene.sort'),
+            dataIndex: 'sortOrder',
+            width: 80,
+          },
+          {
+            title: '',
+            width: 300,
+            render: (_, scene) => (
+              <Space size={0} wrap>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => void validate(scene)}
+                >
+                  {t('applications.scene.validate')}
+                </Button>
+                {canUpdate ? (
+                  <>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => {
+                        setEditing(scene);
+                        setFormOpen(true);
+                      }}
+                    >
+                      {t('applications.scene.edit')}
+                    </Button>
+                    <Button
+                      type="link"
+                      size="small"
+                      onClick={() => void changeStatus(scene)}
+                    >
+                      {scene.status === APPLICATION_STATUS.ACTIVE
+                        ? t('applications.disable')
+                        : t('applications.enable')}
+                    </Button>
+                  </>
+                ) : null}
+                {canDelete ? (
+                  <Popconfirm
+                    title={t('applications.scene.deleteConfirm')}
+                    onConfirm={() => void remove(scene)}
+                  >
+                    <Button type="link" size="small" danger>
+                      {t('applications.delete')}
+                    </Button>
+                  </Popconfirm>
+                ) : null}
+              </Space>
+            ),
+          },
+        ]}
+      />
+      <SceneFormModal
+        open={formOpen}
+        appId={app?.id}
+        scene={editing}
+        onClose={() => setFormOpen(false)}
+        onSaved={() => {
+          setFormOpen(false);
+          load();
+        }}
+      />
+    </Drawer>
+  );
+}
+
+interface SceneFormProps {
+  open: boolean;
+  appId?: number;
+  scene: ApplicationSceneVO | null;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+function SceneFormModal({
+  open,
+  appId,
+  scene,
+  onClose,
+  onSaved,
+}: SceneFormProps) {
+  const intl = useIntl();
+  const { message } = App.useApp();
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [configText, setConfigText] = useState('{}');
+  const [validation, setValidation] =
+    useState<ApplicationSceneValidation | null>(null);
+  const [instances, setInstances] = useState<any[]>([]);
+  const sceneType = Form.useWatch('sceneType', form);
+  const canValidate = useCan(PERM.applicationSceneValidate);
+  const t = (id: string) => intl.formatMessage({ id });
+
+  useEffect(() => {
+    if (!open) return;
+    form.resetFields();
+    setAdvanced(false);
+    setValidation(null);
+    const initialType = scene?.sceneType ?? APPLICATION_SCENE_TYPE.CHAT;
+    const initialConfig = scene?.config ?? sceneConfigTemplate(initialType);
+    setConfigText(initialConfig);
+    form.setFieldsValue({
+      sceneKey: scene?.sceneKey,
+      name: scene?.name,
+      sceneType: initialType,
+      sortOrder: scene?.sortOrder ?? 100,
+      status: scene?.status ?? APPLICATION_STATUS.ACTIVE,
+      remark: scene?.remark,
+      ...configToForm(initialConfig),
+    });
+    agentApi.instances
+      .listAll()
+      .then((rows) => setInstances(Array.isArray(rows) ? rows : []))
+      .catch(() => setInstances([]));
+  }, [open, scene?.id, form]);
+
+  const buildConfig = (values: any) => {
+    if (advanced) {
+      return JSON.stringify(parseJsonObject(configText));
+    }
+    const config: Record<string, unknown> = {};
+    if (values.welcomeKey) config.welcomeKey = values.welcomeKey;
+    if (values.suggestionKeys?.length)
+      config.suggestionKeys = values.suggestionKeys;
+    if (values.contextScopes?.length)
+      config.contextScopes = values.contextScopes;
+    if (values.sceneType === APPLICATION_SCENE_TYPE.CHAT) {
+      config.chat = { agentInstanceId: Number(values.agentInstanceId) };
+    }
+    if (values.sceneType === APPLICATION_SCENE_TYPE.PAGE) {
+      config.schema = JSON.parse(values.schemaText || '{}');
+    }
+    if (values.sceneType === APPLICATION_SCENE_TYPE.PERIODIC) {
+      config.enabled = Boolean(values.enabled);
+      config.cron = values.cron;
+      config.timezone = values.timezone;
+      config.runAsUserId = Number(values.runAsUserId);
+      config.runMode = values.runMode;
+    }
+    return JSON.stringify(config);
+  };
+
+  const validate = async () => {
+    try {
+      const values = await form.validateFields();
+      const config = buildConfig(values);
+      const result = appId
+        ? scene
+          ? await applicationManageApi.validateScene(scene.id, {
+              sceneType: values.sceneType,
+              config,
+            })
+          : await applicationManageApi.validateNewScene(appId, {
+              sceneType: values.sceneType,
+              config,
+            })
+        : null;
+      setValidation(result);
+    } catch (error: any) {
+      message.error(error?.message ?? t('applications.scene.invalid'));
+    }
+  };
+
+  const submit = async () => {
+    if (!appId) return;
+    try {
+      const values = await form.validateFields();
+      const config = buildConfig(values);
+      const payload: ApplicationSceneInput = {
+        sceneKey: scene?.sceneKey ?? values.sceneKey,
+        name: values.name,
+        sceneType: values.sceneType,
+        sortOrder: values.sortOrder ?? 100,
+        status: values.status ?? APPLICATION_STATUS.ACTIVE,
+        remark: values.remark,
+        config,
+      };
+      setSaving(true);
+      if (scene) {
+        await applicationManageApi.updateScene(scene.id, payload);
+      } else {
+        await applicationManageApi.createScene(appId, payload);
+      }
+      message.success(t('applications.scene.saved'));
+      onSaved();
+    } catch (error: any) {
+      if (error?.errorFields) return;
+      message.error(error?.message ?? t('applications.scene.invalid'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleAdvanced = (next: boolean) => {
+    if (next) {
+      try {
+        setConfigText(
+          JSON.stringify(
+            JSON.parse(buildConfig(form.getFieldsValue())),
+            null,
+            2,
+          ),
+        );
+      } catch {
+        setConfigText(sceneConfigTemplate(sceneType));
+      }
+    } else {
+      try {
+        form.setFieldsValue(configToForm(configText));
+      } catch {
+        message.error(t('applications.scene.invalid'));
+        return;
+      }
+    }
+    setAdvanced(next);
+  };
+
+  const typeChanged = (value: string) => {
+    const template = sceneConfigTemplate(value);
+    setConfigText(template);
+    form.setFieldsValue(configToForm(template));
+  };
+
+  const enabledInstances = instances.filter(
+    (item) =>
+      (!item.instanceRole || item.instanceRole === 'CHAT') &&
+      (!item.status || item.status === 'ENABLED'),
+  );
+
+  return (
+    <Modal
+      open={open}
+      title={t(scene ? 'applications.scene.edit' : 'applications.scene.create')}
+      width={760}
+      okText={t('applications.save')}
+      confirmLoading={saving}
+      onOk={() => void submit()}
+      onCancel={onClose}
+      destroyOnHidden
+      footer={(_, { OkBtn, CancelBtn }) => (
+        <Space>
+          {canValidate ? (
+            <Button onClick={() => void validate()}>
+              {t('applications.scene.validate')}
+            </Button>
+          ) : null}
+          <Button
+            onClick={() => {
+              const template = sceneConfigTemplate(sceneType);
+              setConfigText(template);
+              form.setFieldsValue(configToForm(template));
+            }}
+          >
+            {t('applications.scene.generate')}
+          </Button>
+          <CancelBtn />
+          <OkBtn />
+        </Space>
+      )}
+    >
+      <Form form={form} layout="vertical">
+        <Row gutter={16}>
+          <Col span={12}>
+            <Form.Item
+              name="sceneKey"
+              label={t('applications.scene.key')}
+              rules={[
+                { required: true },
+                {
+                  pattern: /^[a-z][a-z0-9-]{0,63}$/,
+                  message: '^[a-z][a-z0-9-]{0,63}$',
+                },
+              ]}
+            >
+              <Input disabled={Boolean(scene)} />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item name="name" label={t('applications.scene.name')}>
+              <Input />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item
+              name="sceneType"
+              label={t('applications.scene.type')}
+              rules={[{ required: true }]}
+            >
+              <Select
+                options={SCENE_TYPE_OPTIONS.map((item) => ({
+                  value: item.value,
+                  label: t(item.labelKey),
+                }))}
+                onChange={typeChanged}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="sortOrder" label={t('applications.scene.sort')}>
+              <InputNumber min={1} max={9999} style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
+          <Col span={6}>
+            <Form.Item name="status" label={t('applications.scene.status')}>
+              <Select
+                options={[
+                  {
+                    value: APPLICATION_STATUS.ACTIVE,
+                    label: t('applications.status.active'),
+                  },
+                  {
+                    value: APPLICATION_STATUS.DISABLED,
+                    label: t('applications.status.disabled'),
+                  },
+                ]}
+              />
+            </Form.Item>
+          </Col>
+          <Col span={24}>
+            <Form.Item name="remark" label={t('applications.field.remark')}>
+              <Input.TextArea rows={2} />
+            </Form.Item>
+          </Col>
+        </Row>
+
+        <Space style={{ marginBottom: 12 }}>
+          <Switch checked={advanced} onChange={toggleAdvanced} />
+          <span>
+            {advanced
+              ? t('applications.scene.jsonMode')
+              : t('applications.scene.formMode')}
+          </span>
+        </Space>
+
+        {advanced ? (
+          <Form.Item label={t('applications.scene.config')}>
+            <Input.TextArea
+              rows={12}
+              value={configText}
+              onChange={(event) => setConfigText(event.target.value)}
+            />
+          </Form.Item>
+        ) : (
+          <>
+            {sceneType === APPLICATION_SCENE_TYPE.CHAT ? (
+              <Row gutter={16}>
+                <Col span={24}>
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    title={t('applications.scene.chatHint')}
+                  />
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="agentInstanceId"
+                    label={t('applications.scene.agentInstance')}
+                    rules={[{ required: true }]}
+                  >
+                    {enabledInstances.length ? (
+                      <Select
+                        showSearch
+                        optionFilterProp="label"
+                        options={enabledInstances.map((item) => ({
+                          value: item.id,
+                          label: `${item.name ?? item.id} (#${item.id})`,
+                        }))}
+                      />
+                    ) : (
+                      <InputNumber min={1} style={{ width: '100%' }} />
+                    )}
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="welcomeKey"
+                    label={t('applications.scene.welcomeKey')}
+                  >
+                    <Input />
+                  </Form.Item>
+                </Col>
+              </Row>
+            ) : null}
+            {sceneType === APPLICATION_SCENE_TYPE.PAGE ? (
+              <Form.Item
+                name="schemaText"
+                label={t('applications.scene.pageSchema')}
+                rules={[{ required: true }]}
+              >
+                <Input.TextArea rows={8} />
+              </Form.Item>
+            ) : null}
+            {sceneType === APPLICATION_SCENE_TYPE.PERIODIC ? (
+              <Row gutter={16}>
+                <Col span={8}>
+                  <Form.Item
+                    name="enabled"
+                    label={t('applications.scene.enabled')}
+                    valuePropName="checked"
+                  >
+                    <Switch />
+                  </Form.Item>
+                </Col>
+                <Col span={8}>
+                  <Form.Item
+                    name="cron"
+                    label={t('applications.scene.cron')}
+                    rules={[{ required: true }]}
+                  >
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col span={8}>
+                  <Form.Item
+                    name="timezone"
+                    label={t('applications.scene.timezone')}
+                  >
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="runAsUserId"
+                    label={t('applications.scene.runAsUserId')}
+                    rules={[{ required: true }]}
+                  >
+                    <InputNumber min={1} style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="runMode"
+                    label={t('applications.scene.runMode')}
+                  >
+                    <Select
+                      options={RUN_MODE_OPTIONS.map((item) => ({
+                        value: item.value,
+                        label: t(item.labelKey),
+                      }))}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
+            ) : null}
+            {sceneType === APPLICATION_SCENE_TYPE.QA ? (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('applications.scene.qaHint')}
+              />
+            ) : null}
+            {sceneType === APPLICATION_SCENE_TYPE.ACTION ? (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('applications.scene.actionHint')}
+              />
+            ) : null}
+            {sceneType !== APPLICATION_SCENE_TYPE.CHAT ? (
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item
+                    name="welcomeKey"
+                    label={t('applications.scene.welcomeKey')}
+                  >
+                    <Input />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="contextScopes"
+                    label={t('applications.scene.contextScopes')}
+                  >
+                    <Select mode="tags" />
+                  </Form.Item>
+                </Col>
+              </Row>
+            ) : null}
+            <Form.Item
+              name="suggestionKeys"
+              label={t('applications.scene.suggestionKeys')}
+            >
+              <Select mode="tags" />
+            </Form.Item>
+          </>
+        )}
+
+        {validation ? (
+          <Space
+            orientation="vertical"
+            style={{ width: '100%', marginTop: 12 }}
+          >
+            <Alert
+              type={validation.valid ? 'success' : 'error'}
+              showIcon
+              title={
+                validation.valid
+                  ? t('applications.scene.valid')
+                  : t('applications.scene.invalid')
+              }
+              description={[...validation.errors, ...validation.warnings].join(
+                '; ',
+              )}
+            />
+            <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+              {JSON.stringify(validation.resolved, null, 2)}
+            </pre>
+          </Space>
+        ) : null}
+      </Form>
+    </Modal>
+  );
+}
+
+function configToForm(configText: string): Record<string, unknown> {
+  const config = parseJsonObject(configText);
+  const chat = (config.chat ?? {}) as Record<string, unknown>;
+  const schema = config.schema ?? config;
+  return {
+    agentInstanceId: chat.agentInstanceId ?? config.agentInstanceId,
+    welcomeKey: config.welcomeKey,
+    suggestionKeys: asStringList(config.suggestionKeys),
+    contextScopes: asStringList(config.contextScopes),
+    schemaText: JSON.stringify(schema ?? {}, null, 2),
+    enabled: Boolean(config.enabled),
+    cron: config.cron ?? '0 0 9 * * MON-FRI',
+    timezone: config.timezone ?? 'Asia/Shanghai',
+    runAsUserId: config.runAsUserId,
+    runMode: config.runMode ?? 'READ_ONLY',
+  };
+}

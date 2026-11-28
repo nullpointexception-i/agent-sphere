@@ -42,6 +42,24 @@ export default [
   },
   {
     path: '',
+    key: 'applicationGroup',
+    name: 'applications',
+    icon: 'appstore',
+    locale: 'menu.applicationGroup',
+    access: 'canManageApplications',
+    routes: [
+      {
+        path: 'applications',
+        name: 'applications',
+        icon: 'appstore',
+        locale: 'menu.applications',
+        access: 'canManageApplications',
+        component: './applications',
+      },
+    ],
+  },
+  {
+    path: '',
     key: 'digitalEmployeeGroup',
     name: 'digitalEmployee',
     icon: 'team',

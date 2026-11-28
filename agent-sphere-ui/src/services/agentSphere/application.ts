@@ -24,9 +24,15 @@ export interface ApplicationVO {
   healthUrl?: string;
   visibility?: string;
   ownerUserId?: number;
+  ownerName?: string;
   sortOrder?: number;
   status?: string;
+  remark?: string;
+  config?: string;
+  sceneCount?: number;
+  memberCount?: number;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ApplicationSceneVO {
@@ -37,13 +43,16 @@ export interface ApplicationSceneVO {
   nameKey?: string;
   description?: string;
   descriptionKey?: string;
-  sceneType: 'QA' | 'PERIODIC' | 'PAGE' | 'ACTION' | string;
+  sceneType: 'QA' | 'PERIODIC' | 'PAGE' | 'ACTION' | 'CHAT' | string;
   config?: string;
   welcome?: string;
   suggestions?: string[];
   contextScopes?: string[];
   sortOrder?: number;
   status?: string;
+  remark?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ApplicationMemberVO {
@@ -81,7 +90,9 @@ export interface ApplicationRunVO {
 export interface CreateApplicationInput {
   appKey: string;
   name: string;
+  nameKey?: string;
   description?: string;
+  descriptionKey?: string;
   icon?: string;
   appType?: string;
   entryMode?: string;
@@ -93,6 +104,31 @@ export interface CreateApplicationInput {
   allowedOrigins?: string;
   healthUrl?: string;
   visibility?: string;
+  ownerUserId?: number;
+  sortOrder?: number;
+  status?: string;
+  remark?: string;
+  config?: string;
+}
+
+export interface ApplicationSceneInput {
+  sceneKey: string;
+  name?: string;
+  nameKey?: string;
+  description?: string;
+  descriptionKey?: string;
+  sceneType: string;
+  config?: string;
+  sortOrder?: number;
+  status?: string;
+  remark?: string;
+}
+
+export interface ApplicationSceneValidation {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  resolved: Record<string, unknown>;
 }
 
 export const applicationApi = {
@@ -144,7 +180,7 @@ export const applicationApi = {
   },
   chatSession(sceneId: number) {
     return request<{ sessionId: number }>(
-      `${BASE}/application/scenes/${sceneId}/chat-session`,
+      `${BASE}/application/apps/scenes/${sceneId}/chat-session`,
       { method: 'POST' },
     );
   },
@@ -159,7 +195,7 @@ export const applicationApi = {
     },
   ) {
     return request<ApplicationRunVO>(
-      `${BASE}/application/scenes/${sceneId}/runs`,
+      `${BASE}/application/apps/scenes/${sceneId}/runs`,
       { method: 'POST', data },
     );
   },
@@ -174,16 +210,133 @@ export const applicationApi = {
       total: number;
       page: number;
       pageSize: number;
-    }>(`${BASE}/application/runs`, { params });
+    }>(`${BASE}/application/apps/runs`, { params });
   },
   resumeRun(id: number) {
-    return request<ApplicationRunVO>(`${BASE}/application/runs/${id}/resume`, {
+    return request<ApplicationRunVO>(`${BASE}/application/apps/runs/${id}/resume`, {
       method: 'POST',
     });
   },
   cancelRun(id: number) {
-    return request<void>(`${BASE}/application/runs/${id}/cancel`, {
+    return request<void>(`${BASE}/application/apps/runs/${id}/cancel`, {
       method: 'POST',
     });
+  },
+};
+
+export const applicationManageApi = {
+  page(params: {
+    keyword?: string;
+    appType?: string;
+    status?: string;
+    visibility?: string;
+    ownerUserId?: number;
+    includeSystem?: boolean;
+    page?: number;
+    pageSize?: number;
+  }) {
+    return request<ApplicationPage>(`${BASE}/application/manage/apps`, {
+      method: 'GET',
+      params,
+    });
+  },
+  detail(id: number) {
+    return request<ApplicationVO>(`${BASE}/application/manage/apps/${id}`, {
+      method: 'GET',
+    });
+  },
+  create(data: CreateApplicationInput) {
+    return request<number>(`${BASE}/application/manage/apps`, {
+      method: 'POST',
+      data,
+    });
+  },
+  update(id: number, data: CreateApplicationInput) {
+    return request<void>(`${BASE}/application/manage/apps/${id}`, {
+      method: 'PUT',
+      data,
+    });
+  },
+  changeStatus(id: number, status: string) {
+    return request<void>(`${BASE}/application/manage/apps/${id}/status`, {
+      method: 'PATCH',
+      data: { status },
+    });
+  },
+  remove(id: number) {
+    return request<void>(`${BASE}/application/manage/apps/${id}`, {
+      method: 'DELETE',
+    });
+  },
+  members(id: number) {
+    return request<ApplicationMemberVO[]>(
+      `${BASE}/application/manage/apps/${id}/members`,
+      { method: 'GET' },
+    );
+  },
+  addMember(id: number, userId: number, memberRole?: string) {
+    return request<void>(`${BASE}/application/manage/apps/${id}/members`, {
+      method: 'POST',
+      data: { userId, memberRole },
+    });
+  },
+  updateMemberRole(id: number, userId: number, memberRole: string) {
+    return request<void>(
+      `${BASE}/application/manage/apps/${id}/members/${userId}`,
+      { method: 'PATCH', data: { memberRole } },
+    );
+  },
+  removeMember(id: number, userId: number) {
+    return request<void>(
+      `${BASE}/application/manage/apps/${id}/members/${userId}`,
+      { method: 'DELETE' },
+    );
+  },
+  scenes(id: number, includeDisabled = true) {
+    return request<ApplicationSceneVO[]>(
+      `${BASE}/application/manage/apps/${id}/scenes`,
+      { method: 'GET', params: { includeDisabled } },
+    );
+  },
+  createScene(id: number, data: ApplicationSceneInput) {
+    return request<number>(`${BASE}/application/manage/apps/${id}/scenes`, {
+      method: 'POST',
+      data,
+    });
+  },
+  updateScene(sceneId: number, data: ApplicationSceneInput) {
+    return request<void>(`${BASE}/application/manage/scenes/${sceneId}`, {
+      method: 'PUT',
+      data,
+    });
+  },
+  changeSceneStatus(sceneId: number, status: string) {
+    return request<void>(
+      `${BASE}/application/manage/scenes/${sceneId}/status`,
+      { method: 'PATCH', data: { status } },
+    );
+  },
+  removeScene(sceneId: number) {
+    return request<void>(`${BASE}/application/manage/scenes/${sceneId}`, {
+      method: 'DELETE',
+    });
+  },
+  validateNewScene(
+    applicationId: number,
+    data: { sceneType?: string; config?: string },
+  ) {
+    return request<ApplicationSceneValidation>(
+      `${BASE}/application/manage/apps/${applicationId}/scenes/validate`,
+      { method: 'POST', data },
+    );
+  },
+  validateScene(
+    sceneId: number,
+    data: { sceneType?: string; config?: string },
+  ) {
+    return request<ApplicationSceneValidation>(
+      `${BASE}/application/manage/scenes/${sceneId}/validate`,
+      { method: 'POST', data },
+    );
   },
 };

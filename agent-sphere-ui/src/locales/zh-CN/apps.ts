@@ -38,6 +38,7 @@ export default {
   'workspace.apps.sceneType.periodic': '定时',
   'workspace.apps.sceneType.page': '页面',
   'workspace.apps.sceneType.action': '动作',
+  'workspace.apps.sceneType.chat': '聊天',
   'workspace.apps.runStatus.queued': '排队中',
   'workspace.apps.runStatus.running': '运行中',
   'workspace.apps.runStatus.waitingApproval': '等待审批',

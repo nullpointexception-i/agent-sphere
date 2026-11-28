@@ -2,6 +2,8 @@ export default {
   'menu.login': '登录',
   'menu.register': '注册',
   'menu.workbench': '工作台',
+  'menu.applications': '应用管理',
+  'menu.applicationGroup': '应用',
   'menu.workspace': 'workspace',
   'menu.dashboard': '仪表盘',
   'menu.chat': '对话',

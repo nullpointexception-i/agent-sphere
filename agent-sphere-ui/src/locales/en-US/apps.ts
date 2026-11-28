@@ -42,6 +42,7 @@ export default {
   'workspace.apps.sceneType.periodic': 'Periodic',
   'workspace.apps.sceneType.page': 'Page',
   'workspace.apps.sceneType.action': 'Action',
+  'workspace.apps.sceneType.chat': 'Chat',
   'workspace.apps.runStatus.queued': 'Queued',
   'workspace.apps.runStatus.running': 'Running',
   'workspace.apps.runStatus.waitingApproval': 'Waiting approval',

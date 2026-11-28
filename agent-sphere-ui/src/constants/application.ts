@@ -10,6 +10,17 @@ export const APPLICATION_SCENE_TYPE = {
   PERIODIC: 'PERIODIC',
   PAGE: 'PAGE',
   ACTION: 'ACTION',
+  CHAT: 'CHAT',
+} as const;
+
+export const APPLICATION_VISIBILITY = {
+  TENANT: 'TENANT',
+  PRIVATE: 'PRIVATE',
+} as const;
+
+export const APPLICATION_STATUS = {
+  ACTIVE: 'ACTIVE',
+  DISABLED: 'DISABLED',
 } as const;
 
 export const APPLICATION_TRIGGER_TYPE = {
@@ -45,6 +56,7 @@ export const APPLICATION_SCENE_TYPE_LABEL_KEYS: Record<string, string> = {
   [APPLICATION_SCENE_TYPE.PERIODIC]: 'apps.sceneType.periodic',
   [APPLICATION_SCENE_TYPE.PAGE]: 'apps.sceneType.page',
   [APPLICATION_SCENE_TYPE.ACTION]: 'apps.sceneType.action',
+  [APPLICATION_SCENE_TYPE.CHAT]: 'apps.sceneType.chat',
 };
 
 export const APPLICATION_RUN_STATUS_LABEL_KEYS: Record<string, string> = {

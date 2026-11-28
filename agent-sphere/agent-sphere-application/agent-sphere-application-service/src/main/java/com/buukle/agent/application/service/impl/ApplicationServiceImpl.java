@@ -123,7 +123,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         app.setAppKey(appKey);
         app.setName(dto.getName().trim());
+        app.setNameKey(trimToNull(dto.getNameKey()));
         app.setDescription(dto.getDescription());
+        app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         app.setIcon(dto.getIcon());
         app.setDefaultLocale(DEFAULT_LOCALE);
         app.setAppType(appType);
@@ -139,8 +141,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         app.setHealthUrl(trimToNull(dto.getHealthUrl()));
         app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : VISIBILITY_TENANT);
         app.setOwnerUserId(userId);
-        app.setSortOrder(100);
+        app.setSortOrder(dto.getSortOrder() == null ? 100 : dto.getSortOrder());
         app.setStatus(STATUS_ACTIVE);
+        app.setRemark(trimToNull(dto.getRemark()));
+        app.setConfig(trimToNull(dto.getConfig()));
         app.setTenantId(tenantId);
         applicationMapper.insert(app);
         return app.getId();
@@ -154,7 +158,9 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
         }
         app.setName(dto.getName().trim());
+        app.setNameKey(trimToNull(dto.getNameKey()));
         app.setDescription(dto.getDescription());
+        app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         app.setIcon(dto.getIcon());
         boolean external = APP_TYPE_EXTERNAL.equals(app.getAppType());
         app.setEntryMode(StringUtils.hasText(dto.getEntryMode())
@@ -182,6 +188,15 @@ public class ApplicationServiceImpl implements ApplicationService {
             }
         }
         app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : app.getVisibility());
+        if (dto.getSortOrder() != null) {
+            app.setSortOrder(dto.getSortOrder());
+        }
+        if (dto.getRemark() != null) {
+            app.setRemark(trimToNull(dto.getRemark()));
+        }
+        if (dto.getConfig() != null) {
+            app.setConfig(trimToNull(dto.getConfig()));
+        }
         applicationMapper.updateById(app);
     }
 
@@ -247,11 +262,15 @@ public class ApplicationServiceImpl implements ApplicationService {
         scene.setApplicationId(applicationId);
         scene.setSceneKey(dto.getSceneKey().trim());
         scene.setName(dto.getName());
-        scene.setDescription(null);
+        scene.setNameKey(trimToNull(dto.getNameKey()));
+        scene.setDescription(dto.getDescription());
+        scene.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         scene.setDefaultLocale(app.getDefaultLocale());
         scene.setSceneType(dto.getSceneType());
+        scene.setConfig(trimToNull(dto.getConfig()));
         scene.setSortOrder(dto.getSortOrder() == null ? 100 : dto.getSortOrder());
-        scene.setStatus(STATUS_ACTIVE);
+        scene.setStatus(StringUtils.hasText(dto.getStatus()) ? dto.getStatus().trim().toUpperCase() : STATUS_ACTIVE);
+        scene.setRemark(trimToNull(dto.getRemark()));
         scene.setTenantId(currentTenant());
         sceneMapper.insert(scene);
         return scene.getId();
@@ -269,8 +288,16 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
         }
         scene.setName(dto.getName());
+        scene.setNameKey(trimToNull(dto.getNameKey()));
+        scene.setDescription(dto.getDescription());
+        scene.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         scene.setSceneType(dto.getSceneType());
+        scene.setConfig(trimToNull(dto.getConfig()));
         scene.setSortOrder(dto.getSortOrder() == null ? scene.getSortOrder() : dto.getSortOrder());
+        if (StringUtils.hasText(dto.getStatus())) {
+            scene.setStatus(dto.getStatus().trim().toUpperCase());
+        }
+        scene.setRemark(trimToNull(dto.getRemark()));
         sceneMapper.updateById(scene);
     }
 
@@ -419,7 +446,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         vo.setOwnerUserId(app.getOwnerUserId());
         vo.setSortOrder(app.getSortOrder());
         vo.setStatus(app.getStatus());
+        vo.setRemark(app.getRemark());
+        vo.setConfig(app.getConfig());
         vo.setCreatedAt(app.getCreatedAt());
+        vo.setUpdatedAt(app.getUpdatedAt());
         return vo;
     }
 
@@ -445,6 +475,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         vo.setSortOrder(scene.getSortOrder());
         vo.setStatus(scene.getStatus());
+        vo.setRemark(scene.getRemark());
+        vo.setCreatedAt(scene.getCreatedAt());
+        vo.setUpdatedAt(scene.getUpdatedAt());
         return vo;
     }
 
