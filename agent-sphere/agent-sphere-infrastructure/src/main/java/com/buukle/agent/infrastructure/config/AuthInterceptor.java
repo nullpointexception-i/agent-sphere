@@ -45,6 +45,7 @@ public class AuthInterceptor implements HandlerInterceptor {
             ApiPaths.AUTH_LOGIN,
             ApiPaths.AUTH_REGISTER,
             ApiPaths.AUTH_CHECK_USERNAME,
+            ApiPaths.AUTH_INTROSPECT,
             ApiPaths.AUTH_SSO,
             ApiPaths.CHROME,
             ApiPaths.DOCUMENTS_SHARED,

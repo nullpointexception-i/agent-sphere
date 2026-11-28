@@ -2,6 +2,7 @@
 export const APPLICATION_TYPE = {
   SYSTEM: 'SYSTEM',
   CUSTOM: 'CUSTOM',
+  EXTERNAL: 'EXTERNAL',
 } as const;
 
 export const APPLICATION_SCENE_TYPE = {
@@ -36,6 +37,7 @@ export const APPLICATION_RUN_STATUS = {
 export const APPLICATION_TYPE_LABEL_KEYS: Record<string, string> = {
   [APPLICATION_TYPE.SYSTEM]: 'apps.type.system',
   [APPLICATION_TYPE.CUSTOM]: 'apps.type.custom',
+  [APPLICATION_TYPE.EXTERNAL]: 'apps.type.external',
 };
 
 export const APPLICATION_SCENE_TYPE_LABEL_KEYS: Record<string, string> = {

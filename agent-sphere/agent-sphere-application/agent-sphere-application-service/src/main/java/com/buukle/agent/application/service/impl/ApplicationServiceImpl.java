@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +46,12 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     private static final String APP_TYPE_SYSTEM = "SYSTEM";
     private static final String APP_TYPE_CUSTOM = "CUSTOM";
+    private static final String APP_TYPE_EXTERNAL = "EXTERNAL";
+    private static final String ENTRY_MODE_MICRO = "MICRO";
+    private static final String ENTRY_MODE_IFRAME = "IFRAME";
+    private static final String ENTRY_MODE_NEW_TAB = "NEW_TAB";
+    private static final Set<String> CREATABLE_APP_TYPES =
+            Set.of(APP_TYPE_CUSTOM, APP_TYPE_EXTERNAL);
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_DISABLED = "DISABLED";
     private static final String VISIBILITY_TENANT = "TENANT";
@@ -109,14 +116,27 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "application key already exists");
         }
         BizApplication app = new BizApplication();
+        String appType = normalizeAppType(dto.getAppType());
+        boolean external = APP_TYPE_EXTERNAL.equals(appType);
+        if (external && !StringUtils.hasText(dto.getEntryUrl())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "entryUrl is required for external apps");
+        }
         app.setAppKey(appKey);
         app.setName(dto.getName().trim());
         app.setDescription(dto.getDescription());
         app.setIcon(dto.getIcon());
         app.setDefaultLocale(DEFAULT_LOCALE);
-        app.setAppType(APP_TYPE_CUSTOM);
-        app.setEntryMode(StringUtils.hasText(dto.getEntryMode()) ? dto.getEntryMode() : "WORKBENCH");
+        app.setAppType(appType);
+        app.setEntryMode(resolveEntryMode(dto.getEntryMode(), external));
         app.setEntryKey(dto.getEntryKey());
+        app.setEntryUrl(trimToNull(dto.getEntryUrl()));
+        app.setActiveRule(external
+                ? defaultIfBlank(dto.getActiveRule(), "/apps/" + appKey)
+                : trimToNull(dto.getActiveRule()));
+        app.setAppVersion(trimToNull(dto.getAppVersion()));
+        app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
+        app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
+        app.setHealthUrl(trimToNull(dto.getHealthUrl()));
         app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : VISIBILITY_TENANT);
         app.setOwnerUserId(userId);
         app.setSortOrder(100);
@@ -136,8 +156,31 @@ public class ApplicationServiceImpl implements ApplicationService {
         app.setName(dto.getName().trim());
         app.setDescription(dto.getDescription());
         app.setIcon(dto.getIcon());
-        app.setEntryMode(StringUtils.hasText(dto.getEntryMode()) ? dto.getEntryMode() : app.getEntryMode());
+        boolean external = APP_TYPE_EXTERNAL.equals(app.getAppType());
+        app.setEntryMode(StringUtils.hasText(dto.getEntryMode())
+                ? resolveEntryMode(dto.getEntryMode(), external)
+                : app.getEntryMode());
         app.setEntryKey(dto.getEntryKey());
+        if (external) {
+            if (StringUtils.hasText(dto.getEntryUrl())) {
+                app.setEntryUrl(dto.getEntryUrl().trim());
+            }
+            if (StringUtils.hasText(dto.getActiveRule())) {
+                app.setActiveRule(dto.getActiveRule().trim());
+            }
+            if (dto.getAppVersion() != null) {
+                app.setAppVersion(trimToNull(dto.getAppVersion()));
+            }
+            if (dto.getCompatibleAs() != null) {
+                app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
+            }
+            if (dto.getAllowedOrigins() != null) {
+                app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
+            }
+            if (dto.getHealthUrl() != null) {
+                app.setHealthUrl(trimToNull(dto.getHealthUrl()));
+            }
+        }
         app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : app.getVisibility());
         applicationMapper.updateById(app);
     }
@@ -324,6 +367,34 @@ public class ApplicationServiceImpl implements ApplicationService {
                                         + userId + " and tenant_id = " + tenantId));
     }
 
+    private static String normalizeAppType(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return APP_TYPE_CUSTOM;
+        }
+        String type = raw.trim().toUpperCase();
+        if (!CREATABLE_APP_TYPES.contains(type)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported application type");
+        }
+        return type;
+    }
+
+    private static String resolveEntryMode(String raw, boolean external) {
+        if (!external) {
+            return StringUtils.hasText(raw) ? raw.trim().toUpperCase() : "WORKBENCH";
+        }
+        String mode = StringUtils.hasText(raw) ? raw.trim().toUpperCase() : ENTRY_MODE_MICRO;
+        return Set.of(ENTRY_MODE_MICRO, ENTRY_MODE_IFRAME, ENTRY_MODE_NEW_TAB).contains(mode)
+                ? mode : ENTRY_MODE_MICRO;
+    }
+
+    private static String trimToNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private static String defaultIfBlank(String value, String fallback) {
+        return StringUtils.hasText(value) ? value.trim() : fallback;
+    }
+
     private ApplicationVO toVO(BizApplication app, Map<String, String> texts) {
         ApplicationVO vo = new ApplicationVO();
         vo.setId(app.getId());
@@ -338,6 +409,12 @@ public class ApplicationServiceImpl implements ApplicationService {
         vo.setAppType(app.getAppType());
         vo.setEntryMode(app.getEntryMode());
         vo.setEntryKey(app.getEntryKey());
+        vo.setEntryUrl(app.getEntryUrl());
+        vo.setActiveRule(app.getActiveRule());
+        vo.setAppVersion(app.getAppVersion());
+        vo.setCompatibleAs(app.getCompatibleAs());
+        vo.setAllowedOrigins(app.getAllowedOrigins());
+        vo.setHealthUrl(app.getHealthUrl());
         vo.setVisibility(app.getVisibility());
         vo.setOwnerUserId(app.getOwnerUserId());
         vo.setSortOrder(app.getSortOrder());

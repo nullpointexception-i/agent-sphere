@@ -25,6 +25,13 @@ export default {
   'workspace.apps.runFailed': '运行失败',
   'workspace.apps.resumeRun': '继续运行',
   'workspace.apps.askAboutPage': '询问这个页面',
+  'workspace.apps.external.loadFailed': '应用加载失败',
+  'workspace.apps.external.loadFailedDesc':
+    '嵌入应用未能启动，可在新窗口打开或稍后重试。',
+  'workspace.apps.external.openNewWindow': '新窗口打开',
+  'workspace.apps.external.openHint': '该应用将在独立窗口打开。',
+  'workspace.apps.external.open': '打开',
+  'workspace.apps.type.external': '外部应用',
   'workspace.apps.type.system': '系统应用',
   'workspace.apps.type.custom': '自定义应用',
   'workspace.apps.sceneType.qa': '问答',

@@ -13,9 +13,15 @@ export interface ApplicationVO {
   descriptionKey?: string;
   defaultLocale?: string;
   icon?: string;
-  appType: 'SYSTEM' | 'CUSTOM' | string;
+  appType: 'SYSTEM' | 'CUSTOM' | 'EXTERNAL' | string;
   entryMode?: string;
   entryKey?: string;
+  entryUrl?: string;
+  activeRule?: string;
+  appVersion?: string;
+  compatibleAs?: string;
+  allowedOrigins?: string;
+  healthUrl?: string;
   visibility?: string;
   ownerUserId?: number;
   sortOrder?: number;
@@ -77,8 +83,15 @@ export interface CreateApplicationInput {
   name: string;
   description?: string;
   icon?: string;
+  appType?: string;
   entryMode?: string;
   entryKey?: string;
+  entryUrl?: string;
+  activeRule?: string;
+  appVersion?: string;
+  compatibleAs?: string;
+  allowedOrigins?: string;
+  healthUrl?: string;
   visibility?: string;
 }
 
@@ -127,6 +140,12 @@ export const applicationApi = {
     return request<void>(
       `${BASE}/application/apps/${id}/members/${userId}`,
       { method: 'DELETE' },
+    );
+  },
+  chatSession(sceneId: number) {
+    return request<{ sessionId: number }>(
+      `${BASE}/application/scenes/${sceneId}/chat-session`,
+      { method: 'POST' },
     );
   },
   triggerRun(

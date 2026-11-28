@@ -62,6 +62,11 @@ logging:
 
 buukle:
   agent:
+    auth:
+      introspect:
+        service-token: ${INSIGHT_SERVICE_TOKEN:dev-service-token}
+        hmac-secret: ${INSIGHT_HMAC_SECRET:dev-hmac-secret}
+        clock-skew-seconds: 60
     # ============================================================
     # Super-Agent / group-level dispatch
     # The Group Router runs through the normal runtime on the tenant's current instance.

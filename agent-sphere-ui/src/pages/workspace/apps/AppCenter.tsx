@@ -26,6 +26,7 @@ import { imApi } from '@/services/agentSphere/im';
 import { ConversationPane } from '../chat/ConversationPane';
 import { useImStream } from '../chat/ImStreamProvider';
 import { tw } from '../i18n';
+import { ExternalAppHost } from './ExternalAppHost';
 import { enumLabel } from './labels';
 import { MemberManagerModal } from './MemberManagerModal';
 import { ProjectWorkspace } from './projects/ProjectWorkspace';
@@ -104,6 +105,11 @@ export function AppCenter({
           initialRequirementId={initialRequirementId}
           onBack={() => setActiveApp(null)}
         />
+      );
+    }
+    if (activeApp.appType === APPLICATION_TYPE.EXTERNAL) {
+      return (
+        <ExternalAppHost app={activeApp} onBack={() => setActiveApp(null)} />
       );
     }
     return (

@@ -16,8 +16,20 @@ public class CreateApplicationDTO {
     private String description;
     @Size(max = 256)
     private String icon;
+    private String appType;
     private String entryMode;
     @Size(max = 64)
     private String entryKey;
+    @Size(max = 1024)
+    private String entryUrl;
+    @Size(max = 256)
+    private String activeRule;
+    @Size(max = 64)
+    private String appVersion;
+    @Size(max = 128)
+    private String compatibleAs;
+    private String allowedOrigins;
+    @Size(max = 1024)
+    private String healthUrl;
     private String visibility;
 }
