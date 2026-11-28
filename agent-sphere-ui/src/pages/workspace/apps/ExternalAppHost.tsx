@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, ExportOutlined } from '@ant-design/icons';
+﻿import { ArrowLeftOutlined, ExportOutlined } from '@ant-design/icons';
 import { getLocale, history } from '@umijs/max';
 import { Button, Result, Spin, Typography } from 'antd';
 import { loadMicroApp } from 'qiankun';
@@ -42,6 +42,25 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
   const microRef = useRef<ReturnType<typeof loadMicroApp> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+
+  // External apps own their internal scrolling. Suppress the drawer body scrollbar so
+  // the embedded shell can pin its sider/header/composer without a second scrollbar.
+  useEffect(() => {
+    if (app.entryMode === 'IFRAME' || app.entryMode === 'NEW_TAB') return;
+    let node = containerRef.current?.parentElement ?? null;
+    while (node && node !== document.body) {
+      const overflowY = getComputedStyle(node).overflowY;
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        const previous = node.style.overflowY;
+        node.style.overflowY = 'hidden';
+        return () => {
+          node.style.overflowY = previous;
+        };
+      }
+      node = node.parentElement;
+    }
+    return undefined;
+  }, [app.id, app.entryMode]);
 
   useEffect(() => {
     if (app.entryMode === 'IFRAME' || app.entryMode === 'NEW_TAB') {
@@ -171,16 +190,13 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
           <iframe
             title={app.name || app.appKey}
             src={app.entryUrl}
-            style={{ width: '100%', height: 'calc(100vh - 160px)', border: 0 }}
+            style={{ width: '100%', height: 'calc(100vh - 200px)', border: 0 }}
             sandbox="allow-scripts allow-forms allow-popups allow-downloads allow-same-origin"
           />
         ) : null
       ) : (
         <Spin spinning={loading}>
-          <div
-            ref={containerRef}
-            style={{ minHeight: 'calc(100vh - 160px)' }}
-          />
+          <div ref={containerRef} style={{ height: 'calc(100vh - 200px)' }} />
         </Spin>
       )}
     </div>
