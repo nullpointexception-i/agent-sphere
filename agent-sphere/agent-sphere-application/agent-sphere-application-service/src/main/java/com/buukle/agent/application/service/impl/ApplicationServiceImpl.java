@@ -428,10 +428,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         vo.setId(scene.getId());
         vo.setApplicationId(scene.getApplicationId());
         vo.setSceneKey(scene.getSceneKey());
-        vo.setName(scene.getName() != null ? scene.getName() : texts.get(scene.getNameKey()));
+        vo.setName(scene.getName() != null ? scene.getName() : textFor(texts, scene.getNameKey()));
         vo.setNameKey(scene.getNameKey());
         vo.setDescription(scene.getDescription() != null
-                ? scene.getDescription() : texts.get(scene.getDescriptionKey()));
+                ? scene.getDescription() : textFor(texts, scene.getDescriptionKey()));
         vo.setDescriptionKey(scene.getDescriptionKey());
         vo.setTenantId(scene.getTenantId());
         vo.setSceneType(scene.getSceneType());
@@ -448,8 +448,12 @@ public class ApplicationServiceImpl implements ApplicationService {
         return vo;
     }
 
-    private List<String> sceneTextKeys(BizApplicationScene scene) {
-        List<String> keys = new ArrayList<>();
+    /** Resolves an optional i18n key; immutable text maps reject a null lookup. */
+    private static String textFor(Map<String, String> texts, String key) {
+        return StringUtils.hasText(key) ? texts.get(key) : null;
+    }
+
+    private List<String> sceneTextKeys(BizApplicationScene scene) {        List<String> keys = new ArrayList<>();
         if (StringUtils.hasText(scene.getNameKey())) {
             keys.add(scene.getNameKey());
         }

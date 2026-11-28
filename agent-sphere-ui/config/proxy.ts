@@ -18,6 +18,13 @@ export default {
         }
       },
     },
+    // External industry apps are served by their own ingress path in the
+    // cluster; in local development proxy that path to the insight API.
+    '/industry/insight': {
+      target: process.env.INSIGHT_PROXY_TARGET || 'http://localhost:8082',
+      changeOrigin: true,
+      pathRewrite: { '^/industry/insight': '' },
+    },
   },
   test: {
     '/api/': {
