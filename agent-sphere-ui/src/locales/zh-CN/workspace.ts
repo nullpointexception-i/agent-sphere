@@ -410,6 +410,8 @@ export default {
   'workspace.me.defaultModel': '默认模型设置',
   'workspace.me.notSet': '未设置',
   'workspace.me.avatarSettings': '数字分身设置',
+  'workspace.me.localTools': '本地工具',
+  'workspace.me.localToolsDesc': '在本机运行命令行、桌面与媒体工具',
   'workspace.me.avatarSettingsDesc': '在数字分身页管理',
   'workspace.me.admin': 'console',
   'workspace.me.adminDesc': '进入 console',

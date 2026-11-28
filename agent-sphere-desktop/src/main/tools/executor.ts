@@ -1,0 +1,297 @@
+import { mkdir } from 'node:fs/promises';
+import type { SettingsStore } from '../config/settings';
+import { localWorkspaceRoot } from '../config/settings';
+import { logger } from '../logging/logger';
+import type { ApprovalBroker } from '../runtime/approval';
+import type { ApprovalCategory } from '../../shared/types';
+import {
+  shellManifest,
+  SHELL_TOOL_NAME,
+  computerManifest,
+  COMPUTER_TOOL_NAME,
+  videoGenerateManifest,
+  videoEditManifest,
+  ttsManifest,
+  jobManifest,
+  VIDEO_GENERATE_TOOL_NAME,
+  VIDEO_EDIT_TOOL_NAME,
+  TTS_TOOL_NAME,
+  JOB_TOOL_NAME,
+} from './registry';
+import { LocalArtifactRegistry } from './artifacts';
+import { LocalJobRegistry } from './jobs';
+import { LocalRateLimiter } from './rate-limit';
+import { executeShell } from './shell';
+import { executeComputer } from './computer';
+import { executeMedia } from './media';
+import type { ArtifactUploadResult, LocalToolCall, LocalToolContext, LocalToolManifest, LocalToolResult } from './types';
+
+const DEFAULT_ALLOWED_COMMANDS = [
+  'python',
+  'python3',
+  'node',
+  'npm',
+  'git',
+  'ffmpeg',
+  'ffprobe',
+];
+
+const DEFAULT_TIMEOUT_SEC = 60;
+const DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
+const DEFAULT_MAX_CONCURRENT_JOBS = 2;
+
+function fail(call: LocalToolCall, code: string, message: string): LocalToolResult {
+  return {
+    commandId: call.commandId,
+    runId: call.runId,
+    status: 'FAILED',
+    errorCode: code,
+    errorMessage: message,
+  };
+}
+
+export class LocalToolExecutor {
+  private readonly artifacts: LocalArtifactRegistry;
+  private readonly jobs: LocalJobRegistry;
+  private readonly rateLimiter = new LocalRateLimiter();
+  private readonly sessionApprovals = new Set<string>();
+
+  constructor(
+    private readonly deps: {
+      settings: SettingsStore;
+      approvals: ApprovalBroker;
+      uploadArtifact: (
+        base64: string,
+        contentType: string,
+        fileName: string,
+      ) => Promise<ArtifactUploadResult>;
+    },
+  ) {
+    this.jobs = new LocalJobRegistry(
+      () => this.deps.settings.get().localTools.maxConcurrentJobs ?? DEFAULT_MAX_CONCURRENT_JOBS,
+    );
+    this.artifacts = new LocalArtifactRegistry(
+      () => this.workspaceRoot(),
+      () => {
+        const config = this.deps.settings.get().localTools;
+        return {
+          ttlHours: config.artifactTtlHours ?? 168,
+          maxEntries: config.maxArtifacts ?? 200,
+          maxBytes: config.maxArtifactBytes ?? 2 * 1024 * 1024 * 1024,
+        };
+      },
+    );
+  }
+
+  private workspaceRoot(): string {
+    return localWorkspaceRoot(this.deps.settings.get());
+  }
+
+  manifests(): LocalToolManifest[] {
+    const config = this.deps.settings.get().localTools;
+    if (!config?.enabled) {
+      return [];
+    }
+    const tools: LocalToolManifest[] = [];
+    if (config.shellEnabled) {
+      tools.push(shellManifest());
+    }
+    if (config.computerEnabled) {
+      tools.push(computerManifest());
+    }
+    if (config.mediaEnabled) {
+      tools.push(videoGenerateManifest(), videoEditManifest(), ttsManifest(), jobManifest());
+    }
+    return tools;
+  }
+
+  async execute(call: LocalToolCall): Promise<LocalToolResult> {
+    const config = this.deps.settings.get().localTools;
+    if (!config?.enabled) {
+      return fail(call, 'local_tools_disabled', 'local tools are disabled on this runtime');
+    }
+    const workspaceRoot = this.workspaceRoot();
+    const limitPerMinute = config.rateLimitPerMinute ?? DEFAULT_RATE_LIMIT_PER_MINUTE;
+    if (!this.rateLimiter.tryAcquire(call.toolName, limitPerMinute)) {
+      return fail(
+        call,
+        'rate_limited',
+        `${call.toolName} exceeded ${limitPerMinute} calls per minute; retry shortly`,
+      );
+    }
+    try {
+      await mkdir(workspaceRoot, { recursive: true });
+    } catch (error) {
+      logger.warn(`local tool workspace unavailable: ${String(error)}`);
+      return fail(call, 'workspace_unavailable', 'workspace directory is not available');
+    }
+    const context: LocalToolContext = {
+      workspaceRoot,
+      allowedCommands: config.allowedCommands?.length
+        ? config.allowedCommands
+        : DEFAULT_ALLOWED_COMMANDS,
+      allowedApps: config.allowedApps ?? [],
+      timeoutSec: Math.min(
+        config.timeoutSec && config.timeoutSec > 0 ? config.timeoutSec : DEFAULT_TIMEOUT_SEC,
+        call.timeoutSec && call.timeoutSec > 0 ? call.timeoutSec : DEFAULT_TIMEOUT_SEC,
+      ),
+      artifacts: this.artifacts,
+      jobs: this.jobs,
+      ffmpegPath: config.ffmpegPath,
+      ffprobePath: config.ffprobePath,
+      minimaxApiBase: config.minimaxApiBase,
+      minimaxVideoModel: config.minimaxVideoModel,
+      minimaxApiKey: process.env.MINIMAX_API_KEY
+        || this.deps.settings.getSecrets().minimaxApiKey,
+      uploadArtifact: this.deps.uploadArtifact,
+    };
+
+    if (call.toolName === SHELL_TOOL_NAME) {
+      return this.executeShell(call, config, context);
+    }
+    if (call.toolName === COMPUTER_TOOL_NAME) {
+      return this.executeComputer(call, config, context);
+    }
+    if ([VIDEO_GENERATE_TOOL_NAME, VIDEO_EDIT_TOOL_NAME, TTS_TOOL_NAME, JOB_TOOL_NAME]
+      .includes(call.toolName)) {
+      return this.executeMediaTool(call, config, context);
+    }
+    return fail(call, 'local_tool_unknown', `unknown local tool: ${call.toolName}`);
+  }
+
+  private async approved(
+    taskId: number,
+    kind: string,
+    category: ApprovalCategory,
+    title: string,
+    detail: string,
+    command?: string,
+    cwd?: string,
+  ): Promise<boolean> {
+    if (this.sessionApprovals.has(kind)) {
+      return true;
+    }
+    const decision = await this.deps.approvals.request({
+      taskId,
+      kind,
+      category,
+      title,
+      detail,
+      command,
+      cwd,
+    });
+    if (decision === 'decline' || decision === 'cancel') {
+      return false;
+    }
+    if (decision === 'acceptForSession') {
+      this.sessionApprovals.add(kind);
+    }
+    return true;
+  }
+
+  async cancel(runId: number): Promise<boolean> {
+    return this.jobs.cancelByRunId(runId);
+  }
+
+  private async executeShell(
+    call: LocalToolCall,
+    config: NonNullable<ReturnType<SettingsStore['get']>['localTools']>,
+    context: LocalToolContext,
+  ): Promise<LocalToolResult> {
+    if (!config.shellEnabled) {
+      return fail(call, 'local_shell_disabled', 'local shell is disabled on this runtime');
+    }
+    let argv: string[] = [];
+    try {
+      const args = JSON.parse(call.argumentsJson || '{}') as { argv?: unknown };
+      argv = Array.isArray(args.argv)
+        ? args.argv.filter((item): item is string => typeof item === 'string')
+        : [];
+    } catch {
+      return fail(call, 'invalid_arguments', 'arguments must be a JSON object');
+    }
+
+    const approved = await this.approved(
+      call.runId,
+      'local_tool.shell',
+      'shell',
+      'Run a local command',
+      argv.length > 0 ? argv.join(' ') : '(invalid arguments)',
+      argv.join(' '),
+      config.workspaceRoot,
+    );
+    if (!approved) {
+      return fail(call, 'approval_denied', 'local shell command was not approved');
+    }
+    return executeShell(call, context);
+  }
+
+  private async executeComputer(
+    call: LocalToolCall,
+    config: NonNullable<ReturnType<SettingsStore['get']>['localTools']>,
+    context: LocalToolContext,
+  ): Promise<LocalToolResult> {
+    if (!config.computerEnabled) {
+      return fail(call, 'local_computer_disabled', 'local computer is disabled on this runtime');
+    }
+    let action = '';
+    try {
+      const args = JSON.parse(call.argumentsJson || '{}') as { action?: unknown };
+      action = typeof args.action === 'string' ? args.action : '';
+    } catch {
+      return fail(call, 'invalid_arguments', 'arguments must be a JSON object');
+    }
+    const readOnly = ['screenshot', 'observe', 'listWindows', 'activeWindow'].includes(action);
+    const approved = await this.approved(
+      call.runId,
+      `local_tool.computer.${action || 'unknown'}`,
+      readOnly ? 'read' : 'input',
+      readOnly ? 'Observe the local desktop' : `Control the local desktop: ${action}`,
+      action ? `action=${action}` : '(invalid arguments)',
+      undefined,
+      config.workspaceRoot,
+    );
+    if (!approved) {
+      return fail(call, 'approval_denied', 'local computer action was not approved');
+    }
+    return executeComputer(call, context);
+  }
+
+  private async executeMediaTool(
+    call: LocalToolCall,
+    config: NonNullable<ReturnType<SettingsStore['get']>['localTools']>,
+    context: LocalToolContext,
+  ): Promise<LocalToolResult> {
+    if (!config.mediaEnabled) {
+      return fail(call, 'local_media_disabled', 'local media tools are disabled on this runtime');
+    }
+    let action = '';
+    try {
+      const args = JSON.parse(call.argumentsJson || '{}') as {
+        action?: unknown;
+        operation?: unknown;
+      };
+      action = typeof args.operation === 'string'
+        ? args.operation
+        : typeof args.action === 'string' ? args.action : '';
+    } catch {
+      return fail(call, 'invalid_arguments', 'arguments must be a JSON object');
+    }
+    const readOnly = call.toolName === VIDEO_EDIT_TOOL_NAME
+      ? action === 'probe'
+      : call.toolName === JOB_TOOL_NAME && action !== 'cancel';
+    const approved = await this.approved(
+      call.runId,
+      `local_tool.${call.toolName}.${action || 'run'}`,
+      readOnly ? 'read' : 'input',
+      readOnly ? 'Inspect local media' : `Run local media: ${call.toolName}`,
+      action ? `action=${action}` : call.toolName,
+      undefined,
+      config.workspaceRoot,
+    );
+    if (!approved) {
+      return fail(call, 'approval_denied', 'local media action was not approved');
+    }
+    return executeMedia(call, context);
+  }
+}

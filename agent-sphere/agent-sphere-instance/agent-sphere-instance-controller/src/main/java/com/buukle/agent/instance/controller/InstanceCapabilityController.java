@@ -16,6 +16,9 @@ import com.buukle.agent.capability.skill.spi.CapabilitySkillSpi;
 import com.buukle.agent.capability.skill.spi.SkillHubSpi;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.annotation.RequirePermission;
+import com.buukle.agent.common.localtool.LocalToolCatalogSpi;
+import com.buukle.agent.common.localtool.LocalToolConstants;
+import com.buukle.agent.common.localtool.LocalToolVO;
 import com.buukle.agent.common.util.BaseController;
 import com.buukle.agent.instance.dtvo.dto.BatchCreateInstanceCapabilityDTO;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceCapabilityDTO;
@@ -45,6 +48,7 @@ public class InstanceCapabilityController extends BaseController {
     private final SkillHubSpi skillHubSpi;
     private final CapabilityCliSpi capabilityCliSpi;
     private final CapabilityBuiltinSpi capabilityBuiltinSpi;
+    private final LocalToolCatalogSpi localToolCatalogSpi;
 
     @GetMapping
     public ResponseEntity<?> list(@RequestParam Long instanceId) {
@@ -121,6 +125,20 @@ public class InstanceCapabilityController extends BaseController {
                 case "skill" -> skillNames.get(c.getCapabilityId());
                 case "skill_hub" -> hubNames.get(c.getCapabilityId());
                 case "cli" -> cliNames.get(c.getCapabilityId());
+                case "local_tool" -> {
+                    LocalToolVO local = localToolCatalogSpi.getTool(c.getCapabilityId());
+                    if (local != null) {
+                        vo.setDisplayNameCn(local.getDisplayName());
+                        vo.setDisplayNameEn(local.getDisplayName());
+                        vo.setDescription(local.getDescription());
+                        vo.setAccessMode(LocalToolConstants.RISK_READ.equals(local.getRisk())
+                                ? "READ" : "WRITE");
+                        vo.setSecurityLevel(LocalToolConstants.RISK_CRITICAL.equals(local.getRisk())
+                                ? "L2" : "L1");
+                        vo.setApprovalScope("SESSION");
+                    }
+                    yield local != null ? local.getName() : null;
+                }
                 case "builtin" -> {
                     BuiltinToolVO b = builtinMap.get(c.getCapabilityId());
                     if (b != null) {

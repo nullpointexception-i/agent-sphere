@@ -23,5 +23,8 @@ public final class FileStoreBizKeys {
     /** Requirement comment attachment. */
     public static final String REQUIREMENT_COMMENT_ATTACHMENT = "requirement-comment-attachment";
 
+    /** Desktop local-tool artifact (screenshots first; video/audio later via object storage). */
+    public static final String LOCAL_TOOL_ARTIFACT = "local-tool-artifact";
+
     private FileStoreBizKeys() {}
 }

@@ -10,6 +10,8 @@ export interface DesktopSecrets {
   deviceToken?: string;
   /** Device token per normalized server origin. */
   deviceTokens?: Record<string, string>;
+  /** Optional MiniMax API key used by local media tools. */
+  minimaxApiKey?: string;
 }
 
 export const DEFAULT_SERVER_URL =
@@ -40,6 +42,15 @@ export function pushRecentServer(
   );
 }
 
+/**
+ * Local videos, audio and screenshots live here. The cloud never stores these
+ * files, only an opaque artifact reference.
+ */
+export function localWorkspaceRoot(settings: DesktopSettings): string {
+  const configured = settings.localTools?.workspaceRoot?.trim();
+  return configured ? configured : path.join(paths.userData(), 'workspace');
+}
+
 function defaultSettings(): DesktopSettings {
   return {
     serverUrl: DEFAULT_SERVER_URL,
@@ -59,6 +70,18 @@ function defaultSettings(): DesktopSettings {
       network: false,
       fileWrite: false,
       shell: false,
+    },
+    localTools: {
+      enabled: false,
+      shellEnabled: false,
+      computerEnabled: false,
+      mediaEnabled: false,
+      allowedApps: [],
+      artifactTtlHours: 168,
+      maxArtifacts: 200,
+      maxArtifactBytes: 2 * 1024 * 1024 * 1024,
+      rateLimitPerMinute: 60,
+      maxConcurrentJobs: 2,
     },
     telemetryEnabled: false,
   };
@@ -89,6 +112,10 @@ export class SettingsStore {
         autoApprove: {
           ...defaults.autoApprove,
           ...(raw.autoApprove ?? {}),
+        },
+        localTools: {
+          ...defaults.localTools,
+          ...(raw.localTools ?? {}),
         },
       };
     } catch {
@@ -206,6 +233,10 @@ export class SettingsStore {
       autoApprove: {
         ...this.settings.autoApprove,
         ...(patch.autoApprove ?? {}),
+      },
+      localTools: {
+        ...this.settings.localTools,
+        ...(patch.localTools ?? {}),
       },
     };
     if (patch.serverUrl) {

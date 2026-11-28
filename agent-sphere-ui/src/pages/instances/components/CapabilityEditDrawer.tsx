@@ -1,6 +1,16 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
-import { App, Button, Drawer, Modal, Space, Table, Tabs, Tag } from 'antd';
+import {
+  App,
+  Button,
+  Drawer,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+} from 'antd';
 import { useEffect, useState } from 'react';
 import { agentApi } from '@/services/agentSphere/api';
 import CapabilityPicker from './CapabilityPicker';
@@ -41,6 +51,10 @@ export default function CapabilityEditDrawer({
   const [addingType, setAddingType] = useState<string | null>(null);
   const [allBuiltin, setAllBuiltin] = useState<any[]>([]);
   const [toRemoveIds, setToRemoveIds] = useState<Set<number>>(new Set());
+  const [localRuntimes, setLocalRuntimes] = useState<any[]>([]);
+  const [localRuntimeId, setLocalRuntimeId] = useState<number | undefined>();
+  const [localTools, setLocalTools] = useState<any[]>([]);
+  const [localToolsLoading, setLocalToolsLoading] = useState(false);
   const recordId = record?.id;
 
   useEffect(() => {
@@ -57,6 +71,37 @@ export default function CapabilityEditDrawer({
       .then(setAllBuiltin)
       .catch(() => setAllBuiltin([]));
   }, [open, recordId]);
+
+  useEffect(() => {
+    if (addingType !== 'local_tool') return;
+    agentApi.localRuntimes
+      .list()
+      .then((rows) => setLocalRuntimes(Array.isArray(rows) ? rows : []))
+      .catch(() => setLocalRuntimes([]));
+  }, [addingType]);
+
+  useEffect(() => {
+    if (!localRuntimeId) {
+      setLocalTools([]);
+      return;
+    }
+    let active = true;
+    setLocalToolsLoading(true);
+    agentApi.localTools
+      .list(localRuntimeId)
+      .then((rows) => {
+        if (active) setLocalTools(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (active) setLocalTools([]);
+      })
+      .finally(() => {
+        if (active) setLocalToolsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [localRuntimeId]);
 
   const save = async () => {
     for (const id of toRemoveIds) {
@@ -88,9 +133,18 @@ export default function CapabilityEditDrawer({
     }),
     cli: 'CLI',
     builtin: intl.formatMessage({ id: 'menu.capabilities.builtin' }),
+    local_tool: intl.formatMessage({ id: 'desktop.localTools.title' }),
   };
 
-  const capTypes = ['mcp', 'mcp_hub', 'skill', 'skill_hub', 'cli', 'builtin'];
+  const capTypes = [
+    'mcp',
+    'mcp_hub',
+    'skill',
+    'skill_hub',
+    'cli',
+    'builtin',
+    'local_tool',
+  ];
 
   const fetchMap: Record<string, (params: any) => Promise<any>> = {
     mcp: (p) => agentApi.mcp.list(p),
@@ -146,6 +200,27 @@ export default function CapabilityEditDrawer({
     } else {
       setAddCaps((prev) => [...prev, { id, capabilityType: 'builtin' }]);
     }
+  };
+
+  const toggleLocalTool = (tool: any) => {
+    if (
+      addCaps.some((c) => c.capabilityType === 'local_tool' && c.id === tool.id)
+    ) {
+      setAddCaps((prev) =>
+        prev.filter(
+          (c) => !(c.capabilityType === 'local_tool' && c.id === tool.id),
+        ),
+      );
+      return;
+    }
+    setAddCaps((prev) => [
+      ...prev,
+      {
+        id: tool.id,
+        name: tool.displayName || tool.name,
+        capabilityType: 'local_tool',
+      },
+    ]);
   };
 
   const bindName = (cap: any) => {
@@ -491,6 +566,112 @@ export default function CapabilityEditDrawer({
             </Modal>
           );
         })()}
+      {addingType === 'local_tool' && (
+        <Modal
+          title={`${intl.formatMessage({ id: 'pages.instances.addCapability', defaultMessage: 'Add' })} - ${capTypeLabel.local_tool}`}
+          open
+          footer={null}
+          onCancel={() => setAddingType(null)}
+          width={820}
+        >
+          <Space direction="vertical" style={{ width: '100%' }} size={12}>
+            <Select
+              style={{ width: '100%' }}
+              placeholder={intl.formatMessage({
+                id: 'pages.instances.pickLocalRuntime',
+                defaultMessage: 'Select a desktop runtime',
+              })}
+              value={localRuntimeId}
+              onChange={setLocalRuntimeId}
+              options={localRuntimes.map((runtime: any) => ({
+                value: runtime.id,
+                label: `${runtime.name || `#${runtime.id}`} · ${
+                  runtime.online
+                    ? intl.formatMessage({
+                        id: 'pages.instances.runtimeOnline',
+                        defaultMessage: 'online',
+                      })
+                    : intl.formatMessage({
+                        id: 'pages.instances.runtimeOffline',
+                        defaultMessage: 'offline',
+                      })
+                }`,
+              }))}
+            />
+            <Table
+              rowKey="id"
+              size="small"
+              loading={localToolsLoading}
+              dataSource={localTools}
+              pagination={false}
+              locale={{
+                emptyText: intl.formatMessage({ id: 'pages.table.empty' }),
+              }}
+              columns={[
+                {
+                  title: intl.formatMessage({ id: 'pages.table.name' }),
+                  dataIndex: 'displayName',
+                  ellipsis: true,
+                  render: (_: any, tool: any) => (
+                    <Space size={4}>
+                      <span>{tool.displayName || tool.name}</span>
+                      <Tag>{tool.name}</Tag>
+                    </Space>
+                  ),
+                },
+                {
+                  title: intl.formatMessage({
+                    id: 'pages.table.description',
+                  }),
+                  dataIndex: 'description',
+                  ellipsis: true,
+                },
+                {
+                  title: intl.formatMessage({
+                    id: 'pages.instances.localToolRisk',
+                    defaultMessage: 'Risk',
+                  }),
+                  dataIndex: 'risk',
+                  width: 90,
+                },
+                {
+                  title: '',
+                  width: 90,
+                  render: (_: any, tool: any) => {
+                    const isBound = boundCaps.some(
+                      (c) =>
+                        c.capabilityType === 'local_tool' &&
+                        c.capabilityId === tool.id,
+                    );
+                    const isAdded = addCaps.some(
+                      (c) =>
+                        c.capabilityType === 'local_tool' && c.id === tool.id,
+                    );
+                    return (
+                      <Button
+                        size="small"
+                        disabled={isBound || isAdded}
+                        type={isAdded ? 'primary' : 'default'}
+                        onClick={() => toggleLocalTool(tool)}
+                      >
+                        {isBound || isAdded
+                          ? intl.formatMessage({
+                              id: 'pages.instances.selected',
+                              defaultMessage: 'Selected',
+                            })
+                          : intl.formatMessage({
+                              id: 'pages.instances.select',
+                              defaultMessage: 'Select',
+                            })}
+                      </Button>
+                    );
+                  },
+                },
+              ]}
+            />
+          </Space>
+        </Modal>
+      )}
     </>
   );
 }

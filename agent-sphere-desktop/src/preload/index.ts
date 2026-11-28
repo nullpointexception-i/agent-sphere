@@ -27,6 +27,13 @@ const bridge: DesktopBridge = {
     update: (patch: Partial<DesktopSettings>) =>
       ipcRenderer.invoke(IPC.settingsUpdate, patch),
     test: (serverUrl: string) => ipcRenderer.invoke(IPC.settingsTest, serverUrl),
+    pickDirectory: () => ipcRenderer.invoke(IPC.settingsPickDirectory),
+  },
+  localTools: {
+    openWorkspace: () => ipcRenderer.invoke(IPC.localToolsOpenWorkspace),
+    secrets: () => ipcRenderer.invoke(IPC.localToolsSecrets),
+    setMinimaxApiKey: (key: string | null) =>
+      ipcRenderer.invoke(IPC.localToolsSetMinimaxKey, key),
   },
   runtime: {
     status: () => ipcRenderer.invoke(IPC.runtimeStatus),

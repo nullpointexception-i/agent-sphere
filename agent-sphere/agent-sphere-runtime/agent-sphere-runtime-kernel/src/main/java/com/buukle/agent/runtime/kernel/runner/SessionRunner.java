@@ -101,6 +101,8 @@ public class SessionRunner {
     private static final Duration CONTEXT_TTL = Duration.ofMinutes(30);
     /** Maximum number of attachments (images) injected into a single user message. */
     private static final int MAX_USER_ATTACHMENTS = 4;
+    private static final String LOCAL_COMPUTER_TOOL =
+            InstanceCapabilityEnum.LLM_PREFIX_LOCAL + "computer";
     /** Placeholder marker for the Redis cancel RSet (the RSet is used as a boolean flag; contains/add both use this value). */
     private static final Object CANCEL_MARKER = Boolean.TRUE;
     private final AgentRuntimeProperties properties;
@@ -679,7 +681,8 @@ public class SessionRunner {
 
         // Append all tool result messages first, then inject screenshot observations uniformly.
         for (TurnToolCall tc : turn.toolCalls()) {
-            if (tc.name().equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.CHROME.getId())) {
+            if (tc.name().equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.CHROME.getId())
+                    || tc.name().equals(LOCAL_COMPUTER_TOOL)) {
                 injectScreenshotObservation(sessionId, currentRunId, messages,
                         results.getOrDefault(tc.id(), RunnerConstants.JSON_ERROR_TOOL_LOST));
             }

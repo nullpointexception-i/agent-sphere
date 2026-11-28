@@ -58,6 +58,7 @@ export interface RuntimeInfo {
 export interface StreamEvent {
   type?: string;
   taskId?: number;
+  payload?: unknown;
   [key: string]: unknown;
 }
 

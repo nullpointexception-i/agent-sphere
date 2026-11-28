@@ -915,4 +915,17 @@ export const agentApi = {
         method: 'DELETE',
       }),
   },
+
+  localRuntimes: {
+    list: () => request<any[]>(`${BASE}/local-runtimes`),
+  },
+
+  localTools: {
+    list: (runtimeId: number) =>
+      request<any[]>(`${BASE}/local-tools`, { params: { runtimeId } }),
+    runs: (params: { sessionId?: number; runtimeId?: number }) =>
+      request<any[]>(`${BASE}/local-tool-runs`, { params }),
+    cancelRun: (id: number) =>
+      request<void>(`${BASE}/local-tool-runs/${id}/cancel`, { method: 'POST' }),
+  },
 };

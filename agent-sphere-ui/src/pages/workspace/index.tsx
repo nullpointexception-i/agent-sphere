@@ -6,6 +6,7 @@ import {
   CloseOutlined,
   CloudServerOutlined,
   ContactsOutlined,
+  DesktopOutlined,
   FileTextOutlined,
   GlobalOutlined,
   HomeOutlined,
@@ -45,6 +46,7 @@ import {
   Typography,
 } from 'antd';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { LocalToolsSettingsModal } from '@/components/LocalToolsSettings';
 import { ServerSettingsModal } from '@/components/ServerSettings';
 import { API_PATHS } from '@/constants/endpoints';
 import { STATUS } from '@/constants/status';
@@ -1935,6 +1937,7 @@ function MeTab({ me, onOpenAvatars }: { me: any; onOpenAvatars: () => void }) {
   const [savingKey, setSavingKey] = useState(false);
   const [modelModalOpen, setModelModalOpen] = useState(false);
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
+  const [localToolsOpen, setLocalToolsOpen] = useState(false);
   const [defaultRouteId, setDefaultRouteId] = useState<number | undefined>();
   const [defaultRoute, setDefaultRoute] = useState<any>(null);
 
@@ -2137,6 +2140,27 @@ function MeTab({ me, onOpenAvatars }: { me: any; onOpenAvatars: () => void }) {
               <span className={styles.sectionMore}>›</span>
             </div>
           ) : null}
+          {isDesktop() ? (
+            <div
+              className={styles.menuRow}
+              onClick={() => setLocalToolsOpen(true)}
+            >
+              <div className={styles.menuIcon}>
+                <DesktopOutlined />
+              </div>
+              <div className={styles.menuBody}>
+                <div className={styles.menuTitle}>
+                  {tw('me.localTools', 'Local tools')}
+                </div>
+                <div className={styles.menuDesc}>
+                  {tw(
+                    'me.localToolsDesc',
+                    'Run shell, desktop and media tools on this computer',
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
           <div
             className={styles.menuRow}
             onClick={() => {
@@ -2233,6 +2257,11 @@ function MeTab({ me, onOpenAvatars }: { me: any; onOpenAvatars: () => void }) {
       <ServerSettingsModal
         open={serverSettingsOpen}
         onClose={() => setServerSettingsOpen(false)}
+      />
+
+      <LocalToolsSettingsModal
+        open={localToolsOpen}
+        onClose={() => setLocalToolsOpen(false)}
       />
     </div>
   );

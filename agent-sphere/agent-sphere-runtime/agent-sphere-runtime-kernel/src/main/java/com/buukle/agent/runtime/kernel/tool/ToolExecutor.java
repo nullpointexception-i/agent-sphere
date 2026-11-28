@@ -4,6 +4,9 @@ import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
 import com.buukle.agent.capability.builtin.spi.CapabilityBuiltinSpi;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
+import com.buukle.agent.common.localtool.LocalToolConstants;
+import com.buukle.agent.common.localtool.LocalToolExecutionRequest;
+import com.buukle.agent.common.localtool.LocalToolExecutionSpi;
 import com.buukle.agent.instance.dtvo.dto.TodowriteResultDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionTodoVO;
 import com.buukle.agent.instance.spi.ClarificationSpi;
@@ -68,6 +71,10 @@ public class ToolExecutor {
     /** Source of task-level MCP credentials. */
     private final TaskMcpCredentialStore taskMcpCredentialStore;
 
+    /** Optional: desktop local tools are only present when a runtime is configured. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LocalToolExecutionSpi localToolExecutionSpi;
+
     /** Main-loop tool entry point: executes with the root context (the main agent has no parent restriction). */
     public String execute(TurnToolCall tc, Long sessionId, Long runId, List<RuntimeTool> tools) {
         return execute(tc, SubRunExecutionContext.root(sessionId, runId, null), tools);
@@ -130,6 +137,22 @@ public class ToolExecutor {
                     return mcpSpis.get(0).executeHubTool(hubId, nativeToolName, args, taskMcpCredential);
                 }
                 return mcpSpis.get(0).executeTool(serverUrl, nativeToolName, args, taskMcpCredential);
+            }
+            if (CAPABILITY_TYPE_LOCAL_TOOL.equals(type) && localToolExecutionSpi != null) {
+                Long runtimeId = binding == null ? null
+                        : asLong(binding.get(LocalToolConstants.BINDING_RUNTIME_ID));
+                String toolName = binding == null ? null
+                        : (String) binding.get(LocalToolConstants.BINDING_TOOL_NAME);
+                return localToolExecutionSpi.execute(LocalToolExecutionRequest.builder()
+                        .sessionId(sessionId)
+                        .runId(runId)
+                        .callId(tc.id())
+                        .toolId(tool.getCapabilityId())
+                        .runtimeId(runtimeId)
+                        .toolName(toolName)
+                        .argumentsJson(args)
+                        .runMode(runMode)
+                        .build());
             }
             if (CAPABILITY_TYPE_BUILTIN.equals(type) && ChatClarification.CLARIFICATION_TOOL_NAME.equals(tc.name())) {
                 try {
@@ -300,6 +323,20 @@ public class ToolExecutor {
         if (toolName == null || tools == null || tools.isEmpty()) return false;
         if (!SubAgentConstants.DELEGATE_TOOL.equals(toolName)) return false;
         return tools.stream().anyMatch(t -> toolName.equals(t.getLlmToolName()));
+    }
+
+    private static Long asLong(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text) {
+            try {
+                return Long.parseLong(text);
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private void persistTodosFromResult(Long sessionId, Long runId, String resultJson) {

@@ -1,4 +1,5 @@
 import type { SettingsStore } from '../config/settings';
+import type { ArtifactUploadResult, LocalToolManifest, LocalToolResult } from '../tools/types';
 import type {
   HeartbeatRequest,
   LocalTaskPayload,
@@ -73,6 +74,31 @@ export class LocalApiClient {
       method: 'POST',
       body: JSON.stringify(body),
     }, 10_000);
+  }
+
+  registerTools(tools: LocalToolManifest[]): Promise<LocalToolManifest[]> {
+    return this.request<LocalToolManifest[]>('/local-runtimes/me/tools', {
+      method: 'PUT',
+      body: JSON.stringify(tools),
+    }, 15_000);
+  }
+
+  toolCallback(result: LocalToolResult): Promise<void> {
+    return this.request<void>('/local-runtimes/me/tools/callback', {
+      method: 'POST',
+      body: JSON.stringify(result),
+    }, 15_000);
+  }
+
+  uploadArtifact(
+    base64: string,
+    contentType: string,
+    fileName: string,
+  ): Promise<ArtifactUploadResult> {
+    return this.request<ArtifactUploadResult>('/local-runtimes/me/artifacts', {
+      method: 'POST',
+      body: JSON.stringify({ base64, contentType, fileName }),
+    }, 60_000);
   }
 
   listTasks(statuses: string[]): Promise<LocalTaskSummary[]> {

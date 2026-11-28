@@ -1,6 +1,7 @@
 package com.buukle.agent.superagent.controller;
 
 import com.buukle.agent.common.constant.ApiPrefix;
+import com.buukle.agent.common.localtool.LocalToolManifest;
 import com.buukle.agent.common.util.BaseController;
 import com.buukle.agent.superagent.dtvo.dto.LocalRuntimeHeartbeatDTO;
 import com.buukle.agent.superagent.dtvo.dto.LocalTaskChunkDTO;
@@ -10,6 +11,7 @@ import com.buukle.agent.superagent.service.LocalRuntimeAuthInterceptor;
 import com.buukle.agent.superagent.service.LocalRuntimeService;
 import com.buukle.agent.superagent.service.LocalRuntimeStreamService;
 import com.buukle.agent.superagent.service.LocalTaskService;
+import com.buukle.agent.superagent.service.LocalToolRegistryService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,6 +38,7 @@ public class LocalRuntimeDeviceController extends BaseController {
     private final LocalRuntimeService localRuntimeService;
     private final LocalTaskService localTaskService;
     private final LocalRuntimeStreamService streamService;
+    private final LocalToolRegistryService localToolRegistryService;
 
     @GetMapping
     public ResponseEntity<?> me(
@@ -56,6 +60,19 @@ public class LocalRuntimeDeviceController extends BaseController {
         response.setHeader("Cache-Control", "no-cache, no-transform");
         response.setHeader("X-Accel-Buffering", "no");
         return streamService.register(runtimeId);
+    }
+
+    @PutMapping("/tools")
+    public ResponseEntity<?> registerTools(
+            @RequestAttribute(LocalRuntimeAuthInterceptor.RUNTIME_ATTR) Long runtimeId,
+            @RequestBody List<LocalToolManifest> manifests) {
+        return ok(localToolRegistryService.register(runtimeId, manifests));
+    }
+
+    @GetMapping("/tools")
+    public ResponseEntity<?> tools(
+            @RequestAttribute(LocalRuntimeAuthInterceptor.RUNTIME_ATTR) Long runtimeId) {
+        return ok(localToolRegistryService.listByRuntime(runtimeId));
     }
 
     @GetMapping("/tasks")

@@ -436,6 +436,9 @@ export default {
   'workspace.me.defaultModel': 'Default model',
   'workspace.me.notSet': 'Not set',
   'workspace.me.avatarSettings': 'Avatar settings',
+  'workspace.me.localTools': 'Local tools',
+  'workspace.me.localToolsDesc':
+    'Run shell, desktop and media tools on this computer',
   'workspace.me.avatarSettingsDesc': 'Manage on the avatars page',
   'workspace.me.admin': 'console',
   'workspace.me.adminDesc': 'Open console',

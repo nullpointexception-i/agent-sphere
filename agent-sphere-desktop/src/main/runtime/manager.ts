@@ -8,10 +8,13 @@ import type {
 import type { SettingsStore } from '../config/settings';
 import type { ProfileStore } from '../config/profiles';
 import type { LocalApiClient } from '../api/client';
+import type { StreamEvent } from '../api/contracts';
 import type { DriverRegistry } from './drivers/registry';
 import type { ApprovalBroker } from './approval';
 import { TaskRunner } from './runner';
 import { TaskScheduler } from './queue';
+import { LocalToolExecutor } from '../tools/executor';
+import type { LocalToolCall, LocalToolResult } from '../tools/types';
 import { logger } from '../logging/logger';
 
 function delay(ms: number): Promise<void> {
@@ -28,6 +31,7 @@ export class RuntimeManager {
   private readonly tasks = new Map<number, TaskView>();
   private readonly runner: TaskRunner;
   private readonly scheduler: TaskScheduler;
+  private readonly localTools: LocalToolExecutor;
   private heartbeatTimer?: NodeJS.Timeout;
   private pollTimer?: NodeJS.Timeout;
   private streamController?: AbortController;
@@ -56,6 +60,12 @@ export class RuntimeManager {
       () => this.deps.settings.get().maxConcurrentTasks,
       (item) => this.runner.run(item),
     );
+    this.localTools = new LocalToolExecutor({
+      settings: deps.settings,
+      approvals: deps.approvals,
+      uploadArtifact: (base64, contentType, fileName) =>
+        this.deps.api.uploadArtifact(base64, contentType, fileName),
+    });
   }
 
   async start(): Promise<void> {
@@ -130,6 +140,11 @@ export class RuntimeManager {
     return statuses;
   }
 
+  /** Re-publish manifests after the local-tool settings changed. */
+  async syncLocalTools(): Promise<void> {
+    await this.registerLocalTools();
+  }
+
   private async connect(): Promise<void> {
     if (!this.started) return;
     this.setStatus('CONNECTING', 'Connecting to AgentSphere');
@@ -140,6 +155,7 @@ export class RuntimeManager {
       this.setStatus('ONLINE');
       this.startHeartbeat();
       this.startStream();
+      void this.registerLocalTools();
       void this.catchUp();
       void this.detectDrivers();
     } catch (error) {
@@ -229,11 +245,64 @@ export class RuntimeManager {
     }
   }
 
-  private onStreamEvent(event: { type?: string; taskId?: number }): void {
+  private onStreamEvent(event: StreamEvent): void {
+    if (event.type === 'local_tool_call') {
+      void this.handleLocalToolCall(event);
+      return;
+    }
+    if (event.type === 'local_tool_cancel') {
+      void this.handleLocalToolCancel(event);
+      return;
+    }
     if (event.type !== 'task_ready') return;
     const taskId = Number(event.taskId);
     if (!Number.isFinite(taskId)) return;
     void this.acceptTask(taskId);
+  }
+
+  private async handleLocalToolCancel(event: StreamEvent): Promise<void> {
+    const payload = event.payload as { runId?: unknown } | undefined;
+    const runId = Number(payload?.runId);
+    if (!Number.isFinite(runId)) {
+      logger.warn('ignoring malformed local_tool_cancel');
+      return;
+    }
+    await this.localTools.cancel(runId);
+  }
+
+  private async registerLocalTools(): Promise<void> {
+    const tools = this.localTools.manifests();
+    try {
+      await this.deps.api.registerTools(tools);
+      logger.info(`local tools registered: ${tools.map((tool) => tool.name).join(',') || 'none'}`);
+    } catch (error) {
+      logger.warn(`local tool registration failed: ${String(error)}`);
+    }
+  }
+
+  private async handleLocalToolCall(event: StreamEvent): Promise<void> {
+    const call = event.payload as LocalToolCall | undefined;
+    if (!call?.commandId || typeof call.runId !== 'number') {
+      logger.warn('ignoring malformed local_tool_call');
+      return;
+    }
+    let result: LocalToolResult;
+    try {
+      result = await this.localTools.execute(call);
+    } catch (error) {
+      result = {
+        commandId: call.commandId,
+        runId: call.runId,
+        status: 'FAILED',
+        errorCode: 'local_tool_error',
+        errorMessage: String(error),
+      };
+    }
+    try {
+      await this.deps.api.toolCallback(result);
+    } catch (error) {
+      logger.warn(`local tool callback failed: ${String(error)}`);
+    }
   }
 
   private async acceptTask(taskId: number): Promise<void> {

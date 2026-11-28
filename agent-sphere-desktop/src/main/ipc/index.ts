@@ -1,4 +1,5 @@
-import { app, dialog, ipcMain } from 'electron';
+import { mkdir } from 'node:fs/promises';
+import { app, dialog, ipcMain, shell } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import type {
@@ -8,15 +9,37 @@ import type {
   ConnectionTestResult,
   DesktopInfo,
   DesktopSettings,
+  LocalToolSecretsStatus,
   RuntimeConfigureInput,
 } from '../../shared/types';
-import { normalizeServerUrl } from '../config/settings';
+import { localWorkspaceRoot, normalizeServerUrl } from '../config/settings';
 import type { SettingsStore } from '../config/settings';
 import type { ProfileStore } from '../config/profiles';
 import type { DriverRegistry } from '../runtime/drivers/registry';
 import type { RuntimeManager } from '../runtime/manager';
 import type { ApprovalBroker } from '../runtime/approval';
 import { IPC } from './channels';
+
+const localToolsPatchSchema = z.object({
+  enabled: z.boolean().optional(),
+  shellEnabled: z.boolean().optional(),
+  computerEnabled: z.boolean().optional(),
+  mediaEnabled: z.boolean().optional(),
+  workspaceRoot: z.string().max(1_024).optional(),
+  allowedCommands: z.array(z.string().min(1).max(64)).max(100).optional(),
+  allowedApps: z.array(z.string().min(1).max(260)).max(100).optional(),
+  timeoutSec: z.number().int().min(1).max(300).optional(),
+  ffmpegPath: z.string().max(1_024).optional(),
+  ffprobePath: z.string().max(1_024).optional(),
+  minimaxApiBase: z.string().max(1_024).optional(),
+  minimaxVideoModel: z.string().max(128).optional(),
+  minimaxVoice: z.string().max(128).optional(),
+  artifactTtlHours: z.number().int().min(1).max(8_760).optional(),
+  maxArtifacts: z.number().int().min(1).max(5_000).optional(),
+  maxArtifactBytes: z.number().int().min(1_048_576).max(1_099_511_627_776).optional(),
+  rateLimitPerMinute: z.number().int().min(1).max(600).optional(),
+  maxConcurrentJobs: z.number().int().min(1).max(8).optional(),
+});
 
 const settingsPatchSchema = z.object({
   serverUrl: z.string().min(1).optional(),
@@ -38,6 +61,7 @@ const settingsPatchSchema = z.object({
     .optional(),
   telemetryEnabled: z.boolean().optional(),
   codexPath: z.string().optional(),
+  localTools: localToolsPatchSchema.optional(),
 });
 
 const configureSchema = z.object({
@@ -49,6 +73,7 @@ const configureSchema = z.object({
 
 const CONNECTIVITY_TIMEOUT_MS = 5_000;
 const HEALTH_PATH = '/actuator/health';
+const minimaxKeySchema = z.union([z.string().max(256), z.null()]);
 
 /** Probe the server from the main process: app:// pages cannot call plain http directly. */
 async function testConnection(raw: unknown): Promise<ConnectionTestResult> {
@@ -88,6 +113,22 @@ const approvalSchema = z.object({
   decision: z.enum(['accept', 'acceptForSession', 'decline', 'cancel']),
 });
 
+async function pickDirectory(window: () => BrowserWindow | null): Promise<string | null> {
+  const parent = window();
+  try {
+    const result = parent
+      ? await dialog.showOpenDialog(parent, { properties: ['openDirectory'] })
+      : await dialog.showOpenDialog({ properties: ['openDirectory'] });
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  } catch {
+    return null;
+  }
+}
+
+function secretStatus(settings: SettingsStore): LocalToolSecretsStatus {
+  return { minimaxApiKey: Boolean(settings.getSecrets().minimaxApiKey) };
+}
+
 export interface IpcDependencies {
   settings: SettingsStore;
   profiles: ProfileStore;
@@ -117,6 +158,9 @@ export function registerIpc(deps: IpcDependencies): void {
     const before = deps.settings.get();
     const next = await deps.settings.update(patch);
     applyLoginItem(next);
+    if (patch.localTools) {
+      await deps.runtime.syncLocalTools();
+    }
     if (before.serverUrl !== next.serverUrl || before.webOrigin !== next.webOrigin) {
       await deps.runtime.restart();
       deps.reloadWindow();
@@ -125,6 +169,8 @@ export function registerIpc(deps: IpcDependencies): void {
   });
 
   ipcMain.handle(IPC.settingsTest, (_event, raw: unknown) => testConnection(raw));
+
+  ipcMain.handle(IPC.settingsPickDirectory, () => pickDirectory(deps.window));
 
   ipcMain.handle(IPC.runtimeStatus, () => deps.runtime.getStatus());
 
@@ -157,17 +203,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const id = z.number().int().positive().parse(agentId);
     return deps.profiles.remove(id);
   });
-  ipcMain.handle(IPC.profilesPickWorkspace, async () => {
-    const parent = deps.window();
-    try {
-      const result = parent
-        ? await dialog.showOpenDialog(parent, { properties: ['openDirectory'] })
-        : await dialog.showOpenDialog({ properties: ['openDirectory'] });
-      return result.canceled ? null : (result.filePaths[0] ?? null);
-    } catch {
-      return null;
-    }
-  });
+  ipcMain.handle(IPC.profilesPickWorkspace, () => pickDirectory(deps.window));
 
   ipcMain.handle(IPC.tasksList, () => deps.runtime.listTasks());
   ipcMain.handle(IPC.taskCancel, async (_event, taskId: unknown) => {
@@ -182,6 +218,23 @@ export function registerIpc(deps: IpcDependencies): void {
       decision: ApprovalDecision;
     };
     deps.approvals.respond(parsed.id, parsed.decision);
+  });
+
+  ipcMain.handle(IPC.localToolsOpenWorkspace, async () => {
+    const root = localWorkspaceRoot(deps.settings.get());
+    await mkdir(root, { recursive: true });
+    await shell.openPath(root);
+    return root;
+  });
+
+  ipcMain.handle(IPC.localToolsSecrets, () => secretStatus(deps.settings));
+
+  ipcMain.handle(IPC.localToolsSetMinimaxKey, async (_event, raw: unknown) => {
+    const key = minimaxKeySchema.parse(raw);
+    await deps.settings.updateSecrets({
+      minimaxApiKey: key && key.trim() ? key.trim() : undefined,
+    });
+    return secretStatus(deps.settings);
   });
 
   ipcMain.handle(IPC.logsOpen, () => deps.openLogs());

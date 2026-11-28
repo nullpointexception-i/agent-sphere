@@ -21,6 +21,11 @@ import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.constant.CompletionProtocol;
 import com.buukle.agent.common.constant.RunMode;
 import com.buukle.agent.common.constant.ToolAccessMode;
+import com.buukle.agent.common.constant.ToolApprovalScope;
+import com.buukle.agent.common.constant.ToolSecurityLevel;
+import com.buukle.agent.common.localtool.LocalToolCatalogSpi;
+import com.buukle.agent.common.localtool.LocalToolConstants;
+import com.buukle.agent.common.localtool.LocalToolVO;
 import com.buukle.agent.common.sub.agent.ToolRefs;
 import com.buukle.agent.instance.dtvo.vo.CapabilityFullVO;
 import com.buukle.agent.instance.dtvo.vo.CapabilityVO;
@@ -34,6 +39,7 @@ import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
 import com.buukle.agent.runtime.kernel.runner.sub.SubAgentConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -107,6 +113,10 @@ public class ContextPreparer {
     private final CapabilityCliSpi cliSpi;
     private final CapabilityBuiltinSpi builtinSpi;
     private final AgentRuntimeProperties properties;
+
+    /** Optional: local tools are only present when desktop runtimes are configured. */
+    @Autowired(required = false)
+    private LocalToolCatalogSpi localToolCatalogSpi;
 
     private static CapabilityFullVO buildFull(CapabilityVO cap, String name, String description,
                                               String endpoint, String serverType,
@@ -321,6 +331,7 @@ public class ContextPreparer {
                         if (cli != null) resolveCliTool(cli, cap, result);
                     }
                     case CAPABILITY_TYPE_BUILTIN -> resolveBuiltinTool(cap, result);
+                    case CAPABILITY_TYPE_LOCAL_TOOL -> resolveLocalTool(cap, result);
                 }
             } catch (Exception e) {
                 log.warn("Failed to resolve RuntimeTool id={} type={}", cap.getId(), cap.getCapabilityType(), e);
@@ -526,6 +537,45 @@ public class ContextPreparer {
                     .approvalScope(tool.getApprovalScope())
                     .build());
         }
+    }
+
+    private void resolveLocalTool(CapabilityVO cap, List<RuntimeTool> result) {
+        if (localToolCatalogSpi == null) {
+            return;
+        }
+        LocalToolVO tool = localToolCatalogSpi.getTool(cap.getCapabilityId());
+        if (tool == null || !tool.isEnabled()) {
+            return;
+        }
+        String schema = tool.getInputSchema() == null || tool.getInputSchema().isBlank()
+                ? DEFAULT_EMPTY_SCHEMA : tool.getInputSchema();
+        String accessMode = LocalToolConstants.RISK_READ.equals(tool.getRisk())
+                ? ToolAccessMode.READ.name() : ToolAccessMode.WRITE.name();
+        String securityLevel = LocalToolConstants.RISK_CRITICAL.equals(tool.getRisk())
+                ? ToolSecurityLevel.L2.name() : ToolSecurityLevel.L1.name();
+        Map<String, Object> binding = new HashMap<>();
+        binding.put(LocalToolConstants.BINDING_TOOL_ID, tool.getId());
+        binding.put(LocalToolConstants.BINDING_RUNTIME_ID, tool.getRuntimeId());
+        binding.put(LocalToolConstants.BINDING_TOOL_NAME, tool.getName());
+        binding.put(LocalToolConstants.BINDING_VERSION, tool.getVersion());
+        String displayName = tool.getDisplayName() == null || tool.getDisplayName().isBlank()
+                ? tool.getName() : tool.getDisplayName();
+        result.add(RuntimeTool.builder()
+                .capabilityType(CAPABILITY_TYPE_LOCAL_TOOL)
+                .capabilityId(tool.getId())
+                .llmToolName(LLM_PREFIX_LOCAL + tool.getName())
+                .toolRef("local:" + tool.getName())
+                .displayName(displayName)
+                .displayNameCn(displayName)
+                .displayNameEn(displayName)
+                .description(tool.getDescription() != null ? tool.getDescription() : "")
+                .parametersSchemaJson(schema)
+                .execBinding(binding)
+                .compressEnabled(true)
+                .accessMode(accessMode)
+                .securityLevel(securityLevel)
+                .approvalScope(ToolApprovalScope.SESSION.name())
+                .build());
     }
 
     private void resolveCliTool(CliVO cli, CapabilityVO cap, List<RuntimeTool> result) {

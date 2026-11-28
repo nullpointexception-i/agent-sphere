@@ -32,8 +32,38 @@ export interface DesktopSettings {
     fileWrite: boolean;
     shell: boolean;
   };
+  /** Tools executed on this desktop and callable from cloud instances. */
+  localTools: LocalToolsSettings;
   telemetryEnabled: boolean;
   codexPath?: string;
+}
+
+export interface LocalToolsSettings {
+  enabled: boolean;
+  shellEnabled: boolean;
+  computerEnabled?: boolean;
+  mediaEnabled?: boolean;
+  workspaceRoot?: string;
+  allowedCommands?: string[];
+  allowedApps?: string[];
+  timeoutSec?: number;
+  ffmpegPath?: string;
+  ffprobePath?: string;
+  minimaxApiBase?: string;
+  minimaxVideoModel?: string;
+  minimaxVoice?: string;
+  artifactTtlHours?: number;
+  maxArtifacts?: number;
+  maxArtifactBytes?: number;
+  /** Client-side cap for one tool name, per minute. */
+  rateLimitPerMinute?: number;
+  /** Long-running media jobs allowed at the same time. */
+  maxConcurrentJobs?: number;
+}
+
+/** Secrets never leave the desktop; the UI only learns whether one is set. */
+export interface LocalToolSecretsStatus {
+  minimaxApiKey: boolean;
 }
 
 export interface DesktopEnvironment {
@@ -184,6 +214,13 @@ export interface DesktopBridge {
     get(): Promise<DesktopSettings>;
     update(patch: Partial<DesktopSettings>): Promise<DesktopSettings>;
     test(serverUrl: string): Promise<ConnectionTestResult>;
+    pickDirectory(): Promise<string | null>;
+  };
+  localTools: {
+    /** Reveal the folder that keeps videos, audio and screenshots on this machine. */
+    openWorkspace(): Promise<string>;
+    secrets(): Promise<LocalToolSecretsStatus>;
+    setMinimaxApiKey(key: string | null): Promise<LocalToolSecretsStatus>;
   };
   runtime: {
     status(): Promise<RuntimeStatus>;

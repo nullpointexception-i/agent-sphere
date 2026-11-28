@@ -8,6 +8,27 @@ export interface DesktopEnvironmentBinding {
   runtimeId?: number;
 }
 
+export interface DesktopBridgeLocalTools {
+  enabled: boolean;
+  shellEnabled: boolean;
+  computerEnabled?: boolean;
+  mediaEnabled?: boolean;
+  workspaceRoot?: string;
+  allowedCommands?: string[];
+  allowedApps?: string[];
+  timeoutSec?: number;
+  ffmpegPath?: string;
+  ffprobePath?: string;
+  minimaxApiBase?: string;
+  minimaxVideoModel?: string;
+  minimaxVoice?: string;
+  artifactTtlHours?: number;
+  maxArtifacts?: number;
+  maxArtifactBytes?: number;
+  rateLimitPerMinute?: number;
+  maxConcurrentJobs?: number;
+}
+
 export interface DesktopBridgeSettings {
   serverUrl: string;
   webOrigin: string;
@@ -17,6 +38,11 @@ export interface DesktopBridgeSettings {
   recentServers?: string[];
   runtimeName: string;
   language: 'system' | 'zh-CN' | 'en-US';
+  localTools?: DesktopBridgeLocalTools;
+}
+
+export interface DesktopLocalToolSecrets {
+  minimaxApiKey: boolean;
 }
 
 export interface DesktopConnectionTestResult {
@@ -101,6 +127,12 @@ export interface DesktopBridge {
       patch: Partial<DesktopBridgeSettings>,
     ): Promise<DesktopBridgeSettings>;
     test(serverUrl: string): Promise<DesktopConnectionTestResult>;
+    pickDirectory(): Promise<string | null>;
+  };
+  localTools: {
+    openWorkspace(): Promise<string>;
+    secrets(): Promise<DesktopLocalToolSecrets>;
+    setMinimaxApiKey(key: string | null): Promise<DesktopLocalToolSecrets>;
   };
   runtime: {
     status(): Promise<DesktopBridgeStatus>;
