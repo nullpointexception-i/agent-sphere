@@ -1,5 +1,7 @@
 package com.buukle.agent.application.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.application.domain.BizApplication;
@@ -285,7 +287,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                 new LambdaQueryWrapper<BizApplicationMember>()
                         .eq(BizApplicationMember::getApplicationId, applicationId)
                         .orderByAsc(BizApplicationMember::getId));
-        Map<Long, UserIdentityVO> identities = identities(
+        KeyedList<Long, UserIdentityVO> identities = identities(
                 rows.stream().map(BizApplicationMember::getUserId).toList());
         return rows.stream().map(row -> {
             ApplicationMemberVO vo = new ApplicationMemberVO();
@@ -594,13 +596,13 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         return userId;
     }
 
-    private Map<Long, UserIdentityVO> identities(List<Long> userIds) {
+    private KeyedList<Long, UserIdentityVO> identities(List<Long> userIds) {
         List<Long> distinct = userIds.stream().filter(id -> id != null).distinct().toList();
         if (distinct.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
-        Map<Long, UserIdentityVO> source = userSpi.identityMap(distinct);
-        return source == null ? java.util.Collections.emptyMap() : source;
+        KeyedList<Long, UserIdentityVO> source = userSpi.identityMap(distinct);
+        return source == null ? KeyedList.empty() : source;
     }
 
     private ApplicationTexts resolveApplicationTexts(List<BizApplication> apps) {

@@ -1,5 +1,7 @@
 package com.buukle.agent.im.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.im.domain.ImConversation;
 import com.buukle.agent.im.domain.ImParticipant;
 import com.buukle.agent.im.dtvo.enums.ImConversationType;
@@ -28,7 +30,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(OTHER_ID, identity(OTHER_ID, "bob", "Bob", "avatar-b")),
+                        identities(identity(OTHER_ID, "bob", "Bob", "avatar-b")),
                         "Alice", "alice");
 
         assertEquals("Bob", display.displayName());
@@ -47,7 +49,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(OTHER_ID, other), "Alice", "alice");
+                        identities(other), "Alice", "alice");
 
         assertEquals("bole@elvin", display.displayName());
     }
@@ -58,7 +60,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID,
-                        List.of(user(SELF_ID, "Alice")), Map.of(), "Alice", "alice");
+                        List.of(user(SELF_ID, "Alice")), identities(), "Alice", "alice");
 
         assertNull(display.displayName());
         assertTrue(display.selfConversation());
@@ -72,7 +74,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(), "Alice", "alice");
+                        identities(), "Alice", "alice");
 
         assertEquals("Assistant", display.displayName());
         assertFalse(display.selfConversation());
@@ -86,7 +88,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(OTHER_ID, identity(OTHER_ID, "bob", "Bob", "avatar-b")),
+                        identities(identity(OTHER_ID, "bob", "Bob", "avatar-b")),
                         "Alice", "alice");
 
         assertEquals("Bob", display.displayName());
@@ -101,7 +103,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(OTHER_ID, identity(OTHER_ID, "bob", "Bob", null)),
+                        identities(identity(OTHER_ID, "bob", "Bob", null)),
                         "Alice", "alice");
 
         assertEquals("Bob", display.displayName());
@@ -115,7 +117,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(OTHER_ID, identity(OTHER_ID, "bob", "Bob", null)),
+                        identities(identity(OTHER_ID, "bob", "Bob", null)),
                         "Alice", "alice");
 
         assertNull(display.displayName());
@@ -129,7 +131,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(OTHER_ID, identity(OTHER_ID, "bob", "Bob", null)),
+                        identities(identity(OTHER_ID, "bob", "Bob", null)),
                         "Alice", "alice");
 
         assertNull(display.displayName());
@@ -143,7 +145,7 @@ class ConversationDisplayTest {
 
         ImConversationServiceImpl.ConversationDisplay display =
                 ImConversationServiceImpl.resolveDisplay(conversation, SELF_ID, members,
-                        Map.of(OTHER_ID, identity(OTHER_ID, "bob", "Bob", null)),
+                        identities(identity(OTHER_ID, "bob", "Bob", null)),
                         "Alice", "alice");
 
         assertEquals("Bob", display.displayName());
@@ -179,5 +181,9 @@ class ConversationDisplayTest {
         identity.setDisplayName(displayName);
         identity.setAvatar(avatar);
         return identity;
+    }
+
+    private static KeyedList<Long, UserIdentityVO> identities(UserIdentityVO... items) {
+        return KeyedList.of(List.of(items), UserIdentityVO::getId);
     }
 }

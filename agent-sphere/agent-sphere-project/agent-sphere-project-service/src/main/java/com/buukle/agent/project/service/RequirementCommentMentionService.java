@@ -1,5 +1,7 @@
 package com.buukle.agent.project.service;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.buukle.agent.common.constant.ProjectAssistantConstants;
@@ -193,7 +195,7 @@ public class RequirementCommentMentionService {
         if (mentions.isEmpty()) {
             return java.util.Collections.emptyMap();
         }
-        Map<Long, UserIdentityVO> users = identities(mentions.stream()
+        KeyedList<Long, UserIdentityVO> users = identities(mentions.stream()
                 .map(PmRequirementCommentMention::getTargetUserId).toList());
         Map<Long, AvatarInfo> avatars = avatars(mentions.stream()
                 .map(PmRequirementCommentMention::getTargetAgentId).toList());
@@ -282,9 +284,9 @@ public class RequirementCommentMentionService {
         return ids;
     }
 
-    private Map<Long, UserIdentityVO> identities(Collection<Long> userIds) {
+    private KeyedList<Long, UserIdentityVO> identities(Collection<Long> userIds) {
         Set<Long> ids = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? KeyedList.empty() : userSpi.identityMap(ids);
     }
 
     private Map<Long, AvatarInfo> avatars(Collection<Long> agentIds) {

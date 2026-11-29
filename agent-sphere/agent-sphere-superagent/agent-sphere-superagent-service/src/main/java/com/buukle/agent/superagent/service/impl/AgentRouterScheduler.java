@@ -1,5 +1,7 @@
 package com.buukle.agent.superagent.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.common.context.TenantScopeHolder;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -615,8 +617,8 @@ public class AgentRouterScheduler {
             userIds.add(speakerId);
         }
         UserSpi userSpi = userSpiProvider.getIfAvailable();
-        Map<Long, UserIdentityVO> identities = userSpi == null || userIds.isEmpty()
-                ? java.util.Collections.emptyMap() : userSpi.identityMap(userIds);
+        KeyedList<Long, UserIdentityVO> identities = userSpi == null || userIds.isEmpty()
+                ? KeyedList.empty() : userSpi.identityMap(userIds);
         String ownerName = userLabel(ownerId == null ? null : identities.get(ownerId));
         if (speakerName == null || speakerName.isBlank()) {
             speakerName = userLabel(speakerId == null ? null : identities.get(speakerId));

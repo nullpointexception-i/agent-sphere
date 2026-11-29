@@ -1,5 +1,7 @@
 package com.buukle.agent.application.service.validation;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.dtvo.ApplicationSceneValidationVO;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
@@ -55,7 +57,7 @@ class SceneConfigValidatorTest {
         UserIdentityVO identity = new UserIdentityVO();
         identity.setId(1L);
         identity.setDisplayName("Administrator");
-        when(userSpi.identityMap(List.of(1L))).thenReturn(Map.of(1L, identity));
+        when(userSpi.identityMap(List.of(1L))).thenReturn(KeyedList.of(List.of(identity), UserIdentityVO::getId));
 
         ApplicationSceneValidationVO result = validator.validate(app(1L), 5L,
                 "PERIODIC", "{\"enabled\":true,\"cron\":\"0 0 9 * * MON-FRI\","

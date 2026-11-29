@@ -59,6 +59,15 @@ class CollectionNullSafetyScanTest {
     /** Matches a null literal inside a collection factory argument list (R6). */
     private static final Pattern NULL_LITERAL = Pattern.compile("(^|[,(])\\s*null\\s*($|[,)])");
 
+    /** Matches a method declaration (with modifiers) returning {@code Map<...>}. */
+    private static final Pattern MAP_RETURN = Pattern.compile(
+            "\\b(?:public|private|protected|static|final|default|abstract|synchronized|native)"
+                    + "\\s+(?:static\\s+)?Map\\s*<[^;{}()]*>\\s+\\w+\\s*\\(");
+
+    /** Matches an interface method declaration without modifiers returning {@code Map<...>}. */
+    private static final Pattern MAP_RETURN_INTERFACE = Pattern.compile(
+            "(?m)^\\s*Map\\s*<[^;{}()]*>\\s+\\w+\\s*\\(");
+
     @Test
     @DisplayName("Production code avoids null-unsafe Map.of/List.of/Set.of and nullable-key map lookups")
     void noNullUnsafeCollectionUsage() throws IOException {
@@ -104,6 +113,17 @@ class CollectionNullSafetyScanTest {
             while (toMap.find()) {
                 violations.add(relative + ":" + lineNumber(code, toMap.start())
                         + " R5 " + truncate(toMap.group()));
+            }
+
+            Matcher mapReturn = MAP_RETURN.matcher(code);
+            while (mapReturn.find()) {
+                violations.add(relative + ":" + lineNumber(code, mapReturn.start())
+                        + " R7 " + truncate(mapReturn.group()));
+            }
+            Matcher mapReturnInterface = MAP_RETURN_INTERFACE.matcher(code);
+            while (mapReturnInterface.find()) {
+                violations.add(relative + ":" + lineNumber(code, mapReturnInterface.start())
+                        + " R7 " + truncate(mapReturnInterface.group()));
             }
 
             for (String text : code.split("\\R")) {

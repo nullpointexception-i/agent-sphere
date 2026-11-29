@@ -1,5 +1,7 @@
 package com.buukle.agent.im.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.im.domain.ImConversation;
 import com.buukle.agent.im.domain.ImParticipant;
@@ -100,7 +102,7 @@ class ConversationSummaryDisplayTest {
         other.setId(OTHER_ID);
         other.setUsername("bole_8");
         other.setDisplayName("bole_8");
-        given(userSpi.identityMap(any())).willReturn(Map.of(OTHER_ID, other));
+        given(userSpi.identityMap(any())).willReturn(KeyedList.of(List.of(other), UserIdentityVO::getId));
         given(ssoIdentitySpi.labelsByUserIds(any())).willReturn(Map.of(
                 OTHER_ID, new SsoUserLabelVO(OTHER_ID, "bole", "Celine")));
 

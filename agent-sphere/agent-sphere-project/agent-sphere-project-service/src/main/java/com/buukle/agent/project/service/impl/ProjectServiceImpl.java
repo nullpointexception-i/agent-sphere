@@ -1,5 +1,7 @@
 package com.buukle.agent.project.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.context.AuthContext;
@@ -103,7 +105,7 @@ public class ProjectServiceImpl implements ProjectService {
         }
         wrapper.orderByDesc(PmProject::getUpdatedAt);
         Page<PmProject> result = projectMapper.selectPage(Page.of(page, pageSize), wrapper);
-        Map<Long, UserIdentityVO> identities = identities(
+        KeyedList<Long, UserIdentityVO> identities = identities(
                 result.getRecords().stream().map(PmProject::getOwnerUserId).toList());
         return PageResult.of(result.getRecords().stream()
                         .map(project -> toProjectVO(project, identities)).toList(),
@@ -216,7 +218,7 @@ public class ProjectServiceImpl implements ProjectService {
                 new LambdaQueryWrapper<PmProjectMember>()
                         .eq(PmProjectMember::getProjectId, projectId)
                         .orderByAsc(PmProjectMember::getJoinedAt));
-        Map<Long, UserIdentityVO> identities = identities(
+        KeyedList<Long, UserIdentityVO> identities = identities(
                 members.stream().map(PmProjectMember::getUserId).toList());
         return members.stream().map(member -> toMemberVO(member, identities)).toList();
     }
@@ -269,7 +271,7 @@ public class ProjectServiceImpl implements ProjectService {
         }
         wrapper.orderByAsc(PmRequirement::getPriority).orderByDesc(PmRequirement::getUpdatedAt);
         Page<PmRequirement> result = requirementMapper.selectPage(Page.of(page, pageSize), wrapper);
-        Map<Long, UserIdentityVO> identities = identities(
+        KeyedList<Long, UserIdentityVO> identities = identities(
                 result.getRecords().stream()
                         .flatMap(requirement -> Stream.of(
                                 requirement.getOwnerUserId(), requirement.getAssigneeUserId()))
@@ -309,7 +311,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .orderByDesc(PmRequirement::getUpdatedAt);
         Page<PmRequirement> result = requirementMapper.selectPage(
                 Page.of(page, pageSize), wrapper);
-        Map<Long, UserIdentityVO> identities = identities(
+        KeyedList<Long, UserIdentityVO> identities = identities(
                 result.getRecords().stream()
                         .flatMap(requirement -> Stream.of(
                                 requirement.getOwnerUserId(),
@@ -517,7 +519,7 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private ProjectVO toProjectVO(PmProject project,
-                                  Map<Long, UserIdentityVO> identities) {
+                                  KeyedList<Long, UserIdentityVO> identities) {
         ProjectVO vo = new ProjectVO();
         vo.setId(project.getId());
         vo.setProjectKey(project.getProjectKey());
@@ -535,7 +537,7 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private ProjectMemberVO toMemberVO(PmProjectMember member,
-                                       Map<Long, UserIdentityVO> identities) {
+                                       KeyedList<Long, UserIdentityVO> identities) {
         ProjectMemberVO vo = new ProjectMemberVO();
         vo.setId(member.getId());
         vo.setProjectId(member.getProjectId());
@@ -547,7 +549,7 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private RequirementVO toRequirementVO(PmRequirement requirement,
-                                           Map<Long, UserIdentityVO> identities,
+                                           KeyedList<Long, UserIdentityVO> identities,
                                            Map<Long, String> projectNames) {
         RequirementVO vo = new RequirementVO();
         vo.setId(requirement.getId());
@@ -593,14 +595,14 @@ public class ProjectServiceImpl implements ProjectService {
                         (left, right) -> left));
     }
 
-    private Map<Long, UserIdentityVO> identities(Collection<Long> userIds) {
+    private KeyedList<Long, UserIdentityVO> identities(Collection<Long> userIds) {
         Set<Long> ids = userIds.stream()
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? KeyedList.empty() : userSpi.identityMap(ids);
     }
 
-    private String displayName(Long userId, Map<Long, UserIdentityVO> identities) {
+    private String displayName(Long userId, KeyedList<Long, UserIdentityVO> identities) {
         if (userId == null) {
             return null;
         }
@@ -658,7 +660,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (userId == null) {
             return "Project member";
         }
-        UserIdentityVO identity = userSpi.identityMap(Set.of(userId)).get(userId);
+        UserIdentityVO identity = userSpi.identity(userId);
         if (identity == null) {
             return "Project member";
         }

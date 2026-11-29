@@ -1,5 +1,7 @@
 package com.buukle.agent.im.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.context.TenantScope;
 
@@ -897,7 +899,7 @@ public class ImMessageServiceImpl implements ImMessageService {
                 ownerIds.add(identity.ownerUserId());
             }
         }
-        Map<Long, UserIdentityVO> owners = java.util.Collections.emptyMap();
+        KeyedList<Long, UserIdentityVO> owners = KeyedList.empty();
         if (!ownerIds.isEmpty()) {
             UserSpi userSpi = userSpiProvider.getIfAvailable();
             if (userSpi != null) {

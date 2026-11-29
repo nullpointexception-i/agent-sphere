@@ -1,5 +1,7 @@
 package com.buukle.agent.im.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.common.context.TenantScopeHolder;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -298,7 +300,7 @@ public class ImConversationServiceImpl implements ImConversationService {
 
         // Reuse the same identity resolution as conversation detail: it attaches the SSO
         // provider@username label, so list rows and the header match the message sender.
-        Map<Long, UserIdentityVO> identities = identitiesOf(participants);
+        KeyedList<Long, UserIdentityVO> identities = identitiesOf(participants);
 
         Map<Long, ConversationSummaryVO> result = new java.util.HashMap<>();
         for (ImConversation conversation : conversations) {
@@ -484,7 +486,7 @@ public class ImConversationServiceImpl implements ImConversationService {
                 Wrappers.<ImParticipant>lambdaQuery()
                         .eq(ImParticipant::getConversationId, conversationId)
                         .orderByAsc(ImParticipant::getId)));
-        Map<Long, UserIdentityVO> identities = identitiesOf(participants);
+        KeyedList<Long, UserIdentityVO> identities = identitiesOf(participants);
         Map<Long, Long> agentOwners = agentOwnersOf(participants);
         return participants.stream()
                 .map(participant -> toParticipantVO(participant, identities, agentOwners))
@@ -1143,7 +1145,7 @@ public class ImConversationServiceImpl implements ImConversationService {
                 Wrappers.<ImParticipant>lambdaQuery()
                         .eq(ImParticipant::getConversationId, conversation.getId())
                         .orderByAsc(ImParticipant::getId)));
-        Map<Long, UserIdentityVO> identities = identitiesOf(participants);
+        KeyedList<Long, UserIdentityVO> identities = identitiesOf(participants);
         Map<Long, Long> agentOwners = agentOwnersOf(participants);
         vo.setParticipants(participants.stream()
                 .map(participant -> toParticipantVO(participant, identities, agentOwners))
@@ -1258,7 +1260,7 @@ public class ImConversationServiceImpl implements ImConversationService {
         }
     }
 
-    private Map<Long, UserIdentityVO> identitiesOf(List<ImParticipant> participants) {
+    private KeyedList<Long, UserIdentityVO> identitiesOf(List<ImParticipant> participants) {
         List<Long> userIds = participants.stream()
                 .filter(participant -> ImParticipantType.USER.equals(participant.getParticipantType()))
                 .map(ImParticipant::getParticipantId)
@@ -1266,20 +1268,20 @@ public class ImConversationServiceImpl implements ImConversationService {
                 .distinct()
                 .toList();
         if (userIds.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
         try {
             // Resolve identities outside the caller's self-only scope: a DM/group counterpart may
             // belong to another tenant branch, and a missing identity makes the UI fall back to the
             // stored title (which can be the current user's own name).
             return systemRead(() -> {
-                Map<Long, UserIdentityVO> identities = userSpi.identityMap(userIds);
+                KeyedList<Long, UserIdentityVO> identities = userSpi.identityMap(userIds);
                 attachSsoLabels(identities, userIds);
                 return identities;
             });
         } catch (Exception e) {
             log.warn("Failed to load participant identities", e);
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
     }
 
@@ -1304,7 +1306,7 @@ public class ImConversationServiceImpl implements ImConversationService {
     }
 
     /** Workspace/console share one human label: provider@external-username for SSO users. */
-    private void attachSsoLabels(Map<Long, UserIdentityVO> identities, List<Long> userIds) {
+    private void attachSsoLabels(KeyedList<Long, UserIdentityVO> identities, List<Long> userIds) {
         if (identities == null || identities.isEmpty()) {
             return;
         }
@@ -1312,15 +1314,15 @@ public class ImConversationServiceImpl implements ImConversationService {
         if (labels == null || labels.isEmpty()) {
             return;
         }
-        identities.forEach((userId, identity) -> {
-            SsoUserLabelVO label = labels.get(userId);
+        for (UserIdentityVO identity : identities.values()) {
+            SsoUserLabelVO label = labels.get(identity.getId());
             if (label == null) {
-                return;
+                continue;
             }
             identity.setSsoProviderCode(label.getProviderCode());
             identity.setSsoSubject(label.getSubject());
             identity.setDisplayName(label.getProviderCode() + "@" + label.getSubject());
-        });
+        }
     }
 
     private long unread(ImConversation conversation, Long userId) {
@@ -1351,7 +1353,7 @@ public class ImConversationServiceImpl implements ImConversationService {
         return vo;
     }
 
-    private ParticipantVO toParticipantVO(ImParticipant participant, Map<Long, UserIdentityVO> identities,
+    private ParticipantVO toParticipantVO(ImParticipant participant, KeyedList<Long, UserIdentityVO> identities,
                                           Map<Long, Long> agentOwners) {
         ParticipantVO vo = new ParticipantVO();
         vo.setId(participant.getId());
@@ -1388,7 +1390,7 @@ public class ImConversationServiceImpl implements ImConversationService {
 
     static ConversationDisplay resolveDisplay(ImConversation conversation, Long userId,
                                               List<ImParticipant> members,
-                                              Map<Long, UserIdentityVO> identities) {
+                                              KeyedList<Long, UserIdentityVO> identities) {
         return resolveDisplay(conversation, userId, members, identities,
                 AuthContext.getDisplayName(), AuthContext.getUsername());
     }
@@ -1400,7 +1402,7 @@ public class ImConversationServiceImpl implements ImConversationService {
      */
     static ConversationDisplay resolveDisplay(ImConversation conversation, Long userId,
                                               List<ImParticipant> members,
-                                              Map<Long, UserIdentityVO> identities,
+                                              KeyedList<Long, UserIdentityVO> identities,
                                               String selfDisplayName,
                                               String selfUsername) {
         if (ImConversationType.DM.equals(conversation.getType())) {

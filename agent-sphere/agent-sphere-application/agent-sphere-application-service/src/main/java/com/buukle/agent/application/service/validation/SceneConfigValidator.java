@@ -1,5 +1,7 @@
 package com.buukle.agent.application.service.validation;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.dtvo.ApplicationSceneValidationVO;
 import com.buukle.agent.common.context.AuthContext;
@@ -141,7 +143,7 @@ public class SceneConfigValidator {
             return;
         }
         long runAsUserId = root.path(CFG_RUN_AS_USER_ID).asLong();
-        Map<Long, UserIdentityVO> identities = userSpi.identityMap(List.of(runAsUserId));
+        KeyedList<Long, UserIdentityVO> identities = userSpi.identityMap(List.of(runAsUserId));
         if (!identities.containsKey(runAsUserId)) {
             result.getErrors().add("periodic.runAsUserId does not exist: " + runAsUserId);
         } else {

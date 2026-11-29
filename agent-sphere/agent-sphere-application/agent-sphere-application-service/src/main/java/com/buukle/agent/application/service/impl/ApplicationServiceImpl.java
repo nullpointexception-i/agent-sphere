@@ -1,5 +1,7 @@
 package com.buukle.agent.application.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.application.domain.BizApplication;
@@ -228,7 +230,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .flatMap(scene -> sceneTextKeys(scene).stream())
                 .distinct()
                 .toList();
-        Map<String, String> texts = resolveKeys(keys);
+        ApplicationTexts texts = resolveKeys(keys);
         return rows.stream().map(scene -> toSceneVO(scene, texts)).toList();
     }
 
@@ -322,7 +324,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                 new LambdaQueryWrapper<BizApplicationMember>()
                         .eq(BizApplicationMember::getApplicationId, applicationId)
                         .orderByAsc(BizApplicationMember::getId));
-        Map<Long, UserIdentityVO> identities = identities(
+        KeyedList<Long, UserIdentityVO> identities = identities(
                 members.stream().map(BizApplicationMember::getUserId).toList());
         return members.stream().map(member -> toMemberVO(member, identities)).toList();
     }
@@ -459,7 +461,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         return vo;
     }
 
-    private ApplicationSceneVO toSceneVO(BizApplicationScene scene, Map<String, String> texts) {
+    private ApplicationSceneVO toSceneVO(BizApplicationScene scene, ApplicationTexts texts) {
         ApplicationSceneVO vo = new ApplicationSceneVO();
         vo.setId(scene.getId());
         vo.setApplicationId(scene.getApplicationId());
@@ -475,7 +477,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         JsonNode config = parseConfig(scene.getConfig());
         if (config != null) {
             String welcomeKey = textValue(config, CFG_WELCOME_KEY);
-            vo.setWelcome(welcomeKey == null ? null : texts.get(welcomeKey));
+            vo.setWelcome(welcomeKey == null ? null : texts.find(welcomeKey));
             vo.setSuggestions(resolveSuggestionKeys(config, texts));
             vo.setContextScopes(stringList(config, CFG_CONTEXT_SCOPES));
         }
@@ -487,9 +489,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         return vo;
     }
 
-    /** Resolves an optional i18n key; immutable text maps reject a null lookup. */
-    private static String textFor(Map<String, String> texts, String key) {
-        return StringUtils.hasText(key) ? texts.get(key) : null;
+    /** Resolves an optional i18n key; a blank key yields null. */
+    private static String textFor(ApplicationTexts texts, String key) {
+        return texts.find(key);
     }
 
     private List<String> sceneTextKeys(BizApplicationScene scene) {        List<String> keys = new ArrayList<>();
@@ -539,10 +541,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         return values;
     }
 
-    private static List<String> resolveSuggestionKeys(JsonNode config, Map<String, String> texts) {
+    private static List<String> resolveSuggestionKeys(JsonNode config, ApplicationTexts texts) {
         List<String> suggestions = new ArrayList<>();
         for (String key : stringList(config, CFG_SUGGESTION_KEYS)) {
-            String text = texts.get(key);
+            String text = texts.find(key);
             if (text != null && !text.isBlank()) {
                 suggestions.add(text);
             }
@@ -570,13 +572,13 @@ public class ApplicationServiceImpl implements ApplicationService {
         return new ApplicationTexts(rows, locale);
     }
 
-    private Map<String, String> resolveKeys(Collection<String> candidateKeys) {
+    private ApplicationTexts resolveKeys(Collection<String> candidateKeys) {
         List<String> keys = candidateKeys.stream()
                 .filter(StringUtils::hasText)
                 .distinct()
                 .toList();
         if (keys.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return ApplicationTexts.empty();
         }
         String locale = LocaleContext.get();
         Long tenantId = currentTenant();
@@ -586,18 +588,11 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .in(SysI18nText::getTenantId, 0L, tenantId)
                 .eq(SysI18nText::getStatus, STATUS_ACTIVE)
                 .orderByAsc(SysI18nText::getTenantId));
-        Map<String, String> fallback = new HashMap<>();
-        Map<String, String> exact = new HashMap<>();
-        for (SysI18nText row : rows) {
-            Map<String, String> target = locale.equals(row.getLocale()) ? exact : fallback;
-            target.put(row.getMessageKey(), row.getText());
-        }
-        fallback.putAll(exact);
-        return fallback;
+        return new ApplicationTexts(rows, locale);
     }
 
     private ApplicationMemberVO toMemberVO(BizApplicationMember member,
-                                            Map<Long, UserIdentityVO> identities) {
+                                            KeyedList<Long, UserIdentityVO> identities) {
         ApplicationMemberVO vo = new ApplicationMemberVO();
         vo.setId(member.getId());
         vo.setApplicationId(member.getApplicationId());
@@ -608,15 +603,15 @@ public class ApplicationServiceImpl implements ApplicationService {
         return vo;
     }
 
-    private Map<Long, UserIdentityVO> identities(Collection<Long> userIds) {
+    private KeyedList<Long, UserIdentityVO> identities(Collection<Long> userIds) {
         List<Long> ids = userIds.stream()
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? KeyedList.empty() : userSpi.identityMap(ids);
     }
 
-    private String displayName(Long userId, Map<Long, UserIdentityVO> identities) {
+    private String displayName(Long userId, KeyedList<Long, UserIdentityVO> identities) {
         if (userId == null) {
             return null;
         }

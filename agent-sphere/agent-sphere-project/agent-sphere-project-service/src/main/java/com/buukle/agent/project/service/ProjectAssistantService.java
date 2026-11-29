@@ -1,5 +1,7 @@
 package com.buukle.agent.project.service;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.buukle.agent.common.constant.ProjectAssistantConstants;
 import com.buukle.agent.common.constant.RunMode;
@@ -273,7 +275,7 @@ public class ProjectAssistantService {
         for (ChatAgentIdentity identity : directorySpi.listPublicByOwners(memberIds)) {
             byId.putIfAbsent(identity.agentId(), identity);
         }
-        Map<Long, UserIdentityVO> identities = identities(byId.values().stream()
+        KeyedList<Long, UserIdentityVO> identities = identities(byId.values().stream()
                 .map(ChatAgentIdentity::ownerUserId)
                 .collect(Collectors.toSet()));
         List<ProjectAssistantAvatarVO> result = new ArrayList<>(byId.size());
@@ -370,9 +372,9 @@ public class ProjectAssistantService {
         }
     }
 
-    private Map<Long, UserIdentityVO> identities(Set<Long> userIds) {
+    private KeyedList<Long, UserIdentityVO> identities(Set<Long> userIds) {
         Set<Long> ids = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? KeyedList.empty() : userSpi.identityMap(ids);
     }
 
     private String usernameOf(Long userId) {
@@ -404,7 +406,7 @@ public class ProjectAssistantService {
         return StringUtils.hasText(identity.getUsername()) ? identity.getUsername() : "Project member";
     }
 
-    private String displayName(Long userId, Map<Long, UserIdentityVO> identities) {
+    private String displayName(Long userId, KeyedList<Long, UserIdentityVO> identities) {
         if (userId == null) {
             return null;
         }

@@ -164,7 +164,7 @@ public class ProjectAssistantRunService implements ProjectAssistantRunPort {
         if (userId == null) {
             return "system";
         }
-        UserIdentityVO identity = userSpi.identityMap(Set.of(userId)).get(userId);
+        UserIdentityVO identity = userSpi.identity(userId);
         if (identity == null || !StringUtils.hasText(identity.getUsername())) {
             return String.valueOf(userId);
         }

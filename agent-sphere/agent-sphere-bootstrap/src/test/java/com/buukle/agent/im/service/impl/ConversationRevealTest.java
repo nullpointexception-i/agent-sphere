@@ -1,5 +1,7 @@
 package com.buukle.agent.im.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScopeHolder;
@@ -124,7 +126,7 @@ class ConversationRevealTest {
         given(conversationMapper.selectList(any()))
                 .willReturn(List.of(conversation()));
         given(readCursorMapper.selectOne(any())).willReturn(null);
-        given(userSpi.identityMap(anyList())).willReturn(Map.of());
+        given(userSpi.identityMap(anyList())).willReturn(KeyedList.empty());
         given(directory.ownerUserIds(anyList())).willReturn(Map.of());
     }
 

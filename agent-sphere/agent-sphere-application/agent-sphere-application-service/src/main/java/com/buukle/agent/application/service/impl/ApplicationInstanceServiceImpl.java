@@ -1,5 +1,7 @@
 package com.buukle.agent.application.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.domain.BizApplicationInstance;
@@ -659,7 +661,7 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
         if (ownerId == null) {
             return StringUtils.hasText(app.getCreatedBy()) ? app.getCreatedBy() : null;
         }
-        Map<Long, UserIdentityVO> identities = userSpi.identityMap(List.of(ownerId));
+        KeyedList<Long, UserIdentityVO> identities = userSpi.identityMap(List.of(ownerId));
         UserIdentityVO identity = identities == null ? null : identities.get(ownerId);
         return identity == null ? null : identity.getUsername();
     }

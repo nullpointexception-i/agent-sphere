@@ -2,6 +2,7 @@ package com.buukle.agent.instance.spi;
 
 import com.buukle.agent.instance.dtvo.dto.LoginDTO;
 import com.buukle.agent.instance.dtvo.dto.RegisterDTO;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
 import com.buukle.agent.instance.dtvo.vo.UserSessionVO;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
@@ -57,7 +58,7 @@ public interface UserSpi {
     Page<WorkspaceContactVO> pageContacts(int page, int size, String keyword);
 
     /** Lightweight id -> current identity lookup for cross-domain display. */
-    Map<Long, UserIdentityVO> identityMap(Collection<Long> userIds);
+    KeyedList<Long, UserIdentityVO> identityMap(Collection<Long> userIds);
 
     /**
      * Single identity lookup used by display/converter paths. Returns null for a null id or an

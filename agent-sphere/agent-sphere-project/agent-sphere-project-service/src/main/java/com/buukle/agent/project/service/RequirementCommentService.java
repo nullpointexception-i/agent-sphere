@@ -1,5 +1,7 @@
 package com.buukle.agent.project.service;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.buukle.agent.common.constant.ProjectAssistantConstants;
 import com.buukle.agent.common.error.CommonErrorCode;
@@ -138,7 +140,7 @@ public class RequirementCommentService {
         }
         Map<Long, List<RequirementCommentMentionVO>> mentions = mentionService.byCommentIds(
                 comments.stream().map(PmRequirementComment::getId).toList());
-        Map<Long, UserIdentityVO> identities = identities(comments.stream()
+        KeyedList<Long, UserIdentityVO> identities = identities(comments.stream()
                 .map(PmRequirementComment::getUserId).toList());
         return comments.stream().map(comment -> {
             RequirementCommentVO vo = toVO(comment, identities);
@@ -155,7 +157,7 @@ public class RequirementCommentService {
     }
 
     private RequirementCommentVO toVO(PmRequirementComment comment,
-                                      Map<Long, UserIdentityVO> identities) {
+                                      KeyedList<Long, UserIdentityVO> identities) {
         RequirementCommentVO vo = new RequirementCommentVO();
         vo.setId(comment.getId());
         vo.setRequirementId(comment.getRequirementId());
@@ -208,9 +210,9 @@ public class RequirementCommentService {
         }
     }
 
-    private Map<Long, UserIdentityVO> identities(List<Long> userIds) {
+    private KeyedList<Long, UserIdentityVO> identities(List<Long> userIds) {
         Set<Long> ids = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? KeyedList.empty() : userSpi.identityMap(ids);
     }
 
     private static String authorLabel(RequirementCommentCommand command) {
