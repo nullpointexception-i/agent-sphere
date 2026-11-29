@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.instance.dtvo.vo.ToolMetaVO;
+
 import com.buukle.agent.capability.mcp.dtvo.vo.McpVO;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.instance.domain.AgentToolCallRecord;
@@ -24,7 +26,7 @@ class ToolMetaResolverTest {
         record.setCreatedAt(LocalDateTime.of(2026, 1, 1, 0, 0, 0));
         record.setUpdatedAt(record.getCreatedAt().plusNanos(1_200_000_000L));
 
-        Map<String, Object> meta = ToolMetaResolver.build(record, null);
+        ToolMetaVO meta = ToolMetaResolver.build(record, null);
 
         assertEquals(1200L, meta.get("durationMs"));
         assertEquals("读取页面确认内容", meta.get("reason"));
@@ -43,7 +45,7 @@ class ToolMetaResolverTest {
         mcp.setName("Search Server");
         when(mcpSpi.getMcp(7L)).thenReturn(mcp);
 
-        Map<String, Object> meta = ToolMetaResolver.build(
+        ToolMetaVO meta = ToolMetaResolver.build(
                 record("mcp_7_0", "{}", "{\"content\":[]}"), mcpSpi);
 
         assertEquals(7L, meta.get("serverId"));
@@ -52,7 +54,7 @@ class ToolMetaResolverTest {
 
     @Test
     void buildsDocumentVersionAndChars() {
-        Map<String, Object> meta = ToolMetaResolver.build(record("builtin_6", "{}",
+        ToolMetaVO meta = ToolMetaResolver.build(record("builtin_6", "{}",
                 "{\"documentId\":9,\"version\":3,\"title\":\"Doc\",\"content\":\"abc\",\"totalLines\":1}"), null);
 
         assertEquals(9L, meta.get("documentId"));
@@ -63,7 +65,7 @@ class ToolMetaResolverTest {
 
     @Test
     void buildsCliExitCodeAndFirstLine() {
-        Map<String, Object> meta = ToolMetaResolver.build(record("cli_1", "{}",
+        ToolMetaVO meta = ToolMetaResolver.build(record("cli_1", "{}",
                 "{\"exitCode\":0,\"stdout\":\"line1\\nline2\"}"), null);
 
         assertEquals(0, meta.get("exitCode"));
@@ -80,7 +82,7 @@ class ToolMetaResolverTest {
         record.setCreatedAt(LocalDateTime.of(2026, 11, 2, 18, 26, 11));
         record.setUpdatedAt(record.getCreatedAt().plusNanos(2_000_000L));
 
-        Map<String, Object> meta = ToolMetaResolver.build(record, null);
+        ToolMetaVO meta = ToolMetaResolver.build(record, null);
 
         assertEquals(7000L, meta.get("waitMs"));
         assertEquals(7000L, meta.get("elapsedMs"));

@@ -143,11 +143,11 @@ public class SceneConfigValidator {
             return;
         }
         long runAsUserId = root.path(CFG_RUN_AS_USER_ID).asLong();
-        KeyedList<Long, UserIdentityVO> identities = userSpi.identityMap(List.of(runAsUserId));
-        if (!identities.containsKey(runAsUserId)) {
+        UserIdentityVO identity = userSpi.identity(runAsUserId);
+        if (identity == null) {
             result.getErrors().add("periodic.runAsUserId does not exist: " + runAsUserId);
         } else {
-            result.getResolved().put("runAsUserName", identities.get(runAsUserId).getDisplayName());
+            result.getResolved().put("runAsUserName", identity.getDisplayName());
         }
     }
 }

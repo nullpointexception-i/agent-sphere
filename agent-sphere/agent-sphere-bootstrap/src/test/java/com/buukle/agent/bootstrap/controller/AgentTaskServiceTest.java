@@ -134,7 +134,7 @@ class AgentTaskServiceTest {
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("整理月报");
-        dto.setContext(Map.of("month", "2026-04"));
+        dto.setContext(json(Map.of("month", "2026-04")));
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
@@ -438,10 +438,10 @@ class AgentTaskServiceTest {
         java.util.Map<String, Object> section = new java.util.LinkedHashMap<>();
         section.put("title", "硬性门槛（必要条件，任一不满足即不得收藏）");
         section.put("body", "学历符合其一：bachelor；期望薪资 ≥ 30K。");
-        dto.setConfig(java.util.Map.of("sections", java.util.List.of(section)));
-        dto.setExpectedOutput(java.util.Map.of(
+        dto.setConfig(json(java.util.Map.of("sections", java.util.List.of(section))));
+        dto.setExpectedOutput(json(java.util.Map.of(
                 "type", "object",
-                "properties", java.util.Map.of("status", java.util.Map.of("type", "string"))));
+                "properties", java.util.Map.of("status", java.util.Map.of("type", "string")))));
 
         SessionVO session = new SessionVO();
         session.setId(11L);
@@ -667,5 +667,9 @@ class AgentTaskServiceTest {
                 "loop cap 失败也必须让业务方看到 run 产出");
         org.junit.jupiter.api.Assertions.assertNotNull(taskCaptor.getValue().getRemark(),
                 "失败原因要写进 remark（此前线上全部为空串）");
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode json(java.util.Map<String, Object> value) {
+        return new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(value);
     }
 }

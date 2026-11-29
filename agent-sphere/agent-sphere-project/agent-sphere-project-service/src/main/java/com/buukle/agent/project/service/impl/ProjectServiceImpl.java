@@ -52,6 +52,8 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -276,7 +278,8 @@ public class ProjectServiceImpl implements ProjectService {
                         .flatMap(requirement -> Stream.of(
                                 requirement.getOwnerUserId(), requirement.getAssigneeUserId()))
                         .toList());
-        Map<Long, String> projectNames = Map.of(project.getId(), project.getName());
+        KeyedList<Long, String> projectNames = KeyedList.fromEntries(List.of(
+                new KeyedValue<>(project.getId(), project.getName())));
         return PageResult.of(result.getRecords().stream()
                         .map(requirement -> toRequirementVO(
                                 requirement, identities, projectNames))
@@ -317,7 +320,7 @@ public class ProjectServiceImpl implements ProjectService {
                                 requirement.getOwnerUserId(),
                                 requirement.getAssigneeUserId()))
                         .toList());
-        Map<Long, String> projectNames = projectNames(result.getRecords().stream()
+        KeyedList<Long, String> projectNames = projectNames(result.getRecords().stream()
                 .map(PmRequirement::getProjectId)
                 .toList());
         return PageResult.of(result.getRecords().stream()
@@ -550,7 +553,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     private RequirementVO toRequirementVO(PmRequirement requirement,
                                            KeyedList<Long, UserIdentityVO> identities,
-                                           Map<Long, String> projectNames) {
+                                           KeyedList<Long, String> projectNames) {
         RequirementVO vo = new RequirementVO();
         vo.setId(requirement.getId());
         vo.setProjectId(requirement.getProjectId());
@@ -583,16 +586,18 @@ public class ProjectServiceImpl implements ProjectService {
         return vo;
     }
 
-    private Map<Long, String> projectNames(Collection<Long> projectIds) {
+    private KeyedList<Long, String> projectNames(Collection<Long> projectIds) {
         Set<Long> ids = projectIds.stream()
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
-        return projectMapper.selectBatchIds(ids).stream()
-                .collect(Collectors.toMap(PmProject::getId, PmProject::getName,
-                        (left, right) -> left));
+        List<KeyedValue<Long, String>> names = new java.util.ArrayList<>();
+        for (PmProject project : projectMapper.selectBatchIds(ids)) {
+            names.add(new KeyedValue<>(project.getId(), project.getName()));
+        }
+        return KeyedList.fromEntries(names);
     }
 
     private KeyedList<Long, UserIdentityVO> identities(Collection<Long> userIds) {

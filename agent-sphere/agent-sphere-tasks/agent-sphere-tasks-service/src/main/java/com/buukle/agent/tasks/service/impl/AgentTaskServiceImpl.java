@@ -885,7 +885,10 @@ public class AgentTaskServiceImpl implements AgentTaskService {
             // Task config is rendered as Markdown rather than JSON: config holds instructions for the model to
             // execute, and JSON braces/quotes make the model read it as data; long-form rules are also harder to
             // follow as instructions.
-            sb.append(MSG_TASK_CONFIG_HEADER).append(MarkdownRenderer.renderConfig(dto.getConfig()));
+            Map<String, Object> configMap = JsonUtils.getMapper().convertValue(dto.getConfig(),
+                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                    });
+            sb.append(MSG_TASK_CONFIG_HEADER).append(MarkdownRenderer.renderConfig(configMap));
         }
         if (dto.getExpectedOutput() != null && !dto.getExpectedOutput().isEmpty()) {
             sb.append(MSG_EXPECTED_OUTPUT_HEADER).append(JsonUtils.toJson(dto.getExpectedOutput()));

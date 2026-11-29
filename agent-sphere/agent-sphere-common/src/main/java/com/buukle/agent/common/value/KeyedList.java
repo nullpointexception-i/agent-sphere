@@ -64,6 +64,17 @@ public final class KeyedList<K, V> {
         return get(key) != null;
     }
 
+    /** Returns a copy without the given key (used by turn-keyed consumption). */
+    public KeyedList<K, V> without(K key) {
+        List<KeyedValue<K, V>> filtered = new ArrayList<>();
+        for (KeyedValue<K, V> entry : entries()) {
+            if (key == null || !key.equals(entry.key())) {
+                filtered.add(entry);
+            }
+        }
+        return fromEntries(filtered);
+    }
+
     public boolean isEmpty() {
         return keyExtractor != null ? values.isEmpty() : entries.isEmpty();
     }

@@ -18,14 +18,14 @@ class CreateTaskDtoDeserializationTest {
     void configAsString_shouldDeserializeToMap() throws Exception {
         String body = "{\"goal\":\"寻访\",\"businessType\":\"sourcing\",\"config\":\"{\\\"channels\\\":[\\\"example\\\"]}\"}";
         CreateTaskDTO dto = MAPPER.readValue(body, CreateTaskDTO.class);
-        assertEquals(Map.of("channels", List.of("example")), dto.getConfig());
+        assertEquals("example", dto.getConfig().path("channels").get(0).asText());
     }
 
     @Test
     void configAsObject_shouldDeserializeToMap() throws Exception {
         String body = "{\"goal\":\"寻访\",\"businessType\":\"sourcing\",\"config\":{\"channels\":[\"example\"]}}";
         CreateTaskDTO dto = MAPPER.readValue(body, CreateTaskDTO.class);
-        assertEquals(Map.of("channels", List.of("example")), dto.getConfig());
+        assertEquals("example", dto.getConfig().path("channels").get(0).asText());
     }
 
     @Test

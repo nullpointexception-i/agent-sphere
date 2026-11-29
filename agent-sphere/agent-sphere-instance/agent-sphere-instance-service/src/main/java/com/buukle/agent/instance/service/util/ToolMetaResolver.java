@@ -4,6 +4,7 @@ import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.instance.domain.AgentToolCallRecord;
 import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
 import com.buukle.agent.instance.dtvo.enums.ToolCallRecordStatus;
+import com.buukle.agent.instance.dtvo.vo.ToolMetaVO;
 import com.buukle.agent.util.json.JsonUtils;
 import com.buukle.agent.util.json.ToolCallReason;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,8 +34,8 @@ public final class ToolMetaResolver {
     private ToolMetaResolver() {
     }
 
-    public static Map<String, Object> build(AgentToolCallRecord record, CapabilityMcpSpi mcpSpi) {
-        Map<String, Object> meta = new LinkedHashMap<>();
+    public static ToolMetaVO build(AgentToolCallRecord record, CapabilityMcpSpi mcpSpi) {
+        ToolMetaVO meta = new ToolMetaVO();
         if (record == null) {
             return meta;
         }
@@ -77,7 +78,7 @@ public final class ToolMetaResolver {
         return meta;
     }
 
-    private static void webMeta(Map<String, Object> meta, JsonNode args, JsonNode artifact) {
+    private static void webMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
         String body = firstText(text(artifact, "markdown"), text(artifact, "content"));
         put(meta, "url", text(args, "url"));
         put(meta, "host", host(text(args, "url")));
@@ -93,7 +94,7 @@ public final class ToolMetaResolver {
         }
     }
 
-    private static void textContainsMeta(Map<String, Object> meta, JsonNode args, JsonNode artifact) {
+    private static void textContainsMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
         put(meta, "needle", text(args, "needle"));
         put(meta, "mode", text(args, "mode"));
         String haystack = text(args, "haystack");
@@ -105,7 +106,7 @@ public final class ToolMetaResolver {
         }
     }
 
-    private static void progressMeta(Map<String, Object> meta, JsonNode args, JsonNode artifact) {
+    private static void progressMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
         put(meta, "summary", firstText(text(args, "summary"), text(artifact, "summary")));
         put(meta, "nextAction", text(args, "nextAction"));
         if (args != null && args.path("percent").isNumber()) {
@@ -119,7 +120,7 @@ public final class ToolMetaResolver {
      * duration, actual wait and start/resume times are extracted together, with the actual wait
      * overriding durationMs so the frontend does not show 0s/2ms.
      */
-    private static void waitMeta(Map<String, Object> meta, JsonNode args, JsonNode artifact,
+    private static void waitMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact,
                                  AgentToolCallRecord record) {
         number(meta, "waitMs", args, "ms");
         number(meta, "elapsedMs", artifact, "elapsed_ms");
@@ -137,7 +138,7 @@ public final class ToolMetaResolver {
         }
     }
 
-    private static void skillMeta(Map<String, Object> meta, JsonNode args, JsonNode artifact) {
+    private static void skillMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
         put(meta, "action", firstText(text(args, "action"), text(artifact, "action")));
         put(meta, "name", firstText(text(args, "name"), text(artifact, "name")));
         if (artifact != null && artifact.path("total").isNumber()) {
@@ -165,7 +166,7 @@ public final class ToolMetaResolver {
         }
     }
 
-    private static void readToolResultMeta(Map<String, Object> meta, JsonNode artifact) {
+    private static void readToolResultMeta(ToolMetaVO meta, JsonNode artifact) {
         put(meta, "callId", text(artifact, "callId"));
         put(meta, "toolName", text(artifact, "toolName"));
         number(meta, "totalChars", artifact, "totalChars");
@@ -176,7 +177,7 @@ public final class ToolMetaResolver {
         }
     }
 
-    private static void browserMeta(Map<String, Object> meta, JsonNode args, JsonNode artifact) {
+    private static void browserMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
         put(meta, "action", text(args, "action"));
         String url = firstText(text(args, "url"), text(artifact == null ? null : artifact.path("data"), "url"));
         put(meta, "url", url);
@@ -188,7 +189,7 @@ public final class ToolMetaResolver {
         put(meta, "warning", text(artifact, "warning"));
     }
 
-    private static void docMeta(Map<String, Object> meta, JsonNode args, JsonNode artifact) {
+    private static void docMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
         put(meta, "action", firstText(text(args, "action"), text(artifact, "action")));
         put(meta, "title", text(artifact, "title"));
         number(meta, "documentId", artifact, "documentId");
@@ -200,7 +201,7 @@ public final class ToolMetaResolver {
         }
     }
 
-    private static void cliMeta(Map<String, Object> meta, JsonNode artifact) {
+    private static void cliMeta(ToolMetaVO meta, JsonNode artifact) {
         if (artifact != null && artifact.path("exitCode").isNumber()) {
             meta.put("exitCode", artifact.path("exitCode").asInt());
         }
@@ -222,7 +223,7 @@ public final class ToolMetaResolver {
         }
     }
 
-    private static void mcpMeta(Map<String, Object> meta, String id, CapabilityMcpSpi mcpSpi) {
+    private static void mcpMeta(ToolMetaVO meta, String id, CapabilityMcpSpi mcpSpi) {
         if (id == null || id.isBlank()) {
             return;
         }
@@ -300,13 +301,13 @@ public final class ToolMetaResolver {
         return null;
     }
 
-    private static void number(Map<String, Object> meta, String key, JsonNode node, String field) {
+    private static void number(ToolMetaVO meta, String key, JsonNode node, String field) {
         if (node != null && node.path(field).isNumber()) {
             meta.put(key, node.path(field).asLong());
         }
     }
 
-    private static void put(Map<String, Object> meta, String key, String value) {
+    private static void put(ToolMetaVO meta, String key, String value) {
         if (value != null && !value.isBlank()) {
             meta.put(key, value);
         }

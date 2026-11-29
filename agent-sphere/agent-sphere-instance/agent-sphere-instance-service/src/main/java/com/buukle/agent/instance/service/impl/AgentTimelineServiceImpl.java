@@ -46,6 +46,11 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
+import com.buukle.agent.instance.dtvo.vo.TimelineContentVO;
+import com.buukle.agent.instance.dtvo.vo.UsageVO;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -353,17 +358,17 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
             pageVO.setHasMore(false);
             return pageVO;
         }
-        Map<Long, AgentRun> runs = loadRuns(rows);
+        KeyedList<Long, AgentRun> runs = loadRuns(rows);
         // Batch-prefetch run-level usage aggregation (run_status rows show the per-run SUM within the session; avoids one query per row)
         List<Long> distinctRunIds = rows.stream()
                 .map(r -> r.getRefRunId() != null ? r.getRefRunId() : r.getRunId())
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
-        Map<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun =
-                distinctRunIds.isEmpty() ? java.util.Collections.emptyMap()
-                        : interactionMapper.sumUsageByRunIds(distinctRunIds).stream()
-                        .collect(Collectors.toMap(com.buukle.agent.instance.domain.vo.RunUsageVO::getRunId, u -> u));
+        KeyedList<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun =
+                distinctRunIds.isEmpty() ? KeyedList.empty()
+                        : KeyedList.of(interactionMapper.sumUsageByRunIds(distinctRunIds),
+                        com.buukle.agent.instance.domain.vo.RunUsageVO::getRunId);
         pageVO.setRows(rows.stream().map(r -> toVO(r, runs, usageByRun)).collect(Collectors.toList()));
         pageVO.setHasMore(hasMore);
         pageVO.setOldestSeq(rows.get(0).getSeq());
@@ -371,8 +376,8 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
         return pageVO;
     }
 
-    private AgentTimelineVO toVO(AgentTimeline row, Map<Long, AgentRun> runs,
-                                 Map<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun) {
+    private AgentTimelineVO toVO(AgentTimeline row, KeyedList<Long, AgentRun> runs,
+                                 KeyedList<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun) {
         AgentTimelineVO vo = new AgentTimelineVO();
         vo.setSeq(row.getSeq());
         vo.setRunId(row.getRunId());
@@ -387,15 +392,20 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
         vo.setRefSubAgentRunId(row.getRefSubAgentRunId());
         vo.setRefClarificationId(row.getRefClarificationId());
         vo.setRefCompactId(row.getRefCompactId());
-        vo.setContent(resolveContent(row, runs, usageByRun));
+        TimelineContentVO content = resolveContent(row, runs, usageByRun);
+        Map<String, Object> contentMap = new LinkedHashMap<>();
+        for (KeyedValue<String, Object> entry : content.entries()) {
+            contentMap.put(entry.key(), entry.value());
+        }
+        vo.setContent(contentMap);
         return vo;
     }
 
     /** Batch-resolve bodies from source tables by ref (resolved eagerly on load, not lazily). */
-    private Map<String, Object> resolveContent(AgentTimeline row, Map<Long, AgentRun> runs,
-                                               Map<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun) {
+    private TimelineContentVO resolveContent(AgentTimeline row, KeyedList<Long, AgentRun> runs,
+                                               KeyedList<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun) {
         String kind = row.getKind();
-        Map<String, Object> content = new HashMap<>();
+        TimelineContentVO content = new TimelineContentVO();
         TimelineKind kindEnum = TimelineKind.from(kind);
         try {
             if (kindEnum == null) {
@@ -577,22 +587,21 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
         return content;
     }
 
-    private Map<Long, AgentRun> loadRuns(List<AgentTimeline> rows) {
+    private KeyedList<Long, AgentRun> loadRuns(List<AgentTimeline> rows) {
         List<Long> runIds = rows.stream()
                 .map(r -> r.getRefRunId() != null ? r.getRefRunId() : r.getRunId())
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
         if (runIds.isEmpty()) {
-            return Collections.emptyMap();
+            return KeyedList.empty();
         }
         List<AgentRun> runs = runMapper.selectList(new LambdaQueryWrapper<AgentRun>()
                 .in(AgentRun::getId, runIds)
                 .select(AgentRun::getId, AgentRun::getUserMessage, AgentRun::getAssistantReply,
                         AgentRun::getReasoning, AgentRun::getAttachments, AgentRun::getStatus,
                         AgentRun::getCreatedAt, AgentRun::getUpdatedAt));
-        Map<Long, AgentRun> map = runs.stream().collect(Collectors.toMap(AgentRun::getId, Function.identity(), (a, b) -> a));
-        return map;
+        return KeyedList.of(runs, AgentRun::getId);
     }
 
     private static String cap(String s, int max) {
@@ -603,15 +612,14 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
     }
 
     /** Assemble the usage aggregation map (uniform structure for the frontend; only valued fields are put in, zero values kept for display). */
-    private static Map<String, Object> usageMap(Number prompt, Number completion, Number total,
+    private static UsageVO usageMap(Number prompt, Number completion, Number total,
                                                 Number cacheHit, Number cacheMiss) {
-        Map<String, Object> m = new HashMap<>(5);
-        m.put("promptTokens", prompt != null ? prompt.longValue() : 0L);
-        m.put("completionTokens", completion != null ? completion.longValue() : 0L);
-        m.put("totalTokens", total != null ? total.longValue() : 0L);
-        m.put("cacheHitTokens", cacheHit != null ? cacheHit.longValue() : 0L);
-        m.put("cacheMissTokens", cacheMiss != null ? cacheMiss.longValue() : 0L);
-        return m;
+        return new UsageVO(
+                prompt != null ? prompt.longValue() : 0L,
+                completion != null ? completion.longValue() : 0L,
+                total != null ? total.longValue() : 0L,
+                cacheHit != null ? cacheHit.longValue() : 0L,
+                cacheMiss != null ? cacheMiss.longValue() : 0L);
     }
 
     /** Vocabulary check: warn only, never block (the timeline is display-only; a failed write must not affect the main flow). */

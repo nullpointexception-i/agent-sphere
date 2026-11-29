@@ -4,7 +4,7 @@ import com.buukle.agent.instance.dtvo.vo.ClarificationVO;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
+import com.buukle.agent.common.value.KeyedList;
 
 public interface ClarificationSpi {
     Long createPending(Long sessionId, Long runId, Long messageId, String title, String type,
@@ -22,7 +22,7 @@ public interface ClarificationSpi {
     Long createToolApprovalPending(Long sessionId, Long runId, String title, String optionsJson,
                                    String toolCallsJson, String clarificationId);
 
-    Map<Long, List<ClarificationVO>> mapByRunIdList(Collection<Long> runIds);
+    KeyedList<Long, List<ClarificationVO>> mapByRunIdList(Collection<Long> runIds);
 
     /**
      * Mark a pending clarification as answered by sessionId + clarificationId (used by the AG-UI resume path).

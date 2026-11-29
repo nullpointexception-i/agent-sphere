@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.UUID;
 
@@ -79,7 +81,7 @@ public class ToolApprovalService {
             return false;
         }
         List<Map<String, Object>> rows = parseRows(approval.getToolCallsJson());
-        Map<String, ToolApprovalDecision> decisions = parseDecisions(rows, decisionsJson);
+        KeyedList<String, ToolApprovalDecision> decisions = parseDecisions(rows, decisionsJson);
         if (decisions == null) {
             return false;
         }
@@ -89,7 +91,8 @@ public class ToolApprovalService {
                 continue;
             }
             String callId = String.valueOf(row.getOrDefault("callId", ""));
-            ToolApprovalDecision d = decisions.getOrDefault(callId, ToolApprovalDecision.DENY);
+            ToolApprovalDecision d = decisions.get(callId);
+            if (d == null) { d = ToolApprovalDecision.DENY; }
             String toolRef = String.valueOf(row.getOrDefault("toolRef", ""));
             String displayName = String.valueOf(row.getOrDefault("displayName", toolRef));
             if ("null".equals(displayName) || displayName.isBlank()) {
@@ -149,10 +152,10 @@ public class ToolApprovalService {
         return out;
     }
 
-    public Map<String, ToolApprovalDecision> decisions(ToolApprovalVO approval) {
+    public KeyedList<String, ToolApprovalDecision> decisions(ToolApprovalVO approval) {
         Map<String, ToolApprovalDecision> out = new HashMap<>();
         if (approval == null || approval.getDecisionsJson() == null) {
-            return out;
+            return keyed(out);
         }
         try {
             List<Map<String, Object>> rows = JsonUtils.parse(approval.getDecisionsJson(),
@@ -165,7 +168,15 @@ public class ToolApprovalService {
         } catch (Exception e) {
             log.warn("Failed to parse tool approval decisions: {}", e.getMessage());
         }
-        return out;
+        return keyed(out);
+    }
+
+    private static KeyedList<String, ToolApprovalDecision> keyed(Map<String, ToolApprovalDecision> source) {
+        List<KeyedValue<String, ToolApprovalDecision>> entries = new java.util.ArrayList<>();
+        for (Map.Entry<String, ToolApprovalDecision> entry : source.entrySet()) {
+            entries.add(new KeyedValue<>(entry.getKey(), entry.getValue()));
+        }
+        return KeyedList.fromEntries(entries);
     }
 
     public void consume(String approvalId) {
@@ -182,7 +193,7 @@ public class ToolApprovalService {
         approvalSpi.dismissByRunId(runId, ToolApprovalState.DISMISSED);
     }
 
-    private static Map<String, ToolApprovalDecision> parseDecisions(
+    private static KeyedList<String, ToolApprovalDecision> parseDecisions(
             List<Map<String, Object>> rows, String json) {
         if (json == null || json.isBlank()) return null;
         try {
@@ -211,7 +222,7 @@ public class ToolApprovalService {
                     return null;
                 }
             }
-            return out;
+            return keyed(out);
         } catch (Exception e) {
             return null;
         }

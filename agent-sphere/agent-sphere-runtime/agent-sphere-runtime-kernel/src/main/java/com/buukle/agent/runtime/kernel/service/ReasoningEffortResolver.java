@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 
 /**
@@ -131,10 +133,11 @@ public class ReasoningEffortResolver {
                     Math.round(effectiveMaxOutputTokens * ratio));
         }
 
-        Map<String, Long> thresholds = thresholds(global, yamlProvider, db);
+        KeyedList<String, Long> thresholds = thresholds(global, yamlProvider, db);
         List<LevelView> views = new ArrayList<>();
         for (String level : ordered) {
-            long min = thresholds.getOrDefault(level, 0L);
+            Long minValue = thresholds.get(level);
+            long min = minValue == null ? 0L : minValue;
             boolean feasible = effectiveMaxOutputTokens == null
                     || effectiveMaxOutputTokens <= 0
                     || min + reserve <= effectiveMaxOutputTokens;
@@ -244,8 +247,9 @@ public class ReasoningEffortResolver {
         if (!budgetSupported) {
             return null;
         }
-        Map<String, Long> thresholds = thresholds(global, yamlProvider, db);
-        long raw = thresholds.getOrDefault(effectiveLevel, 0L);
+        KeyedList<String, Long> thresholds = thresholds(global, yamlProvider, db);
+        Long rawValue = thresholds.get(effectiveLevel);
+        long raw = rawValue == null ? 0L : rawValue;
         long upper = effectiveMaxOutputTokens == null || effectiveMaxOutputTokens <= 0
                 ? raw : Math.max(0L, effectiveMaxOutputTokens - reserve);
         long budget = Math.min(raw, upper);
@@ -271,7 +275,7 @@ public class ReasoningEffortResolver {
         return null;
     }
 
-    private static Map<String, Long> thresholds(
+    private static KeyedList<String, Long> thresholds(
             AgentRuntimeProperties.LlmConfig.ReasoningConfig global,
             AgentRuntimeProperties.LlmConfig.ProviderReasoningConfig yamlProvider,
             JsonNode db) {
@@ -291,7 +295,11 @@ public class ReasoningEffortResolver {
                 }
             });
         }
-        return map;
+        List<KeyedValue<String, Long>> entries = new java.util.ArrayList<>();
+        for (Map.Entry<String, Long> entry : map.entrySet()) {
+            entries.add(new KeyedValue<>(entry.getKey(), entry.getValue()));
+        }
+        return KeyedList.fromEntries(entries);
     }
 
     private static JsonNode parseReasoning(String providerConfigJson) {

@@ -74,7 +74,7 @@ class AgentTimelineServiceTest {
         row.setKind("tool");
         row.setRefToolCallId(99L);
 
-        Map<String, Object> content = invokeResolveContent(row);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO content = invokeResolveContent(row);
 
         assertEquals(1, ((List<?>) content.get(TimelineContentKey.IMAGES.getCode())).size());
         RunAttachment att = (RunAttachment) ((List<?>) content.get(TimelineContentKey.IMAGES.getCode())).get(0);
@@ -91,7 +91,7 @@ class AgentTimelineServiceTest {
         row.setKind("tool");
         row.setRefToolCallId(99L);
 
-        Map<String, Object> content = invokeResolveContent(row);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO content = invokeResolveContent(row);
 
         assertNull(content.get(TimelineContentKey.IMAGES.getCode()));
     }
@@ -111,7 +111,7 @@ class AgentTimelineServiceTest {
         row.setKind("clarification");
         row.setRefClarificationId(218L);
 
-        Map<String, Object> content = invokeResolveContent(row);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO content = invokeResolveContent(row);
 
         assertEquals("[{\"label\":\"A\",\"value\":\"a\"}]", content.get(TimelineContentKey.OPTIONS.getCode()));
         assertEquals("请选择后继续", content.get(TimelineContentKey.DESCRIPTION.getCode()));
@@ -131,7 +131,7 @@ class AgentTimelineServiceTest {
         row.setKind("assistant");
         row.setRefInteractionId(107227L);
 
-        Map<String, Object> content = invokeResolveContent(row);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO content = invokeResolveContent(row);
 
         assertEquals("The user asks ... ambiguous.", content.get(TimelineContentKey.THINKING.getCode()));
         assertNull(content.get(TimelineContentKey.REPLY.getCode()),
@@ -149,7 +149,7 @@ class AgentTimelineServiceTest {
         row.setTitle("上下文已压缩");
         row.setRefCompactId(7L);
 
-        Map<String, Object> content = invokeResolveContent(row);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO content = invokeResolveContent(row);
 
         assertEquals("## Goal\n压缩后的摘要", content.get(TimelineContentKey.TEXT.getCode()));
     }
@@ -160,19 +160,23 @@ class AgentTimelineServiceTest {
         row.setKind("compaction");
         row.setTitle("正在压缩上下文…");
 
-        Map<String, Object> content = invokeResolveContent(row);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO content = invokeResolveContent(row);
 
         assertEquals("正在压缩上下文…", content.get(TimelineContentKey.TEXT.getCode()));
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> invokeResolveContent(AgentTimeline row) throws Exception {
+    private com.buukle.agent.instance.dtvo.vo.TimelineContentVO invokeResolveContent(AgentTimeline row) throws Exception {
         AgentTimelineServiceImpl svc = new AgentTimelineServiceImpl(
                 null, null, toolCallMapper, clarificationMapper, null, interactionMapper,
                 compactRecordMapper, null, messageFeedbackService, null);
         Method m = AgentTimelineServiceImpl.class.getDeclaredMethod(
-                "resolveContent", AgentTimeline.class, Map.class, Map.class);
+                "resolveContent", AgentTimeline.class,
+                com.buukle.agent.common.value.KeyedList.class,
+                com.buukle.agent.common.value.KeyedList.class);
         m.setAccessible(true);
-        return (Map<String, Object>) m.invoke(svc, row, Collections.emptyMap(), Collections.emptyMap());
+        return (com.buukle.agent.instance.dtvo.vo.TimelineContentVO) m.invoke(svc, row,
+                com.buukle.agent.common.value.KeyedList.empty(),
+                com.buukle.agent.common.value.KeyedList.empty());
     }
 }

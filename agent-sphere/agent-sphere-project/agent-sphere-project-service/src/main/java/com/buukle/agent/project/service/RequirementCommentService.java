@@ -31,6 +31,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -138,21 +139,22 @@ public class RequirementCommentService {
         if (comments.isEmpty()) {
             return List.of();
         }
-        Map<Long, List<RequirementCommentMentionVO>> mentions = mentionService.byCommentIds(
+        KeyedList<Long, List<RequirementCommentMentionVO>> mentions = mentionService.byCommentIds(
                 comments.stream().map(PmRequirementComment::getId).toList());
         KeyedList<Long, UserIdentityVO> identities = identities(comments.stream()
                 .map(PmRequirementComment::getUserId).toList());
         return comments.stream().map(comment -> {
             RequirementCommentVO vo = toVO(comment, identities);
-            vo.setMentions(mentions.getOrDefault(comment.getId(), List.of()));
+            vo.setMentions(mentions.get(comment.getId()));
             return vo;
         }).toList();
     }
 
     public RequirementCommentVO toVO(PmRequirementComment comment) {
         RequirementCommentVO vo = toVO(comment, identities(List.of(comment.getUserId())));
-        vo.setMentions(mentionService.byCommentIds(List.of(comment.getId()))
-                .getOrDefault(comment.getId(), List.of()));
+        List<RequirementCommentMentionVO> mentions =
+                mentionService.byCommentIds(List.of(comment.getId())).get(comment.getId());
+        vo.setMentions(mentions == null ? List.of() : mentions);
         return vo;
     }
 

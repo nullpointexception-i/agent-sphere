@@ -57,7 +57,7 @@ class SceneConfigValidatorTest {
         UserIdentityVO identity = new UserIdentityVO();
         identity.setId(1L);
         identity.setDisplayName("Administrator");
-        when(userSpi.identityMap(List.of(1L))).thenReturn(KeyedList.of(List.of(identity), UserIdentityVO::getId));
+        when(userSpi.identity(1L)).thenReturn(identity);
 
         ApplicationSceneValidationVO result = validator.validate(app(1L), 5L,
                 "PERIODIC", "{\"enabled\":true,\"cron\":\"0 0 9 * * MON-FRI\","

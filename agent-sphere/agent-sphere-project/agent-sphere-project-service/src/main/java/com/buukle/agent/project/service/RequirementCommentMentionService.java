@@ -34,6 +34,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -184,20 +186,20 @@ public class RequirementCommentMentionService {
                 .set(PmRequirementCommentMention::getProcessedAt, LocalDateTime.now()));
     }
 
-    public Map<Long, List<RequirementCommentMentionVO>> byCommentIds(Collection<Long> commentIds) {
+    public KeyedList<Long, List<RequirementCommentMentionVO>> byCommentIds(Collection<Long> commentIds) {
         if (commentIds == null || commentIds.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
         List<PmRequirementCommentMention> mentions = mentionMapper.selectList(
                 new LambdaQueryWrapper<PmRequirementCommentMention>()
                         .in(PmRequirementCommentMention::getCommentId, commentIds)
                         .orderByAsc(PmRequirementCommentMention::getId));
         if (mentions.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
         KeyedList<Long, UserIdentityVO> users = identities(mentions.stream()
                 .map(PmRequirementCommentMention::getTargetUserId).toList());
-        Map<Long, AvatarInfo> avatars = avatars(mentions.stream()
+        KeyedList<Long, AvatarInfo> avatars = avatars(mentions.stream()
                 .map(PmRequirementCommentMention::getTargetAgentId).toList());
         Map<Long, List<RequirementCommentMentionVO>> result = new LinkedHashMap<>();
         for (PmRequirementCommentMention mention : mentions) {
@@ -216,7 +218,11 @@ public class RequirementCommentMentionService {
             vo.setErrorMessage(mention.getErrorMessage());
             result.computeIfAbsent(mention.getCommentId(), key -> new ArrayList<>()).add(vo);
         }
-        return result;
+        List<KeyedValue<Long, List<RequirementCommentMentionVO>>> entries = new java.util.ArrayList<>();
+        for (Map.Entry<Long, List<RequirementCommentMentionVO>> entry : result.entrySet()) {
+            entries.add(new KeyedValue<>(entry.getKey(), entry.getValue()));
+        }
+        return KeyedList.fromEntries(entries);
     }
 
     public boolean isProjectMember(Long projectId, Long userId) {
@@ -289,16 +295,16 @@ public class RequirementCommentMentionService {
         return ids.isEmpty() ? KeyedList.empty() : userSpi.identityMap(ids);
     }
 
-    private Map<Long, AvatarInfo> avatars(Collection<Long> agentIds) {
+    private KeyedList<Long, AvatarInfo> avatars(Collection<Long> agentIds) {
         Set<Long> ids = agentIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, AvatarInfo> result = new LinkedHashMap<>();
+        List<KeyedValue<Long, AvatarInfo>> result = new java.util.ArrayList<>();
         for (Long id : ids) {
             AvatarInfo avatar = directorySpi.findAvatar(id);
             if (avatar != null) {
-                result.put(id, avatar);
+                result.add(new KeyedValue<>(id, avatar));
             }
         }
-        return result;
+        return KeyedList.fromEntries(result);
     }
 
     private static String displayName(UserIdentityVO identity) {
