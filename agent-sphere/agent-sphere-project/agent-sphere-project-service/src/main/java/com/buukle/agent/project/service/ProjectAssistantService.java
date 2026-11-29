@@ -372,7 +372,7 @@ public class ProjectAssistantService {
 
     private Map<Long, UserIdentityVO> identities(Set<Long> userIds) {
         Set<Long> ids = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        return ids.isEmpty() ? Map.of() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
     }
 
     private String usernameOf(Long userId) {

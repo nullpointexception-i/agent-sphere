@@ -113,7 +113,9 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     public ProjectVO detail(Long id) {
         PmProject project = requireVisible(id);
-        return toProjectVO(project, identities(List.of(project.getOwnerUserId())));
+        Long ownerId = project.getOwnerUserId();
+        return toProjectVO(project, identities(
+                ownerId == null ? java.util.Collections.emptyList() : List.of(ownerId)));
     }
 
     @Override
@@ -584,7 +586,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         return projectMapper.selectBatchIds(ids).stream()
                 .collect(Collectors.toMap(PmProject::getId, PmProject::getName,
@@ -595,7 +597,7 @@ public class ProjectServiceImpl implements ProjectService {
         Set<Long> ids = userIds.stream()
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return ids.isEmpty() ? Map.of() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
     }
 
     private String displayName(Long userId, Map<Long, UserIdentityVO> identities) {

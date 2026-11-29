@@ -80,7 +80,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         wrapper.orderByAsc(BizApplication::getSortOrder).orderByAsc(BizApplication::getId);
         Page<BizApplication> result = applicationMapper.selectPage(Page.of(page, pageSize), wrapper);
-        Map<String, String> texts = resolveTexts(result.getRecords());
+        ApplicationTexts texts = resolveApplicationTexts(result.getRecords());
         List<ApplicationVO> records = result.getRecords().stream()
                 .map(app -> toVO(app, texts)).toList();
         return PageResult.of(records, result.getTotal(), page, pageSize);
@@ -89,7 +89,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     public ApplicationVO detail(Long id) {
         BizApplication app = requireVisible(id);
-        return toVO(app, resolveTexts(List.of(app)));
+        return toVO(app, resolveApplicationTexts(List.of(app)));
     }
 
     @Override
@@ -98,7 +98,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (app == null) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
         }
-        return toVO(app, resolveTexts(List.of(app)));
+        return toVO(app, resolveApplicationTexts(List.of(app)));
     }
 
     @Override
@@ -427,14 +427,15 @@ public class ApplicationServiceImpl implements ApplicationService {
         return StringUtils.hasText(value) ? value.trim() : fallback;
     }
 
-    private ApplicationVO toVO(BizApplication app, Map<String, String> texts) {
+    private ApplicationVO toVO(BizApplication app, ApplicationTexts texts) {
         ApplicationVO vo = new ApplicationVO();
         vo.setId(app.getId());
         vo.setAppKey(app.getAppKey());
-        vo.setName(app.getName() != null ? app.getName() : texts.get(app.getNameKey()));
+        vo.setName(StringUtils.hasText(app.getName()) ? app.getName() : texts.find(app.getNameKey()));
         vo.setNameKey(app.getNameKey());
-        vo.setDescription(app.getDescription() != null
-                ? app.getDescription() : texts.get(app.getDescriptionKey()));
+        vo.setDescription(StringUtils.hasText(app.getDescription())
+                ? app.getDescription()
+                : texts.find(app.getDescriptionKey()));
         vo.setDescriptionKey(app.getDescriptionKey());
         vo.setDefaultLocale(app.getDefaultLocale());
         vo.setIcon(app.getIcon());
@@ -549,13 +550,24 @@ public class ApplicationServiceImpl implements ApplicationService {
         return suggestions;
     }
 
-    private Map<String, String> resolveTexts(List<BizApplication> apps) {
+    private ApplicationTexts resolveApplicationTexts(List<BizApplication> apps) {
         List<String> keys = apps.stream()
                 .flatMap(app -> java.util.stream.Stream.of(app.getNameKey(), app.getDescriptionKey()))
                 .filter(StringUtils::hasText)
                 .distinct()
                 .toList();
-        return resolveKeys(keys);
+        if (keys.isEmpty()) {
+            return ApplicationTexts.empty();
+        }
+        String locale = LocaleContext.get();
+        Long tenantId = currentTenant();
+        List<SysI18nText> rows = i18nTextMapper.selectList(new LambdaQueryWrapper<SysI18nText>()
+                .in(SysI18nText::getMessageKey, keys)
+                .in(SysI18nText::getLocale, locale, DEFAULT_LOCALE)
+                .in(SysI18nText::getTenantId, 0L, tenantId)
+                .eq(SysI18nText::getStatus, STATUS_ACTIVE)
+                .orderByAsc(SysI18nText::getTenantId));
+        return new ApplicationTexts(rows, locale);
     }
 
     private Map<String, String> resolveKeys(Collection<String> candidateKeys) {
@@ -564,7 +576,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .distinct()
                 .toList();
         if (keys.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         String locale = LocaleContext.get();
         Long tenantId = currentTenant();
@@ -601,7 +613,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        return ids.isEmpty() ? Map.of() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
     }
 
     private String displayName(Long userId, Map<Long, UserIdentityVO> identities) {

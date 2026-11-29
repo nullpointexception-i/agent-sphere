@@ -416,7 +416,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
     @Override
     public Map<Long, UserIdentityVO> identityMap(Collection<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         return lambdaQuery()
                 .select(AgentUser::getId, AgentUser::getUsername, AgentUser::getDisplayName,
@@ -425,6 +425,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
                 .list()
                 .stream()
                 .collect(Collectors.toMap(AgentUser::getId, this::toIdentityVO, (left, right) -> left));
+    }
+
+    @Override
+    public UserIdentityVO identity(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        AgentUser user = getById(userId);
+        return user == null ? null : toIdentityVO(user);
     }
 
     private UserIdentityVO toIdentityVO(AgentUser user) {

@@ -130,11 +130,11 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
     @Override
     public Map<Long, SsoUserLabelVO> labelsByUserIds(Collection<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<Long> ids = userIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<SsoIdentity> identities = ssoIdentityMapper.selectList(
                 new LambdaQueryWrapper<SsoIdentity>()

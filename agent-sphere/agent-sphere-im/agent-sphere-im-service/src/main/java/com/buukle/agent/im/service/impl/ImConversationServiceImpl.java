@@ -266,7 +266,7 @@ public class ImConversationServiceImpl implements ImConversationService {
             List<ImConversation> conversations, Long userId,
             Map<Long, ImConversationSetting> settings) {
         if (conversations.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<Long> conversationIds = conversations.stream().map(ImConversation::getId).toList();
         List<ImParticipant> participants = systemRead(() -> participantMapper.selectList(
@@ -275,7 +275,7 @@ public class ImConversationServiceImpl implements ImConversationService {
         Map<Long, List<ImParticipant>> membersByConversation = participants.stream()
                 .collect(Collectors.groupingBy(ImParticipant::getConversationId));
 
-        Map<Long, ImMessage> lastMessages = Map.of();
+        Map<Long, ImMessage> lastMessages = java.util.Collections.emptyMap();
         List<Long> lastMessageIds = conversations.stream()
                 .map(ImConversation::getLastMessageId)
                 .filter(Objects::nonNull)
@@ -319,8 +319,8 @@ public class ImConversationServiceImpl implements ImConversationService {
             long lastSeq = conversation.getLastSeq() == null ? 0L : conversation.getLastSeq();
             long readSeq = readSeqs.getOrDefault(conversation.getId(), 0L);
             summary.setUnread(Math.max(0L, lastSeq - readSeq));
-            ImMessage lastMessage = conversation.getLastMessageId() == null ? null
-                    : lastMessages.get(conversation.getLastMessageId());
+            Long lastMessageId = conversation.getLastMessageId();
+            ImMessage lastMessage = lastMessageId == null ? null : lastMessages.get(lastMessageId);
             if (lastMessage != null) {
                 summary.setLastMessage(toMessageVO(lastMessage));
             }
@@ -1201,7 +1201,7 @@ public class ImConversationServiceImpl implements ImConversationService {
 
     private Map<Long, ImConversationSetting> settingsOf(Long userId, List<Long> conversationIds) {
         if (conversationIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<ImConversationSetting> settings = systemRead(() -> settingMapper.selectList(
                 Wrappers.<ImConversationSetting>lambdaQuery()
@@ -1266,7 +1266,7 @@ public class ImConversationServiceImpl implements ImConversationService {
                 .distinct()
                 .toList();
         if (userIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         try {
             // Resolve identities outside the caller's self-only scope: a DM/group counterpart may
@@ -1279,7 +1279,7 @@ public class ImConversationServiceImpl implements ImConversationService {
             });
         } catch (Exception e) {
             log.warn("Failed to load participant identities", e);
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
     }
 
@@ -1292,14 +1292,14 @@ public class ImConversationServiceImpl implements ImConversationService {
                 .distinct()
                 .toList();
         if (agentIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         try {
             SuperAgentDirectorySpi directory = directoryPortProvider.getIfAvailable();
-            return directory == null ? Map.of() : directory.ownerUserIds(agentIds);
+            return directory == null ? java.util.Collections.emptyMap() : directory.ownerUserIds(agentIds);
         } catch (Exception e) {
             log.warn("Failed to load avatar owners", e);
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
     }
 

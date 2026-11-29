@@ -108,11 +108,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         }
         wrapper.orderByAsc(BizApplication::getSortOrder).orderByDesc(BizApplication::getId);
         Page<BizApplication> result = applicationMapper.selectPage(Page.of(page, size), wrapper);
-        Map<Long, UserIdentityVO> owners = identities(result.getRecords().stream()
-                .map(BizApplication::getOwnerUserId).filter(id -> id != null).toList());
-        Map<String, String> texts = resolveTexts(result.getRecords());
+        ApplicationTexts texts = resolveApplicationTexts(result.getRecords());
         List<ApplicationVO> records = result.getRecords().stream()
-                .map(app -> toVO(app, owners, texts))
+                .map(app -> toVO(app, texts))
                 .toList();
         return PageResult.of(records, result.getTotal(), page, size);
     }
@@ -120,8 +118,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
     @Override
     public ApplicationVO detail(Long id) {
         BizApplication app = requireReadable(id);
-        return toVO(app, identities(List.of(app.getOwnerUserId())),
-                resolveTexts(List.of(app)));
+        return toVO(app, resolveApplicationTexts(List.of(app)));
     }
 
     @Override
@@ -600,13 +597,13 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
     private Map<Long, UserIdentityVO> identities(List<Long> userIds) {
         List<Long> distinct = userIds.stream().filter(id -> id != null).distinct().toList();
         if (distinct.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         Map<Long, UserIdentityVO> source = userSpi.identityMap(distinct);
-        return source == null ? Map.of() : source;
+        return source == null ? java.util.Collections.emptyMap() : source;
     }
 
-    private Map<String, String> resolveTexts(List<BizApplication> apps) {
+    private ApplicationTexts resolveApplicationTexts(List<BizApplication> apps) {
         List<String> keys = apps.stream()
                 .flatMap(app -> java.util.stream.Stream.of(
                         app.getNameKey(), app.getDescriptionKey()))
@@ -614,7 +611,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                 .distinct()
                 .toList();
         if (keys.isEmpty()) {
-            return Map.of();
+            return ApplicationTexts.empty();
         }
         String locale = LocaleContext.get();
         Long tenantId = currentTenant();
@@ -625,26 +622,18 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                         .in(SysI18nText::getTenantId, 0L, tenantId)
                         .eq(SysI18nText::getStatus, STATUS_ACTIVE)
                         .orderByAsc(SysI18nText::getTenantId));
-        Map<String, String> fallback = new HashMap<>();
-        Map<String, String> exact = new HashMap<>();
-        for (SysI18nText row : rows) {
-            Map<String, String> target = locale.equals(row.getLocale()) ? exact : fallback;
-            target.put(row.getMessageKey(), row.getText());
-        }
-        fallback.putAll(exact);
-        return fallback;
+        return new ApplicationTexts(rows, locale);
     }
 
-    private ApplicationVO toVO(BizApplication app, Map<Long, UserIdentityVO> owners,
-                               Map<String, String> texts) {
+    private ApplicationVO toVO(BizApplication app, ApplicationTexts texts) {
         ApplicationVO vo = new ApplicationVO();
         vo.setId(app.getId());
         vo.setAppKey(app.getAppKey());
         vo.setName(StringUtils.hasText(app.getName())
-                ? app.getName() : texts.get(app.getNameKey()));
+                ? app.getName() : texts.find(app.getNameKey()));
         vo.setNameKey(app.getNameKey());
         vo.setDescription(StringUtils.hasText(app.getDescription())
-                ? app.getDescription() : texts.get(app.getDescriptionKey()));
+                ? app.getDescription() : texts.find(app.getDescriptionKey()));
         vo.setDescriptionKey(app.getDescriptionKey());
         vo.setDefaultLocale(app.getDefaultLocale());
         vo.setIcon(app.getIcon());
@@ -659,7 +648,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         vo.setHealthUrl(app.getHealthUrl());
         vo.setVisibility(app.getVisibility());
         vo.setOwnerUserId(app.getOwnerUserId());
-        UserIdentityVO owner = owners.get(app.getOwnerUserId());
+        UserIdentityVO owner = userSpi.identity(app.getOwnerUserId());
         if (owner != null) {
             vo.setOwnerName(StringUtils.hasText(owner.getDisplayName())
                     ? owner.getDisplayName() : owner.getUsername());

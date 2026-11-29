@@ -372,7 +372,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                 .distinct()
                 .toList();
         if (taskIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         return taskMapper.selectBatchIds(taskIds).stream()
                 .collect(Collectors.toMap(AgentTask::getId, AgentTask::getGoal, (a, b) -> a));

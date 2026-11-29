@@ -60,7 +60,7 @@ public class MessageFeedbackService {
 
     public Map<Long, String> getFeedbackMap(List<Long> interactionIds, Long userId) {
         if (interactionIds == null || interactionIds.isEmpty() || userId == null) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         Map<Long, String> out = new HashMap<>();
         for (AgentMessageFeedback row : mapper.selectList(new LambdaQueryWrapper<AgentMessageFeedback>()

@@ -93,7 +93,7 @@ public class CompletionsServiceImpl implements CompletionsService {
             throw new BizException(CompletionsErrorCode.NO_ACTIVE_PROMPT);
         }
 
-        Map<String, Object> inputMap = input == null ? Map.of() : input.getValues();
+        Map<String, Object> inputMap = input == null ? java.util.Collections.emptyMap() : input.getValues();
         List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
         List<ModelRouteFullVO> routes = routeListBuilder.fromRouteId(c.getModelRouteId());
         if (routes.isEmpty()) {

@@ -429,7 +429,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
     }
 
     private Map<String, Object> toUsageMap(JsonNode usageNode) {
-        return usageNode == null ? Map.of()
+        return usageNode == null ? java.util.Collections.emptyMap()
                 : JsonUtils.getMapper().convertValue(usageNode,
                 new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
                 });

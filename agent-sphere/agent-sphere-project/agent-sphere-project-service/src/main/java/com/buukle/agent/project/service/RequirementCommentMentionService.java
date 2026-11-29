@@ -184,14 +184,14 @@ public class RequirementCommentMentionService {
 
     public Map<Long, List<RequirementCommentMentionVO>> byCommentIds(Collection<Long> commentIds) {
         if (commentIds == null || commentIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<PmRequirementCommentMention> mentions = mentionMapper.selectList(
                 new LambdaQueryWrapper<PmRequirementCommentMention>()
                         .in(PmRequirementCommentMention::getCommentId, commentIds)
                         .orderByAsc(PmRequirementCommentMention::getId));
         if (mentions.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         Map<Long, UserIdentityVO> users = identities(mentions.stream()
                 .map(PmRequirementCommentMention::getTargetUserId).toList());
@@ -202,10 +202,13 @@ public class RequirementCommentMentionService {
             RequirementCommentMentionVO vo = new RequirementCommentMentionVO();
             vo.setId(mention.getId());
             vo.setMentionType(mention.getMentionType());
-            vo.setTargetUserId(mention.getTargetUserId());
-            vo.setTargetUserName(displayName(users.get(mention.getTargetUserId())));
-            vo.setTargetAgentId(mention.getTargetAgentId());
-            AvatarInfo avatar = avatars.get(mention.getTargetAgentId());
+            Long targetUserId = mention.getTargetUserId();
+            vo.setTargetUserId(targetUserId);
+            vo.setTargetUserName(targetUserId == null
+                    ? null : displayName(users.get(targetUserId)));
+            Long targetAgentId = mention.getTargetAgentId();
+            vo.setTargetAgentId(targetAgentId);
+            AvatarInfo avatar = targetAgentId == null ? null : avatars.get(targetAgentId);
             vo.setTargetAgentName(avatar == null ? null : avatar.name());
             vo.setStatus(mention.getStatus());
             vo.setErrorMessage(mention.getErrorMessage());
@@ -281,7 +284,7 @@ public class RequirementCommentMentionService {
 
     private Map<Long, UserIdentityVO> identities(Collection<Long> userIds) {
         Set<Long> ids = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        return ids.isEmpty() ? Map.of() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
     }
 
     private Map<Long, AvatarInfo> avatars(Collection<Long> agentIds) {

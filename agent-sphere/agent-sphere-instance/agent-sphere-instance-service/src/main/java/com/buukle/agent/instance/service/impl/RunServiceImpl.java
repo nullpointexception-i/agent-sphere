@@ -328,7 +328,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
     @Override
     public Map<Long, String> findReasoningBatch(Collection<Long> runIds) {
         if (runIds == null || runIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         return lambdaQuery()
                 .in(AgentRun::getId, runIds)

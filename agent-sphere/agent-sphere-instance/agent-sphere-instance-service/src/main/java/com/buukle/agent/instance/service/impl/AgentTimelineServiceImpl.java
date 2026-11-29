@@ -361,7 +361,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                 .distinct()
                 .collect(Collectors.toList());
         Map<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun =
-                distinctRunIds.isEmpty() ? Map.of()
+                distinctRunIds.isEmpty() ? java.util.Collections.emptyMap()
                         : interactionMapper.sumUsageByRunIds(distinctRunIds).stream()
                         .collect(Collectors.toMap(com.buukle.agent.instance.domain.vo.RunUsageVO::getRunId, u -> u));
         pageVO.setRows(rows.stream().map(r -> toVO(r, runs, usageByRun)).collect(Collectors.toList()));

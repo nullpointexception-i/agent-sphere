@@ -359,7 +359,7 @@ public class DocumentServiceImpl implements DocumentSpi {
         folder.setSortOrder(0);
         folder.setStatus(FOLDER_STATUS_ACTIVE);
         folderMapper.insert(folder);
-        return toFolderVo(folder, Map.of());
+        return toFolderVo(folder, java.util.Collections.emptyMap());
     }
 
     @Override
@@ -400,7 +400,7 @@ public class DocumentServiceImpl implements DocumentSpi {
         folderMapper.updateById(update);
         folder.setName(name);
         folder.setParentId(newParentId);
-        return toFolderVo(folder, Map.of());
+        return toFolderVo(folder, java.util.Collections.emptyMap());
     }
 
     @Override

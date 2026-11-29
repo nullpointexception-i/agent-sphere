@@ -210,7 +210,7 @@ public class RequirementCommentService {
 
     private Map<Long, UserIdentityVO> identities(List<Long> userIds) {
         Set<Long> ids = userIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
-        return ids.isEmpty() ? Map.of() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? java.util.Collections.emptyMap() : userSpi.identityMap(ids);
     }
 
     private static String authorLabel(RequirementCommentCommand command) {

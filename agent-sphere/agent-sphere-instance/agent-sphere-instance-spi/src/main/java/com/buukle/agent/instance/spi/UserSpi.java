@@ -58,4 +58,12 @@ public interface UserSpi {
 
     /** Lightweight id -> current identity lookup for cross-domain display. */
     Map<Long, UserIdentityVO> identityMap(Collection<Long> userIds);
+
+    /**
+     * Single identity lookup used by display/converter paths. Returns null for a null id or an
+     * unknown user; avoids the null-key {@code Map.get} trap of {@link #identityMap}.
+     */
+    default UserIdentityVO identity(Long userId) {
+        return null;
+    }
 }

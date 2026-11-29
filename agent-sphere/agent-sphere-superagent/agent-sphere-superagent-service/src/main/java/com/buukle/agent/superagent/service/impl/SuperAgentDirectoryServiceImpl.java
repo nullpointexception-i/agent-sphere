@@ -128,11 +128,11 @@ public class SuperAgentDirectoryServiceImpl implements SuperAgentDirectorySpi {
     @Override
     public Map<Long, Long> ownerUserIds(Collection<Long> agentIds) {
         if (agentIds == null || agentIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<Long> ids = agentIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<AgentSuperAgent> agents = superAgentMapper.selectList(
                 com.baomidou.mybatisplus.core.toolkit.Wrappers.<AgentSuperAgent>lambdaQuery()
@@ -150,11 +150,11 @@ public class SuperAgentDirectoryServiceImpl implements SuperAgentDirectorySpi {
     @Override
     public Map<Long, ChatAgentIdentity> findByIds(Collection<Long> agentIds) {
         if (agentIds == null || agentIds.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<Long> ids = agentIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
-            return Map.of();
+            return java.util.Collections.emptyMap();
         }
         List<AgentSuperAgent> agents = superAgentMapper.selectBatchIds(ids);
         Map<Long, ChatAgentIdentity> identities = new HashMap<>(agents.size());

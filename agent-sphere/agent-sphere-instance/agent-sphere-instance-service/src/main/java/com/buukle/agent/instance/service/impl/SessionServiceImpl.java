@@ -243,8 +243,9 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
         }
         Map<Long, String> names = lookupInstanceNames(ids);
         for (SessionVO session : sessions) {
-            if (session.getAgentInstanceId() != null) {
-                session.setAgentInstanceName(names.get(session.getAgentInstanceId()));
+            Long instanceId = session.getAgentInstanceId();
+            if (instanceId != null) {
+                session.setAgentInstanceName(names.get(instanceId));
             }
         }
     }

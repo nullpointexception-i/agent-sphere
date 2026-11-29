@@ -897,7 +897,7 @@ public class ImMessageServiceImpl implements ImMessageService {
                 ownerIds.add(identity.ownerUserId());
             }
         }
-        Map<Long, UserIdentityVO> owners = Map.of();
+        Map<Long, UserIdentityVO> owners = java.util.Collections.emptyMap();
         if (!ownerIds.isEmpty()) {
             UserSpi userSpi = userSpiProvider.getIfAvailable();
             if (userSpi != null) {
@@ -906,15 +906,16 @@ public class ImMessageServiceImpl implements ImMessageService {
         }
         Long viewerId = AuthContext.getUserId();
         for (MessageVO row : rows) {
-            ChatAgentIdentity identity = row.getSenderId() == null
-                    ? null : agents.get(row.getSenderId());
+            Long senderId = row.getSenderId();
+            ChatAgentIdentity identity = senderId == null ? null : agents.get(senderId);
             if (identity == null) {
                 continue;
             }
             row.setSenderName(identity.name());
-            row.setSenderOwnerName(userLabel(owners.get(identity.ownerUserId())));
-            row.setOwnAgent(viewerId != null && identity.ownerUserId() != null
-                    && viewerId.equals(identity.ownerUserId()));
+            Long ownerUserId = identity.ownerUserId();
+            row.setSenderOwnerName(userLabel(ownerUserId == null ? null : owners.get(ownerUserId)));
+            row.setOwnAgent(viewerId != null && ownerUserId != null
+                    && viewerId.equals(ownerUserId));
         }
     }
 
@@ -1051,9 +1052,10 @@ public class ImMessageServiceImpl implements ImMessageService {
             return true;
         }
         SuperAgentDirectorySpi directory = directoryPortProvider.getIfAvailable();
-        if (directory != null && input.getSuperAgentId() != null) {
-            ChatAgentIdentity identity = directory.findByIds(List.of(input.getSuperAgentId()))
-                    .get(input.getSuperAgentId());
+        Long superAgentId = input.getSuperAgentId();
+        if (directory != null && superAgentId != null) {
+            ChatAgentIdentity identity = directory.findByIds(List.of(superAgentId))
+                    .get(superAgentId);
             if (identity != null && viewerId.equals(identity.ownerUserId())) {
                 return true;
             }

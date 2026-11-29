@@ -384,7 +384,7 @@ public class ContextPreparer {
                         + "(no sub-agent), or mode=subagent to isolate work in a sub-agent. Provide optional agentRef=instance:<id> "
                         + "to prefix the sub-agent system prompt, or tasks[] for a DAG of parallel sub-agents (requires mode=subagent).")
                 .parametersSchemaJson(SubAgentConstants.DELEGATE_SCHEMA)
-                .execBinding(Map.of()).build());
+                .execBinding(java.util.Collections.emptyMap()).build());
     }
 
     /** ask_clarification is omitted for autonomous tasks so the model cannot ask the user questions. */

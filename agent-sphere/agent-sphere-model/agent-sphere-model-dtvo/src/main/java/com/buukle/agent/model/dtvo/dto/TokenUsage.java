@@ -36,7 +36,7 @@ public class TokenUsage implements Serializable {
 
     private static Map<String, Object> obj(Map<String, Object> map, String key) {
         Object v = map.get(key);
-        return v instanceof Map<?, ?> m ? cast(m) : Map.of();
+        return v instanceof Map<?, ?> m ? cast(m) : java.util.Collections.emptyMap();
     }
 
     @SuppressWarnings("unchecked")

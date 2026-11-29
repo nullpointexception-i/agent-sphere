@@ -216,7 +216,7 @@ public class AgentRouterScheduler {
                     .map(AgentEventDelivery::getEventId)
                     .filter(java.util.Objects::nonNull)
                     .collect(java.util.stream.Collectors.toSet());
-            Map<Long, AgentEvent> events = eventIds.isEmpty() ? Map.of()
+            Map<Long, AgentEvent> events = eventIds.isEmpty() ? java.util.Collections.emptyMap()
                     : eventMapper.selectBatchIds(eventIds).stream()
                             .collect(java.util.stream.Collectors.toMap(
                                     AgentEvent::getId, event -> event, (left, right) -> left));
@@ -227,7 +227,8 @@ public class AgentRouterScheduler {
 
             List<DeliveryContext> contexts = new ArrayList<>();
             for (AgentEventDelivery delivery : deliveries) {
-                AgentEvent event = events.get(delivery.getEventId());
+                Long eventId = delivery.getEventId();
+                AgentEvent event = eventId == null ? null : events.get(eventId);
                 AgentSuperAgent agent = agents.get(agentId);
                 if (event == null || agent == null) {
                     failUndeliverable(delivery, event == null ? "event missing" : "agent missing");
@@ -615,7 +616,7 @@ public class AgentRouterScheduler {
         }
         UserSpi userSpi = userSpiProvider.getIfAvailable();
         Map<Long, UserIdentityVO> identities = userSpi == null || userIds.isEmpty()
-                ? Map.of() : userSpi.identityMap(userIds);
+                ? java.util.Collections.emptyMap() : userSpi.identityMap(userIds);
         String ownerName = userLabel(ownerId == null ? null : identities.get(ownerId));
         if (speakerName == null || speakerName.isBlank()) {
             speakerName = userLabel(speakerId == null ? null : identities.get(speakerId));
