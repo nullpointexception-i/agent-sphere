@@ -23,6 +23,9 @@ public interface InstanceSpi {
     /** Targeted update: refresh a managed instance's system prompt without touching other columns. */
     void updateSystemPrompt(Long id, String systemPrompt);
 
+    /** Targeted update: replace the instance-level sampling/request config without touching other columns. */
+    void updateInstanceConfig(Long id, String config);
+
     void deleteInstance(Long id);
 
     void batchDeleteInstances(List<Long> ids);

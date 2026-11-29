@@ -41,7 +41,9 @@ class CapabilityMcpServerUrlTest {
     @BeforeEach
     void setUp() throws Exception {
         service = new CapabilityMcpServiceImpl(
-                new CapabilityMcpConverter(), mcpTransportFactory, mcpHubMapper,
+                new CapabilityMcpConverter(), mcpTransportFactory,
+                new com.buukle.agent.capability.mcp.service.mcp.McpAuthContext(),
+                mcpHubMapper,
                 mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class),
                 new com.buukle.agent.common.config.AgentRuntimeProperties());
         java.lang.reflect.Field f =

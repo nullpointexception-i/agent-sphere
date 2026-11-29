@@ -72,7 +72,8 @@ class WaitBuiltinToolTest {
     @BeforeEach
     void setUp() {
         toolExecutor = new ToolExecutor(mcpSpis, builtinSpi, cliExecutorService, sessionTodoSpi,
-                eventPublisher, clarificationSpi, pendingWaitSpi, delegateService, toolResultReadService, taskMcpCredentialStore);
+                eventPublisher, clarificationSpi, pendingWaitSpi, delegateService, toolResultReadService,
+                taskMcpCredentialStore, org.mockito.Mockito.mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
     }
 
     private static RuntimeTool waitTool() {

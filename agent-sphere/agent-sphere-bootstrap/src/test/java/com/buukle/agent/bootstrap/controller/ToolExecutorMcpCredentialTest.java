@@ -77,7 +77,8 @@ class ToolExecutorMcpCredentialTest {
     @BeforeEach
     void setUp() {
         toolExecutor = new ToolExecutor(mcpSpis, builtinSpi, cliExecutorService, sessionTodoSpi,
-                eventPublisher, clarificationSpi, pendingWaitSpi, delegateService, toolResultReadService, credentialStore);
+                eventPublisher, clarificationSpi, pendingWaitSpi, delegateService, toolResultReadService,
+                credentialStore, org.mockito.Mockito.mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
         org.mockito.Mockito.lenient().when(mcpSpis.get(0)).thenReturn(mcpSpi);
     }
 
@@ -95,21 +96,21 @@ class ToolExecutorMcpCredentialTest {
     @Test
     void credentialFromSessionStoreIsForwardedToMcpSpi() {
         org.mockito.Mockito.when(credentialStore.get(SESSION_ID)).thenReturn(CREDENTIAL);
-        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), anyString()))
+        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), anyString(), any()))
                 .thenReturn("{\"suggestion\":\"PROCEED\"}");
 
         toolExecutor.execute(new TurnToolCall("t1", "check_candidate_history", "{}"),
                 SESSION_ID, 1L, mcpTool());
 
         verify(mcpSpi).executeToolById(eq(101L),
-                eq("check_candidate_history"), eq("{}"), eq(CREDENTIAL));
+                eq("check_candidate_history"), eq("{}"), eq(CREDENTIAL), any());
         verify(mcpSpi, never()).executeTool(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
     void hubToolExecutesByHubId() {
         org.mockito.Mockito.when(credentialStore.get(SESSION_ID)).thenReturn(CREDENTIAL);
-        org.mockito.Mockito.when(mcpSpi.executeHubTool(anyLong(), anyString(), anyString(), anyString()))
+        org.mockito.Mockito.when(mcpSpi.executeHubTool(anyLong(), anyString(), anyString(), anyString(), any()))
                 .thenReturn("{}");
         List<RuntimeTool> tools = List.of(RuntimeTool.builder()
                 .llmToolName("check_candidate_history")
@@ -124,14 +125,14 @@ class ToolExecutorMcpCredentialTest {
                 SESSION_ID, 1L, tools);
 
         verify(mcpSpi).executeHubTool(eq(9001L),
-                eq("check_candidate_history"), eq("{}"), eq(CREDENTIAL));
+                eq("check_candidate_history"), eq("{}"), eq(CREDENTIAL), any());
         verify(mcpSpi, never()).executeTool(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
     void callReasonIsStrippedBeforeMcpForwarding() {
         org.mockito.Mockito.when(credentialStore.get(SESSION_ID)).thenReturn(null);
-        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), any()))
+        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), any(), any()))
                 .thenReturn("{}");
 
         toolExecutor.execute(new TurnToolCall("t1", "check_candidate_history",
@@ -139,7 +140,7 @@ class ToolExecutorMcpCredentialTest {
                 SESSION_ID, 1L, mcpTool());
 
         ArgumentCaptor<String> args = ArgumentCaptor.forClass(String.class);
-        verify(mcpSpi).executeToolById(anyLong(), anyString(), args.capture(), any());
+        verify(mcpSpi).executeToolById(anyLong(), anyString(), args.capture(), any(), any());
         assertFalse(args.getValue().contains("_reason"),
                 "保留参数不能发给 MCP server");
         assertTrue(args.getValue().contains("candidateId"));
@@ -150,14 +151,14 @@ class ToolExecutorMcpCredentialTest {
         // With no credential in Redis, null must be passed: an empty string makes the server receive a present-but-invalid credential header,
         // masking the fact that "the credential chain is broken".
         org.mockito.Mockito.when(credentialStore.get(SESSION_ID)).thenReturn(null);
-        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), any()))
+        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), any(), any()))
                 .thenReturn("{}");
 
         toolExecutor.execute(new TurnToolCall("t1", "check_candidate_history", "{}"),
                 SESSION_ID, 1L, mcpTool());
 
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-        verify(mcpSpi).executeToolById(anyLong(), anyString(), anyString(), captor.capture());
+        verify(mcpSpi).executeToolById(anyLong(), anyString(), anyString(), captor.capture(), any());
         assertNull(captor.getValue());
     }
 

@@ -39,6 +39,18 @@ public class McpCallContext {
         return new McpCallContext(Collections.unmodifiableMap(headers));
     }
 
+    /** Extra headers computed for one request (for example AS-HMAC identity headers). */
+    public static McpCallContext ofHeaders(Map<String, String> headers) {
+        if (headers == null || headers.isEmpty()) {
+            return NONE;
+        }
+        return new McpCallContext(Collections.unmodifiableMap(new LinkedHashMap<>(headers)));
+    }
+
+    public Map<String, String> extraHeaders() {
+        return extraHeaders;
+    }
+
     public boolean isEmpty() {
         return extraHeaders.isEmpty();
     }

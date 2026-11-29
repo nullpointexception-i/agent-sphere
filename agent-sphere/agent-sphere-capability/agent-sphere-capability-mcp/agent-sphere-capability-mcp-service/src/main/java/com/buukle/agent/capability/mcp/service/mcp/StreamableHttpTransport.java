@@ -108,6 +108,11 @@ public class StreamableHttpTransport implements McpTransportClient {
 
     @Override
     public void initialize() {
+        initialize(McpCallContext.none());
+    }
+
+    @Override
+    public void initialize(McpCallContext callContext) {
         try {
             ObjectNode initRequest = JSON.createObjectNode();
             initRequest.put(JSONRPC, JSONRPC_VERSION);
@@ -120,7 +125,7 @@ public class StreamableHttpTransport implements McpTransportClient {
             clientInfo.put(FIELD_CLIENT_VERSION, CLIENT_VERSION_VALUE);
             params.set(FIELD_CAPABILITIES, JSON.createObjectNode());
 
-            JsonNode response = doPost(JSON.writeValueAsString(initRequest));
+            JsonNode response = doPost(JSON.writeValueAsString(initRequest), callContext);
             if (response == null) {
                 throw new BizException(CapabilityMcpErrorCode.MCP_EXECUTE_FAILED, "MCP initialization failed: null response");
             }
@@ -140,7 +145,7 @@ public class StreamableHttpTransport implements McpTransportClient {
             ObjectNode notification = JSON.createObjectNode();
             notification.put(JSONRPC, JSONRPC_VERSION);
             notification.put(JSONRPC_METHOD, METHOD_NOTIFICATIONS_INITIALIZED);
-            doPost(JSON.writeValueAsString(notification));
+            doPost(JSON.writeValueAsString(notification), callContext);
 
             initialized = true;
         } catch (BizException e) {
@@ -153,6 +158,11 @@ public class StreamableHttpTransport implements McpTransportClient {
 
     @Override
     public List<McpToolInfoVO> listTools() {
+        return listTools(McpCallContext.none());
+    }
+
+    @Override
+    public List<McpToolInfoVO> listTools(McpCallContext callContext) {
         ensureInitialized();
         try {
             ObjectNode request = JSON.createObjectNode();
@@ -161,7 +171,7 @@ public class StreamableHttpTransport implements McpTransportClient {
             request.put(JSONRPC_METHOD, METHOD_TOOLS_LIST);
             request.set(JSONRPC_PARAMS, JSON.createObjectNode());
 
-            String responseJson = doPostRaw(JSON.writeValueAsString(request));
+            String responseJson = doPostRaw(JSON.writeValueAsString(request), callContext);
             JsonNode root = JSON.readTree(responseJson);
             JsonNode result = root.get(JSONRPC_RESULT);
             if (result == null) {
@@ -265,9 +275,9 @@ public class StreamableHttpTransport implements McpTransportClient {
         }
     }
 
-    private JsonNode doPost(String body) {
+    private JsonNode doPost(String body, McpCallContext callContext) {
         try {
-            String json = doPostRaw(body);
+            String json = doPostRaw(body, callContext);
             if (json == null || json.isBlank()) return null;
             return JSON.readTree(json);
         } catch (Exception e) {
@@ -358,19 +368,15 @@ public class StreamableHttpTransport implements McpTransportClient {
     }
 
     /**
-     * Adds this call's extra request headers (task-level credential).
+     * Adds this call's extra request headers (task-level credential and/or dynamic identity).
      *
      * <p>Applied after applyAuth: authConfig is configured by the admin when registering the MCP,
-     * while the task-level credential comes from the caller. Their namespaces do not overlap (the
-     * credential header name is fixed by agent-sphere), so the overwrite order does not affect
-     * semantics, but this makes sure the credential is always included.
+     * while the per-call headers come from the caller. Dynamic identity headers are generated per
+     * request and never stored on the cached transport instance.
      */
     private void applyCallContext(HttpRequest.Builder builder, McpCallContext callContext) {
         if (callContext == null || callContext.isEmpty()) return;
-        String credential = callContext.header(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL);
-        if (credential != null && !credential.isBlank()) {
-            builder.header(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL, credential);
-        }
+        callContext.extraHeaders().forEach(builder::header);
     }
 
     private void applyAuth(HttpRequest.Builder builder) {

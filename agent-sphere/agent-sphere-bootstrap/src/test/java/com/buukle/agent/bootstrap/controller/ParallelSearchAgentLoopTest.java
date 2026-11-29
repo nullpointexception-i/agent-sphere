@@ -173,6 +173,7 @@ class ParallelSearchAgentLoopTest {
                 return List.of(saved.get());
             });
             CapabilityMcpServiceImpl mcp = new CapabilityMcpServiceImpl(new CapabilityMcpConverter(), factory,
+                    new com.buukle.agent.capability.mcp.service.mcp.McpAuthContext(),
                     mock(com.buukle.agent.capability.mcp.repository.McpHubMapper.class),
                     mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class), properties);
             ReflectionTestUtils.setField(mcp, "baseMapper", mcpMapper);
@@ -224,14 +225,16 @@ class ParallelSearchAgentLoopTest {
                     mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class),
                     mock(CapabilitySkillSpi.class),
                     mock(com.buukle.agent.capability.skill.spi.SkillHubSpi.class),
-                    mock(CapabilityCliSpi.class), builtin, properties);
+                    mock(CapabilityCliSpi.class), builtin, properties,
+                    new com.buukle.agent.common.mcp.SessionUserTokenStore(redis));
             KernelContext ctx = preparer.prepare(run, ValidationResult.builder()
                     .agentInstance(instance).modelRoute(route).build(), OBJECTIVE);
             assertSame(route, ctx.getModelRoute(), "Keep the selected model route");
             assertNull(route.getApiKeyId());
             ToolExecutor executor = new ToolExecutor(List.of(mcp), builtin, mock(CliExecutorService.class),
                     mock(SessionTodoSpi.class), mock(ApplicationEventPublisher.class), mock(ClarificationSpi.class), mock(PendingWaitSpi.class),
-                    mock(DelegateService.class), mock(ToolResultReadService.class), new TaskMcpCredentialStore(redis));
+                    mock(DelegateService.class), mock(ToolResultReadService.class), new TaskMcpCredentialStore(redis),
+                    new com.buukle.agent.common.mcp.SessionUserTokenStore(redis));
             if (!enabled) {
                 assertTrue(ctx.getTools().stream().noneMatch(t -> CAPABILITY_TYPE_MCP.equals(t.getCapabilityType())));
                 assertTrue(executor.execute(new TurnToolCall(SEARCH_CALL, "mcp_91_0", "{}"),

@@ -6,22 +6,34 @@ import com.buukle.agent.application.domain.BizApplicationInstance;
 import com.buukle.agent.application.domain.BizApplicationScene;
 import com.buukle.agent.application.dtvo.ApplicationInstanceEnsureItemVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceReferenceVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceRepairItemVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceTemplateDTO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceVO;
 import com.buukle.agent.application.repository.BizApplicationInstanceMapper;
 import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.service.ApplicationInstanceService;
+import com.buukle.agent.capability.mcp.dtvo.dto.CreateMcpDTO;
+import com.buukle.agent.capability.mcp.dtvo.vo.McpVO;
+import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.instance.dtvo.dto.BatchCreateInstanceCapabilityDTO;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
+import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
 import com.buukle.agent.instance.dtvo.enums.InstanceRole;
+import com.buukle.agent.instance.dtvo.vo.CapabilityVO;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
+import com.buukle.agent.instance.spi.InstanceCapabilitySpi;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
 import com.buukle.agent.model.spi.RouteSpi;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,10 +42,13 @@ import org.springframework.util.StringUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Maintains the application-layer binding from chat scenes to agent instances. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ApplicationInstanceServiceImpl implements ApplicationInstanceService {
@@ -46,11 +61,20 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
     private static final String STATUS_ENABLED = "ENABLED";
     private static final String SCENE_TYPE_CHAT = "CHAT";
     private static final int MAX_INSTANCE_NAME = 64;
+    private static final String SPEC_TYPE = "type";
+    private static final String SPEC_ID = "id";
+    private static final String SPEC_KEY = "key";
+    private static final String REPAIR_REPAIRED = "REPAIRED";
+    private static final String REPAIR_SKIPPED = "SKIPPED";
+    private static final String REPAIR_FAILED = "FAILED";
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final BizApplicationMapper applicationMapper;
     private final BizApplicationSceneMapper sceneMapper;
     private final BizApplicationInstanceMapper bindingMapper;
     private final InstanceSpi instanceSpi;
+    private final InstanceCapabilitySpi instanceCapabilitySpi;
+    private final CapabilityMcpSpi mcpSpi;
     private final RouteSpi routeSpi;
     private final UserSpi userSpi;
 
@@ -98,8 +122,10 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
         InstanceVO instance = ownerUsername == null
                 ? instanceSpi.createInstance(dto)
                 : instanceSpi.createManagedInstance(dto, ownerUsername);
-        return toVO(upsertBinding(app, scene, instance.getId(), scope,
-                SCOPE_USER.equals(scope) ? app.getOwnerUserId() : null));
+        BizApplicationInstance provisioned = upsertBinding(app, scene, instance.getId(), scope,
+                SCOPE_USER.equals(scope) ? app.getOwnerUserId() : null);
+        applyTemplate(provisioned, instance.getId(), app);
+        return toVO(provisioned);
     }
 
     @Override
@@ -242,6 +268,281 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
             }
         }
         return items;
+    }
+
+    @Override
+    @Transactional
+    public ApplicationInstanceVO saveTemplate(Long applicationId, Long sceneId,
+                                              ApplicationInstanceTemplateDTO dto) {
+        BizApplication app = requireApplication(applicationId);
+        BizApplicationScene scene = requireScene(applicationId, sceneId);
+        ApplicationInstanceVO current = resolve(app.getId(), scene.getId());
+        BizApplicationInstance binding = bindingMapper.selectById(current.id());
+        if (binding == null) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND,
+                    "application instance binding not found");
+        }
+        binding.setSystemPrompt(dto.getSystemPrompt());
+        binding.setCapabilitySpecs(dto.getCapabilitySpecs());
+        binding.setInstanceConfig(dto.getInstanceConfig());
+        binding.setTemplateInstanceId(dto.getTemplateInstanceId());
+        bindingMapper.updateById(binding);
+        applyTemplate(binding, binding.getInstanceId(), app);
+        return toVO(binding);
+    }
+
+    @Override
+    @Transactional
+    public ApplicationInstanceRepairItemVO repair(Long applicationId, Long sceneId) {
+        BizApplication app = requireApplication(applicationId);
+        BizApplicationScene scene = requireScene(applicationId, sceneId);
+        BizApplicationInstance binding = findBinding(app, scene);
+        if (binding == null || binding.getInstanceId() == null) {
+            return new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(), null,
+                    REPAIR_SKIPPED, "scene has no provisioned instance");
+        }
+        try {
+            applyTemplate(binding, binding.getInstanceId(), app);
+            return new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(),
+                    binding.getInstanceId(), REPAIR_REPAIRED, null);
+        } catch (RuntimeException e) {
+            log.warn("Failed to repair application instance: app={}, scene={}, instance={}",
+                    app.getId(), scene.getId(), binding.getInstanceId(), e);
+            return new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(),
+                    binding.getInstanceId(), REPAIR_FAILED, e.getMessage());
+        }
+    }
+
+    @Override
+    public List<ApplicationInstanceRepairItemVO> repairAll(boolean dryRun) {
+        List<BizApplicationScene> scenes = sceneMapper.selectList(
+                Wrappers.<BizApplicationScene>lambdaQuery()
+                        .eq(BizApplicationScene::getSceneType, SCENE_TYPE_CHAT)
+                        .eq(BizApplicationScene::getStatus, STATUS_ACTIVE)
+                        .eq(BizApplicationScene::getDeleteFlag, false));
+        List<ApplicationInstanceRepairItemVO> items = new ArrayList<>();
+        for (BizApplicationScene scene : scenes) {
+            BizApplication app = applicationMapper.selectById(scene.getApplicationId());
+            if (app == null) {
+                continue;
+            }
+            BizApplicationInstance binding = findBinding(app, scene);
+            if (binding == null || binding.getInstanceId() == null) {
+                continue;
+            }
+            if (dryRun) {
+                items.add(new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(),
+                        binding.getInstanceId(), REPAIR_SKIPPED, "dryRun"));
+                continue;
+            }
+            try {
+                applyTemplate(binding, binding.getInstanceId(), app);
+                items.add(new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(),
+                        binding.getInstanceId(), REPAIR_REPAIRED, null));
+            } catch (RuntimeException e) {
+                items.add(new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(),
+                        binding.getInstanceId(), REPAIR_FAILED, e.getMessage()));
+            }
+        }
+        return items;
+    }
+
+    /**
+     * Applies the binding template to its instance: prompt, sampling config, and capability
+     * bindings. Idempotent so it can run on every provision and through the repair endpoint.
+     */
+    private void applyTemplate(BizApplicationInstance binding, Long instanceId, BizApplication app) {
+        if (instanceId == null) {
+            return;
+        }
+        InstanceVO template = binding.getTemplateInstanceId() == null
+                ? null
+                : instanceSpi.getInstanceShared(binding.getTemplateInstanceId());
+
+        String prompt = StringUtils.hasText(binding.getSystemPrompt())
+                ? binding.getSystemPrompt()
+                : template == null ? null : template.getSystemPrompt();
+        if (StringUtils.hasText(prompt)) {
+            instanceSpi.updateSystemPrompt(instanceId, prompt);
+        }
+
+        String config = StringUtils.hasText(binding.getInstanceConfig())
+                ? binding.getInstanceConfig()
+                : template == null ? null : template.getConfig();
+        if (StringUtils.hasText(config)) {
+            instanceSpi.updateInstanceConfig(instanceId, config);
+        }
+
+        bindCapabilities(binding, instanceId, template, app);
+    }
+
+    private void bindCapabilities(BizApplicationInstance binding, Long instanceId,
+                                  InstanceVO template, BizApplication app) {
+        List<CapabilitySpec> specs = parseCapabilitySpecs(binding.getCapabilitySpecs());
+        if (specs.isEmpty() && template != null) {
+            // Template copy intentionally excludes personal skills: only tenant-level capability
+            // types travel with the template.
+            for (CapabilityVO capability : instanceCapabilitySpi.getCapabilitiesByInstance(template.getId())) {
+                if (isTemplateCopyable(capability.getCapabilityType())) {
+                    specs.add(new CapabilitySpec(capability.getCapabilityType(),
+                            capability.getCapabilityId(), null));
+                }
+            }
+        }
+        if (specs.isEmpty()) {
+            return;
+        }
+        List<BatchCreateInstanceCapabilityDTO.CapabilityItem> items = new ArrayList<>();
+        for (CapabilitySpec spec : specs) {
+            String type = normalizeType(spec.type());
+            if (type == null) {
+                continue;
+            }
+            Long capabilityId = resolveCapabilityId(spec, app);
+            if (capabilityId == null) {
+                log.warn("Skip unresolved application capability: type={}, key={}, id={}",
+                        spec.type(), spec.key(), spec.id());
+                continue;
+            }
+            BatchCreateInstanceCapabilityDTO.CapabilityItem item =
+                    new BatchCreateInstanceCapabilityDTO.CapabilityItem();
+            item.setInstanceId(instanceId);
+            item.setCapabilityType(type);
+            item.setCapabilityId(capabilityId);
+            item.setStatus(InstanceCapabilityEnum.STATUS_ENABLED);
+            items.add(item);
+        }
+        if (items.isEmpty()) {
+            return;
+        }
+        BatchCreateInstanceCapabilityDTO dto = new BatchCreateInstanceCapabilityDTO();
+        dto.setCapabilities(items);
+        instanceCapabilitySpi.batchCreateCapabilities(dto);
+    }
+
+    private Long resolveCapabilityId(CapabilitySpec spec, BizApplication app) {
+        if (spec.id() != null) {
+            return spec.id();
+        }
+        if (!StringUtils.hasText(spec.key())) {
+            return null;
+        }
+        String type = normalizeType(spec.type());
+        if (InstanceCapabilityEnum.CAPABILITY_TYPE_MCP.equals(type)) {
+            McpVO mcp = ensureApplicationMcp(app, spec.key());
+            return mcp == null ? null : mcp.getId();
+        }
+        return null;
+    }
+
+    /**
+     * Resolves a logical MCP capability of an application, registering it from the application's
+     * config when absent. The MCP server definition (and any credential) is application-dimension
+     * data in {@code biz_application.config}, not global deployment configuration.
+     */
+    private McpVO ensureApplicationMcp(BizApplication app, String key) {
+        McpVO existing = mcpSpi.findByCapabilityKey(key);
+        if (existing != null) {
+            return existing;
+        }
+        JsonNode spec = mcpSpec(app, key);
+        if (spec == null) {
+            return null;
+        }
+        String serverUrl = text(spec, "serverUrl");
+        if (!StringUtils.hasText(serverUrl)) {
+            log.warn("Application MCP spec has no serverUrl: app={}, key={}", app.getId(), key);
+            return null;
+        }
+        CreateMcpDTO dto = new CreateMcpDTO();
+        dto.setName(key);
+        dto.setDescription(text(spec, "description"));
+        dto.setServerUrl(serverUrl);
+        dto.setServerType(StringUtils.hasText(text(spec, "serverType"))
+                ? text(spec, "serverType") : "http");
+        dto.setAuthConfig(authConfig(spec));
+        dto.setCapabilityKey(key);
+        log.info("Registering application MCP capability: app={}, key={}, url={}",
+                app.getId(), key, serverUrl);
+        return mcpSpi.createMcp(dto);
+    }
+
+    private static JsonNode mcpSpec(BizApplication app, String key) {
+        if (!StringUtils.hasText(app.getConfig())) {
+            return null;
+        }
+        try {
+            JsonNode root = JSON.readTree(app.getConfig());
+            JsonNode mcp = root == null ? null : root.path("mcp").path(key);
+            return mcp != null && mcp.isObject() ? mcp : null;
+        } catch (Exception e) {
+            log.warn("Invalid application config JSON, MCP spec ignored: app={}", app.getId());
+            return null;
+        }
+    }
+
+    private static String authConfig(JsonNode spec) {
+        JsonNode auth = spec.get("authConfig");
+        if (auth == null || auth.isNull()) {
+            return "{\"mode\":\"AS_USER\"}";
+        }
+        return auth.isTextual() ? auth.asText() : auth.toString();
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.get(field);
+        return value != null && value.isValueNode() ? value.asText() : null;
+    }
+
+    private static boolean isTemplateCopyable(String capabilityType) {
+        String type = normalizeType(capabilityType);
+        return InstanceCapabilityEnum.CAPABILITY_TYPE_MCP.equals(type)
+                || InstanceCapabilityEnum.CAPABILITY_TYPE_MCP_HUB.equals(type)
+                || InstanceCapabilityEnum.CAPABILITY_TYPE_CLI.equals(type)
+                || InstanceCapabilityEnum.CAPABILITY_TYPE_BUILTIN.equals(type);
+    }
+
+    private static String normalizeType(String capabilityType) {
+        if (!StringUtils.hasText(capabilityType)) {
+            return null;
+        }
+        String type = capabilityType.trim().toLowerCase();
+        Set<String> known = new HashSet<>(List.of(
+                InstanceCapabilityEnum.CAPABILITY_TYPE_MCP,
+                InstanceCapabilityEnum.CAPABILITY_TYPE_MCP_HUB,
+                InstanceCapabilityEnum.CAPABILITY_TYPE_SKILL,
+                InstanceCapabilityEnum.CAPABILITY_TYPE_SKILL_HUB,
+                InstanceCapabilityEnum.CAPABILITY_TYPE_CLI,
+                InstanceCapabilityEnum.CAPABILITY_TYPE_BUILTIN));
+        return known.contains(type) ? type : null;
+    }
+
+    private static List<CapabilitySpec> parseCapabilitySpecs(String specsJson) {
+        List<CapabilitySpec> specs = new ArrayList<>();
+        if (!StringUtils.hasText(specsJson)) {
+            return specs;
+        }
+        try {
+            JsonNode root = JSON.readTree(specsJson);
+            if (root == null || !root.isArray()) {
+                return specs;
+            }
+            for (JsonNode node : root) {
+                if (node == null || !node.isObject()) {
+                    continue;
+                }
+                String type = node.hasNonNull(SPEC_TYPE) ? node.get(SPEC_TYPE).asText() : null;
+                Long id = node.hasNonNull(SPEC_ID) ? node.get(SPEC_ID).asLong() : null;
+                String key = node.hasNonNull(SPEC_KEY) ? node.get(SPEC_KEY).asText() : null;
+                specs.add(new CapabilitySpec(type, id, key));
+            }
+        } catch (Exception e) {
+            log.warn("Invalid capabilitySpecs JSON, ignored: {}", e.getMessage());
+        }
+        return specs;
+    }
+
+    private record CapabilitySpec(String type, Long id, String key) {
     }
 
     private BizApplicationInstance upsertBinding(BizApplication app, BizApplicationScene scene,

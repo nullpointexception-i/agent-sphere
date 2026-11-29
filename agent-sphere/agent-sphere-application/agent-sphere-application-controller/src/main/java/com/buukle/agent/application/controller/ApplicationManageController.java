@@ -3,6 +3,8 @@ package com.buukle.agent.application.controller;
 import com.buukle.agent.application.dtvo.AddApplicationMemberDTO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceEnsureItemVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceReferenceVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceRepairItemVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceTemplateDTO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceVO;
 import com.buukle.agent.application.dtvo.ApplicationMemberRoleDTO;
 import com.buukle.agent.application.dtvo.ApplicationMemberVO;
@@ -244,6 +246,34 @@ public class ApplicationManageController extends BaseController {
     public ResponseEntity<List<ApplicationInstanceEnsureItemVO>> ensureInstances(
             @RequestParam(defaultValue = "true") boolean dryRun) {
         return ok(applicationInstanceService.ensureAll(dryRun));
+    }
+
+    @PutMapping("/apps/{appId}/scenes/{sceneId}/instance/template")
+    @RequirePermission(PermissionCodes.APPLICATION_UPDATE)
+    @AuditLog(action = "SCENE_INSTANCE_TEMPLATE", resourceType = "ApplicationScene",
+            resourceId = "#sceneId")
+    public ResponseEntity<ApplicationInstanceVO> saveSceneInstanceTemplate(
+            @PathVariable Long appId,
+            @PathVariable Long sceneId,
+            @Valid @RequestBody ApplicationInstanceTemplateDTO dto) {
+        return ok(applicationInstanceService.saveTemplate(appId, sceneId, dto));
+    }
+
+    @PostMapping("/apps/{appId}/scenes/{sceneId}/instance/repair")
+    @RequirePermission(PermissionCodes.APPLICATION_UPDATE)
+    @AuditLog(action = "SCENE_INSTANCE_REPAIR", resourceType = "ApplicationScene",
+            resourceId = "#sceneId")
+    public ResponseEntity<ApplicationInstanceRepairItemVO> repairSceneInstance(
+            @PathVariable Long appId,
+            @PathVariable Long sceneId) {
+        return ok(applicationInstanceService.repair(appId, sceneId));
+    }
+
+    @PostMapping("/instances/repair")
+    @RequirePermission(PermissionCodes.APPLICATION_UPDATE)
+    public ResponseEntity<List<ApplicationInstanceRepairItemVO>> repairInstances(
+            @RequestParam(defaultValue = "true") boolean dryRun) {
+        return ok(applicationInstanceService.repairAll(dryRun));
     }
 
     @PostMapping("/instances/references")

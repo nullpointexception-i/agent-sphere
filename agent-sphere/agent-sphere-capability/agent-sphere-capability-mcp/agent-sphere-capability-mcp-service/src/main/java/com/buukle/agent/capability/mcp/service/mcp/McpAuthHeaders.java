@@ -73,6 +73,10 @@ public final class McpAuthHeaders {
         Iterator<String> fields = auth.fieldNames();
         while (fields.hasNext()) {
             String key = fields.next();
+            // Dynamic auth uses these fields as a mode selector, not as outbound headers.
+            if (McpAuthContext.isReservedKey(key)) {
+                continue;
+            }
             JsonNode value = auth.get(key);
             if (key == null || key.isBlank()) {
                 throw new BizException(CapabilityMcpErrorCode.MCP_AUTH_CONFIG_INVALID,

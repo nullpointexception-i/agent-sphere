@@ -23,6 +23,10 @@ public class BizApplicationInstance {
     private Long instanceId;
     private String status;
     private String remark;
+    private String systemPrompt;
+    private String capabilitySpecs;
+    private String instanceConfig;
+    private Long templateInstanceId;
     @TableLogic(value = "false", delval = "true")
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

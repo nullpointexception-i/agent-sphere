@@ -15,6 +15,7 @@ public class CapabilityMcp {
     private String serverUrl;
     private String serverType;
     private String authConfig;
+    private String capabilityKey;
     private String toolDefinitions;
     private String status;
     private Boolean compressEnabled;

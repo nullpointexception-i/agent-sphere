@@ -152,6 +152,18 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     }
 
     @Override
+    public void updateInstanceConfig(Long id, String config) {
+        if (id == null) {
+            return;
+        }
+        // Internal system maintenance (application instance provisioning): no request context/owner here.
+        lambdaUpdate()
+                .eq(AgentInstance::getId, id)
+                .set(AgentInstance::getConfig, config)
+                .update();
+    }
+
+    @Override
     @Transactional
     public void deleteInstance(Long id) {
         requireOwnership(id);

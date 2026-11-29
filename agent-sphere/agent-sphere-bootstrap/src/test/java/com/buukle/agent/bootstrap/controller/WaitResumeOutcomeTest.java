@@ -93,7 +93,8 @@ class WaitResumeOutcomeTest {
                 mock(com.buukle.agent.runtime.orchestration.pipeline.RuntimeValidator.class),
                 mock(com.buukle.agent.runtime.kernel.service.ReasoningEffortResolver.class),
                 mock(com.buukle.agent.runtime.kernel.config.LlmRequestConfigurer.class),
-                mock(com.buukle.agent.runtime.kernel.service.CompactionService.class));
+                mock(com.buukle.agent.runtime.kernel.service.CompactionService.class),
+                mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
     }
 
     @AfterEach

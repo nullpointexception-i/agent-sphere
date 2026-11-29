@@ -13,6 +13,7 @@ import com.buukle.agent.capability.cli.spi.CapabilityCliSpi;
 import com.buukle.agent.capability.mcp.dtvo.vo.McpToolInfoVO;
 import com.buukle.agent.capability.mcp.dtvo.vo.McpVO;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
+import com.buukle.agent.capability.mcp.spi.McpCallerIdentity;
 import com.buukle.agent.capability.mcp.spi.McpHubSpi;
 import com.buukle.agent.capability.skill.dtvo.vo.SkillVO;
 import com.buukle.agent.capability.skill.spi.CapabilitySkillSpi;
@@ -107,6 +108,8 @@ public class ContextPreparer {
     private final CapabilityCliSpi cliSpi;
     private final CapabilityBuiltinSpi builtinSpi;
     private final AgentRuntimeProperties properties;
+    /** Session owner token store for user-scoped MCP discovery. */
+    private final com.buukle.agent.common.mcp.SessionUserTokenStore sessionUserTokenStore;
 
     private static CapabilityFullVO buildFull(CapabilityVO cap, String name, String description,
                                               String endpoint, String serverType,
@@ -136,7 +139,14 @@ public class ContextPreparer {
         List<CapabilityVO> capabilities = capabilitySpi.getCapabilitiesByInstance(instance.getId());
         ValidationResult validated = ValidationResult.builder().agentInstance(instance).build();
         // Same as a real Worker session: no clarification tool, and Router-only tools removed.
-        return applyRolePolicy(resolveTools(capabilities, validated, true, null), validated);
+        return applyRolePolicy(resolveTools(capabilities, validated, true, null,
+                McpCallerIdentity.none()), validated);
+    }
+
+    private com.buukle.agent.capability.mcp.spi.McpCallerIdentity callerIdentity(RunVO run) {
+        return new com.buukle.agent.capability.mcp.spi.McpCallerIdentity(
+                run.getTenantId(), run.getCreatedBy(),
+                sessionUserTokenStore.get(run.getSessionId()));
     }
 
     public KernelContext prepare(RunVO run, ValidationResult validated, String message) {
@@ -144,7 +154,7 @@ public class ContextPreparer {
                 validated.getAgentInstance().getId());
         List<CapabilityFullVO> fullCapabilities = resolveFullCapabilities(capabilities);
         List<RuntimeTool> tools = resolveTools(capabilities, validated,
-                Boolean.TRUE.equals(run.getNoClarification()), run);
+                Boolean.TRUE.equals(run.getNoClarification()), run, callerIdentity(run));
         tools = applyRolePolicy(tools, validated);
 
         return KernelContext.builder()
@@ -287,9 +297,10 @@ public class ContextPreparer {
 
     // ---- New RuntimeTool resolution ----
     private List<RuntimeTool> resolveTools(List<CapabilityVO> capabilities, ValidationResult validated,
-                                           boolean noClarification, RunVO run) {
+                                           boolean noClarification, RunVO run,
+                                           McpCallerIdentity identity) {
         List<RuntimeTool> result = new ArrayList<>();
-        resolveCapabilityTools(capabilities, result);
+        resolveCapabilityTools(capabilities, result, identity);
         addAutoIncludeBuiltinTools(result);
         addProjectAssistantTools(validated, result);
         addDelegateTool(result);
@@ -303,18 +314,19 @@ public class ContextPreparer {
     }
 
     /** Resolves tools bound to the instance capabilities (MCP / CLI / builtin). */
-    private void resolveCapabilityTools(List<CapabilityVO> capabilities, List<RuntimeTool> result) {
+    private void resolveCapabilityTools(List<CapabilityVO> capabilities, List<RuntimeTool> result,
+                                        McpCallerIdentity identity) {
         for (CapabilityVO cap : capabilities) {
             if (!STATUS_ENABLED.equals(cap.getStatus())) continue;
             try {
                 switch (cap.getCapabilityType()) {
                     case CAPABILITY_TYPE_MCP -> {
                         McpVO mcp = mcpSpi.getMcp(cap.getCapabilityId());
-                        if (mcp != null) resolveMcpTools(mcp, cap, result);
+                        if (mcp != null) resolveMcpTools(mcp, cap, result, identity);
                     }
                     case CAPABILITY_TYPE_MCP_HUB -> {
                         McpVO mcp = mcpHubSpi.getHubMcp(cap.getCapabilityId());
-                        if (mcp != null) resolveMcpHubTools(mcp, cap, result);
+                        if (mcp != null) resolveMcpHubTools(mcp, cap, result, identity);
                     }
                     case CAPABILITY_TYPE_CLI -> {
                         CliVO cli = cliSpi.getCli(cap.getCapabilityId());
@@ -550,24 +562,35 @@ public class ContextPreparer {
     }
 
     void resolveMcpTools(McpVO mcp, CapabilityVO cap, List<RuntimeTool> result) {
-        resolveMcpTools(mcp, cap, result, mcp.getId(), cap.getCapabilityId(), false);
+        resolveMcpTools(mcp, cap, result, McpCallerIdentity.none());
+    }
+
+    void resolveMcpTools(McpVO mcp, CapabilityVO cap, List<RuntimeTool> result,
+                         McpCallerIdentity identity) {
+        resolveMcpTools(mcp, cap, result, mcp.getId(), cap.getCapabilityId(), false, identity);
     }
 
     /** Hub MCPs use an offset id for the LLM tool name so they never collide with local MCP ids. */
     private void resolveMcpHubTools(McpVO mcp, CapabilityVO cap, List<RuntimeTool> result) {
+        resolveMcpHubTools(mcp, cap, result, McpCallerIdentity.none());
+    }
+
+    private void resolveMcpHubTools(McpVO mcp, CapabilityVO cap, List<RuntimeTool> result,
+                                    McpCallerIdentity identity) {
         Long hubId = cap.getCapabilityId() != null ? cap.getCapabilityId() : mcp.getId();
-        resolveMcpTools(mcp, cap, result, MCP_HUB_ID_BASE + hubId, cap.getCapabilityId(), true);
+        resolveMcpTools(mcp, cap, result, MCP_HUB_ID_BASE + hubId, cap.getCapabilityId(), true, identity);
     }
 
     private void resolveMcpTools(McpVO mcp, CapabilityVO cap, List<RuntimeTool> result,
-                                 Long llmId, Long capabilityId, boolean fromHub) {
+                                 Long llmId, Long capabilityId, boolean fromHub,
+                                 McpCallerIdentity identity) {
         String llmNamePrefix = LLM_PREFIX_MCP + llmId + "_";
         String capabilityType = fromHub ? CAPABILITY_TYPE_MCP_HUB : CAPABILITY_TYPE_MCP;
 
         try {
             List<McpToolInfoVO> tools = fromHub
                     ? mcpHubSpi.listHubTools(mcp.getId())
-                    : mcpSpi.listMcpTools(mcp.getId());
+                    : mcpSpi.listMcpTools(mcp.getId(), identity);
             if (tools != null && !tools.isEmpty()) {
                 for (int i = 0; i < tools.size(); i++) {
                     McpToolInfoVO tool = tools.get(i);

@@ -21,6 +21,8 @@ public class CreateMcpDTO implements Serializable {
     private String serverType;
     @Size(max = 5000)
     private String authConfig;
+    @Size(max = 64)
+    private String capabilityKey;
     @Size(max = 5000)
     private String toolDefinitions;
     private Boolean compressEnabled;

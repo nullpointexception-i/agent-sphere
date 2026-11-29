@@ -14,6 +14,7 @@
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-application-dtvo</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-common</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-instance-spi</artifactId></dependency>
+        <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-capability-mcp-spi</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-model-spi</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-superagent-spi</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-superagent-dtvo</artifactId></dependency>
