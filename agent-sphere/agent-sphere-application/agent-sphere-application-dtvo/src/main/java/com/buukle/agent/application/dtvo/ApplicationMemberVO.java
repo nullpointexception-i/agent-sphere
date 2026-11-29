@@ -10,6 +10,7 @@ public class ApplicationMemberVO {
     private Long applicationId;
     private Long userId;
     private String displayName;
+    private String username;
     private String memberRole;
     private LocalDateTime createdAt;
 }

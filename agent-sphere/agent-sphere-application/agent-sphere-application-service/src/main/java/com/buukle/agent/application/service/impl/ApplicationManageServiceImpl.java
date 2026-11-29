@@ -15,6 +15,7 @@ import com.buukle.agent.application.dtvo.ApplicationSceneVO;
 import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
+import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
 import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationRunMapper;
@@ -33,6 +34,7 @@ import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.util.json.JsonUtils;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -173,6 +175,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         app.setStatus(normalizeStatus(dto.getStatus()));
         app.setRemark(trimToNull(dto.getRemark()));
         app.setConfig(normalizeConfig(dto.getConfig()));
+        validateSceneReference(null, app.getConfig());
         applicationMapper.insert(app);
         return app.getId();
     }
@@ -230,6 +233,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         if (dto.getConfig() != null) {
             app.setConfig(normalizeConfig(dto.getConfig()));
         }
+        validateSceneReference(app.getId(), app.getConfig());
         applicationMapper.updateById(app);
     }
 
@@ -294,6 +298,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             if (identity != null) {
                 vo.setDisplayName(StringUtils.hasText(identity.getDisplayName())
                         ? identity.getDisplayName() : identity.getUsername());
+                vo.setUsername(identity.getUsername());
             }
             return vo;
         }).toList();
@@ -312,7 +317,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         BizApplicationMember member = new BizApplicationMember();
         member.setApplicationId(applicationId);
         member.setUserId(memberId);
-        member.setMemberRole(defaultIfBlank(memberRole, DEFAULT_MEMBER_ROLE).toUpperCase(Locale.ROOT));
+        member.setMemberRole(normalizeMemberRole(memberRole));
         member.setTenantId(app.getTenantId() == null ? currentTenant() : app.getTenantId());
         memberMapper.insert(member);
     }
@@ -323,9 +328,8 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                                  ApplicationMemberRoleDTO dto) {
         requireWritable(applicationId);
         BizApplicationMember member = requireMember(applicationId, userId);
-        member.setMemberRole(defaultIfBlank(
-                dto == null ? null : dto.getMemberRole(), DEFAULT_MEMBER_ROLE)
-                .toUpperCase(Locale.ROOT));
+        member.setMemberRole(normalizeMemberRole(
+                dto == null ? null : dto.getMemberRole()));
         memberMapper.updateById(member);
     }
 
@@ -743,6 +747,37 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         }
     }
 
+    /**
+     * The default scene is stored in {@code config.sceneId}. Reject ids that do
+     * not belong to this application so a stale/foreign scene cannot be bound.
+     */
+    private void validateSceneReference(Long applicationId, String config) {
+        if (!StringUtils.hasText(config)) {
+            return;
+        }
+        long sceneId;
+        try {
+            JsonNode root = JsonUtils.getMapper().readTree(config);
+            sceneId = root.path("sceneId").asLong(0);
+        } catch (Exception e) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "config is not valid JSON");
+        }
+        if (sceneId <= 0) {
+            return;
+        }
+        if (applicationId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "save the application before selecting a scene");
+        }
+        BizApplicationScene scene = sceneMapper.selectById(sceneId);
+        if (scene == null
+                || !applicationId.equals(scene.getApplicationId())
+                || !STATUS_ACTIVE.equals(scene.getStatus())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "sceneId must reference an active scene of this application");
+        }
+    }
+
     private static String requiredName(String name) {
         if (!StringUtils.hasText(name)) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "name is required");
@@ -760,6 +795,17 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
 
     private static String defaultIfBlank(String value, String fallback) {
         return StringUtils.hasText(value) ? value.trim() : fallback;
+    }
+
+    /** Validates member roles against the shared enum so the UI can load them. */
+    private static String normalizeMemberRole(String memberRole) {
+        String value = defaultIfBlank(memberRole, DEFAULT_MEMBER_ROLE)
+                .toUpperCase(Locale.ROOT);
+        if (!ApplicationMemberRole.ALL.contains(value)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "unsupported member role: " + memberRole);
+        }
+        return value;
     }
 
 }

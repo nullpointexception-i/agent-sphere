@@ -1,16 +1,16 @@
-﻿import { useIntl } from '@umijs/max';
+﻿import { PlusOutlined } from '@ant-design/icons';
+import { useIntl } from '@umijs/max';
 import {
   App,
   Button,
   Drawer,
-  InputNumber,
   Popconfirm,
   Select,
   Space,
   Table,
   Tag,
 } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PERM } from '@/constants/permissions';
 import { useCan } from '@/hooks/usePermission';
 import {
@@ -18,6 +18,7 @@ import {
   type ApplicationVO,
   applicationManageApi,
 } from '@/services/agentSphere/application';
+import { AddMembersModal } from './AddMembersModal';
 
 interface Props {
   open: boolean;
@@ -25,18 +26,15 @@ interface Props {
   onClose: () => void;
 }
 
-const ROLE_OPTIONS = ['MEMBER', 'ADMIN', 'OWNER'].map((value) => ({
-  value,
-  label: value,
-}));
+const FALLBACK_ROLES = ['OWNER', 'ADMIN', 'MEMBER'];
 
 export function MembersDrawer({ open, app, onClose }: Props) {
   const intl = useIntl();
   const { message } = App.useApp();
   const [members, setMembers] = useState<ApplicationMemberVO[]>([]);
+  const [roles, setRoles] = useState<string[]>(FALLBACK_ROLES);
   const [loading, setLoading] = useState(false);
-  const [userId, setUserId] = useState<number | null>(null);
-  const [role, setRole] = useState('MEMBER');
+  const [addOpen, setAddOpen] = useState(false);
   const canManage = useCan(PERM.applicationMemberManage);
   const t = (id: string) => intl.formatMessage({ id });
 
@@ -51,20 +49,26 @@ export function MembersDrawer({ open, app, onClose }: Props) {
   };
 
   useEffect(() => {
-    if (open) load();
+    if (!open) return;
+    load();
+    applicationManageApi
+      .memberRoles()
+      .then((items) => {
+        if (Array.isArray(items) && items.length) setRoles(items);
+      })
+      .catch(() => {
+        setRoles(FALLBACK_ROLES);
+      });
   }, [open, app?.id]);
 
-  const add = async () => {
-    if (!app || !userId) return;
-    try {
-      await applicationManageApi.addMember(app.id, userId, role);
-      setUserId(null);
-      message.success(t('applications.member.saved'));
-      load();
-    } catch (error: any) {
-      message.error(error?.message ?? t('applications.loadFailed'));
-    }
-  };
+  const roleOptions = useMemo(
+    () =>
+      roles.map((code) => ({
+        value: code,
+        label: t(`applications.member.role.${code}`),
+      })),
+    [roles],
+  );
 
   const changeRole = async (member: ApplicationMemberVO, next: string) => {
     if (!app) return;
@@ -101,19 +105,11 @@ export function MembersDrawer({ open, app, onClose }: Props) {
     >
       {canManage ? (
         <Space style={{ marginBottom: 16 }}>
-          <InputNumber
-            min={1}
-            value={userId ?? undefined}
-            placeholder={t('applications.member.userId')}
-            onChange={(value) => setUserId(value ?? null)}
-          />
-          <Select
-            value={role}
-            options={ROLE_OPTIONS}
-            onChange={setRole}
-            style={{ width: 120 }}
-          />
-          <Button type="primary" onClick={() => void add()}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setAddOpen(true)}
+          >
             {t('applications.member.add')}
           </Button>
         </Space>
@@ -126,28 +122,33 @@ export function MembersDrawer({ open, app, onClose }: Props) {
         locale={{ emptyText: t('applications.member.empty') }}
         pagination={false}
         columns={[
-          { title: 'ID', dataIndex: 'userId', width: 90 },
           {
-            title: t('applications.member.userId'),
+            title: t('applications.member.name'),
             dataIndex: 'displayName',
             render: (value: string | undefined, row) =>
               value ?? `#${row.userId}`,
           },
           {
+            title: t('applications.member.username'),
+            dataIndex: 'username',
+            width: 150,
+            render: (value: string | undefined) => value || '-',
+          },
+          {
             title: t('applications.member.role'),
             dataIndex: 'memberRole',
-            width: 160,
+            width: 170,
             render: (value: string, row) =>
               canManage ? (
                 <Select
                   size="small"
                   value={value ?? 'MEMBER'}
-                  options={ROLE_OPTIONS}
+                  options={roleOptions}
                   onChange={(next: string) => void changeRole(row, next)}
-                  style={{ width: 120 }}
+                  style={{ width: 130 }}
                 />
               ) : (
-                <Tag>{value ?? 'MEMBER'}</Tag>
+                <Tag>{t(`applications.member.role.${value ?? 'MEMBER'}`)}</Tag>
               ),
           },
           {
@@ -167,6 +168,16 @@ export function MembersDrawer({ open, app, onClose }: Props) {
           },
         ]}
       />
+      {app ? (
+        <AddMembersModal
+          open={addOpen}
+          app={app}
+          roles={roles}
+          existingUserIds={members.map((member) => member.userId)}
+          onClose={() => setAddOpen(false)}
+          onAdded={load}
+        />
+      ) : null}
     </Drawer>
   );
 }

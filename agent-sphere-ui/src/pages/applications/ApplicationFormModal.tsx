@@ -1,9 +1,11 @@
 import { useIntl } from '@umijs/max';
 import { App, Col, Form, Input, InputNumber, Modal, Row, Select } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PERM } from '@/constants/permissions';
 import { useCan } from '@/hooks/usePermission';
+import { agentApi } from '@/services/agentSphere/api';
 import {
+  type ApplicationSceneVO,
   type ApplicationVO,
   applicationManageApi,
   type CreateApplicationInput,
@@ -22,11 +24,30 @@ interface Props {
   onSaved: () => void;
 }
 
+function parseConfig(config?: string): Record<string, unknown> {
+  if (!config) return {};
+  try {
+    const parsed = JSON.parse(config);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
   const intl = useIntl();
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+  const [scenes, setScenes] = useState<ApplicationSceneVO[]>([]);
+  const [scenesLoading, setScenesLoading] = useState(false);
+  const [contacts, setContacts] = useState<
+    Array<{ id: number; username?: string; displayName?: string }>
+  >([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const contactSearchTimer = useRef<number | null>(null);
   const canManageTenant = useCan(PERM.applicationTenantManage);
   const appType = Form.useWatch('appType', form);
   const external = appType === 'EXTERNAL';
@@ -46,6 +67,12 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
     if (!open) return;
     form.resetFields();
     if (app) {
+      const config = parseConfig(app.config);
+      const { sceneId, apiBase, ...extra } = config as {
+        sceneId?: number | string;
+        apiBase?: string;
+        [key: string]: unknown;
+      };
       form.setFieldsValue({
         appKey: app.appKey,
         name: app.name,
@@ -56,7 +83,6 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
         ownerUserId: app.ownerUserId,
         sortOrder: app.sortOrder ?? 100,
         remark: app.remark,
-        config: app.config,
         entryMode: app.entryMode ?? 'MICRO',
         entryUrl: app.entryUrl,
         activeRule: app.activeRule,
@@ -64,6 +90,11 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
         compatibleAs: app.compatibleAs,
         allowedOrigins: app.allowedOrigins,
         healthUrl: app.healthUrl,
+        configApiBase: typeof apiBase === 'string' ? apiBase : '',
+        configSceneId: Number(sceneId) > 0 ? Number(sceneId) : undefined,
+        configExtra: Object.keys(extra).length
+          ? JSON.stringify(extra, null, 2)
+          : '',
       });
     } else {
       form.setFieldsValue({
@@ -72,23 +103,126 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
         status: 'ACTIVE',
         sortOrder: 100,
         entryMode: 'MICRO',
+        configApiBase: '',
+        configSceneId: undefined,
+        configExtra: '',
       });
     }
   }, [app, form, open]);
 
+  useEffect(() => {
+    if (!open || !app || app.appType !== 'EXTERNAL') {
+      setScenes([]);
+      return;
+    }
+    setScenesLoading(true);
+    applicationManageApi
+      .scenes(app.id)
+      .then(setScenes)
+      .catch(() => {
+        setScenes([]);
+        message.error(t('applications.sceneLoadFailed'));
+      })
+      .finally(() => setScenesLoading(false));
+  }, [app?.id, app?.appType, open]);
+
+  const loadContacts = (keyword?: string) => {
+    setContactsLoading(true);
+    agentApi.workspaceContacts
+      .users({ page: 1, size: 200, keyword })
+      .then((page) => setContacts(page?.records || []))
+      .catch(() => setContacts([]))
+      .finally(() => setContactsLoading(false));
+  };
+
+  useEffect(() => {
+    if (!open || !canManageTenant) {
+      setContacts([]);
+      return undefined;
+    }
+    loadContacts();
+    return () => {
+      if (contactSearchTimer.current != null) {
+        window.clearTimeout(contactSearchTimer.current);
+        contactSearchTimer.current = null;
+      }
+    };
+  }, [open, canManageTenant]);
+
+  const ownerOptions = useMemo(() => {
+    const options = new Map<number, string>();
+    for (const contact of contacts) {
+      const name = contact.displayName || contact.username || `#${contact.id}`;
+      options.set(
+        contact.id,
+        contact.username && contact.username !== name
+          ? `${name} (${contact.username})`
+          : name,
+      );
+    }
+    if (app?.ownerUserId && !options.has(app.ownerUserId)) {
+      options.set(
+        app.ownerUserId,
+        `${app.ownerName || `#${app.ownerUserId}`} (#${app.ownerUserId})`,
+      );
+    }
+    return [...options.entries()].map(([value, label]) => ({ value, label }));
+  }, [contacts, app?.ownerUserId, app?.ownerName]);
+
+  const handleOwnerSearch = (value: string) => {
+    if (contactSearchTimer.current != null) {
+      window.clearTimeout(contactSearchTimer.current);
+    }
+    contactSearchTimer.current = window.setTimeout(() => {
+      contactSearchTimer.current = null;
+      loadContacts(value.trim() || undefined);
+    }, 300);
+  };
+
+  const sceneOptions = [...scenes]
+    .filter((scene) => scene.status === 'ACTIVE')
+    .sort(
+      (left, right) =>
+        (left.sceneType === 'CHAT' ? 0 : 1) -
+        (right.sceneType === 'CHAT' ? 0 : 1),
+    )
+    .map((scene) => ({
+      value: scene.id,
+      label: `[${scene.sceneType}] ${scene.name || scene.sceneKey} (${scene.sceneKey})`,
+    }));
+
   const submit = async () => {
     try {
       const values = await form.validateFields();
-      if (values.config?.trim()) {
-        JSON.parse(values.config);
+      const { configApiBase, configSceneId, configExtra, ...rest } = values;
+      let extra: Record<string, unknown> = {};
+      if (configExtra?.trim()) {
+        const parsed = JSON.parse(configExtra);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          message.error(t('applications.configInvalid'));
+          return;
+        }
+        extra = parsed as Record<string, unknown>;
+      }
+      const config: Record<string, unknown> = { ...extra };
+      if (configApiBase?.trim()) {
+        config.apiBase = configApiBase.trim();
+      } else {
+        delete config.apiBase;
+      }
+      if (configSceneId) {
+        config.sceneId = Number(configSceneId);
+      } else {
+        delete config.sceneId;
       }
       const payload: CreateApplicationInput = {
-        ...values,
-        appKey: app?.appKey ?? values.appKey,
-        sortOrder: values.sortOrder ?? 100,
+        ...rest,
+        config: Object.keys(config).length ? JSON.stringify(config) : undefined,
+        appKey: app?.appKey ?? rest.appKey,
+        sortOrder: rest.sortOrder ?? 100,
         ownerUserId:
-          canManageTenant && Number(values.ownerUserId) > 0
-            ? Number(values.ownerUserId)
+          canManageTenant && Number(rest.ownerUserId) > 0
+            ? Number(rest.ownerUserId)
             : undefined,
       };
       setSaving(true);
@@ -198,8 +332,17 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
               <Form.Item
                 name="ownerUserId"
                 label={t('applications.field.ownerUserId')}
+                extra={t('applications.ownerSearchHint')}
               >
-                <InputNumber min={1} style={{ width: '100%' }} />
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  loading={contactsLoading}
+                  options={ownerOptions}
+                  onSearch={handleOwnerSearch}
+                  placeholder={t('applications.ownerPlaceholder')}
+                />
               </Form.Item>
             </Col>
           ) : null}
@@ -294,8 +437,46 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
               <Input.TextArea rows={2} />
             </Form.Item>
           </Col>
+          {external ? (
+            <>
+              <Col span={12}>
+                <Form.Item
+                  name="configApiBase"
+                  label={t('applications.field.apiBase')}
+                >
+                  <Input placeholder="/industry/insight" />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item
+                  name="configSceneId"
+                  label={t('applications.field.scene')}
+                  extra={
+                    !app
+                      ? t('applications.sceneSaveFirst')
+                      : sceneOptions.length
+                        ? t('applications.sceneHint')
+                        : t('applications.sceneEmpty')
+                  }
+                >
+                  <Select
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    loading={scenesLoading}
+                    disabled={!app || scenesLoading}
+                    options={sceneOptions}
+                    placeholder={t('applications.scenePlaceholder')}
+                  />
+                </Form.Item>
+              </Col>
+            </>
+          ) : null}
           <Col span={24}>
-            <Form.Item name="config" label={t('applications.field.config')}>
+            <Form.Item
+              name="configExtra"
+              label={t('applications.field.advancedConfig')}
+            >
               <Input.TextArea rows={3} placeholder="{}" />
             </Form.Item>
           </Col>

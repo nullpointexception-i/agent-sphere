@@ -10,6 +10,7 @@ import com.buukle.agent.application.dtvo.ApplicationSceneValidationVO;
 import com.buukle.agent.application.dtvo.ApplicationSceneVO;
 import com.buukle.agent.application.dtvo.ApplicationStatusDTO;
 import com.buukle.agent.application.dtvo.ApplicationVO;
+import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
 import com.buukle.agent.application.service.ApplicationManageService;
@@ -98,6 +99,12 @@ public class ApplicationManageController extends BaseController {
     public ResponseEntity<?> delete(@PathVariable Long id) {
         applicationManageService.delete(id);
         return deleted();
+    }
+
+    @GetMapping("/members/roles")
+    @RequirePermission(PermissionCodes.APPLICATION_READ)
+    public ResponseEntity<List<String>> memberRoles() {
+        return ok(ApplicationMemberRole.codes());
     }
 
     @GetMapping("/apps/{id}/members")

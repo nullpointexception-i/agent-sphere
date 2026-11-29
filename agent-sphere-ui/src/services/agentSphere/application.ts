@@ -60,6 +60,7 @@ export interface ApplicationMemberVO {
   applicationId: number;
   userId: number;
   displayName?: string;
+  username?: string;
   memberRole?: string;
   createdAt?: string;
 }
@@ -273,6 +274,11 @@ export const applicationManageApi = {
       `${BASE}/application/manage/apps/${id}/members`,
       { method: 'GET' },
     );
+  },
+  memberRoles() {
+    return request<string[]>(`${BASE}/application/manage/members/roles`, {
+      method: 'GET',
+    });
   },
   addMember(id: number, userId: number, memberRole?: string) {
     return request<void>(`${BASE}/application/manage/apps/${id}/members`, {
