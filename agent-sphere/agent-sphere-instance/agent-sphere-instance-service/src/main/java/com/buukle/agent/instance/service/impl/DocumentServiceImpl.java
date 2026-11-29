@@ -36,6 +36,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -334,7 +336,7 @@ public class DocumentServiceImpl implements DocumentSpi {
                         .eq(AgentDocumentFolder::getOwnerUserId, ownerId)
                         .orderByAsc(AgentDocumentFolder::getSortOrder)
                         .orderByAsc(AgentDocumentFolder::getId));
-        Map<Long, Long> counts = documentCounts(username);
+        KeyedList<Long, Long> counts = documentCounts(username);
         return folders.stream().map(folder -> toFolderVo(folder, counts)).toList();
     }
 
@@ -359,7 +361,7 @@ public class DocumentServiceImpl implements DocumentSpi {
         folder.setSortOrder(0);
         folder.setStatus(FOLDER_STATUS_ACTIVE);
         folderMapper.insert(folder);
-        return toFolderVo(folder, java.util.Collections.emptyMap());
+        return toFolderVo(folder, KeyedList.empty());
     }
 
     @Override
@@ -400,7 +402,7 @@ public class DocumentServiceImpl implements DocumentSpi {
         folderMapper.updateById(update);
         folder.setName(name);
         folder.setParentId(newParentId);
-        return toFolderVo(folder, java.util.Collections.emptyMap());
+        return toFolderVo(folder, KeyedList.empty());
     }
 
     @Override
@@ -548,9 +550,9 @@ public class DocumentServiceImpl implements DocumentSpi {
         }
     }
 
-    private Map<Long, Long> documentCounts(String username) {
+    private KeyedList<Long, Long> documentCounts(String username) {
         Map<Long, Long> counts = new HashMap<>();
-        if (username == null || username.isBlank()) return counts;
+        if (username == null || username.isBlank()) return KeyedList.empty();
         List<AgentDocument> documents = mapper.selectList(
                 new LambdaQueryWrapper<AgentDocument>()
                         .select(AgentDocument::getFolderId)
@@ -559,10 +561,14 @@ public class DocumentServiceImpl implements DocumentSpi {
         for (AgentDocument document : documents) {
             counts.merge(document.getFolderId(), 1L, Long::sum);
         }
-        return counts;
+        List<KeyedValue<Long, Long>> entries = new java.util.ArrayList<>(counts.size());
+        for (Map.Entry<Long, Long> entry : counts.entrySet()) {
+            entries.add(new KeyedValue<>(entry.getKey(), entry.getValue()));
+        }
+        return KeyedList.fromEntries(entries);
     }
 
-    private DocumentFolderVO toFolderVo(AgentDocumentFolder folder, Map<Long, Long> counts) {
+    private DocumentFolderVO toFolderVo(AgentDocumentFolder folder, KeyedList<Long, Long> counts) {
         DocumentFolderVO vo = new DocumentFolderVO();
         vo.setId(folder.getId());
         vo.setParentId(folder.getParentId());
@@ -570,7 +576,8 @@ public class DocumentServiceImpl implements DocumentSpi {
         vo.setInstanceId(folder.getInstanceId());
         vo.setSystemKey(folder.getSystemKey());
         vo.setSortOrder(folder.getSortOrder());
-        vo.setDocumentCount(counts.getOrDefault(folder.getId(), 0L));
+        Long documentCount = counts.get(folder.getId());
+        vo.setDocumentCount(documentCount == null ? 0L : documentCount);
         return vo;
     }
 

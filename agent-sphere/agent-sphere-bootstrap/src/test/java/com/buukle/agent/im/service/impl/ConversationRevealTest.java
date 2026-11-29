@@ -127,7 +127,7 @@ class ConversationRevealTest {
                 .willReturn(List.of(conversation()));
         given(readCursorMapper.selectOne(any())).willReturn(null);
         given(userSpi.identityMap(anyList())).willReturn(KeyedList.empty());
-        given(directory.ownerUserIds(anyList())).willReturn(Map.of());
+        given(directory.ownerUserIds(anyList())).willReturn(KeyedList.empty());
     }
 
     @AfterEach

@@ -103,8 +103,8 @@ class ConversationSummaryDisplayTest {
         other.setUsername("bole_8");
         other.setDisplayName("bole_8");
         given(userSpi.identityMap(any())).willReturn(KeyedList.of(List.of(other), UserIdentityVO::getId));
-        given(ssoIdentitySpi.labelsByUserIds(any())).willReturn(Map.of(
-                OTHER_ID, new SsoUserLabelVO(OTHER_ID, "bole", "Celine")));
+        given(ssoIdentitySpi.labelsByUserIds(any())).willReturn(KeyedList.of(List.of(
+                new SsoUserLabelVO(OTHER_ID, "bole", "Celine")), SsoUserLabelVO::getUserId));
 
         ConversationPageVO page = service.page(20, null, null);
 

@@ -1,5 +1,7 @@
 package com.buukle.agent.instance.controller;
 
+import com.buukle.agent.common.value.KeyedList;
+
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.constant.ApiPrefix;
@@ -49,7 +51,7 @@ public class WorkspaceContactController extends BaseController {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        Map<Long, SsoUserLabelVO> labels = ssoIdentitySpi.labelsByUserIds(ids);
+        KeyedList<Long, SsoUserLabelVO> labels = ssoIdentitySpi.labelsByUserIds(ids);
         for (WorkspaceContactVO record : records) {
             SsoUserLabelVO label = labels.get(record.getId());
             if (label == null) {

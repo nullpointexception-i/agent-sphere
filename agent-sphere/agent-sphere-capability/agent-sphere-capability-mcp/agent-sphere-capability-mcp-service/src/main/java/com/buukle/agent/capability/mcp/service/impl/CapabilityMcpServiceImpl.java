@@ -423,7 +423,7 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
             // breaks, task credentials silently stop working and surface as "deduplication
             // intermittently skipped" - extremely hard to diagnose.
             if (callContext != null && !callContext.isEmpty()) {
-                callContext.extraHeaders().forEach(builder::header);
+                for (com.buukle.agent.common.value.ApiHeader header : callContext.extraHeaders()) { builder.header(header.name(), header.value()); }
             }
             java.net.http.HttpRequest request = builder.build();
             java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()

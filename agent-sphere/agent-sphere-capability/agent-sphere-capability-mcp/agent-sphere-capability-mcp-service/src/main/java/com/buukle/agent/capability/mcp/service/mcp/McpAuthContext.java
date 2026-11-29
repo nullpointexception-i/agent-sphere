@@ -9,6 +9,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import com.buukle.agent.common.value.ApiHeader;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -56,9 +58,8 @@ public class McpAuthContext {
             throw new BizException(CapabilityMcpErrorCode.MCP_AUTH_CONFIG_INVALID,
                     "MCP authConfig mode AS_USER requires the caller's AgentSphere token");
         }
-        Map<String, String> headers = new LinkedHashMap<>(source.extraHeaders());
-        headers.put(AUTHORIZATION, BEARER_PREFIX + identity.userToken().trim());
-        return McpCallContext.ofHeaders(headers);
+        return source.merge(McpCallContext.ofHeaders(java.util.List.of(
+                new ApiHeader(AUTHORIZATION, BEARER_PREFIX + identity.userToken().trim()))));
     }
 
     private static String readMode(String authConfig) {

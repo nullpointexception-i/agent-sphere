@@ -40,6 +40,7 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
 import java.util.Map;
 
 import static com.buukle.agent.sso.service.SsoConstants.CALLBACK_PATH;
@@ -128,21 +129,22 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
     }
 
     @Override
-    public Map<Long, SsoUserLabelVO> labelsByUserIds(Collection<Long> userIds) {
+    public KeyedList<Long, SsoUserLabelVO> labelsByUserIds(Collection<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
         List<Long> ids = userIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
         List<SsoIdentity> identities = ssoIdentityMapper.selectList(
                 new LambdaQueryWrapper<SsoIdentity>()
                         .in(SsoIdentity::getAgentUserId, ids)
                         .orderByDesc(SsoIdentity::getId));
-        Map<Long, SsoUserLabelVO> labels = new HashMap<>();
+        java.util.List<SsoUserLabelVO> labels = new java.util.ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
         for (SsoIdentity identity : identities) {
-            if (identity.getAgentUserId() == null || labels.containsKey(identity.getAgentUserId())) {
+            if (identity.getAgentUserId() == null || !seen.add(identity.getAgentUserId())) {
                 continue;
             }
             String subject = identity.getDisplaySubject() != null && !identity.getDisplaySubject().isBlank()
@@ -151,10 +153,10 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
                     || subject == null || subject.isBlank()) {
                 continue;
             }
-            labels.put(identity.getAgentUserId(),
-                    new SsoUserLabelVO(identity.getAgentUserId(), identity.getProviderCode(), subject));
+            labels.add(new SsoUserLabelVO(identity.getAgentUserId(),
+                    identity.getProviderCode(), subject));
         }
-        return labels;
+        return KeyedList.of(labels, SsoUserLabelVO::getUserId);
     }
 
     @Override

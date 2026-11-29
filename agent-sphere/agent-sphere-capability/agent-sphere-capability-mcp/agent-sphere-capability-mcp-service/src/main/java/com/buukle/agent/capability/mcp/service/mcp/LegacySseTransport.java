@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import com.buukle.agent.common.value.ApiHeader;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -31,7 +32,7 @@ public class LegacySseTransport implements McpTransportClient {
     private final HttpClient httpClient;
     private final String sseUrl;
     /** Parsed outbound auth headers; parsed once at construction time. */
-    private final Map<String, String> authHeaders;
+    private final java.util.List<ApiHeader> authHeaders;
     private final Duration connectTimeout;
     private final Duration sseInitTimeout;
     private final Duration sseReadTimeout;
@@ -281,10 +282,10 @@ public class LegacySseTransport implements McpTransportClient {
     /** Adds this call's extra request headers (task-level credential and/or dynamic identity), with the same semantics as the Streamable transport. */
     private void applyCallContext(HttpRequest.Builder builder, McpCallContext callContext) {
         if (callContext == null || callContext.isEmpty()) return;
-        callContext.extraHeaders().forEach(builder::header);
+        for (ApiHeader header : callContext.extraHeaders()) { builder.header(header.name(), header.value()); }
     }
 
     private void applyAuth(HttpRequest.Builder builder) {
-        authHeaders.forEach(builder::header);
+        for (ApiHeader header : authHeaders) { builder.header(header.name(), header.value()); }
     }
 }

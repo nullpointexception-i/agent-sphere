@@ -889,7 +889,7 @@ public class ImMessageServiceImpl implements ImMessageService {
         if (directory == null) {
             return;
         }
-        Map<Long, ChatAgentIdentity> agents = directory.findByIds(agentIds);
+        KeyedList<Long, ChatAgentIdentity> agents = directory.findByIds(agentIds);
         if (agents.isEmpty()) {
             return;
         }

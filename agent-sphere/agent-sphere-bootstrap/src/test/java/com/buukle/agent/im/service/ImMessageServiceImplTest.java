@@ -2,6 +2,7 @@ package com.buukle.agent.im.service;
 
 import com.buukle.agent.channel.spi.EventIngestPort;
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.common.metrics.AgentMetrics;
 import com.buukle.agent.common.notification.UserNotificationPort;
 import com.buukle.agent.im.domain.ImConversation;
@@ -276,8 +277,8 @@ class ImMessageServiceImplTest {
         input.setInputId("in1");
         when(sessionInputSpi.findPendingApprovalByInput(77L, "in1")).thenReturn(input);
         when(directoryPortProvider.getIfAvailable()).thenReturn(directorySpi);
-        when(directorySpi.findByIds(any())).thenReturn(Map.of(
-                3L, new ChatAgentIdentity(3L, "finance", 1L, "ACTIVE")));
+        when(directorySpi.findByIds(any())).thenReturn(KeyedList.of(List.of(
+                new ChatAgentIdentity(3L, "finance", 1L, "ACTIVE")), ChatAgentIdentity::agentId));
 
         AuthContext.setUserId(1L);
         ImMessagePageVO ownerPage = service.page(10L, null, null, 10);

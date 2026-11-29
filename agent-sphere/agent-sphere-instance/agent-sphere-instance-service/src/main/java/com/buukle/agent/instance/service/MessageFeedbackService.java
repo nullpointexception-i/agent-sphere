@@ -1,6 +1,8 @@
 package com.buukle.agent.instance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import com.buukle.agent.instance.domain.AgentMessageFeedback;
 import com.buukle.agent.instance.repository.AgentMessageFeedbackMapper;
 import lombok.RequiredArgsConstructor;
@@ -58,16 +60,16 @@ public class MessageFeedbackService {
         return row != null ? row.getValue() : null;
     }
 
-    public Map<Long, String> getFeedbackMap(List<Long> interactionIds, Long userId) {
+    public KeyedList<Long, String> getFeedbackMap(List<Long> interactionIds, Long userId) {
         if (interactionIds == null || interactionIds.isEmpty() || userId == null) {
-            return java.util.Collections.emptyMap();
+            return KeyedList.empty();
         }
-        Map<Long, String> out = new HashMap<>();
+        List<KeyedValue<Long, String>> out = new java.util.ArrayList<>();
         for (AgentMessageFeedback row : mapper.selectList(new LambdaQueryWrapper<AgentMessageFeedback>()
                 .eq(AgentMessageFeedback::getUserId, userId)
                 .in(AgentMessageFeedback::getInteractionId, interactionIds))) {
-            out.put(row.getInteractionId(), row.getValue());
+            out.add(new KeyedValue<>(row.getInteractionId(), row.getValue()));
         }
-        return out;
+        return KeyedList.fromEntries(out);
     }
 }

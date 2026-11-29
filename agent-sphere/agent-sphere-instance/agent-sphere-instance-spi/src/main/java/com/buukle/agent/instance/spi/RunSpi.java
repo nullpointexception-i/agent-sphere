@@ -49,7 +49,7 @@ public interface RunSpi {
     IPage<RunVO> pageRunsBySession(Long sessionId, String keyword, int page, int size);
 
     /** Batch-fetch reasoning on demand: runId → persisted reasoning. Queries only the reasoning column, for targeted fill of off-row lists. */
-    Map<Long, String> findReasoningBatch(Collection<Long> runIds);
+    com.buukle.agent.instance.dtvo.vo.RunReasoningBatchVO findReasoningBatch(Collection<Long> runIds);
 
     MessageHistoryVO getMessageHistory(Long sessionId, String direction, Long runId);
 
