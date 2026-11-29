@@ -108,7 +108,7 @@ export default {
   'applications.scene.runAsUserId': 'Run-as user ID',
   'applications.scene.runMode': 'Run mode',
   'applications.scene.chatHint':
-    'CHAT scenes are used by external apps through chat-session and must bind an agent instance.',
+    'CHAT scenes are used by external apps through chat-session; the instance is created from the application visibility (tenant apps use a tenant instance, private apps use a personal instance).',
   'applications.scene.qaHint':
     'QA scenes use the digital employee bound to the application or scene.',
   'applications.scene.actionHint':
@@ -146,4 +146,15 @@ export default {
   'applications.run.empty': 'No runs',
   'applications.run.cancel': 'Cancel',
   'applications.run.resume': 'Resume',
+  'applications.scene.instance': 'Agent instance',
+  'applications.scene.instanceScope': 'Ownership',
+  'applications.scene.instanceScope.tenant': 'Tenant',
+  'applications.scene.instanceScope.user': 'Personal',
+  'applications.scene.instanceRoute': 'Model route',
+  'applications.scene.instanceBind': 'Rebind instance',
+  'applications.scene.instanceBindAction': 'Rebind',
+  'applications.scene.instanceBound': 'Instance rebound',
+  'applications.scene.instanceBindFailed': 'Unable to rebind instance',
+  'applications.scene.instanceAutoCreate':
+    'The instance is created automatically from the application visibility after saving',
 };

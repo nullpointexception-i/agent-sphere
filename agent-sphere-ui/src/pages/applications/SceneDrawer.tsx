@@ -4,6 +4,7 @@ import {
   App,
   Button,
   Col,
+  Descriptions,
   Drawer,
   Form,
   Input,
@@ -16,6 +17,7 @@ import {
   Switch,
   Table,
   Tag,
+  Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
 import {
@@ -26,6 +28,7 @@ import { PERM } from '@/constants/permissions';
 import { useCan } from '@/hooks/usePermission';
 import { agentApi } from '@/services/agentSphere/api';
 import {
+  type ApplicationInstanceVO,
   type ApplicationSceneInput,
   type ApplicationSceneValidation,
   type ApplicationSceneVO,
@@ -292,6 +295,13 @@ function SceneFormModal({
   const [validation, setValidation] =
     useState<ApplicationSceneValidation | null>(null);
   const [instances, setInstances] = useState<any[]>([]);
+  const [appVisibility, setAppVisibility] = useState<string>('TENANT');
+  const [sceneInstance, setSceneInstance] =
+    useState<ApplicationInstanceVO | null>(null);
+  const [instanceLoading, setInstanceLoading] = useState(false);
+  const [bindValue, setBindValue] = useState<number | undefined>(undefined);
+  const [binding, setBinding] = useState(false);
+  const canBindInstance = useCan(PERM.applicationUpdate);
   const sceneType = Form.useWatch('sceneType', form);
   const canValidate = useCan(PERM.applicationSceneValidate);
   const t = (id: string) => intl.formatMessage({ id });
@@ -319,6 +329,30 @@ function SceneFormModal({
       .catch(() => setInstances([]));
   }, [open, scene?.id, form]);
 
+  useEffect(() => {
+    if (!open) return;
+    const applicationId = scene?.applicationId ?? appId;
+    if (applicationId) {
+      applicationManageApi
+        .detail(applicationId)
+        .then((app) => setAppVisibility(app?.visibility ?? 'TENANT'))
+        .catch(() => setAppVisibility('TENANT'));
+    }
+    if (!scene?.id) {
+      setSceneInstance(null);
+      return;
+    }
+    setInstanceLoading(true);
+    applicationManageApi
+      .sceneInstance(scene.applicationId, scene.id)
+      .then((item) => {
+        setSceneInstance(item);
+        setBindValue(item?.instanceId);
+      })
+      .catch(() => setSceneInstance(null))
+      .finally(() => setInstanceLoading(false));
+  }, [open, scene?.id, appId]);
+
   const buildConfig = (values: any) => {
     if (advanced) {
       return JSON.stringify(parseJsonObject(configText));
@@ -329,9 +363,6 @@ function SceneFormModal({
       config.suggestionKeys = values.suggestionKeys;
     if (values.contextScopes?.length)
       config.contextScopes = values.contextScopes;
-    if (values.sceneType === APPLICATION_SCENE_TYPE.CHAT) {
-      config.chat = { agentInstanceId: Number(values.agentInstanceId) };
-    }
     if (values.sceneType === APPLICATION_SCENE_TYPE.PAGE) {
       config.schema = JSON.parse(values.schemaText || '{}');
     }
@@ -396,6 +427,34 @@ function SceneFormModal({
     }
   };
 
+  const bindInstance = async () => {
+    if (!scene || !bindValue) return;
+    setBinding(true);
+    try {
+      const next = await applicationManageApi.bindSceneInstance(
+        scene.applicationId,
+        scene.id,
+        bindValue,
+      );
+      setSceneInstance(next);
+      message.success(t('applications.scene.instanceBound'));
+    } catch (error: any) {
+      message.error(
+        error?.message || t('applications.scene.instanceBindFailed'),
+      );
+    } finally {
+      setBinding(false);
+    }
+  };
+
+  const eligibleInstances = instances.filter((item) => {
+    if (item.status && item.status !== 'ENABLED') return false;
+    if (item.instanceRole && item.instanceRole !== 'CHAT') return false;
+    return appVisibility === 'TENANT'
+      ? item.ownerScope === 'TENANT'
+      : item.ownerScope === 'USER';
+  });
+
   const toggleAdvanced = (next: boolean) => {
     if (next) {
       try {
@@ -425,12 +484,6 @@ function SceneFormModal({
     setConfigText(template);
     form.setFieldsValue(configToForm(template));
   };
-
-  const enabledInstances = instances.filter(
-    (item) =>
-      (!item.instanceRole || item.instanceRole === 'CHAT') &&
-      (!item.status || item.status === 'ENABLED'),
-  );
 
   return (
     <Modal
@@ -556,26 +609,78 @@ function SceneFormModal({
                     style={{ marginBottom: 12 }}
                     title={t('applications.scene.chatHint')}
                   />
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="agentInstanceId"
-                    label={t('applications.scene.agentInstance')}
-                    rules={[{ required: true }]}
-                  >
-                    {enabledInstances.length ? (
-                      <Select
-                        showSearch
-                        optionFilterProp="label"
-                        options={enabledInstances.map((item) => ({
-                          value: item.id,
-                          label: `${item.name ?? item.id} (#${item.id})`,
-                        }))}
-                      />
-                    ) : (
-                      <InputNumber min={1} style={{ width: '100%' }} />
-                    )}
-                  </Form.Item>
+                  {scene?.id ? (
+                    <Descriptions
+                      size="small"
+                      bordered
+                      column={2}
+                      style={{ marginBottom: 12 }}
+                    >
+                      <Descriptions.Item
+                        label={t('applications.scene.instance')}
+                        span={2}
+                      >
+                        {instanceLoading
+                          ? '...'
+                          : sceneInstance
+                            ? `${sceneInstance.instanceName ?? ''} (#${sceneInstance.instanceId})`
+                            : '-'}
+                      </Descriptions.Item>
+                      <Descriptions.Item
+                        label={t('applications.scene.instanceScope')}
+                      >
+                        {sceneInstance
+                          ? t(
+                              `applications.scene.instanceScope.${String(sceneInstance.ownerScope).toLowerCase()}`,
+                            )
+                          : '-'}
+                      </Descriptions.Item>
+                      <Descriptions.Item
+                        label={t('applications.scene.instanceRoute')}
+                      >
+                        {sceneInstance?.modelName
+                          ? `${sceneInstance.providerName ?? ''} / ${sceneInstance.modelName}`
+                          : '-'}
+                      </Descriptions.Item>
+                      {canBindInstance ? (
+                        <Descriptions.Item
+                          label={t('applications.scene.instanceBind')}
+                          span={2}
+                        >
+                          <Space>
+                            <Select
+                              showSearch
+                              optionFilterProp="label"
+                              style={{ width: 320 }}
+                              value={bindValue}
+                              onChange={setBindValue}
+                              options={eligibleInstances.map((item) => ({
+                                value: item.id,
+                                label: `${item.name ?? item.id} (#${item.id})`,
+                              }))}
+                            />
+                            <Button
+                              loading={binding}
+                              disabled={
+                                !bindValue ||
+                                bindValue === sceneInstance?.instanceId
+                              }
+                              onClick={() => void bindInstance()}
+                            >
+                              {t('applications.scene.instanceBindAction')}
+                            </Button>
+                          </Space>
+                        </Descriptions.Item>
+                      ) : null}
+                    </Descriptions>
+                  ) : (
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 12 }}
+                      title={t('applications.scene.instanceAutoCreate')}
+                    />
+                  )}
                 </Col>
                 <Col span={12}>
                   <Form.Item
@@ -722,10 +827,8 @@ function SceneFormModal({
 
 function configToForm(configText: string): Record<string, unknown> {
   const config = parseJsonObject(configText);
-  const chat = (config.chat ?? {}) as Record<string, unknown>;
   const schema = config.schema ?? config;
   return {
-    agentInstanceId: chat.agentInstanceId ?? config.agentInstanceId,
     welcomeKey: config.welcomeKey,
     suggestionKeys: asStringList(config.suggestionKeys),
     contextScopes: asStringList(config.contextScopes),

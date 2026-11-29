@@ -39,13 +39,18 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
     public ModelRouteVO createRoute(CreateRouteDTO dto) {
         assertProviderSelectable(dto.getProviderId());
         validateFallbacks(null, dto);
+        AgentModelProvider provider = modelProviderMapper.selectById(dto.getProviderId());
+        String ownerScope = provider == null || provider.getOwnerScope() == null
+                ? OwnerScope.USER : OwnerScope.normalize(provider.getOwnerScope());
         if (Boolean.TRUE.equals(dto.getIsDefault())) {
-            baseMapper.clearDefault(currentOwner());
+            if (OwnerScope.isTenant(ownerScope) && provider != null) {
+                baseMapper.clearTenantDefault(provider.getTenantId());
+            } else {
+                baseMapper.clearUserDefault(currentOwner());
+            }
         }
         AgentModelRoute route = routeConverter.toDO(dto);
-        AgentModelProvider provider = modelProviderMapper.selectById(dto.getProviderId());
-        route.setOwnerScope(provider == null || provider.getOwnerScope() == null
-                ? OwnerScope.USER : OwnerScope.normalize(provider.getOwnerScope()));
+        route.setOwnerScope(ownerScope);
         if (route.getIsDefault() == null) {
             route.setIsDefault(false);
         }
@@ -76,7 +81,12 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         if (route == null || !providerSelectable(route.getProviderId())) {
             throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
         }
-        baseMapper.clearDefault(currentOwner());
+        if (OwnerScope.isTenant(route.getOwnerScope())) {
+            baseMapper.clearTenantDefault(route.getTenantId());
+        } else {
+            baseMapper.clearUserDefault(
+                    route.getCreatedBy() == null ? currentOwner() : route.getCreatedBy());
+        }
         lambdaUpdate()
                 .eq(AgentModelRoute::getId, id)
                 .set(AgentModelRoute::getIsDefault, true)
@@ -98,12 +108,48 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
     }
 
     @Override
+    public ModelRouteVO getUserDefaultRoute(String username) {
+        if (username == null || username.isBlank()) {
+            return null;
+        }
+        return toSelectableVO(baseMapper.selectUserDefault(username));
+    }
+
+    @Override
+    public ModelRouteVO getTenantDefaultRoute(Long tenantId) {
+        if (tenantId == null) {
+            return null;
+        }
+        return toSelectableVO(baseMapper.selectTenantDefault(tenantId));
+    }
+
+    private ModelRouteVO toSelectableVO(AgentModelRoute route) {
+        if (route == null || !providerSelectable(route.getProviderId())) {
+            return null;
+        }
+        ModelRouteVO vo = routeConverter.toVO(route);
+        enrichFallbackNames(vo);
+        enrichApiKeyConfigured(vo);
+        enrichProviderName(vo);
+        return vo;
+    }
+
+    @Override
     @Transactional
     public ModelRouteVO updateRoute(Long id, CreateRouteDTO dto) {
         assertProviderSelectable(dto.getProviderId());
         validateFallbacks(id, dto);
+        AgentModelRoute existing = getById(id);
+        if (existing == null) {
+            throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
+        }
         if (Boolean.TRUE.equals(dto.getIsDefault())) {
-            baseMapper.clearDefault(currentOwner());
+            if (OwnerScope.isTenant(existing.getOwnerScope())) {
+                baseMapper.clearTenantDefault(existing.getTenantId());
+            } else {
+                baseMapper.clearUserDefault(existing.getCreatedBy() == null
+                        ? currentOwner() : existing.getCreatedBy());
+            }
         }
         AgentModelRoute route = routeConverter.toDO(dto);
         route.setId(id);

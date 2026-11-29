@@ -62,7 +62,6 @@ export function sceneConfigTemplate(type: string): string {
     case APPLICATION_SCENE_TYPE.CHAT:
       return JSON.stringify(
         {
-          chat: { agentInstanceId: null },
           welcomeKey: '',
           suggestionKeys: [],
           contextScopes: [],

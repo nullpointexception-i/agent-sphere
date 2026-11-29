@@ -2,9 +2,7 @@ package com.buukle.agent.application.service.validation;
 
 import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.dtvo.ApplicationSceneValidationVO;
-import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
-import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.superagent.spi.EntityAgentDirectorySpi;
 import org.junit.jupiter.api.Test;
@@ -19,42 +17,27 @@ import static org.mockito.Mockito.when;
 
 class SceneConfigValidatorTest {
 
-    private final InstanceSpi instanceSpi = mock(InstanceSpi.class);
     private final UserSpi userSpi = mock(UserSpi.class);
     private final EntityAgentDirectorySpi directorySpi = mock(EntityAgentDirectorySpi.class);
     private final SceneConfigValidator validator =
-            new SceneConfigValidator(instanceSpi, userSpi, directorySpi);
+            new SceneConfigValidator(userSpi, directorySpi);
 
     @Test
-    void acceptsEnabledChatInstance() {
-        InstanceVO instance = new InstanceVO();
-        instance.setId(3L);
-        instance.setName("Insight Assistant");
-        instance.setStatus("ENABLED");
-        instance.setTenantId(1L);
-        instance.setModelRouteId(2L);
-        when(instanceSpi.getInstanceShared(3L)).thenReturn(instance);
-
+    void acceptsChatConfigWithoutInstance() {
         ApplicationSceneValidationVO result = validator.validate(app(1L), null,
-                "CHAT", "{\"chat\":{\"agentInstanceId\":3}}");
+                "CHAT", "{\"welcomeKey\":\"chat.welcome\"}");
 
         assertTrue(result.isValid());
         assertTrue(result.getErrors().isEmpty());
     }
 
     @Test
-    void rejectsDisabledChatInstance() {
-        InstanceVO instance = new InstanceVO();
-        instance.setId(3L);
-        instance.setStatus("DISABLED");
-        instance.setTenantId(1L);
-        when(instanceSpi.getInstanceShared(3L)).thenReturn(instance);
-
+    void acceptsLegacyInstanceKeyWithoutValidatingIt() {
         ApplicationSceneValidationVO result = validator.validate(app(1L), null,
                 "CHAT", "{\"chat\":{\"agentInstanceId\":3}}");
 
-        assertFalse(result.isValid());
-        assertTrue(result.getErrors().stream().anyMatch(e -> e.contains("not enabled")));
+        assertTrue(result.isValid());
+        assertTrue(result.getErrors().isEmpty());
     }
 
     @Test

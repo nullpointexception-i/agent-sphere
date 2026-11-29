@@ -10,6 +10,9 @@ import java.util.List;
 public interface InstanceSpi {
     InstanceVO createInstance(CreateInstanceDTO dto);
 
+    /** Internal provisioning hook: create an instance owned by another user (no controller exposure). */
+    InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername);
+
     InstanceVO getInstance(Long id);
 
     /** Cross-user read of a tenant-owned instance (project assistant canonical/fork). */

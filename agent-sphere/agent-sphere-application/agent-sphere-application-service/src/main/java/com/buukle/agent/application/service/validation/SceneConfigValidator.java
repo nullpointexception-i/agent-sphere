@@ -3,9 +3,7 @@ package com.buukle.agent.application.service.validation;
 import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.dtvo.ApplicationSceneValidationVO;
 import com.buukle.agent.common.context.AuthContext;
-import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
-import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.superagent.spi.EntityAgentDirectorySpi;
 import com.buukle.agent.util.json.JsonUtils;
@@ -33,18 +31,14 @@ public class SceneConfigValidator {
     public static final Set<String> TYPES =
             Set.of(TYPE_CHAT, TYPE_QA, TYPE_PAGE, TYPE_PERIODIC, TYPE_ACTION);
 
-    private static final String STATUS_ENABLED = "ENABLED";
     private static final String ENTITY_APPLICATION = "APPLICATION";
     private static final String ENTITY_APPLICATION_SCENE = "APPLICATION_SCENE";
-    private static final String CFG_CHAT = "chat";
-    private static final String CFG_AGENT_INSTANCE_ID = "agentInstanceId";
     private static final String CFG_SCHEMA = "schema";
     private static final String CFG_ENABLED = "enabled";
     private static final String CFG_CRON = "cron";
     private static final String CFG_TIMEZONE = "timezone";
     private static final String CFG_RUN_AS_USER_ID = "runAsUserId";
 
-    private final InstanceSpi instanceSpi;
     private final UserSpi userSpi;
     private final EntityAgentDirectorySpi entityAgentDirectorySpi;
 
@@ -79,41 +73,8 @@ public class SceneConfigValidator {
 
     private void validateChat(JsonNode root, BizApplication app,
                               ApplicationSceneValidationVO result) {
-        long instanceId = root.path(CFG_CHAT).path(CFG_AGENT_INSTANCE_ID).asLong(0);
-        if (instanceId <= 0) {
-            instanceId = root.path(CFG_AGENT_INSTANCE_ID).asLong(0);
-        }
-        if (instanceId <= 0) {
-            result.getErrors().add("chat.agentInstanceId is required");
-            return;
-        }
-        InstanceVO instance = null;
-        try {
-            instance = instanceSpi.getInstanceShared(instanceId);
-        } catch (Exception e) {
-            result.getErrors().add("agent instance not found: " + instanceId);
-            return;
-        }
-        if (instance == null) {
-            result.getErrors().add("agent instance not found: " + instanceId);
-            return;
-        }
-        if (!STATUS_ENABLED.equalsIgnoreCase(instance.getStatus())) {
-            result.getErrors().add("agent instance is not enabled: " + instanceId);
-        }
-        if (instance.getTenantId() != null && app.getTenantId() != null
-                && app.getTenantId() != 0L
-                && !instance.getTenantId().equals(app.getTenantId())
-                && instance.getTenantId() != 0L) {
-            result.getErrors().add("agent instance belongs to another tenant");
-        }
-        if (instance.getModelRouteId() == null) {
-            result.getWarnings().add("agent instance has no model route");
-        }
-        result.getResolved().put("agentInstanceId", instance.getId());
-        result.getResolved().put("agentInstanceName", instance.getName());
-        result.getResolved().put("modelRouteId", instance.getModelRouteId());
-        result.getResolved().put("agentInstanceStatus", instance.getStatus());
+        // Chat scenes resolve their instance from the application-layer binding.
+        // The instance is created or rebound when the scene is saved.
     }
 
     private void validateAgentBinding(BizApplication app, Long sceneId,

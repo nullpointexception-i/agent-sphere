@@ -44,17 +44,35 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public InstanceVO createInstance(CreateInstanceDTO dto) {
-        if (dto.getImage() == null || dto.getImage().isBlank()) {
-            dto.setImage(AvatarGenerator.generateBase64());
-        } else {
-            byte[] decoded = java.util.Base64.getDecoder().decode(dto.getImage().contains(",") ? dto.getImage().split(",")[1] : dto.getImage());
-            if (decoded.length > 2 * 1024 * 1024) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID, "Image too large, max 2MB");
-            }
-        }
+        prepareImage(dto);
         AgentInstance instance = instanceConverter.toDO(dto);
         save(instance);
         return instanceConverter.toVO(instance);
+    }
+
+    @Override
+    public InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername) {
+        prepareImage(dto);
+        AgentInstance instance = instanceConverter.toDO(dto);
+        if (ownerUsername != null && !ownerUsername.isBlank()) {
+            instance.setCreatedBy(ownerUsername);
+            instance.setUpdatedBy(ownerUsername);
+        }
+        save(instance);
+        return instanceConverter.toVO(instance);
+    }
+
+    private static void prepareImage(CreateInstanceDTO dto) {
+        if (dto.getImage() == null || dto.getImage().isBlank()) {
+            dto.setImage(AvatarGenerator.generateBase64());
+            return;
+        }
+        byte[] decoded = java.util.Base64.getDecoder().decode(
+                dto.getImage().contains(",") ? dto.getImage().split(",")[1] : dto.getImage());
+        if (decoded.length > 2 * 1024 * 1024) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
+                    "Image too large, max 2MB");
+        }
     }
 
     @Override

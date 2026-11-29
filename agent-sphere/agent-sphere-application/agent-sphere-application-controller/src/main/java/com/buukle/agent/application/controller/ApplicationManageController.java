@@ -1,6 +1,9 @@
 package com.buukle.agent.application.controller;
 
 import com.buukle.agent.application.dtvo.AddApplicationMemberDTO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceEnsureItemVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceReferenceVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceVO;
 import com.buukle.agent.application.dtvo.ApplicationMemberRoleDTO;
 import com.buukle.agent.application.dtvo.ApplicationMemberVO;
 import com.buukle.agent.application.dtvo.ApplicationRunVO;
@@ -10,9 +13,11 @@ import com.buukle.agent.application.dtvo.ApplicationSceneValidationVO;
 import com.buukle.agent.application.dtvo.ApplicationSceneVO;
 import com.buukle.agent.application.dtvo.ApplicationStatusDTO;
 import com.buukle.agent.application.dtvo.ApplicationVO;
+import com.buukle.agent.application.dtvo.BindApplicationInstanceDTO;
 import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
+import com.buukle.agent.application.service.ApplicationInstanceService;
 import com.buukle.agent.application.service.ApplicationManageService;
 import com.buukle.agent.application.service.ApplicationRunService;
 import com.buukle.agent.common.annotation.AuditLog;
@@ -46,6 +51,7 @@ public class ApplicationManageController extends BaseController {
 
     private final ApplicationManageService applicationManageService;
     private final ApplicationRunService applicationRunService;
+    private final ApplicationInstanceService applicationInstanceService;
 
     @GetMapping("/apps")
     @RequirePermission(PermissionCodes.APPLICATION_READ)
@@ -208,5 +214,42 @@ public class ApplicationManageController extends BaseController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return ok(applicationRunService.page(applicationId, sceneId, page, pageSize));
+    }
+
+    @GetMapping("/apps/{appId}/scenes/{sceneId}/instance")
+    @RequirePermission(PermissionCodes.APPLICATION_READ)
+    public ResponseEntity<ApplicationInstanceVO> sceneInstance(
+            @PathVariable Long appId, @PathVariable Long sceneId) {
+        ApplicationInstanceVO current = applicationInstanceService.current(appId, sceneId);
+        if (current != null) {
+            return ok(current);
+        }
+        return ok(new ApplicationInstanceVO(null, appId, sceneId, null, null,
+                null, null, null, null, null, null, "UNBOUND"));
+    }
+
+    @PutMapping("/apps/{appId}/scenes/{sceneId}/instance")
+    @RequirePermission(PermissionCodes.APPLICATION_UPDATE)
+    @AuditLog(action = "SCENE_INSTANCE_BIND", resourceType = "ApplicationScene",
+            resourceId = "#sceneId")
+    public ResponseEntity<ApplicationInstanceVO> bindSceneInstance(
+            @PathVariable Long appId,
+            @PathVariable Long sceneId,
+            @Valid @RequestBody BindApplicationInstanceDTO dto) {
+        return ok(applicationInstanceService.bind(appId, sceneId, dto.instanceId()));
+    }
+
+    @PostMapping("/instances/ensure")
+    @RequirePermission(PermissionCodes.APPLICATION_UPDATE)
+    public ResponseEntity<List<ApplicationInstanceEnsureItemVO>> ensureInstances(
+            @RequestParam(defaultValue = "true") boolean dryRun) {
+        return ok(applicationInstanceService.ensureAll(dryRun));
+    }
+
+    @PostMapping("/instances/references")
+    @RequirePermission(PermissionCodes.APPLICATION_READ)
+    public ResponseEntity<List<ApplicationInstanceReferenceVO>> instanceReferences(
+            @RequestBody(required = false) List<Long> instanceIds) {
+        return ok(applicationInstanceService.references(instanceIds));
     }
 }

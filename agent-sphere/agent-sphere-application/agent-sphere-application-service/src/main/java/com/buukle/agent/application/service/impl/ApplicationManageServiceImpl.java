@@ -23,6 +23,7 @@ import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
 import com.buukle.agent.application.service.ApplicationManageService;
 import com.buukle.agent.application.service.validation.SceneConfigValidator;
+import com.buukle.agent.application.service.ApplicationInstanceService;
 import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.context.AuthContext;
@@ -35,6 +36,7 @@ import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.util.json.JsonUtils;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,6 +78,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
     private final SysI18nTextMapper i18nTextMapper;
     private final UserSpi userSpi;
     private final SceneConfigValidator sceneConfigValidator;
+    private final ApplicationInstanceService applicationInstanceService;
 
     @Override
     public PageResult<ApplicationVO> page(String keyword, String appType, String status,
@@ -372,7 +375,8 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         }
         String status = normalizeStatus(dto.getStatus());
         String type = dto.getSceneType().trim().toUpperCase(Locale.ROOT);
-        validateSceneOrThrow(app, null, type, dto.getConfig(), status);
+        String config = stripChatInstance(dto.getConfig());
+        validateSceneOrThrow(app, null, type, config, status);
         BizApplicationScene scene = new BizApplicationScene();
         scene.setApplicationId(applicationId);
         scene.setTenantId(app.getTenantId() == null ? currentTenant() : app.getTenantId());
@@ -383,11 +387,14 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         scene.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         scene.setDefaultLocale(app.getDefaultLocale());
         scene.setSceneType(type);
-        scene.setConfig(normalizeConfig(dto.getConfig()));
+        scene.setConfig(normalizeConfig(config));
         scene.setSortOrder(normalizeSort(dto.getSortOrder()));
         scene.setStatus(status);
         scene.setRemark(trimToNull(dto.getRemark()));
         sceneMapper.insert(scene);
+        if (SceneConfigValidator.TYPE_CHAT.equals(type)) {
+            applicationInstanceService.resolve(applicationId, scene.getId());
+        }
         return scene.getId();
     }
 
@@ -406,7 +413,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         String status = normalizeStatus(dto.getStatus() == null ? scene.getStatus() : dto.getStatus());
         String type = StringUtils.hasText(dto.getSceneType())
                 ? dto.getSceneType().trim().toUpperCase(Locale.ROOT) : scene.getSceneType();
-        String config = dto.getConfig() == null ? scene.getConfig() : dto.getConfig();
+        String config = stripChatInstance(dto.getConfig() == null ? scene.getConfig() : dto.getConfig());
         validateSceneOrThrow(app, sceneId, type, config, status);
         scene.setName(StringUtils.hasText(dto.getName()) ? dto.getName().trim() : scene.getName());
         scene.setNameKey(trimToNull(dto.getNameKey()));
@@ -419,6 +426,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         scene.setStatus(status);
         scene.setRemark(trimToNull(dto.getRemark()));
         sceneMapper.updateById(scene);
+        if (SceneConfigValidator.TYPE_CHAT.equals(type)) {
+            applicationInstanceService.resolve(app.getId(), sceneId);
+        }
     }
 
     @Override
@@ -733,6 +743,30 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
 
     private static Integer normalizeSort(Integer sortOrder) {
         return sortOrder == null ? 100 : sortOrder;
+    }
+
+    /** Scene instance binding moved to biz_application_instance; ignore the legacy config key. */
+    private static String stripChatInstance(String config) {
+        if (!StringUtils.hasText(config)) {
+            return null;
+        }
+        try {
+            JsonNode parsed = JsonUtils.getMapper().readTree(config);
+            if (!(parsed instanceof ObjectNode root)) {
+                return config.trim();
+            }
+            JsonNode chat = root.get("chat");
+            if (chat instanceof ObjectNode chatNode) {
+                chatNode.remove("agentInstanceId");
+                if (chatNode.isEmpty()) {
+                    root.remove("chat");
+                }
+            }
+            return root.isEmpty()
+                    ? null : JsonUtils.getMapper().writeValueAsString(root);
+        } catch (Exception e) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "config is not valid JSON");
+        }
     }
 
     private static String normalizeConfig(String config) {

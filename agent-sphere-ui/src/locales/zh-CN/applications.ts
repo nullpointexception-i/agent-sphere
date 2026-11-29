@@ -104,7 +104,7 @@ export default {
   'applications.scene.runAsUserId': '运行用户 ID',
   'applications.scene.runMode': '运行模式',
   'applications.scene.chatHint':
-    'CHAT 场景由外部应用通过 chat-session 使用，必须绑定 Agent 实例。',
+    'CHAT 场景由外部应用通过 chat-session 使用，实例由应用可见性自动创建（租户应用用租户实例，个人应用用个人实例）。',
   'applications.scene.qaHint': 'QA 场景通过应用或场景绑定的数字员工进行问答。',
   'applications.scene.actionHint':
     'ACTION 场景需要绑定数字员工后手动触发运行。',
@@ -140,4 +140,15 @@ export default {
   'applications.run.empty': '暂无运行记录',
   'applications.run.cancel': '取消',
   'applications.run.resume': '恢复',
+  'applications.scene.instance': '智能体实例',
+  'applications.scene.instanceScope': '归属',
+  'applications.scene.instanceScope.tenant': '租户',
+  'applications.scene.instanceScope.user': '个人',
+  'applications.scene.instanceRoute': '模型路由',
+  'applications.scene.instanceBind': '改绑实例',
+  'applications.scene.instanceBindAction': '改绑',
+  'applications.scene.instanceBound': '实例已改绑',
+  'applications.scene.instanceBindFailed': '实例改绑失败',
+  'applications.scene.instanceAutoCreate':
+    '保存场景后，系统会按应用可见性自动创建实例',
 };

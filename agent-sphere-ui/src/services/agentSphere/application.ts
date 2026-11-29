@@ -55,6 +55,21 @@ export interface ApplicationSceneVO {
   updatedAt?: string;
 }
 
+export interface ApplicationInstanceVO {
+  id: number;
+  applicationId: number;
+  sceneId: number;
+  ownerScope: 'TENANT' | 'USER' | string;
+  ownerUserId?: number | null;
+  instanceId: number;
+  instanceName?: string | null;
+  instanceStatus?: string | null;
+  modelRouteId?: number | null;
+  modelName?: string | null;
+  providerName?: string | null;
+  status?: string | null;
+}
+
 export interface ApplicationMemberVO {
   id: number;
   applicationId: number;
@@ -343,6 +358,18 @@ export const applicationManageApi = {
     return request<ApplicationSceneValidation>(
       `${BASE}/application/manage/scenes/${sceneId}/validate`,
       { method: 'POST', data },
+    );
+  },
+  sceneInstance(appId: number, sceneId: number) {
+    return request<ApplicationInstanceVO | null>(
+      `${BASE}/application/manage/apps/${appId}/scenes/${sceneId}/instance`,
+      { method: 'GET' },
+    );
+  },
+  bindSceneInstance(appId: number, sceneId: number, instanceId: number) {
+    return request<ApplicationInstanceVO>(
+      `${BASE}/application/manage/apps/${appId}/scenes/${sceneId}/instance`,
+      { method: 'PUT', data: { instanceId } },
     );
   },
 };
