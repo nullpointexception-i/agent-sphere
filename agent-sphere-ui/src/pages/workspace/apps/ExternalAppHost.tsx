@@ -5,6 +5,7 @@ import { loadMicroApp } from 'qiankun';
 import { useEffect, useRef, useState } from 'react';
 import type { ApplicationVO } from '@/services/agentSphere/application';
 import { getStoredUser, getToken } from '@/utils/auth';
+import { getApiOrigin, getWebOrigin } from '@/utils/runtimeEnv';
 import { tw } from '../i18n';
 import { resolveExternalAppUrl } from './externalAppUrl';
 
@@ -51,11 +52,18 @@ function parseAppConfig(config?: string): Record<string, unknown> {
 function shellProps(app: ApplicationVO) {
   const user = getStoredUser();
   const permissions = new Set(user?.permissions ?? []);
+  // The host origin is not the app origin inside the desktop client, so apps
+  // that call back to AgentSphere need an absolute base instead of `/api/v1`.
+  const appConfig = parseAppConfig(app.config);
+  const asBase = getApiOrigin() || getWebOrigin();
+  if (asBase && !appConfig.asBaseUrl) {
+    appConfig.asBaseUrl = asBase;
+  }
   return {
     basename: app.activeRule || `/apps/${app.appKey}`,
     publicPath: resolvePublicPath(app),
     appName: app.name || app.appKey,
-    appConfig: parseAppConfig(app.config),
+    appConfig,
     getToken: () => getToken() ?? '',
     getUser: () => ({
       id: user?.id ?? 0,

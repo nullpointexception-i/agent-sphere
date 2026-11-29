@@ -23,12 +23,10 @@ import {
   applicationApi,
 } from '@/services/agentSphere/application';
 import { imApi } from '@/services/agentSphere/im';
-import { isDesktop } from '@/utils/runtimeEnv';
 import { ConversationPane } from '../chat/ConversationPane';
 import { useImStream } from '../chat/ImStreamProvider';
 import { tw } from '../i18n';
 import { ExternalAppHost } from './ExternalAppHost';
-import { resolveExternalAppUrl } from './externalAppUrl';
 import { enumLabel } from './labels';
 import { MemberManagerModal } from './MemberManagerModal';
 import { ProjectWorkspace } from './projects/ProjectWorkspace';
@@ -58,19 +56,7 @@ export function AppCenter({
   const [activeApp, setActiveApp] = useState<ApplicationVO | null>(null);
   const deepLinkHandled = useRef(false);
 
-  /**
-   * The desktop client renders the UI from a custom scheme, so qiankun cannot
-   * load a web-hosted external app directly (CORS/origin mismatch). Open those
-   * apps in their real origin instead of doing nothing.
-   */
   const openApp = (app: ApplicationVO) => {
-    if (app.appType === APPLICATION_TYPE.EXTERNAL && isDesktop()) {
-      const url = resolveExternalAppUrl(app.entryUrl);
-      if (url) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-        return;
-      }
-    }
     setActiveApp(app);
   };
 
