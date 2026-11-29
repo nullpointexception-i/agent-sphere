@@ -69,6 +69,15 @@ public class RuntimeValidator {
         }
 
         ModelRouteFullVO modelRoute = toFull(primaryRoute);
+        if (modelRoute.getBaseUrl() == null || modelRoute.getBaseUrl().isBlank()) {
+            throw new BizException(OrchestrationErrorCode.MODEL_ROUTE_NOT_READY,
+                    "Provider baseUrl is missing for route " + primaryRoute.getId());
+        }
+        if (modelRoute.getApiKeyId() == null
+                && Boolean.TRUE.equals(primaryRoute.getApiKeyConfigured())) {
+            throw new BizException(OrchestrationErrorCode.MODEL_ROUTE_NO_API_KEY,
+                    "Provider has no active API key for route " + primaryRoute.getId());
+        }
 
         // Load fallback routes if defined
         List<ModelRouteFullVO> fallbackRoutes = new ArrayList<>();
@@ -160,7 +169,7 @@ public class RuntimeValidator {
 
         if (route.getProviderId() != null) {
             try {
-                ModelProviderVO provider = providerSpi.getProvider(route.getProviderId());
+                ModelProviderVO provider = getProviderShared(route.getProviderId());
                 if (provider != null) {
                     full.setProviderName(provider.getName());
                     full.setBaseUrl(provider.getBaseUrl());
