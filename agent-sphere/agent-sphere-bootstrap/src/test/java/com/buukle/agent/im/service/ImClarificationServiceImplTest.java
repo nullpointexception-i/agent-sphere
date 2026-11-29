@@ -2,6 +2,7 @@ package com.buukle.agent.im.service;
 
 import com.buukle.agent.channel.spi.TaskCardPayload;
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.im.domain.ImConversation;
 import com.buukle.agent.im.domain.ImMessage;
@@ -202,8 +203,8 @@ class ImClarificationServiceImplTest {
         input.setRequestedBy(2L);
         input.setSuperAgentId(9L);
         when(sessionInputSpi.findPendingByInput(THREAD_ID, INPUT_ID)).thenReturn(input);
-        when(directorySpi.findByIds(List.of(9L))).thenReturn(Map.of(
-                9L, new ChatAgentIdentity(9L, "Finance", 1L, "ACTIVE")));
+        when(directorySpi.findByIds(List.of(9L))).thenReturn(KeyedList.of(List.of(
+                new ChatAgentIdentity(9L, "Finance", 1L, "ACTIVE")), ChatAgentIdentity::agentId));
         when(sessionInputSpi.answerRouterClarification(THREAD_ID, INPUT_ID, "yes", "alice"))
                 .thenReturn(true);
         when(messageMapper.selectList(any())).thenReturn(List.of(cardMessage()));
@@ -224,8 +225,8 @@ class ImClarificationServiceImplTest {
         input.setRequestedBy(2L);
         input.setSuperAgentId(9L);
         when(sessionInputSpi.findPendingByInput(THREAD_ID, INPUT_ID)).thenReturn(input);
-        when(directorySpi.findByIds(List.of(9L))).thenReturn(Map.of(
-                9L, new ChatAgentIdentity(9L, "Finance", 3L, "ACTIVE")));
+        when(directorySpi.findByIds(List.of(9L))).thenReturn(KeyedList.of(List.of(
+                new ChatAgentIdentity(9L, "Finance", 3L, "ACTIVE")), ChatAgentIdentity::agentId));
         ImParticipant member = new ImParticipant();
         member.setRole("MEMBER");
         when(participantMapper.selectOne(any())).thenReturn(member);

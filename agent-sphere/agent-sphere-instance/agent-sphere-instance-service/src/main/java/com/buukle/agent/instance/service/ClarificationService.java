@@ -16,6 +16,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -204,16 +206,20 @@ public class ClarificationService implements ClarificationSpi {
     }
 
     @Override
-    public Map<Long, List<ClarificationVO>> mapByRunIdList(Collection<Long> runIds) {
-        if (runIds == null || runIds.isEmpty()) return Collections.emptyMap();
+    public KeyedList<Long, List<ClarificationVO>> mapByRunIdList(Collection<Long> runIds) {
+        if (runIds == null || runIds.isEmpty()) return KeyedList.empty();
 
         List<AgentPendingClarification> pendingList = clarificationMapper.selectList(
                 new LambdaQueryWrapper<AgentPendingClarification>()
                         .in(AgentPendingClarification::getRunId, runIds));
 
-        return pendingList.stream().map(this::toVO).collect(Collectors.groupingBy(
-                ClarificationVO::getRunId,
-                Collectors.toList()));
+        Map<Long, List<ClarificationVO>> grouped = pendingList.stream().map(this::toVO)
+                .collect(Collectors.groupingBy(ClarificationVO::getRunId, Collectors.toList()));
+        List<KeyedValue<Long, List<ClarificationVO>>> entries = new java.util.ArrayList<>();
+        for (Map.Entry<Long, List<ClarificationVO>> entry : grouped.entrySet()) {
+            entries.add(new KeyedValue<>(entry.getKey(), entry.getValue()));
+        }
+        return KeyedList.fromEntries(entries);
     }
 
     private ClarificationVO toVO(AgentPendingClarification p) {

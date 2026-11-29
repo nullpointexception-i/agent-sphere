@@ -38,6 +38,12 @@ public final class McpProtocolConstants {
      * authentication headers such as Authorization on MCPs that already registered them.
      */
     public static final String HEADER_TASK_MCP_CREDENTIAL = "X-Task-Mcp-Credential";
+    // ---- AgentSphere dynamic HMAC auth (per-call identity) ----
+    public static final String HEADER_AS_SERVICE_TOKEN = "X-AS-Service-Token";
+    public static final String HEADER_AS_TENANT = "X-AS-Tenant";
+    public static final String HEADER_AS_USER = "X-AS-User";
+    public static final String HEADER_AS_TS = "X-AS-Ts";
+    public static final String HEADER_AS_SIGNATURE = "X-AS-Signature";
     public static final String CONTENT_TYPE_JSON = HttpHeaders.APPLICATION_JSON;
     public static final String CONTENT_TYPE_SSE = HttpHeaders.TEXT_EVENT_STREAM;
     public static final String ACCEPT_JSON_SSE = "application/json,text/event-stream";

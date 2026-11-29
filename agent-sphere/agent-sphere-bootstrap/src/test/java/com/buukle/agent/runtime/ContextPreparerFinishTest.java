@@ -63,7 +63,8 @@ class ContextPreparerFinishTest {
                 mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class),
                 mock(CapabilitySkillSpi.class),
                 mock(com.buukle.agent.capability.skill.spi.SkillHubSpi.class),
-                mock(CapabilityCliSpi.class), builtin, properties);
+                mock(CapabilityCliSpi.class), builtin, properties,
+                mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
 
         RunVO run = new RunVO();
         run.setId(1L);

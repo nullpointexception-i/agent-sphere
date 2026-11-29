@@ -2,6 +2,8 @@ export default {
   'menu.login': 'Login',
   'menu.register': 'Register',
   'menu.workbench': 'Workbench',
+  'menu.applications': 'Applications',
+  'menu.applicationGroup': 'Applications',
   'menu.workspace': 'workspace',
   'menu.dashboard': 'Dashboard',
   'menu.chat': 'Chat',

@@ -26,6 +26,7 @@ import { imApi } from '@/services/agentSphere/im';
 import { ConversationPane } from '../chat/ConversationPane';
 import { useImStream } from '../chat/ImStreamProvider';
 import { tw } from '../i18n';
+import { ExternalAppHost } from './ExternalAppHost';
 import { enumLabel } from './labels';
 import { MemberManagerModal } from './MemberManagerModal';
 import { ProjectWorkspace } from './projects/ProjectWorkspace';
@@ -55,6 +56,10 @@ export function AppCenter({
   const [activeApp, setActiveApp] = useState<ApplicationVO | null>(null);
   const deepLinkHandled = useRef(false);
 
+  const openApp = (app: ApplicationVO) => {
+    setActiveApp(app);
+  };
+
   const load = () => {
     setLoading(true);
     setError(false);
@@ -83,7 +88,7 @@ export function AppCenter({
         : null;
     deepLinkHandled.current = true;
     if (target) {
-      setActiveApp(target);
+      openApp(target);
     }
   }, [apps, initialAppId, initialAppKey, loading]);
 
@@ -104,6 +109,11 @@ export function AppCenter({
           initialRequirementId={initialRequirementId}
           onBack={() => setActiveApp(null)}
         />
+      );
+    }
+    if (activeApp.appType === APPLICATION_TYPE.EXTERNAL) {
+      return (
+        <ExternalAppHost app={activeApp} onBack={() => setActiveApp(null)} />
       );
     }
     return (
@@ -149,11 +159,7 @@ export function AppCenter({
               <Empty description={tw('apps.noApps', 'No apps available')} />
             ) : (
               systemApps.map((app) => (
-                <AppCard
-                  key={app.id}
-                  app={app}
-                  onOpen={() => setActiveApp(app)}
-                />
+                <AppCard key={app.id} app={app} onOpen={() => openApp(app)} />
               ))
             )}
           </div>
@@ -166,11 +172,7 @@ export function AppCenter({
               <Empty description={tw('apps.noApps', 'No apps available')} />
             ) : (
               customApps.map((app) => (
-                <AppCard
-                  key={app.id}
-                  app={app}
-                  onOpen={() => setActiveApp(app)}
-                />
+                <AppCard key={app.id} app={app} onOpen={() => openApp(app)} />
               ))
             )}
           </div>

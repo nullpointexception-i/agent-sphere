@@ -33,6 +33,7 @@ import java.time.ZoneId;
 
 import java.util.Collection;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -300,7 +301,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
         // Attach clarification data to each run; the userMessage of a clarification-answer run carries a prefix that the view layer strips
         List<Long> runIds = voPage.getRecords().stream().map(RunVO::getId).collect(Collectors.toList());
         if (!runIds.isEmpty()) {
-            Map<Long, List<ClarificationVO>> clarificationMap = clarificationService.mapByRunIdList(runIds);
+            KeyedList<Long, List<ClarificationVO>> clarificationMap = clarificationService.mapByRunIdList(runIds);
             for (RunVO runVO : voPage.getRecords()) {
                 stripClarificationPrefix(runVO);
                 List<ClarificationVO> cvs = clarificationMap.get(runVO.getId());
@@ -326,17 +327,20 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
     }
 
     @Override
-    public Map<Long, String> findReasoningBatch(Collection<Long> runIds) {
+    public com.buukle.agent.instance.dtvo.vo.RunReasoningBatchVO findReasoningBatch(Collection<Long> runIds) {
+        Map<Long, String> reasoning = new java.util.HashMap<>();
         if (runIds == null || runIds.isEmpty()) {
-            return Map.of();
+            return new com.buukle.agent.instance.dtvo.vo.RunReasoningBatchVO(reasoning);
         }
-        return lambdaQuery()
+        for (AgentRun run : lambdaQuery()
                 .in(AgentRun::getId, runIds)
                 .select(AgentRun::getId, AgentRun::getReasoning)
-                .list()
-                .stream()
-                .filter(r -> r.getReasoning() != null)
-                .collect(Collectors.toMap(AgentRun::getId, AgentRun::getReasoning));
+                .list()) {
+            if (run.getReasoning() != null) {
+                reasoning.put(run.getId(), run.getReasoning());
+            }
+        }
+        return new com.buukle.agent.instance.dtvo.vo.RunReasoningBatchVO(reasoning);
     }
 
     private static void stripClarificationPrefix(RunVO runVO) {

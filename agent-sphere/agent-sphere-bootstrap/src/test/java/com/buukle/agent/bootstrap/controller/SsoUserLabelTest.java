@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.resource.template.UserResourceProvisioner;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.config.SystemConfigSpi;
@@ -66,7 +68,7 @@ class SsoUserLabelTest {
                 identity(1L, "bole", "raw-1", "elvin"),
                 identity(2L, "bole", "raw-2", " ")));
 
-        Map<Long, SsoUserLabelVO> labels = service.labelsByUserIds(List.of(1L, 2L, 1L));
+        KeyedList<Long, SsoUserLabelVO> labels = service.labelsByUserIds(List.of(1L, 2L, 1L));
 
         assertEquals(2, labels.size());
         assertEquals("bole@elvin2", label(labels.get(1L)));

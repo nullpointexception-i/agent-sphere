@@ -34,7 +34,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.Set;
 
@@ -90,7 +93,7 @@ public class RunResumeCoordinator {
         // Remove placeholder tool messages for calls that are still PENDING.
         messages.removeIf(m -> LlmRoles.TOOL.equals(m.getRole())
                 && resumeCallIds.contains(m.getToolCallId()));
-        Map<String, String> denied = collectDeniedApprovalCalls(sessionId, currentRunId, currentRun,
+        KeyedList<String, String> denied = collectDeniedApprovalCalls(sessionId, currentRunId, currentRun,
                 approval, approvalCalls);
 
         for (ToolApprovalService.ApprovalCall call : approvalCalls) {
@@ -139,18 +142,17 @@ public class RunResumeCoordinator {
         log.info("Recovered interrupted run {} with {} history message(s)", currentRunId, messages.size());
     }
 
-    private Map<String, String> collectDeniedApprovalCalls(Long sessionId, Long currentRunId, RunVO currentRun,
+    private KeyedList<String, String> collectDeniedApprovalCalls(Long sessionId, Long currentRunId, RunVO currentRun,
                                                            ToolApprovalVO approval,
                                                            List<ToolApprovalService.ApprovalCall> approvalCalls) {
-        Map<String, ToolApprovalDecision> decisions = toolApprovalService.decisions(approval);
-        Map<String, String> denied = new HashMap<>();
+        KeyedList<String, ToolApprovalDecision> decisions = toolApprovalService.decisions(approval);
+        List<KeyedValue<String, String>> denied = new ArrayList<>();
         for (ToolApprovalService.ApprovalCall call : approvalCalls) {
             String callId = call.call().id();
             String reason = ToolAccessGuard.denyReason(
                     call.tool(), call.call().arguments(), currentRun.getRunMode());
             if (reason == null && call.pending()
-                    && decisions.getOrDefault(callId, ToolApprovalDecision.DENY)
-                    == ToolApprovalDecision.DENY) {
+                    && decision(decisions, callId) == ToolApprovalDecision.DENY) {
                 reason = userDeniedJson(call.call().name());
             }
             if (reason == null
@@ -165,15 +167,15 @@ public class RunResumeCoordinator {
                 reason = userDeniedJson(call.call().name());
             }
             if (reason != null) {
-                denied.put(callId, reason);
+                denied.add(new KeyedValue<>(callId, reason));
             }
         }
-        return denied;
+        return KeyedList.fromEntries(denied);
     }
 
     private void executeApprovedCall(Long sessionId, Long currentRunId, KernelContext topCtx,
                                      List<RuntimeTool> resumeTools, ToolApprovalService.ApprovalCall call,
-                                     Map<String, String> denied, List<ChatMessageDTO> messages) {
+                                     KeyedList<String, String> denied, List<ChatMessageDTO> messages) {
         String callId = call.call().id();
         eventPublisher.publishEvent(new RuntimeEventVO(ToolCallStatus.RUNNING,
                 RuntimeEventDataVO.builder()
@@ -253,5 +255,10 @@ public class RunResumeCoordinator {
         return tools.stream()
                 .filter(t -> toolName.equals(t.getLlmToolName()))
                 .findFirst().map(RuntimeTool::isCompressEnabled).orElse(false);
+    }
+
+    private static ToolApprovalDecision decision(KeyedList<String, ToolApprovalDecision> decisions, String callId) {
+        ToolApprovalDecision decision = decisions.get(callId);
+        return decision == null ? ToolApprovalDecision.DENY : decision;
     }
 }

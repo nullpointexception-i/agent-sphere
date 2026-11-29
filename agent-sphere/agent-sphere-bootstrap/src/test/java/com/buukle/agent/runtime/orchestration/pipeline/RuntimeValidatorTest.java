@@ -5,6 +5,7 @@ import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
+import com.buukle.agent.model.dtvo.vo.ModelProviderVO;
 import com.buukle.agent.model.spi.ModelProviderSpi;
 import com.buukle.agent.model.spi.RouteSpi;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,6 +73,12 @@ class RuntimeValidatorTest {
         when(instanceSpi.getInstanceShared(2L)).thenReturn(instance);
         when(routeSpi.getRoute(4L)).thenReturn(primary);
         lenient().when(routeSpi.getRoute(3L)).thenReturn(fallback);
+        ModelProviderVO provider = new ModelProviderVO();
+        provider.setId(81L);
+        provider.setName("deepseek");
+        provider.setBaseUrl("https://api.deepseek.com/v1");
+        provider.setApiKeyId(1L);
+        lenient().when(providerSpi.getProvider(81L)).thenReturn(provider);
 
         ValidationResult result = validator.validate(1L, null);
 

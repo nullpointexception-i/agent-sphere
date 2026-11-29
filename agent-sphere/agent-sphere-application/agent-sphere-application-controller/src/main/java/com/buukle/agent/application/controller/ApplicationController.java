@@ -5,9 +5,11 @@ import com.buukle.agent.application.dtvo.ApplicationRunVO;
 import com.buukle.agent.application.dtvo.ApplicationSceneVO;
 import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.AddApplicationMemberDTO;
+import com.buukle.agent.application.dtvo.ChatSessionVO;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationRunDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
+import com.buukle.agent.application.service.ApplicationChatService;
 import com.buukle.agent.application.service.ApplicationRunService;
 import com.buukle.agent.application.service.ApplicationService;
 import com.buukle.agent.common.constant.ApiPrefix;
@@ -37,6 +39,7 @@ public class ApplicationController extends BaseController {
 
     private final ApplicationService applicationService;
     private final ApplicationRunService applicationRunService;
+    private final ApplicationChatService applicationChatService;
 
     @GetMapping
     public ResponseEntity<PageResult<ApplicationVO>> page(
@@ -107,6 +110,13 @@ public class ApplicationController extends BaseController {
             @PathVariable Long userId) {
         applicationService.removeMember(id, userId);
         return deleted();
+    }
+
+    @PostMapping("/scenes/{sceneId}/chat-session")
+    public ResponseEntity<ChatSessionVO> createChatSession(@PathVariable Long sceneId) {
+        ChatSessionVO vo = new ChatSessionVO();
+        vo.setSessionId(applicationChatService.createSession(sceneId));
+        return created(vo);
     }
 
     @PostMapping("/scenes/{sceneId}/runs")

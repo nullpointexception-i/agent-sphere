@@ -79,7 +79,7 @@ class ContextPreparerMcpRoutingTest {
         mcp.setStatus("ENABLED");
         CapabilityMcpSpi mcpSpi = mock(CapabilityMcpSpi.class);
         when(mcpSpi.getMcp(capabilityId)).thenReturn(mcp);
-        when(mcpSpi.listMcpTools(capabilityId)).thenReturn(List.of(tool()));
+        when(mcpSpi.listMcpTools(org.mockito.ArgumentMatchers.eq(capabilityId), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(tool()));
 
         McpHubSpi hubSpi = mock(McpHubSpi.class);
         when(hubSpi.getHubMcp(capabilityId)).thenReturn(mcp);
@@ -91,7 +91,8 @@ class ContextPreparerMcpRoutingTest {
 
         ContextPreparer preparer = new ContextPreparer(capabilitySpi, mcpSpi, hubSpi,
                 mock(CapabilitySkillSpi.class), mock(SkillHubSpi.class),
-                mock(CapabilityCliSpi.class), builtin, new AgentRuntimeProperties());
+                mock(CapabilityCliSpi.class), builtin, new AgentRuntimeProperties(),
+                mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
 
         RunVO run = new RunVO();
         run.setId(1L);

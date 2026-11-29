@@ -2,9 +2,10 @@ package com.buukle.agent.capability.mcp.service.mcp;
 
 import com.buukle.agent.capability.mcp.exception.CapabilityMcpErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.value.ApiHeader;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,19 +27,28 @@ class McpAuthHeadersTest {
     @Test
     void blankAuthConfigYieldsNoHeaders() {
         // Blank is a legal "no auth needed" value and must not error, but it also means the request carries no auth header at all.
-        assertEquals(Map.of(), McpAuthHeaders.parse(null));
-        assertEquals(Map.of(), McpAuthHeaders.parse(""));
-        assertEquals(Map.of(), McpAuthHeaders.parse("   "));
+        assertTrue(McpAuthHeaders.parse(null).isEmpty());
+        assertTrue(McpAuthHeaders.parse("").isEmpty());
+        assertTrue(McpAuthHeaders.parse("   ").isEmpty());
     }
 
     @Test
     void parsesHeaderMap() {
-        Map<String, String> headers = McpAuthHeaders.parse(
+        List<ApiHeader> headers = McpAuthHeaders.parse(
                 "{\"Authorization\":\"Bearer svc-token\",\"X-Tenant\":\"bole\"}");
 
-        assertEquals("Bearer svc-token", headers.get("Authorization"));
-        assertEquals("bole", headers.get("X-Tenant"));
+        assertEquals("Bearer svc-token", header(headers, "Authorization"));
+        assertEquals("bole", header(headers, "X-Tenant"));
         assertEquals(2, headers.size());
+    }
+
+    private static String header(List<ApiHeader> headers, String name) {
+        for (ApiHeader header : headers) {
+            if (name.equals(header.name())) {
+                return header.value();
+            }
+        }
+        return null;
     }
 
     @Test

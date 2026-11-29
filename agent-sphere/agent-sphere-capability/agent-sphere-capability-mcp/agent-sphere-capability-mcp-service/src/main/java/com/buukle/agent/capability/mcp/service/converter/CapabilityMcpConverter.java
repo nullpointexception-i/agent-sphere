@@ -24,6 +24,7 @@ public class CapabilityMcpConverter {
         vo.setServerUrl(mcp.getServerUrl());
         vo.setServerType(mcp.getServerType());
         vo.setAuthConfig(mcp.getAuthConfig());
+        vo.setCapabilityKey(mcp.getCapabilityKey());
         vo.setToolDefinitions(mcp.getToolDefinitions());
         vo.setStatus(mcp.getStatus());
         vo.setCompressEnabled(Boolean.TRUE.equals(mcp.getCompressEnabled()));
@@ -48,6 +49,7 @@ public class CapabilityMcpConverter {
         mcp.setServerUrl(dto.getServerUrl());
         mcp.setServerType(dto.getServerType());
         mcp.setAuthConfig(dto.getAuthConfig());
+        mcp.setCapabilityKey(dto.getCapabilityKey());
         mcp.setToolDefinitions(dto.getToolDefinitions());
         mcp.setStatus(McpCapabilityEnum.STATUS_ENABLED);
         mcp.setCompressEnabled(Boolean.TRUE.equals(dto.getCompressEnabled()));

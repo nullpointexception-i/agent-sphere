@@ -16,9 +16,11 @@ import com.buukle.agent.capability.mcp.repository.McpMapper;
 import com.buukle.agent.capability.mcp.service.CapabilityMcpService;
 import com.buukle.agent.capability.mcp.service.converter.CapabilityMcpConverter;
 import com.buukle.agent.capability.mcp.service.mcp.McpCallContext;
+import com.buukle.agent.capability.mcp.service.mcp.McpAuthContext;
 import com.buukle.agent.capability.mcp.service.mcp.McpProtocolConstants;
 import com.buukle.agent.capability.mcp.service.mcp.McpTransportClient;
 import com.buukle.agent.capability.mcp.service.mcp.McpTransportFactory;
+import com.buukle.agent.capability.mcp.spi.McpCallerIdentity;
 import com.buukle.agent.capability.mcp.spi.McpHubSpi;
 import com.buukle.agent.common.constant.HttpHeaders;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
@@ -46,6 +48,7 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     private final CapabilityMcpConverter capabilityMcpConverter;
     private final McpTransportFactory mcpTransportFactory;
+    private final McpAuthContext mcpAuthContext;
     private final McpHubMapper mcpHubMapper;
     private final McpHubSpi mcpHubSpi;
     private final Duration directReadTimeout;
@@ -53,11 +56,13 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     public CapabilityMcpServiceImpl(CapabilityMcpConverter capabilityMcpConverter,
                                     McpTransportFactory mcpTransportFactory,
+                                    McpAuthContext mcpAuthContext,
                                     McpHubMapper mcpHubMapper,
                                     McpHubSpi mcpHubSpi,
                                     AgentRuntimeProperties properties) {
         this.capabilityMcpConverter = capabilityMcpConverter;
         this.mcpTransportFactory = mcpTransportFactory;
+        this.mcpAuthContext = mcpAuthContext;
         this.mcpHubMapper = mcpHubMapper;
         this.mcpHubSpi = mcpHubSpi;
         this.directReadTimeout = properties.getMcp().getDirectReadTimeout();
@@ -146,6 +151,18 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     }
 
     @Override
+    public McpVO findByCapabilityKey(String capabilityKey) {
+        if (capabilityKey == null || capabilityKey.isBlank()) {
+            return null;
+        }
+        CapabilityMcp mcp = lambdaQuery()
+                .eq(CapabilityMcp::getCapabilityKey, capabilityKey.trim())
+                .last(SQL_LIMIT_ONE)
+                .one();
+        return mcp == null ? null : capabilityMcpConverter.toVO(mcp);
+    }
+
+    @Override
     public McpVO updateMcp(Long id, CreateMcpDTO dto) {
         validateServerUrl(dto.getServerUrl());
         CapabilityMcp mcp = capabilityMcpConverter.toDO(dto);
@@ -172,11 +189,25 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     @Override
     public List<McpToolInfoVO> listMcpTools(Long mcpId) {
+        return listMcpTools(mcpId, McpCallerIdentity.none());
+    }
+
+    @Override
+    public List<McpToolInfoVO> listMcpTools(Long mcpId, McpCallerIdentity caller) {
         McpVO mcp = getMcp(mcpId);
+        McpCallerIdentity identity = resolveCaller(caller);
+        McpCallContext context = mcpAuthContext.enrich(
+                mcp.getAuthConfig(), McpCallContext.none(), identity);
         try {
+            if (mcpAuthContext.isDynamic(mcp.getAuthConfig())) {
+                try (McpTransportClient client = mcpTransportFactory.createEphemeralClient(
+                        mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), context)) {
+                    return client.listTools(context);
+                }
+            }
             McpTransportClient client = mcpTransportFactory.getOrCreateClient(
-                    mcpId, mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig());
-            return client.listTools();
+                    mcpId, mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), context);
+            return client.listTools(context);
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
@@ -187,15 +218,13 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     @Override
     public McpTestResultVO testConnection(Long mcpId) {
-        McpVO mcp = getMcp(mcpId);
         try {
-            McpTransportClient client = mcpTransportFactory.getOrCreateClient(
-                    mcpId, mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig());
-            List<McpToolInfoVO> tools = client.listTools();
+            McpVO mcp = getMcp(mcpId);
+            List<McpToolInfoVO> tools = listMcpTools(mcpId);
             return McpTestResultVO.builder()
                     .ok(true)
                     .serverType(mcp.getServerType())
-                    .protocolVersion(client.negotiatedProtocolVersion())
+                    .protocolVersion(null)
                     .toolCount(tools.size())
                     .message("Connection succeeded")
                     .build();
@@ -212,8 +241,17 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     public String callToolByMcpId(Long mcpId, String toolName, String argumentsJson) {
         McpVO mcp = getMcp(mcpId);
         try {
+            McpCallerIdentity identity = resolveCaller(McpCallerIdentity.none());
+            McpCallContext context = mcpAuthContext.enrich(
+                    mcp.getAuthConfig(), McpCallContext.none(), identity);
+            if (mcpAuthContext.isDynamic(mcp.getAuthConfig())) {
+                try (McpTransportClient client = mcpTransportFactory.createEphemeralClient(
+                        mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), context)) {
+                    return client.callTool(toolName, argumentsJson, context);
+                }
+            }
             McpTransportClient client = mcpTransportFactory.getOrCreateClient(
-                    mcpId, mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig());
+                    mcpId, mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), context);
             return client.callTool(toolName, argumentsJson);
         } catch (BizException e) {
             throw e;
@@ -223,6 +261,23 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
         }
     }
 
+    /**
+     * Falls back to the current request identity when the caller did not pass one. Admin actions
+     * (connect test, try-it) run on the request thread, so AuthContext still holds the token.
+     */
+    private McpCallerIdentity resolveCaller(McpCallerIdentity caller) {
+        if (caller != null && !caller.isEmpty()) {
+            return caller;
+        }
+        String token = com.buukle.agent.common.context.AuthContext.getToken();
+        if (!org.springframework.util.StringUtils.hasText(token)) {
+            return caller == null ? McpCallerIdentity.none() : caller;
+        }
+        return new McpCallerIdentity(
+                com.buukle.agent.common.context.TenantContext.get(),
+                com.buukle.agent.common.context.AuthContext.getUsername(), token);
+    }
+
     @Override
     public String executeTool(String serverUrl, String toolName, String argumentsJson) {
         return executeTool(serverUrl, toolName, argumentsJson, null);
@@ -230,6 +285,12 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     @Override
     public String executeTool(String serverUrl, String toolName, String argumentsJson, String taskMcpCredential) {
+        return executeTool(serverUrl, toolName, argumentsJson, taskMcpCredential, McpCallerIdentity.none());
+    }
+
+    @Override
+    public String executeTool(String serverUrl, String toolName, String argumentsJson,
+                              String taskMcpCredential, McpCallerIdentity caller) {
         CapabilityMcp mcp = lambdaQuery()
                 .eq(CapabilityMcp::getServerUrl, serverUrl)
                 .last(SQL_LIMIT_ONE)
@@ -238,46 +299,67 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
         // The credential applies only to this request and is never attached to the cached transport
         // instance: transports are reused per mcpId, so attaching it to the instance would let
         // concurrent tasks overwrite each other's credentials.
-        McpCallContext callContext = McpCallContext.ofTaskCredential(taskMcpCredential);
+        McpCallContext base = McpCallContext.ofTaskCredential(taskMcpCredential);
 
         if (mcp == null) {
             McpVO hub = mcpHubSpi == null ? null : mcpHubSpi.findHubByServerUrl(serverUrl);
             if (hub != null) {
-                return executeHubMcp(hub, toolName, argumentsJson, callContext);
+                return executeHubMcp(hub, toolName, argumentsJson, base, caller);
             }
             log.warn(DIRECT_HTTP_HINT, serverUrl);
-            return executeDirectHttp(serverUrl, toolName, argumentsJson, callContext);
+            return executeDirectHttp(serverUrl, toolName, argumentsJson, base);
         }
 
-        return executeLocalMcp(mcp, toolName, argumentsJson, callContext);
+        return executeLocalMcp(mcp, toolName, argumentsJson, base, caller);
     }
 
     @Override
     public String executeToolById(Long mcpId, String toolName, String argumentsJson, String taskMcpCredential) {
+        return executeToolById(mcpId, toolName, argumentsJson, taskMcpCredential, McpCallerIdentity.none());
+    }
+
+    @Override
+    public String executeToolById(Long mcpId, String toolName, String argumentsJson,
+                                  String taskMcpCredential, McpCallerIdentity caller) {
         CapabilityMcp mcp = mcpId == null ? null : getById(mcpId);
         if (mcp == null) {
             throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
         }
         return executeLocalMcp(mcp, toolName, argumentsJson,
-                McpCallContext.ofTaskCredential(taskMcpCredential));
+                McpCallContext.ofTaskCredential(taskMcpCredential), caller);
     }
 
     @Override
     public String executeHubTool(Long hubId, String toolName, String argumentsJson, String taskMcpCredential) {
+        return executeHubTool(hubId, toolName, argumentsJson, taskMcpCredential, McpCallerIdentity.none());
+    }
+
+    @Override
+    public String executeHubTool(Long hubId, String toolName, String argumentsJson,
+                                 String taskMcpCredential, McpCallerIdentity caller) {
         McpVO hub = mcpHubSpi == null ? null : mcpHubSpi.getHubMcp(hubId);
         if (hub == null) {
             throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
         }
         return executeHubMcp(hub, toolName, argumentsJson,
-                McpCallContext.ofTaskCredential(taskMcpCredential));
+                McpCallContext.ofTaskCredential(taskMcpCredential), caller);
     }
 
     /** Executes one tool of an already-resolved local MCP definition. */
     private String executeLocalMcp(CapabilityMcp mcp, String toolName, String argumentsJson,
-                                   McpCallContext callContext) {
+                                   McpCallContext base, McpCallerIdentity caller) {
+        McpCallerIdentity identity = resolveCaller(caller);
+        McpCallContext callContext = mcpAuthContext.enrich(
+                mcp.getAuthConfig(), base, identity);
         try {
+            if (mcpAuthContext.isDynamic(mcp.getAuthConfig())) {
+                try (McpTransportClient client = mcpTransportFactory.createEphemeralClient(
+                        mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), callContext)) {
+                    return client.callTool(toolName, argumentsJson, callContext);
+                }
+            }
             McpTransportClient client = mcpTransportFactory.getOrCreateClient(
-                    mcp.getId(), mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig());
+                    mcp.getId(), mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), callContext);
             return client.callTool(toolName, argumentsJson, callContext);
         } catch (BizException e) {
             // Configuration errors (such as an invalid authConfig) must be rethrown as-is: the
@@ -299,10 +381,19 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
      * hub transports separate from local MCP transports.
      */
     private String executeHubMcp(McpVO hub, String toolName, String argumentsJson,
-                                 McpCallContext callContext) {
+                                 McpCallContext base, McpCallerIdentity caller) {
+        McpCallerIdentity identity = resolveCaller(caller);
+        McpCallContext callContext = mcpAuthContext.enrich(
+                hub.getAuthConfig(), base, identity);
         try {
+            if (mcpAuthContext.isDynamic(hub.getAuthConfig())) {
+                try (McpTransportClient client = mcpTransportFactory.createEphemeralClient(
+                        hub.getServerUrl(), hub.getServerType(), hub.getAuthConfig(), callContext)) {
+                    return client.callTool(toolName, argumentsJson, callContext);
+                }
+            }
             McpTransportClient client = mcpTransportFactory.getOrCreateClient(
-                    -hub.getId(), hub.getServerUrl(), hub.getServerType(), hub.getAuthConfig());
+                    -hub.getId(), hub.getServerUrl(), hub.getServerType(), hub.getAuthConfig(), callContext);
             return client.callTool(toolName, argumentsJson, callContext);
         } catch (BizException e) {
             if (CapabilityMcpErrorCode.MCP_AUTH_CONFIG_INVALID.getCode().equals(e.getErrorCode())) {
@@ -331,11 +422,8 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
             // The fallback path must carry the credential too: otherwise, as soon as the MCP client
             // breaks, task credentials silently stop working and surface as "deduplication
             // intermittently skipped" - extremely hard to diagnose.
-            if (callContext != null) {
-                String credential = callContext.header(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL);
-                if (credential != null && !credential.isBlank()) {
-                    builder.header(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL, credential);
-                }
+            if (callContext != null && !callContext.isEmpty()) {
+                for (com.buukle.agent.common.value.ApiHeader header : callContext.extraHeaders()) { builder.header(header.name(), header.value()); }
             }
             java.net.http.HttpRequest request = builder.build();
             java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()

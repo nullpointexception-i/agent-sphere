@@ -261,7 +261,7 @@ public class KernelLlmService {
         result.setSuccess(success);
         result.setContent(content.toString());
         result.setReasoning(reasoning.toString());
-        result.setUsage(usageRef.get());
+        result.setUsage(com.buukle.agent.util.json.JsonUtils.getMapper().valueToTree(usageRef.get()));
         result.setError(errorMessage);
         return result;
     }
@@ -283,7 +283,7 @@ public class KernelLlmService {
         private boolean success;
         private String content;
         private String reasoning;
-        private Map<String, Object> usage;
+        private com.fasterxml.jackson.databind.JsonNode usage;
         private String error;
 
         public boolean isSuccess() {
@@ -310,11 +310,11 @@ public class KernelLlmService {
             this.reasoning = reasoning;
         }
 
-        public Map<String, Object> getUsage() {
+        public com.fasterxml.jackson.databind.JsonNode getUsage() {
             return usage;
         }
 
-        public void setUsage(Map<String, Object> usage) {
+        public void setUsage(com.fasterxml.jackson.databind.JsonNode usage) {
             this.usage = usage;
         }
 

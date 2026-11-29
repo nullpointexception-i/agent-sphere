@@ -80,6 +80,6 @@ class KernelLlmServiceTest {
 
         assertTrue(result.isSuccess());
         assertEquals("你好", result.getContent());
-        assertEquals(5, result.getUsage().get("total_tokens"));
+        assertEquals(5, result.getUsage().path("total_tokens").asInt());
     }
 }

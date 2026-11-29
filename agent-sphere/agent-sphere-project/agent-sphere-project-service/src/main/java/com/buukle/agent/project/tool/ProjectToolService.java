@@ -662,7 +662,7 @@ public class ProjectToolService {
         if (userId == null) {
             return "Project member";
         }
-        UserIdentityVO identity = userSpi.identityMap(Set.of(userId)).get(userId);
+        UserIdentityVO identity = userSpi.identity(userId);
         if (identity == null) {
             return "Project member";
         }
@@ -679,7 +679,7 @@ public class ProjectToolService {
         if (userId == null) {
             return "system";
         }
-        UserIdentityVO identity = userSpi.identityMap(Set.of(userId)).get(userId);
+        UserIdentityVO identity = userSpi.identity(userId);
         return identity == null || !StringUtils.hasText(identity.getUsername())
                 ? String.valueOf(userId) : identity.getUsername();
     }

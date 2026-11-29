@@ -111,7 +111,7 @@ class CompletionsServiceTest {
         KernelLlmService.InvokeResult result = new KernelLlmService.InvokeResult();
         result.setSuccess(true);
         result.setContent("好的，已处理");
-        result.setUsage(Map.of("total_tokens", 42));
+        result.setUsage(json(Map.of("total_tokens", 42)));
         given(llmService.invokeSync(anyString(), anyString(), anyString(), anyString(),
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(result);
 
@@ -183,7 +183,7 @@ class CompletionsServiceTest {
         KernelLlmService.InvokeResult ok = new KernelLlmService.InvokeResult();
         ok.setSuccess(true);
         ok.setContent("fallback 成功");
-        ok.setUsage(Map.of("total_tokens", 10));
+        ok.setUsage(json(Map.of("total_tokens", 10)));
         given(llmService.invokeSync(anyString(), anyString(), anyString(), anyString(),
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(failed, ok);
 
@@ -267,5 +267,9 @@ class CompletionsServiceTest {
         assertEquals(0.3, req.getTemperature());
         assertEquals(1024, req.getMaxTokens());
         assertEquals("disabled", req.getThinking().getType());
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode json(java.util.Map<String, Object> value) {
+        return new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(value);
     }
 }

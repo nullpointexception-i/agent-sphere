@@ -2,6 +2,7 @@ package com.buukle.agent.application.dtvo;
 
 import lombok.Data;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Data
@@ -24,4 +25,7 @@ public class ApplicationSceneVO {
     private List<String> contextScopes;
     private Integer sortOrder;
     private String status;
+    private String remark;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

@@ -60,6 +60,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
@@ -347,7 +349,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                         .like(AgentTaskArtifact::getSchemaRef, keyword))
                 .orderByDesc(AgentTaskArtifact::getId);
         var mpPage = artifactMapper.selectPage(new Page<>(page, size), wrapper);
-        Map<Long, String> taskGoals = taskGoalMap(mpPage.getRecords());
+        KeyedList<Long, String> taskGoals = taskGoalMap(mpPage.getRecords());
         var voPage = new Page<TaskArtifactVO>(mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
         voPage.setRecords(mpPage.getRecords().stream()
                 .map(a -> toArtifactVO(a, taskGoals.get(a.getTaskId())))
@@ -365,17 +367,20 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         return toArtifactVO(artifact, task == null ? null : task.getGoal());
     }
 
-    private Map<Long, String> taskGoalMap(List<AgentTaskArtifact> artifacts) {
+    private KeyedList<Long, String> taskGoalMap(List<AgentTaskArtifact> artifacts) {
         List<Long> taskIds = artifacts.stream()
                 .map(AgentTaskArtifact::getTaskId)
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .toList();
         if (taskIds.isEmpty()) {
-            return Map.of();
+            return KeyedList.empty();
         }
-        return taskMapper.selectBatchIds(taskIds).stream()
-                .collect(Collectors.toMap(AgentTask::getId, AgentTask::getGoal, (a, b) -> a));
+        List<KeyedValue<Long, String>> goals = new java.util.ArrayList<>();
+        for (AgentTask task : taskMapper.selectBatchIds(taskIds)) {
+            goals.add(new KeyedValue<>(task.getId(), task.getGoal()));
+        }
+        return KeyedList.fromEntries(goals);
     }
 
     private TaskArtifactVO toArtifactVO(AgentTaskArtifact a, String taskGoal) {
@@ -880,7 +885,10 @@ public class AgentTaskServiceImpl implements AgentTaskService {
             // Task config is rendered as Markdown rather than JSON: config holds instructions for the model to
             // execute, and JSON braces/quotes make the model read it as data; long-form rules are also harder to
             // follow as instructions.
-            sb.append(MSG_TASK_CONFIG_HEADER).append(MarkdownRenderer.renderConfig(dto.getConfig()));
+            Map<String, Object> configMap = JsonUtils.getMapper().convertValue(dto.getConfig(),
+                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                    });
+            sb.append(MSG_TASK_CONFIG_HEADER).append(MarkdownRenderer.renderConfig(configMap));
         }
         if (dto.getExpectedOutput() != null && !dto.getExpectedOutput().isEmpty()) {
             sb.append(MSG_EXPECTED_OUTPUT_HEADER).append(JsonUtils.toJson(dto.getExpectedOutput()));

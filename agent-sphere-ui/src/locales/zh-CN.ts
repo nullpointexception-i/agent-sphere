@@ -1,3 +1,4 @@
+import applications from './zh-CN/applications';
 import apps from './zh-CN/apps';
 import component from './zh-CN/component';
 import desktop from './zh-CN/desktop';
@@ -20,6 +21,7 @@ export default {
   ...pages,
   ...workspace,
   ...apps,
+  ...applications,
   ...projects,
   ...desktop,
   ...globalHeader,

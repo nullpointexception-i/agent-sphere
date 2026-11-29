@@ -1,6 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.instance.controller.WorkspaceContactController;
 import com.buukle.agent.instance.dtvo.vo.WorkspaceContactVO;
 import com.buukle.agent.instance.spi.UserSpi;
@@ -49,7 +50,8 @@ class WorkspaceContactControllerTest {
         page.setRecords(List.of(contact));
         given(userSpi.pageContacts(1, 20, "b")).willReturn(page);
         given(ssoIdentitySpi.labelsByUserIds(List.of(2L)))
-                .willReturn(Map.of(2L, new SsoUserLabelVO(2L, "bole", "elvin")));
+                .willReturn(KeyedList.of(List.of(new SsoUserLabelVO(2L, "bole", "elvin")),
+                        SsoUserLabelVO::getUserId));
 
         mockMvc.perform(get("/api/v1/workspace/contacts/users").param("keyword", "b"))
                 .andExpect(status().isOk())

@@ -6,9 +6,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 
+import com.buukle.agent.common.value.ApiHeader;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -48,13 +51,13 @@ public final class McpAuthHeaders {
      * {@link CapabilityMcpErrorCode#MCP_AUTH_CONFIG_INVALID}. The result is immutable and safe to
      * hold long-term (transports are cached and reused per mcpId).
      */
-    public static Map<String, String> parse(String authConfigJson) {
+    public static List<ApiHeader> parse(String authConfigJson) {
         if (authConfigJson == null || authConfigJson.isBlank()) {
             // No error: MCP servers that need no auth really do exist. But leave a trace - if the
             // server actually requires auth, this WARN is the only clue linking "downstream 401"
             // to "missing config on our side".
             log.warn("MCP authConfig is not configured: outbound requests carry no auth headers; if the target MCP Server requires auth it will return an auth-related error");
-            return Collections.emptyMap();
+            return Collections.emptyList();
         }
         JsonNode auth;
         try {
@@ -69,10 +72,14 @@ public final class McpAuthHeaders {
                     "authConfig must be a JSON object (key = header name, value = header value); expected shape " + EXPECTED_SHAPE
                             + "; if you only pasted a token, wrap it as {\"Authorization\":\"Bearer <token>\"}");
         }
-        Map<String, String> headers = new LinkedHashMap<>();
+        List<ApiHeader> headers = new ArrayList<>();
         Iterator<String> fields = auth.fieldNames();
         while (fields.hasNext()) {
             String key = fields.next();
+            // Dynamic auth uses these fields as a mode selector, not as outbound headers.
+            if (McpAuthContext.isReservedKey(key)) {
+                continue;
+            }
             JsonNode value = auth.get(key);
             if (key == null || key.isBlank()) {
                 throw new BizException(CapabilityMcpErrorCode.MCP_AUTH_CONFIG_INVALID,
@@ -82,8 +89,8 @@ public final class McpAuthHeaders {
                 throw new BizException(CapabilityMcpErrorCode.MCP_AUTH_CONFIG_INVALID,
                         "authConfig values must be string scalars (" + key + " is not); expected shape " + EXPECTED_SHAPE);
             }
-            headers.put(key, value.asText());
+            headers.add(new ApiHeader(key, value.asText()));
         }
-        return Collections.unmodifiableMap(headers);
+        return List.copyOf(headers);
     }
 }

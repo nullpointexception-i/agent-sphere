@@ -12,7 +12,11 @@ import org.springframework.stereotype.Component;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -50,7 +54,7 @@ public class CliExecutorService {
         String commandTemplate = binding.commandTemplate();
         String workingDir = binding.workingDir();
 
-        Map<String, String> args = parseArguments(argumentsJson);
+        KeyedList<String, String> args = parseArguments(argumentsJson);
         String resolvedCommand = renderTemplate(commandTemplate, args);
 
         log.info("Executing CLI command: workingDir={}, command={}", workingDir, resolvedCommand);
@@ -108,24 +112,26 @@ public class CliExecutorService {
         }
     }
 
-    private Map<String, String> parseArguments(String argumentsJson) {
-        Map<String, String> result = new HashMap<>();
-        if (argumentsJson == null || argumentsJson.isBlank()) return result;
+    private KeyedList<String, String> parseArguments(String argumentsJson) {
+        List<KeyedValue<String, String>> result = new ArrayList<>();
+        if (argumentsJson == null || argumentsJson.isBlank()) return KeyedList.empty();
         try {
             Map<String, Object> map = JSON.readValue(argumentsJson, MAP_TYPE);
             for (Map.Entry<String, Object> entry : map.entrySet()) {
-                result.put(entry.getKey(), entry.getValue() != null ? entry.getValue().toString() : "");
+                result.add(new KeyedValue<>(entry.getKey(),
+                        entry.getValue() != null ? entry.getValue().toString() : ""));
             }
         } catch (Exception e) {
             log.warn("Failed to parse CLI arguments JSON: {}", argumentsJson, e);
         }
-        return result;
+        return KeyedList.fromEntries(result);
     }
 
-    private String renderTemplate(String template, Map<String, String> args) {
+    private String renderTemplate(String template, KeyedList<String, String> args) {
         String result = template;
-        for (Map.Entry<String, String> entry : args.entrySet()) {
-            result = result.replace("${" + entry.getKey() + "}", entry.getValue() != null ? entry.getValue() : "");
+        for (KeyedValue<String, String> entry : args.entries()) {
+            result = result.replace("${" + entry.key() + "}",
+                    entry.value() != null ? entry.value() : "");
         }
         return result;
     }

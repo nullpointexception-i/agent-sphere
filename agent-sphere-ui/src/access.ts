@@ -28,5 +28,6 @@ export default function access(
       perms.includes(PERM.documentRead) || perms.includes(PERM.adminTasksRead),
     canManageCompletions: perms.includes(PERM.adminCompletionsRead),
     canManageTasks: perms.includes(PERM.adminTasksRead),
+    canManageApplications: perms.includes(PERM.applicationRead),
   };
 }

@@ -11,8 +11,17 @@ public class CreateApplicationSceneDTO {
     private String sceneKey;
     @Size(max = 128)
     private String name;
+    @Size(max = 160)
+    private String nameKey;
+    @Size(max = 512)
+    private String description;
+    @Size(max = 160)
+    private String descriptionKey;
     @NotBlank
     private String sceneType;
     private String config;
     private Integer sortOrder;
+    private String status;
+    @Size(max = 512)
+    private String remark;
 }

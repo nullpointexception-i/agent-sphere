@@ -21,6 +21,7 @@ import com.buukle.agent.instance.dtvo.dto.LoginDTO;
 import com.buukle.agent.instance.dtvo.dto.RegisterDTO;
 import com.buukle.agent.instance.dtvo.enums.UserEnum;
 import com.buukle.agent.instance.dtvo.vo.IssuedTokenVO;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
 import com.buukle.agent.instance.dtvo.vo.UserRoleVO;
 import com.buukle.agent.instance.dtvo.vo.UserSessionVO;
@@ -414,17 +415,28 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
     }
 
     @Override
-    public Map<Long, UserIdentityVO> identityMap(Collection<Long> userIds) {
+    public KeyedList<Long, UserIdentityVO> identityMap(Collection<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
-            return Map.of();
+            return KeyedList.empty();
         }
-        return lambdaQuery()
+        List<UserIdentityVO> identities = lambdaQuery()
                 .select(AgentUser::getId, AgentUser::getUsername, AgentUser::getDisplayName,
                         AgentUser::getEnglishName, AgentUser::getAvatar)
                 .in(AgentUser::getId, userIds)
                 .list()
                 .stream()
-                .collect(Collectors.toMap(AgentUser::getId, this::toIdentityVO, (left, right) -> left));
+                .map(this::toIdentityVO)
+                .toList();
+        return KeyedList.of(identities, UserIdentityVO::getId);
+    }
+
+    @Override
+    public UserIdentityVO identity(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        AgentUser user = getById(userId);
+        return user == null ? null : toIdentityVO(user);
     }
 
     private UserIdentityVO toIdentityVO(AgentUser user) {

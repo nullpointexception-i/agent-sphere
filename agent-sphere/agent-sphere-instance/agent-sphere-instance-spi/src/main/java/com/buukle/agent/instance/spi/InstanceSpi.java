@@ -10,6 +10,9 @@ import java.util.List;
 public interface InstanceSpi {
     InstanceVO createInstance(CreateInstanceDTO dto);
 
+    /** Internal provisioning hook: create an instance owned by another user (no controller exposure). */
+    InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername);
+
     InstanceVO getInstance(Long id);
 
     /** Cross-user read of a tenant-owned instance (project assistant canonical/fork). */
@@ -19,6 +22,9 @@ public interface InstanceSpi {
 
     /** Targeted update: refresh a managed instance's system prompt without touching other columns. */
     void updateSystemPrompt(Long id, String systemPrompt);
+
+    /** Targeted update: replace the instance-level sampling/request config without touching other columns. */
+    void updateInstanceConfig(Long id, String config);
 
     void deleteInstance(Long id);
 
@@ -44,9 +50,16 @@ public interface InstanceSpi {
 
     /** The tenant's current GROUP_ROUTER instance, or null. */
     InstanceVO findCurrentGroupRouter(Long tenantId);
-
     /** A tenant-scoped instance by role (CHAT / GROUP_ROUTER / PROJECT_ROUTER ...), or null. */
     InstanceVO findByRole(String role);
+
+    /**
+     * Chat instances eligible as an application-scene binding candidate.
+     *
+     * @param ownerScope TENANT or USER
+     * @param ownerUsername for USER scope, the application owner; ignored for TENANT
+     */
+    List<InstanceVO> listChatInstances(String ownerScope, String ownerUsername);
 
     /** Idempotently provision the tenant-level PROJECT_ROUTER; null when no model route exists. */
     InstanceVO ensureProjectRouter(Long tenantId);

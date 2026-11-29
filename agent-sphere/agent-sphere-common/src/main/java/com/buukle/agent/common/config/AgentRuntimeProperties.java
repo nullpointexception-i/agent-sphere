@@ -236,7 +236,7 @@ public class AgentRuntimeProperties {
             /** Effort levels from low to high, used to rank the "highest feasible level". */
             private List<String> levelOrder = new ArrayList<>(ReasoningEffort.ORDER);
             /** Default thresholds per level (used when neither provider nor route overrides them). */
-            private Map<String, LevelConfig> levels = defaultLevels();
+            private Map<String, LevelConfig> levels = new LinkedHashMap<>(DEFAULT_LEVELS);
             /** Provider default supported ranges; key = ModelProviderCompany.value (supplied by application.yml). */
             private Map<String, ProviderReasoningConfig> providers = new LinkedHashMap<>();
             /** Fallback levels when a provider has no levels configured. */
@@ -244,16 +244,16 @@ public class AgentRuntimeProperties {
             /** Upper bound of the automatic default level: without a user choice the level will not exceed this (users can still pick higher manually). */
             private String defaultMaxLevel = ReasoningEffort.HIGH;
 
-            private static Map<String, LevelConfig> defaultLevels() {
-                Map<String, LevelConfig> map = new LinkedHashMap<>();
-                map.put(ReasoningEffort.NONE, level(0));
-                map.put(ReasoningEffort.MINIMAL, level(2048));
-                map.put(ReasoningEffort.LOW, level(4096));
-                map.put(ReasoningEffort.MEDIUM, level(8192));
-                map.put(ReasoningEffort.HIGH, level(16384));
-                map.put(ReasoningEffort.XHIGH, level(32768));
-                map.put(ReasoningEffort.MAX, level(65536));
-                return map;
+            private static final Map<String, LevelConfig> DEFAULT_LEVELS = new LinkedHashMap<>();
+
+            static {
+                DEFAULT_LEVELS.put(ReasoningEffort.NONE, level(0));
+                DEFAULT_LEVELS.put(ReasoningEffort.MINIMAL, level(2048));
+                DEFAULT_LEVELS.put(ReasoningEffort.LOW, level(4096));
+                DEFAULT_LEVELS.put(ReasoningEffort.MEDIUM, level(8192));
+                DEFAULT_LEVELS.put(ReasoningEffort.HIGH, level(16384));
+                DEFAULT_LEVELS.put(ReasoningEffort.XHIGH, level(32768));
+                DEFAULT_LEVELS.put(ReasoningEffort.MAX, level(65536));
             }
 
             private static LevelConfig level(long minOutputTokens) {

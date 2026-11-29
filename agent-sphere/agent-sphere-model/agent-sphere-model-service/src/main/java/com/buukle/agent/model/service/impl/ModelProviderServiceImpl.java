@@ -284,12 +284,16 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
 
                 emitContentToolCalls(acc, company, onEvent);
 
-                Map<String, Object> usage = toUsageMap(acc.usage.get());
+                com.fasterxml.jackson.databind.JsonNode usage = toUsageMap(acc.usage.get());
                 TokenUsage usageModel = TokenUsage.from(usage);
                 logStreamCompleted(modelName, acc, usage, usageModel);
                 String finishReason = resolveFinishReason(acc.lastFinishReason);
                 warnOnAbnormalFinish(modelName, finishReason, acc.chunkCount);
-                onEvent.accept(new LLMEvent.Finish(finishReason, usage));
+                Map<String, Object> usageMap = usage == null ? new java.util.LinkedHashMap<>()
+                        : JsonUtils.getMapper().convertValue(usage,
+                        new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                        });
+                onEvent.accept(new LLMEvent.Finish(finishReason, usageMap));
                 onDone.run();
                 if (readTimeoutFuture != null) {
                     readTimeoutFuture.cancel(false);
@@ -428,18 +432,15 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
         }
     }
 
-    private Map<String, Object> toUsageMap(JsonNode usageNode) {
-        return usageNode == null ? Map.of()
-                : JsonUtils.getMapper().convertValue(usageNode,
-                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
-                });
+    private com.fasterxml.jackson.databind.JsonNode toUsageMap(JsonNode usageNode) {
+        return usageNode;
     }
 
     private void logStreamCompleted(String modelName, StreamAccumulator acc,
-                                    Map<String, Object> usage, TokenUsage usageModel) {
+                                    com.fasterxml.jackson.databind.JsonNode usage, TokenUsage usageModel) {
         log.info("LLM stream completed: model={}, chunks={}, contentLen={}, reasoningLen={}, usage={}, cached={}/{}",
                 modelName, acc.chunkCount, acc.content.length(), acc.reasoning.length(),
-                usage.isEmpty() ? "-" : usage.getOrDefault("total_tokens", "-"),
+                usage == null || usage.size() == 0 ? "-" : usage.path("total_tokens").asText("-"),
                 usageModel == null ? "-" : usageModel.getCacheHitTokens(),
                 usageModel == null ? "-" : usageModel.getCacheMissTokens());
     }

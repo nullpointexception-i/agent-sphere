@@ -1,5 +1,7 @@
 package com.buukle.agent.instance.controller;
 
+import com.buukle.agent.common.value.KeyedList;
+
 
 
 import com.buukle.agent.common.constant.ApiPrefix;
@@ -102,7 +104,7 @@ public class AuthController extends BaseController {
         if (user.getId() == null) {
             return;
         }
-        Map<Long, SsoUserLabelVO> labels = ssoIdentitySpi.labelsByUserIds(List.of(user.getId()));
+        KeyedList<Long, SsoUserLabelVO> labels = ssoIdentitySpi.labelsByUserIds(List.of(user.getId()));
         SsoUserLabelVO label = labels.get(user.getId());
         if (label != null) {
             user.setSsoProviderCode(label.getProviderCode());

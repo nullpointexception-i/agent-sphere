@@ -9,6 +9,7 @@ import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.context.TenantUtil;
+import com.buukle.agent.common.mcp.SessionUserTokenStore;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.security.SessionAccessPolicy;
@@ -86,6 +87,8 @@ public class ChatRuntimeService {
     private final ReasoningEffortResolver reasoningEffortResolver;
     private final LlmRequestConfigurer llmRequestConfigurer;
     private final CompactionService compactionService;
+    /** Captures the caller token on the request thread so background MCP calls can forward it. */
+    private final SessionUserTokenStore sessionUserTokenStore;
 
     public ChatMessageResponseVO chat(Long sessionId, SendMessageDTO dto) {
         log.info("Chat request: sessionId={}, message={}", sessionId, dto.getMessage());
@@ -133,6 +136,9 @@ public class ChatRuntimeService {
         // The task path is an internal server call without a source; SessionSurfaceHolder.current() returns INTERNAL → allowed.
         sessionSpi.assertSurfaceAllowed(sessionId);
         sessionSpi.touchSession(sessionId);
+        // Background tool calls run on virtual threads without AuthContext; persist the caller token
+        // with the session so user-scoped MCP calls can forward it later.
+        sessionUserTokenStore.put(sessionId, AuthContext.getToken());
         SessionVO session = sessionSpi.getSession(sessionId);
         CreateRunDTO createRunDTO = new CreateRunDTO();
         createRunDTO.setSessionId(sessionId);

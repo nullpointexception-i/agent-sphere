@@ -1,5 +1,6 @@
 package com.buukle.agent.tasks.dtvo;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -15,12 +16,12 @@ public class CreateTaskDTO implements Serializable {
     @NotBlank(message = "goal can't be blank")
     @Size(min = 1, max = 5000)
     private String goal;
-    @JsonDeserialize(using = LenientMapDeserializer.class)
-    private Map<String, Object> context;
-    @JsonDeserialize(using = LenientMapDeserializer.class)
-    private Map<String, Object> expectedOutput;
-    @JsonDeserialize(using = LenientMapDeserializer.class)
-    private Map<String, Object> config;
+    @JsonDeserialize(using = LenientJsonNodeDeserializer.class)
+    private JsonNode context;
+    @JsonDeserialize(using = LenientJsonNodeDeserializer.class)
+    private JsonNode expectedOutput;
+    @JsonDeserialize(using = LenientJsonNodeDeserializer.class)
+    private JsonNode config;
     @Size(max = 500)
     private String callbackUrl;
     @Size(max = 64)
@@ -59,4 +60,5 @@ public class CreateTaskDTO implements Serializable {
     @Min(60)
     @Max(14400)
     private Integer taskTimeoutSeconds;
+
 }

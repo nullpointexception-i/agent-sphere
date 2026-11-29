@@ -1,42 +1,49 @@
 package com.buukle.agent.capability.mcp.service.mcp;
 
-import lombok.Data;
+import com.buukle.agent.common.value.ApiHeader;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Extra context for a single MCP call (currently only the task-level credential).
+ * Extra context for a single MCP call: task-level credential and/or dynamic identity headers.
  *
- * <p>Modeled as a separate object instead of adding mutable fields to the transport: transport
- * clients are cached and reused per mcpId (see {@code McpTransportFactory}), so hanging the
- * credential on the instance would let concurrent tasks overwrite each other's - mixing up whose
- * records a call operates on, a far worse failure than a duplicate.
+ * <p>Modeled as per-call data instead of mutable transport fields: transports are cached per mcpId,
+ * so hanging the credential on the instance would let concurrent tasks overwrite each other.
  */
-@Data
-public class McpCallContext {
+public final class McpCallContext {
 
-    private static final McpCallContext NONE = new McpCallContext(Collections.emptyMap());
+    private static final McpCallContext NONE = new McpCallContext(List.of());
 
-    private final Map<String, String> extraHeaders;
+    private final List<ApiHeader> extraHeaders;
 
-    private McpCallContext(Map<String, String> extraHeaders) {
-        this.extraHeaders = extraHeaders;
+    private McpCallContext(List<ApiHeader> extraHeaders) {
+        this.extraHeaders = List.copyOf(extraHeaders);
     }
 
     public static McpCallContext none() {
         return NONE;
     }
 
-    /** Carries the task-level credential; returns none when the credential is blank, to avoid sending an empty header. */
+    /** Carries the task-level credential; blank means no credential. */
     public static McpCallContext ofTaskCredential(String taskCredential) {
         if (taskCredential == null || taskCredential.isBlank()) {
             return NONE;
         }
-        Map<String, String> headers = new LinkedHashMap<>(1);
-        headers.put(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL, taskCredential.trim());
-        return new McpCallContext(Collections.unmodifiableMap(headers));
+        return new McpCallContext(List.of(
+                new ApiHeader(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL, taskCredential.trim())));
+    }
+
+    /** Extra headers computed for one request (for example AS identity headers). */
+    public static McpCallContext ofHeaders(List<ApiHeader> headers) {
+        if (headers == null || headers.isEmpty()) {
+            return NONE;
+        }
+        return new McpCallContext(headers);
+    }
+
+    public List<ApiHeader> extraHeaders() {
+        return extraHeaders;
     }
 
     public boolean isEmpty() {
@@ -44,6 +51,30 @@ public class McpCallContext {
     }
 
     public String header(String name) {
-        return extraHeaders.get(name);
+        if (name == null) {
+            return null;
+        }
+        for (ApiHeader header : extraHeaders) {
+            if (name.equals(header.name())) {
+                return header.value();
+            }
+        }
+        return null;
+    }
+
+    /** Merges two contexts, later headers winning on a duplicate name. */
+    public McpCallContext merge(McpCallContext other) {
+        if (other == null || other.isEmpty()) {
+            return this;
+        }
+        if (isEmpty()) {
+            return other;
+        }
+        List<ApiHeader> merged = new ArrayList<>(extraHeaders);
+        for (ApiHeader header : other.extraHeaders) {
+            merged.removeIf(existing -> existing.name().equals(header.name()));
+            merged.add(header);
+        }
+        return new McpCallContext(merged);
     }
 }

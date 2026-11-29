@@ -25,6 +25,12 @@ public class BizApplication {
     private String appType;
     private String entryMode;
     private String entryKey;
+    private String entryUrl;
+    private String activeRule;
+    private String appVersion;
+    private String compatibleAs;
+    private String allowedOrigins;
+    private String healthUrl;
     private String visibility;
     private Long ownerUserId;
     private Integer sortOrder;

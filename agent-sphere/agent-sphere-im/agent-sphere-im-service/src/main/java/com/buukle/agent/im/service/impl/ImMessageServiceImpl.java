@@ -1,5 +1,8 @@
 package com.buukle.agent.im.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
+
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.context.TenantScope;
 
@@ -730,7 +733,16 @@ public class ImMessageServiceImpl implements ImMessageService {
         meta.setEntityType(conversation == null ? null : conversation.getBizType());
         meta.setEntityId(conversation == null ? null : conversation.getBizId());
         meta.setEntityPurpose(conversation == null ? null : conversation.getBizPurpose());
-        meta.setEntityContext(entityContext(conversation, message.getSenderId()));
+        KeyedList<String, String> entityContext = entityContext(conversation, message.getSenderId());
+        if (entityContext == null) {
+            meta.setEntityContext(null);
+        } else {
+            Map<String, String> entityContextMap = new LinkedHashMap<>();
+            for (KeyedValue<String, String> entry : entityContext.entries()) {
+                entityContextMap.put(entry.key(), entry.value());
+            }
+            meta.setEntityContext(entityContextMap);
+        }
         meta.setLocale(conversation == null ? null : conversation.getLocale());
         meta.setMemberUserIds(memberIds);
         meta.setSpeakerId(message.getSenderId());
@@ -742,7 +754,7 @@ public class ImMessageServiceImpl implements ImMessageService {
      * Resolved on the request thread so the provider can use the caller's
      * access context; the router then injects the flat map into the prompt.
      */
-    private Map<String, String> entityContext(ImConversation conversation, Long viewerId) {
+    private KeyedList<String, String> entityContext(ImConversation conversation, Long viewerId) {
         if (conversation == null || conversation.getBizType() == null
                 || conversation.getBizId() == null || viewerId == null) {
             return null;
@@ -760,14 +772,14 @@ public class ImMessageServiceImpl implements ImMessageService {
             if (context == null) {
                 return null;
             }
-            Map<String, String> result = new LinkedHashMap<>();
+            List<KeyedValue<String, String>> result = new ArrayList<>();
             putContextValue(result, EntityContextKeys.TITLE, context.title());
             putContextValue(result, EntityContextKeys.STATUS, context.status());
             putContextValue(result, EntityContextKeys.SUMMARY, context.summary());
             if (context.attributes() != null) {
                 context.attributes().forEach((key, value) -> putContextValue(result, key, value));
             }
-            return result.isEmpty() ? null : result;
+            return result.isEmpty() ? null : KeyedList.fromEntries(result);
         } catch (Exception e) {
             log.warn("Entity context lookup failed: type={}, id={}, error={}",
                     conversation.getBizType(), conversation.getBizId(), e.getMessage());
@@ -775,11 +787,11 @@ public class ImMessageServiceImpl implements ImMessageService {
         }
     }
 
-    private static void putContextValue(Map<String, String> target, String key, String value) {
+    private static void putContextValue(List<KeyedValue<String, String>> target, String key, String value) {
         if (key == null || value == null || value.isBlank()) {
             return;
         }
-        target.put(key, value);
+        target.add(new KeyedValue<>(key, value));
     }
 
     private static String currentSpeakerName() {
@@ -887,7 +899,7 @@ public class ImMessageServiceImpl implements ImMessageService {
         if (directory == null) {
             return;
         }
-        Map<Long, ChatAgentIdentity> agents = directory.findByIds(agentIds);
+        KeyedList<Long, ChatAgentIdentity> agents = directory.findByIds(agentIds);
         if (agents.isEmpty()) {
             return;
         }
@@ -897,7 +909,7 @@ public class ImMessageServiceImpl implements ImMessageService {
                 ownerIds.add(identity.ownerUserId());
             }
         }
-        Map<Long, UserIdentityVO> owners = Map.of();
+        KeyedList<Long, UserIdentityVO> owners = KeyedList.empty();
         if (!ownerIds.isEmpty()) {
             UserSpi userSpi = userSpiProvider.getIfAvailable();
             if (userSpi != null) {
@@ -906,15 +918,16 @@ public class ImMessageServiceImpl implements ImMessageService {
         }
         Long viewerId = AuthContext.getUserId();
         for (MessageVO row : rows) {
-            ChatAgentIdentity identity = row.getSenderId() == null
-                    ? null : agents.get(row.getSenderId());
+            Long senderId = row.getSenderId();
+            ChatAgentIdentity identity = senderId == null ? null : agents.get(senderId);
             if (identity == null) {
                 continue;
             }
             row.setSenderName(identity.name());
-            row.setSenderOwnerName(userLabel(owners.get(identity.ownerUserId())));
-            row.setOwnAgent(viewerId != null && identity.ownerUserId() != null
-                    && viewerId.equals(identity.ownerUserId()));
+            Long ownerUserId = identity.ownerUserId();
+            row.setSenderOwnerName(userLabel(ownerUserId == null ? null : owners.get(ownerUserId)));
+            row.setOwnAgent(viewerId != null && ownerUserId != null
+                    && viewerId.equals(ownerUserId));
         }
     }
 
@@ -1051,9 +1064,10 @@ public class ImMessageServiceImpl implements ImMessageService {
             return true;
         }
         SuperAgentDirectorySpi directory = directoryPortProvider.getIfAvailable();
-        if (directory != null && input.getSuperAgentId() != null) {
-            ChatAgentIdentity identity = directory.findByIds(List.of(input.getSuperAgentId()))
-                    .get(input.getSuperAgentId());
+        Long superAgentId = input.getSuperAgentId();
+        if (directory != null && superAgentId != null) {
+            ChatAgentIdentity identity = directory.findByIds(List.of(superAgentId))
+                    .get(superAgentId);
             if (identity != null && viewerId.equals(identity.ownerUserId())) {
                 return true;
             }

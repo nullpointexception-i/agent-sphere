@@ -1,5 +1,7 @@
 package com.buukle.agent.superagent.service;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.buukle.agent.common.metrics.AgentMetrics;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
 import com.buukle.agent.instance.spi.SessionSpi;
@@ -92,7 +94,7 @@ class AgentRouterSchedulerIdentityTest {
         UserIdentityVO speaker = new UserIdentityVO();
         speaker.setId(9L);
         speaker.setDisplayName("Celine");
-        when(userSpi.identityMap(any())).thenReturn(Map.of(7L, owner, 9L, speaker));
+        when(userSpi.identityMap(any())).thenReturn(KeyedList.of(List.of(owner, speaker), UserIdentityVO::getId));
         ObjectProvider<UserSpi> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(userSpi);
         return new AgentRouterScheduler(

@@ -125,9 +125,10 @@ public class ImClarificationServiceImpl implements ImClarificationService {
             return;
         }
         SuperAgentDirectorySpi directory = directoryPortProvider.getIfAvailable();
-        if (directory != null && input.getSuperAgentId() != null) {
-            ChatAgentIdentity identity = directory.findByIds(List.of(input.getSuperAgentId()))
-                    .get(input.getSuperAgentId());
+        Long superAgentId = input.getSuperAgentId();
+        if (directory != null && superAgentId != null) {
+            ChatAgentIdentity identity = directory.findByIds(List.of(superAgentId))
+                    .get(superAgentId);
             if (identity != null && userId.equals(identity.ownerUserId())) {
                 return;
             }

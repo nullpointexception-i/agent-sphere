@@ -5,6 +5,8 @@ import com.buukle.agent.instance.dtvo.vo.AgentCompactRecordVO;
 import com.buukle.agent.instance.dtvo.vo.AgentLlmInteractionRecordVO;
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.AgentCompactRecordSpi;
@@ -105,7 +107,7 @@ public class HistoryLoader {
         appendCancelledRunHint(messages, runs, excludeRunId);
 
         boolean includeCurrent = restoreCurrentRun && !runLocal.hasSummary() && excludeRunId != null;
-        Map<Long, List<AgentToolCallRecordVO>> callsByRun =
+        KeyedList<Long, List<AgentToolCallRecordVO>> callsByRun =
                 collectToolCallsByRun(sessionId, runs, excludeRunId, includeCurrent, restoreCurrentRun);
         Set<Long> overBudget = markOverBudget(runs, callsByRun);
 
@@ -229,10 +231,10 @@ public class HistoryLoader {
                         + " Do NOT ask 'what do you want to do' — execute the task.]"));
     }
 
-    private Map<Long, List<AgentToolCallRecordVO>> collectToolCallsByRun(Long sessionId, List<RunVO> runs,
+    private KeyedList<Long, List<AgentToolCallRecordVO>> collectToolCallsByRun(Long sessionId, List<RunVO> runs,
                                                                         Long excludeRunId, boolean includeCurrent,
                                                                         boolean restoreCurrentRun) {
-        Map<Long, List<AgentToolCallRecordVO>> callsByRun = new LinkedHashMap<>();
+        List<KeyedValue<Long, List<AgentToolCallRecordVO>>> callsByRun = new ArrayList<>();
         for (RunVO run : runs) {
             boolean current = excludeRunId != null && excludeRunId.equals(run.getId());
             // If the run-local tail is corrupt and a fallback is needed, also read the current run's tool records.
@@ -246,14 +248,14 @@ public class HistoryLoader {
             calls.removeIf(c -> c.getSubAgentRunId() != null);
             Collections.reverse(calls);
             if (!calls.isEmpty()) {
-                callsByRun.put(run.getId(), calls);
+                callsByRun.add(new KeyedValue<>(run.getId(), calls));
             }
         }
-        return callsByRun;
+        return KeyedList.fromEntries(callsByRun);
     }
 
     /** Accumulates from newest to oldest and marks entries that exceed the tool-result history budget. */
-    private Set<Long> markOverBudget(List<RunVO> runs, Map<Long, List<AgentToolCallRecordVO>> callsByRun) {
+    private Set<Long> markOverBudget(List<RunVO> runs, KeyedList<Long, List<AgentToolCallRecordVO>> callsByRun) {
         Set<Long> overBudget = new HashSet<>();
         int budgetUsed = 0;
         List<Long> runIds = runs.stream().map(RunVO::getId).toList();
@@ -284,7 +286,7 @@ public class HistoryLoader {
      * @return index where the current run starts, or -1 when it was not appended
      */
     private int appendCurrentRun(List<ChatMessageDTO> messages, RunVO currentRun, Long excludeRunId,
-                                 Map<Long, List<AgentToolCallRecordVO>> callsByRun, Set<Long> overBudget,
+                                 KeyedList<Long, List<AgentToolCallRecordVO>> callsByRun, Set<Long> overBudget,
                                  boolean includeCurrent, boolean restoreCurrentRun, RunLocalSummary runLocal) {
         if (includeCurrent && currentRun != null) {
             int start = messages.size();
@@ -376,7 +378,7 @@ public class HistoryLoader {
         int idx = 0;
         // When turn_no is present, group exactly by loop and drop the time window entirely; legacy data (before the migration) falls back to the millisecond window.
         // A sub-agent's tool records have a null turn_no and land in the fallback branch, behaving as before the change.
-        Map<Integer, List<AgentToolCallRecordVO>> callsByTurn = indexByTurn(allCalls);
+        KeyedList<Integer, List<AgentToolCallRecordVO>> callsByTurn = indexByTurn(allCalls);
         boolean turnKeyed = callsByTurn != null
                 && interactions.stream().allMatch(x -> x.getTurnNo() != null)
                 // When a loop has multiple records (left over from historical attempts) they cannot be matched one-to-one, so fall back to the time window
@@ -387,7 +389,8 @@ public class HistoryLoader {
             AgentLlmInteractionRecordVO next = i + 1 < interactions.size() ? interactions.get(i + 1) : null;
             List<AgentToolCallRecordVO> turnCalls;
             if (turnKeyed) {
-                List<AgentToolCallRecordVO> hit = callsByTurn.remove(cur.getTurnNo());
+                List<AgentToolCallRecordVO> hit = callsByTurn.get(cur.getTurnNo());
+                callsByTurn = callsByTurn.without(cur.getTurnNo());
                 turnCalls = hit != null ? hit : List.of();
             } else {
                 turnCalls = new ArrayList<>();
@@ -445,7 +448,7 @@ public class HistoryLoader {
      * Groups tool records by turn_no; if any record lacks turn_no (legacy rows before the migration / sub-agent internal calls)
      * this returns null and lets the caller fall back to the time window entirely — mixing both pairing schemes half-and-half would misalign more subtly.
      */
-    private static Map<Integer, List<AgentToolCallRecordVO>> indexByTurn(List<AgentToolCallRecordVO> calls) {
+    private static KeyedList<Integer, List<AgentToolCallRecordVO>> indexByTurn(List<AgentToolCallRecordVO> calls) {
         if (calls == null || calls.isEmpty()) {
             return null;
         }
@@ -456,7 +459,11 @@ public class HistoryLoader {
             }
             byTurn.computeIfAbsent(call.getTurnNo(), k -> new ArrayList<>()).add(call);
         }
-        return byTurn;
+        List<KeyedValue<Integer, List<AgentToolCallRecordVO>>> entries = new ArrayList<>();
+        for (Map.Entry<Integer, List<AgentToolCallRecordVO>> entry : byTurn.entrySet()) {
+            entries.add(new KeyedValue<>(entry.getKey(), entry.getValue()));
+        }
+        return KeyedList.fromEntries(entries);
     }
 
     /**

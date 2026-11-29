@@ -104,6 +104,19 @@ public final class PermissionCodes {
     public static final String SUPER_AGENT_UPDATE = "super-agent:update";
     public static final String SUPER_AGENT_DELETE = "super-agent:delete";
 
+    // ---- Application ----
+    public static final String APPLICATION_READ = "application:read";
+    public static final String APPLICATION_CREATE = "application:create";
+    public static final String APPLICATION_UPDATE = "application:update";
+    public static final String APPLICATION_DELETE = "application:delete";
+    public static final String APPLICATION_TENANT_MANAGE = "application:tenant:manage";
+    public static final String APPLICATION_MEMBER_MANAGE = "application:member:manage";
+    public static final String APPLICATION_SCENE_READ = "application:scene:read";
+    public static final String APPLICATION_SCENE_CREATE = "application:scene:create";
+    public static final String APPLICATION_SCENE_UPDATE = "application:scene:update";
+    public static final String APPLICATION_SCENE_DELETE = "application:scene:delete";
+    public static final String APPLICATION_SCENE_VALIDATE = "application:scene:validate";
+
     // ---- user ----
     public static final String USER_PASSWORD_UPDATE = "user:password:update";
     public static final String USER_PROFILE_UPDATE = "user:profile:update";

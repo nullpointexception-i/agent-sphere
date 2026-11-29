@@ -76,6 +76,15 @@ npm run generate:codex   # requires CODEX_BIN or an installed desktop app
 Generated types are reference material; the driver uses a small hand-written subset
 to avoid coupling the build to a user's Codex installation.
 
+## External apps
+
+The workspace embeds external MICRO apps with qiankun, in the browser and in the
+desktop client. In the desktop client the renderer runs from `app://bundle`, so an
+app's entry assets (and any API it calls) must answer cross-origin requests from
+that origin. The Insight UI image ships `Access-Control-Allow-Origin: *` and its
+API adds CORS headers; apps that cannot be embedded keep using IFRAME or NEW_TAB
+entry modes.
+
 ## Security model
 
 - `contextIsolation`, `sandbox`, `nodeIntegration: false`

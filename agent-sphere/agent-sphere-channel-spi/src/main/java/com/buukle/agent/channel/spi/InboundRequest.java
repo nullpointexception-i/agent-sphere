@@ -6,6 +6,6 @@ import java.util.Map;
 public record InboundRequest(Map<String, String> headers, String body) {
 
     public InboundRequest {
-        headers = headers == null ? Map.of() : Map.copyOf(headers);
+        headers = headers == null ? java.util.Collections.emptyMap() : Map.copyOf(headers);
     }
 }

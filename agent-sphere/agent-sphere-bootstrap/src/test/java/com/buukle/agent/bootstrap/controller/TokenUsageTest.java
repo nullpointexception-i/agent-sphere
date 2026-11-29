@@ -50,7 +50,7 @@ class TokenUsageTest {
 
     @Test
     void fromEmptyOrNull_returnsNull() {
-        assertNull(TokenUsage.from(null));
+        assertNull(TokenUsage.from((Map<String, Object>) null));
         assertNull(TokenUsage.from(Map.of()));
     }
 

@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -134,7 +135,7 @@ public class PermissionServiceImpl implements PermissionSpi {
             return List.of();
         }
         Set<Long> keep = new LinkedHashSet<>();
-        Map<Long, SysPermission> byId = byId(all);
+        KeyedList<Long, SysPermission> byId = byId(all);
         for (SysPermission permission : all) {
             if (Objects.equals(permission.getCreatedBy(), username)) {
                 addWithAncestors(permission, byId, keep);
@@ -153,7 +154,7 @@ public class PermissionServiceImpl implements PermissionSpi {
         }
         Set<String> allowed = Set.copyOf(codes);
         String username = AuthContext.getUsername();
-        Map<Long, SysPermission> byId = byId(all);
+        KeyedList<Long, SysPermission> byId = byId(all);
         Set<Long> keep = new LinkedHashSet<>();
         for (SysPermission permission : all) {
             if (!allowed.contains(permission.getCode())
@@ -165,11 +166,11 @@ public class PermissionServiceImpl implements PermissionSpi {
         return all.stream().filter(p -> keep.contains(p.getId())).toList();
     }
 
-    private Map<Long, SysPermission> byId(List<SysPermission> all) {
-        return all.stream().collect(Collectors.toMap(SysPermission::getId, p -> p, (a, b) -> a));
+    private KeyedList<Long, SysPermission> byId(List<SysPermission> all) {
+        return KeyedList.of(all, SysPermission::getId);
     }
 
-    private void addWithAncestors(SysPermission permission, Map<Long, SysPermission> byId, Set<Long> keep) {
+    private void addWithAncestors(SysPermission permission, KeyedList<Long, SysPermission> byId, Set<Long> keep) {
         SysPermission current = permission;
         while (current != null && keep.add(current.getId())) {
             Long parentId = current.getParentId();

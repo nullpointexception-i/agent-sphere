@@ -16,6 +16,8 @@ import java.util.Objects;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -126,42 +128,42 @@ public class SuperAgentDirectoryServiceImpl implements SuperAgentDirectorySpi {
     }
 
     @Override
-    public Map<Long, Long> ownerUserIds(Collection<Long> agentIds) {
+    public KeyedList<Long, Long> ownerUserIds(Collection<Long> agentIds) {
         if (agentIds == null || agentIds.isEmpty()) {
-            return Map.of();
+            return KeyedList.empty();
         }
         List<Long> ids = agentIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
-            return Map.of();
+            return KeyedList.empty();
         }
         List<AgentSuperAgent> agents = superAgentMapper.selectList(
                 com.baomidou.mybatisplus.core.toolkit.Wrappers.<AgentSuperAgent>lambdaQuery()
                         .select(AgentSuperAgent::getId, AgentSuperAgent::getOwnerUserId)
                         .in(AgentSuperAgent::getId, ids));
-        Map<Long, Long> owners = new HashMap<>(agents.size());
+        List<KeyedValue<Long, Long>> owners = new java.util.ArrayList<>(agents.size());
         for (AgentSuperAgent agent : agents) {
             if (agent.getOwnerUserId() != null) {
-                owners.put(agent.getId(), agent.getOwnerUserId());
+                owners.add(new KeyedValue<>(agent.getId(), agent.getOwnerUserId()));
             }
         }
-        return owners;
+        return KeyedList.fromEntries(owners);
     }
 
     @Override
-    public Map<Long, ChatAgentIdentity> findByIds(Collection<Long> agentIds) {
+    public KeyedList<Long, ChatAgentIdentity> findByIds(Collection<Long> agentIds) {
         if (agentIds == null || agentIds.isEmpty()) {
-            return Map.of();
+            return KeyedList.empty();
         }
         List<Long> ids = agentIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
-            return Map.of();
+            return KeyedList.empty();
         }
         List<AgentSuperAgent> agents = superAgentMapper.selectBatchIds(ids);
-        Map<Long, ChatAgentIdentity> identities = new HashMap<>(agents.size());
+        List<ChatAgentIdentity> identities = new java.util.ArrayList<>(agents.size());
         for (AgentSuperAgent agent : agents) {
-            identities.put(agent.getId(), new ChatAgentIdentity(agent.getId(), agent.getName(),
+            identities.add(new ChatAgentIdentity(agent.getId(), agent.getName(),
                     agent.getOwnerUserId(), agent.getStatus()));
         }
-        return identities;
+        return KeyedList.of(identities, ChatAgentIdentity::agentId);
     }
 }

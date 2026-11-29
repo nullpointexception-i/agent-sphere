@@ -70,6 +70,8 @@ public class ToolExecutor {
     private final ToolResultReadService toolResultReadService;
     /** Source of task-level MCP credentials. */
     private final TaskMcpCredentialStore taskMcpCredentialStore;
+    /** Source of the session owner's AgentSphere token for user-scoped MCP calls. */
+    private final com.buukle.agent.common.mcp.SessionUserTokenStore sessionUserTokenStore;
 
     /** Optional: desktop local tools are only present when a runtime is configured. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -121,9 +123,11 @@ public class ToolExecutor {
                 String taskMcpCredential = resolveTaskMcpCredential(sessionId);
                 Long mcpId = tool.getCapabilityId();
                 if (mcpId != null) {
-                    return mcpSpis.get(0).executeToolById(mcpId, nativeToolName, args, taskMcpCredential);
+                    return mcpSpis.get(0).executeToolById(mcpId, nativeToolName, args,
+                            taskMcpCredential, callerIdentity(ctx));
                 }
-                return mcpSpis.get(0).executeTool(serverUrl, nativeToolName, args, taskMcpCredential);
+                return mcpSpis.get(0).executeTool(serverUrl, nativeToolName, args,
+                        taskMcpCredential, callerIdentity(ctx));
             }
             if (CAPABILITY_TYPE_MCP_HUB.equals(type) && !mcpSpis.isEmpty()) {
                 Map<String, Object> mcpBinding = tool.getExecBinding();
@@ -134,9 +138,11 @@ public class ToolExecutor {
                 String taskMcpCredential = resolveTaskMcpCredential(sessionId);
                 Long hubId = tool.getCapabilityId();
                 if (hubId != null) {
-                    return mcpSpis.get(0).executeHubTool(hubId, nativeToolName, args, taskMcpCredential);
+                    return mcpSpis.get(0).executeHubTool(hubId, nativeToolName, args,
+                            taskMcpCredential, callerIdentity(ctx));
                 }
-                return mcpSpis.get(0).executeTool(serverUrl, nativeToolName, args, taskMcpCredential);
+                return mcpSpis.get(0).executeTool(serverUrl, nativeToolName, args,
+                        taskMcpCredential, callerIdentity(ctx));
             }
             if (CAPABILITY_TYPE_LOCAL_TOOL.equals(type) && localToolExecutionSpi != null) {
                 Long runtimeId = binding == null ? null
@@ -296,6 +302,26 @@ public class ToolExecutor {
         // Returns null when sessionId is null or Redis has no credential: McpCallContext degrades to "no credentials",
         // and the server rejects it right away — a safe default that does not make the whole MCP channel unusable.
         return taskMcpCredentialStore.get(sessionId);
+    }
+
+    /**
+     * Caller identity for user-scoped MCP servers (authConfig AS_USER).
+     *
+     * <p>Taken from the session bound to this run plus the token captured at run creation, never
+     * from thread-local state: tool execution happens on virtual threads where a request-scoped
+     * AuthContext is not available.
+     */
+    private com.buukle.agent.capability.mcp.spi.McpCallerIdentity callerIdentity(SubRunExecutionContext ctx) {
+        if (ctx == null || ctx.getKernelContext() == null) {
+            return com.buukle.agent.capability.mcp.spi.McpCallerIdentity.none();
+        }
+        var session = ctx.getKernelContext().getSession();
+        if (session == null) {
+            return com.buukle.agent.capability.mcp.spi.McpCallerIdentity.none();
+        }
+        return new com.buukle.agent.capability.mcp.spi.McpCallerIdentity(
+                session.getTenantId(), session.getCreatedBy(),
+                sessionUserTokenStore.get(session.getId()));
     }
 
     public String resolveDisplayName(String toolName, List<RuntimeTool> tools) {

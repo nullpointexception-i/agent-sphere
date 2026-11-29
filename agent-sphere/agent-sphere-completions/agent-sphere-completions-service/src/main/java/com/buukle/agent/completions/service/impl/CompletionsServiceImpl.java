@@ -45,6 +45,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -93,7 +94,7 @@ public class CompletionsServiceImpl implements CompletionsService {
             throw new BizException(CompletionsErrorCode.NO_ACTIVE_PROMPT);
         }
 
-        Map<String, Object> inputMap = input == null ? Map.of() : input.getValues();
+        Map<String, Object> inputMap = input == null ? java.util.Collections.emptyMap() : input.getValues();
         List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
         List<ModelRouteFullVO> routes = routeListBuilder.fromRouteId(c.getModelRouteId());
         if (routes.isEmpty()) {
@@ -102,7 +103,7 @@ public class CompletionsServiceImpl implements CompletionsService {
 
         String content = null;
         String model = null;
-        Map<String, Object> usage = null;
+        com.fasterxml.jackson.databind.JsonNode usage = null;
         String lastError = null;
         for (ModelRouteFullVO route : routes) {
             if (route.getApiKeyId() == null) {
@@ -164,7 +165,11 @@ public class CompletionsServiceImpl implements CompletionsService {
         ChatCompletionsResp resp = new ChatCompletionsResp();
         resp.setContent(content);
         resp.setModel(model);
-        resp.setUsage(usage);
+        Map<String, Object> usageMap = usage == null ? new LinkedHashMap<>()
+                : JsonUtils.getMapper().convertValue(usage,
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                });
+        resp.setUsage(usageMap);
         return resp;
     }
 

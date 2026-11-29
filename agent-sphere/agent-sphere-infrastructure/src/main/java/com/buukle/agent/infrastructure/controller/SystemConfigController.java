@@ -53,17 +53,13 @@ public class SystemConfigController extends BaseController {
     @GetMapping
     public ResponseEntity<?> listConfigs() {
         var configs = systemConfigService.listAll().stream()
-                .map(c -> {
-                    var masked = c.getIsSecret() != null && c.getIsSecret()
-                            ? "****" : c.getConfigValue();
-                    return Map.of(
-                            "configGroup", c.getConfigGroup(),
-                            "configKey", c.getConfigKey(),
-                            "configValue", masked,
-                            "isSecret", c.getIsSecret() != null && c.getIsSecret(),
-                            "description", c.getDescription()
-                    );
-                }).toList();
+                .map(c -> new com.buukle.agent.infrastructure.dto.SystemConfigVO(
+                        c.getConfigGroup(),
+                        c.getConfigKey(),
+                        Boolean.TRUE.equals(c.getIsSecret()) ? "****" : c.getConfigValue(),
+                        Boolean.TRUE.equals(c.getIsSecret()),
+                        c.getDescription()))
+                .toList();
         return ok(configs);
     }
 

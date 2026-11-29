@@ -11,6 +11,7 @@ public final class ApiPaths {
     public static final String AUTH_LOGIN = ApiPrefix.AUTH + "/login";
     public static final String AUTH_REGISTER = ApiPrefix.AUTH + "/register";
     public static final String AUTH_CHECK_USERNAME = ApiPrefix.AUTH + "/check-username";
+    public static final String AUTH_INTROSPECT = ApiPrefix.AUTH + "/introspect";
     public static final String AUTH_SSO = ApiPrefix.AUTH + "/sso";
     public static final String AUTH_SSO_EXCHANGE = ApiPrefix.AUTH + "/sso/exchange";
     public static final String AUTH_SSO_CALLBACK = ApiPrefix.AUTH + "/sso/callback";

@@ -13,6 +13,12 @@ public interface RouteSpi {
     /** Owner-scoped default route, or null when not configured. */
     ModelRouteVO getDefaultRoute();
 
+    /** Personal default route for the given username. */
+    ModelRouteVO getUserDefaultRoute(String username);
+
+    /** Tenant-scoped default route for the given tenant. */
+    ModelRouteVO getTenantDefaultRoute(Long tenantId);
+
     List<ModelRouteVO> listRoutesByProvider(Long providerId, String keyword);
 
     ModelRouteVO updateRoute(Long id, CreateRouteDTO dto);

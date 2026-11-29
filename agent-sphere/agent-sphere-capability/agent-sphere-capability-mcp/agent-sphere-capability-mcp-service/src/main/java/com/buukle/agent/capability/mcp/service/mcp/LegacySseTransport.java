@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import com.buukle.agent.common.value.ApiHeader;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -31,7 +32,7 @@ public class LegacySseTransport implements McpTransportClient {
     private final HttpClient httpClient;
     private final String sseUrl;
     /** Parsed outbound auth headers; parsed once at construction time. */
-    private final Map<String, String> authHeaders;
+    private final java.util.List<ApiHeader> authHeaders;
     private final Duration connectTimeout;
     private final Duration sseInitTimeout;
     private final Duration sseReadTimeout;
@@ -75,6 +76,11 @@ public class LegacySseTransport implements McpTransportClient {
 
     @Override
     public void initialize() {
+        initialize(McpCallContext.none());
+    }
+
+    @Override
+    public void initialize(McpCallContext callContext) {
         try {
             HttpRequest.Builder builder = HttpRequest.newBuilder()
                     .uri(URI.create(sseUrl))
@@ -82,6 +88,7 @@ public class LegacySseTransport implements McpTransportClient {
                     .timeout(sseInitTimeout)
                     .GET();
             applyAuth(builder);
+            applyCallContext(builder, callContext);
 
             HttpResponse<java.io.InputStream> response = httpClient.send(builder.build(),
                     HttpResponse.BodyHandlers.ofInputStream());
@@ -128,8 +135,13 @@ public class LegacySseTransport implements McpTransportClient {
 
     @Override
     public List<McpToolInfoVO> listTools() {
+        return listTools(McpCallContext.none());
+    }
+
+    @Override
+    public List<McpToolInfoVO> listTools(McpCallContext callContext) {
         ensureInitialized();
-        return doRpcListTools();
+        return doRpcListTools(callContext);
     }
 
     @Override
@@ -164,7 +176,7 @@ public class LegacySseTransport implements McpTransportClient {
         }
     }
 
-    private List<McpToolInfoVO> doRpcListTools() {
+    private List<McpToolInfoVO> doRpcListTools(McpCallContext callContext) {
         try {
             ObjectNode request = JSON.createObjectNode();
             request.put(JSONRPC, JSONRPC_VERSION);
@@ -172,7 +184,7 @@ public class LegacySseTransport implements McpTransportClient {
             request.put(JSONRPC_METHOD, METHOD_TOOLS_LIST);
             request.set(JSONRPC_PARAMS, JSON.createObjectNode());
 
-            JsonNode root = JSON.readTree(doPost(request.toString()));
+            JsonNode root = JSON.readTree(doPost(request.toString(), callContext));
             JsonNode result = root.get(JSONRPC_RESULT);
             if (result == null) {
                 throw new BizException(CapabilityMcpErrorCode.MCP_EXECUTE_FAILED, "Legacy SSE tools/list failed");
@@ -267,16 +279,13 @@ public class LegacySseTransport implements McpTransportClient {
         }
     }
 
-    /** Adds this call's extra request headers (task-level credential), with the same semantics as the Streamable transport. */
+    /** Adds this call's extra request headers (task-level credential and/or dynamic identity), with the same semantics as the Streamable transport. */
     private void applyCallContext(HttpRequest.Builder builder, McpCallContext callContext) {
         if (callContext == null || callContext.isEmpty()) return;
-        String credential = callContext.header(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL);
-        if (credential != null && !credential.isBlank()) {
-            builder.header(McpProtocolConstants.HEADER_TASK_MCP_CREDENTIAL, credential);
-        }
+        for (ApiHeader header : callContext.extraHeaders()) { builder.header(header.name(), header.value()); }
     }
 
     private void applyAuth(HttpRequest.Builder builder) {
-        authHeaders.forEach(builder::header);
+        for (ApiHeader header : authHeaders) { builder.header(header.name(), header.value()); }
     }
 }

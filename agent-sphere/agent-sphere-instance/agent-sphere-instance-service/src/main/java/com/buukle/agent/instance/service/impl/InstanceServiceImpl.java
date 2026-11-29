@@ -37,6 +37,9 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstance> implements InstanceService {
+    private static final String INSTANCE_STATUS_ENABLED = "ENABLED";
+    private static final int CANDIDATE_LIMIT = 200;
+
     private final InstanceConverter instanceConverter;
     private final RouteSpi routeSpi;
     private final ApplicationEventPublisher eventPublisher;
@@ -44,17 +47,35 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public InstanceVO createInstance(CreateInstanceDTO dto) {
-        if (dto.getImage() == null || dto.getImage().isBlank()) {
-            dto.setImage(AvatarGenerator.generateBase64());
-        } else {
-            byte[] decoded = java.util.Base64.getDecoder().decode(dto.getImage().contains(",") ? dto.getImage().split(",")[1] : dto.getImage());
-            if (decoded.length > 2 * 1024 * 1024) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID, "Image too large, max 2MB");
-            }
-        }
+        prepareImage(dto);
         AgentInstance instance = instanceConverter.toDO(dto);
         save(instance);
         return instanceConverter.toVO(instance);
+    }
+
+    @Override
+    public InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername) {
+        prepareImage(dto);
+        AgentInstance instance = instanceConverter.toDO(dto);
+        if (ownerUsername != null && !ownerUsername.isBlank()) {
+            instance.setCreatedBy(ownerUsername);
+            instance.setUpdatedBy(ownerUsername);
+        }
+        save(instance);
+        return instanceConverter.toVO(instance);
+    }
+
+    private static void prepareImage(CreateInstanceDTO dto) {
+        if (dto.getImage() == null || dto.getImage().isBlank()) {
+            dto.setImage(AvatarGenerator.generateBase64());
+            return;
+        }
+        byte[] decoded = java.util.Base64.getDecoder().decode(
+                dto.getImage().contains(",") ? dto.getImage().split(",")[1] : dto.getImage());
+        if (decoded.length > 2 * 1024 * 1024) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
+                    "Image too large, max 2MB");
+        }
     }
 
     @Override
@@ -130,6 +151,18 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         lambdaUpdate()
                 .eq(AgentInstance::getId, id)
                 .set(AgentInstance::getSystemPrompt, systemPrompt)
+                .update();
+    }
+
+    @Override
+    public void updateInstanceConfig(Long id, String config) {
+        if (id == null) {
+            return;
+        }
+        // Internal system maintenance (application instance provisioning): no request context/owner here.
+        lambdaUpdate()
+                .eq(AgentInstance::getId, id)
+                .set(AgentInstance::getConfig, config)
                 .update();
     }
 
@@ -296,6 +329,47 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                 TenantScopeHolder.clear();
             } else {
                 TenantScopeHolder.start(previousScope);
+            }
+        }
+    }
+
+    @Override
+    public List<InstanceVO> listChatInstances(String ownerScope, String ownerUsername) {
+        boolean tenantScope = OwnerScope.isTenant(ownerScope);
+        TenantScope previous = TenantScopeHolder.get();
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        boolean widenSelfOnly = current != null && current.selfOnly()
+                && (tenantScope || (ownerUsername != null && !ownerUsername.isBlank()
+                && !ownerUsername.equals(current.username())));
+        try {
+            if (widenSelfOnly) {
+                TenantScopeHolder.start(new TenantScope(
+                        current.userId(), current.username(), current.currentTenantId(),
+                        current.visibleTenantIds(), false,
+                        current.manageableTenantIds(), current.subtreeVisible()));
+            }
+            return lambdaQuery()
+                    .eq(AgentInstance::getOwnerScope,
+                            tenantScope ? OwnerScope.TENANT : OwnerScope.USER)
+                    .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
+                    .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
+                    .isNotNull(AgentInstance::getModelRouteId)
+                    .eq(!tenantScope && ownerUsername != null && !ownerUsername.isBlank(),
+                            AgentInstance::getCreatedBy, ownerUsername)
+                    .orderByAsc(AgentInstance::getName)
+                    .orderByAsc(AgentInstance::getId)
+                    .last("LIMIT " + CANDIDATE_LIMIT)
+                    .list()
+                    .stream()
+                    .map(instanceConverter::toVO)
+                    .toList();
+        } finally {
+            if (widenSelfOnly) {
+                if (previous == null) {
+                    TenantScopeHolder.clear();
+                } else {
+                    TenantScopeHolder.start(previous);
+                }
             }
         }
     }

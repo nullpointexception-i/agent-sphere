@@ -129,6 +129,7 @@ class ParallelSearchExampleTest {
         ConcurrentHashMap<Long, CapabilityMcp> saved = new ConcurrentHashMap<>();
         CapabilityMcpServiceImpl service = spy(new CapabilityMcpServiceImpl(
                 new CapabilityMcpConverter(), factory,
+                new com.buukle.agent.capability.mcp.service.mcp.McpAuthContext(),
                 mock(com.buukle.agent.capability.mcp.repository.McpHubMapper.class),
                 mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class),
                 new AgentRuntimeProperties()));

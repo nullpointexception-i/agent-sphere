@@ -17,9 +17,24 @@ public interface McpTransportClient extends AutoCloseable {
     void initialize();
 
     /**
+     * Initialize with per-call headers (dynamic identity auth). Transports that need identity
+     * headers on the handshake override this method.
+     */
+    default void initialize(McpCallContext callContext) {
+        initialize();
+    }
+
+    /**
      * Discover available tools from the MCP server.
      */
     List<McpToolInfoVO> listTools();
+
+    /**
+     * Discover tools with per-call headers.
+     */
+    default List<McpToolInfoVO> listTools(McpCallContext callContext) {
+        return listTools();
+    }
 
     /**
      * Call a tool on the MCP server.

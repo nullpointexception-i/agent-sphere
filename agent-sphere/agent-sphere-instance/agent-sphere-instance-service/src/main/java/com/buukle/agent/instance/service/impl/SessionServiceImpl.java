@@ -28,6 +28,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collection;
 import java.util.List;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -241,10 +243,11 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
         if (ids.isEmpty()) {
             return;
         }
-        Map<Long, String> names = lookupInstanceNames(ids);
+        KeyedList<Long, String> names = lookupInstanceNames(ids);
         for (SessionVO session : sessions) {
-            if (session.getAgentInstanceId() != null) {
-                session.setAgentInstanceName(names.get(session.getAgentInstanceId()));
+            Long instanceId = session.getAgentInstanceId();
+            if (instanceId != null) {
+                session.setAgentInstanceName(names.get(instanceId));
             }
         }
     }
@@ -254,7 +257,7 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
      * caller cannot open (for example the tenant Group Router), so the self-only filter is lifted
      * for this id-to-name lookup while the tenant boundary itself stays enforced.
      */
-    private Map<Long, String> lookupInstanceNames(List<Long> ids) {
+    private KeyedList<Long, String> lookupInstanceNames(List<Long> ids) {
         TenantScope previous = TenantScopeHolder.get();
         TenantScope current = TenantScopeHolder.currentOrFallback();
         boolean widen = current != null && current.selfOnly();
@@ -265,9 +268,11 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
                         current.visibleTenantIds(), false,
                         current.manageableTenantIds(), current.subtreeVisible()));
             }
-            return instanceMapper.selectBatchIds(ids).stream()
-                    .collect(Collectors.toMap(AgentInstance::getId, AgentInstance::getName,
-                            (left, right) -> left));
+            List<KeyedValue<Long, String>> names = new java.util.ArrayList<>();
+            for (AgentInstance instance : instanceMapper.selectBatchIds(ids)) {
+                names.add(new KeyedValue<>(instance.getId(), instance.getName()));
+            }
+            return KeyedList.fromEntries(names);
         } finally {
             if (widen) {
                 if (previous == null) {

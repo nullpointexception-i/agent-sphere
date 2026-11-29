@@ -1,5 +1,7 @@
 package com.buukle.agent.application.service.impl;
 
+import com.buukle.agent.common.value.KeyedList;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.application.domain.BizApplication;
@@ -17,6 +19,7 @@ import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
 import com.buukle.agent.application.service.ApplicationService;
+import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
 import com.buukle.agent.common.context.TenantContext;
@@ -38,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +49,12 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     private static final String APP_TYPE_SYSTEM = "SYSTEM";
     private static final String APP_TYPE_CUSTOM = "CUSTOM";
+    private static final String APP_TYPE_EXTERNAL = "EXTERNAL";
+    private static final String ENTRY_MODE_MICRO = "MICRO";
+    private static final String ENTRY_MODE_IFRAME = "IFRAME";
+    private static final String ENTRY_MODE_NEW_TAB = "NEW_TAB";
+    private static final Set<String> CREATABLE_APP_TYPES =
+            Set.of(APP_TYPE_CUSTOM, APP_TYPE_EXTERNAL);
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_DISABLED = "DISABLED";
     private static final String VISIBILITY_TENANT = "TENANT";
@@ -72,7 +82,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         wrapper.orderByAsc(BizApplication::getSortOrder).orderByAsc(BizApplication::getId);
         Page<BizApplication> result = applicationMapper.selectPage(Page.of(page, pageSize), wrapper);
-        Map<String, String> texts = resolveTexts(result.getRecords());
+        ApplicationTexts texts = resolveApplicationTexts(result.getRecords());
         List<ApplicationVO> records = result.getRecords().stream()
                 .map(app -> toVO(app, texts)).toList();
         return PageResult.of(records, result.getTotal(), page, pageSize);
@@ -81,7 +91,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     public ApplicationVO detail(Long id) {
         BizApplication app = requireVisible(id);
-        return toVO(app, resolveTexts(List.of(app)));
+        return toVO(app, resolveApplicationTexts(List.of(app)));
     }
 
     @Override
@@ -90,7 +100,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         if (app == null) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
         }
-        return toVO(app, resolveTexts(List.of(app)));
+        return toVO(app, resolveApplicationTexts(List.of(app)));
     }
 
     @Override
@@ -109,18 +119,35 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "application key already exists");
         }
         BizApplication app = new BizApplication();
+        String appType = normalizeAppType(dto.getAppType());
+        boolean external = APP_TYPE_EXTERNAL.equals(appType);
+        if (external && !StringUtils.hasText(dto.getEntryUrl())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "entryUrl is required for external apps");
+        }
         app.setAppKey(appKey);
         app.setName(dto.getName().trim());
+        app.setNameKey(trimToNull(dto.getNameKey()));
         app.setDescription(dto.getDescription());
+        app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         app.setIcon(dto.getIcon());
         app.setDefaultLocale(DEFAULT_LOCALE);
-        app.setAppType(APP_TYPE_CUSTOM);
-        app.setEntryMode(StringUtils.hasText(dto.getEntryMode()) ? dto.getEntryMode() : "WORKBENCH");
+        app.setAppType(appType);
+        app.setEntryMode(resolveEntryMode(dto.getEntryMode(), external));
         app.setEntryKey(dto.getEntryKey());
+        app.setEntryUrl(trimToNull(dto.getEntryUrl()));
+        app.setActiveRule(external
+                ? ExternalAppRules.normalizeActiveRule(dto.getActiveRule(), appKey)
+                : trimToNull(dto.getActiveRule()));
+        app.setAppVersion(trimToNull(dto.getAppVersion()));
+        app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
+        app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
+        app.setHealthUrl(trimToNull(dto.getHealthUrl()));
         app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : VISIBILITY_TENANT);
         app.setOwnerUserId(userId);
-        app.setSortOrder(100);
+        app.setSortOrder(dto.getSortOrder() == null ? 100 : dto.getSortOrder());
         app.setStatus(STATUS_ACTIVE);
+        app.setRemark(trimToNull(dto.getRemark()));
+        app.setConfig(trimToNull(dto.getConfig()));
         app.setTenantId(tenantId);
         applicationMapper.insert(app);
         return app.getId();
@@ -134,11 +161,49 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
         }
         app.setName(dto.getName().trim());
+        app.setNameKey(trimToNull(dto.getNameKey()));
         app.setDescription(dto.getDescription());
+        app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         app.setIcon(dto.getIcon());
-        app.setEntryMode(StringUtils.hasText(dto.getEntryMode()) ? dto.getEntryMode() : app.getEntryMode());
+        boolean external = APP_TYPE_EXTERNAL.equals(app.getAppType());
+        app.setEntryMode(StringUtils.hasText(dto.getEntryMode())
+                ? resolveEntryMode(dto.getEntryMode(), external)
+                : app.getEntryMode());
         app.setEntryKey(dto.getEntryKey());
+        if (external) {
+            if (StringUtils.hasText(dto.getEntryUrl())) {
+                app.setEntryUrl(dto.getEntryUrl().trim());
+            }
+            if (StringUtils.hasText(dto.getActiveRule())) {
+                app.setActiveRule(ExternalAppRules.normalizeActiveRule(
+                        dto.getActiveRule(), app.getAppKey()));
+            } else if (!StringUtils.hasText(app.getActiveRule())) {
+                app.setActiveRule(ExternalAppRules.normalizeActiveRule(
+                        null, app.getAppKey()));
+            }
+            if (dto.getAppVersion() != null) {
+                app.setAppVersion(trimToNull(dto.getAppVersion()));
+            }
+            if (dto.getCompatibleAs() != null) {
+                app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
+            }
+            if (dto.getAllowedOrigins() != null) {
+                app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
+            }
+            if (dto.getHealthUrl() != null) {
+                app.setHealthUrl(trimToNull(dto.getHealthUrl()));
+            }
+        }
         app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : app.getVisibility());
+        if (dto.getSortOrder() != null) {
+            app.setSortOrder(dto.getSortOrder());
+        }
+        if (dto.getRemark() != null) {
+            app.setRemark(trimToNull(dto.getRemark()));
+        }
+        if (dto.getConfig() != null) {
+            app.setConfig(trimToNull(dto.getConfig()));
+        }
         applicationMapper.updateById(app);
     }
 
@@ -165,7 +230,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .flatMap(scene -> sceneTextKeys(scene).stream())
                 .distinct()
                 .toList();
-        Map<String, String> texts = resolveKeys(keys);
+        ApplicationTexts texts = resolveKeys(keys);
         return rows.stream().map(scene -> toSceneVO(scene, texts)).toList();
     }
 
@@ -204,11 +269,15 @@ public class ApplicationServiceImpl implements ApplicationService {
         scene.setApplicationId(applicationId);
         scene.setSceneKey(dto.getSceneKey().trim());
         scene.setName(dto.getName());
-        scene.setDescription(null);
+        scene.setNameKey(trimToNull(dto.getNameKey()));
+        scene.setDescription(dto.getDescription());
+        scene.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         scene.setDefaultLocale(app.getDefaultLocale());
         scene.setSceneType(dto.getSceneType());
+        scene.setConfig(trimToNull(dto.getConfig()));
         scene.setSortOrder(dto.getSortOrder() == null ? 100 : dto.getSortOrder());
-        scene.setStatus(STATUS_ACTIVE);
+        scene.setStatus(StringUtils.hasText(dto.getStatus()) ? dto.getStatus().trim().toUpperCase() : STATUS_ACTIVE);
+        scene.setRemark(trimToNull(dto.getRemark()));
         scene.setTenantId(currentTenant());
         sceneMapper.insert(scene);
         return scene.getId();
@@ -226,8 +295,16 @@ public class ApplicationServiceImpl implements ApplicationService {
             throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
         }
         scene.setName(dto.getName());
+        scene.setNameKey(trimToNull(dto.getNameKey()));
+        scene.setDescription(dto.getDescription());
+        scene.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         scene.setSceneType(dto.getSceneType());
+        scene.setConfig(trimToNull(dto.getConfig()));
         scene.setSortOrder(dto.getSortOrder() == null ? scene.getSortOrder() : dto.getSortOrder());
+        if (StringUtils.hasText(dto.getStatus())) {
+            scene.setStatus(dto.getStatus().trim().toUpperCase());
+        }
+        scene.setRemark(trimToNull(dto.getRemark()));
         sceneMapper.updateById(scene);
     }
 
@@ -247,7 +324,7 @@ public class ApplicationServiceImpl implements ApplicationService {
                 new LambdaQueryWrapper<BizApplicationMember>()
                         .eq(BizApplicationMember::getApplicationId, applicationId)
                         .orderByAsc(BizApplicationMember::getId));
-        Map<Long, UserIdentityVO> identities = identities(
+        KeyedList<Long, UserIdentityVO> identities = identities(
                 members.stream().map(BizApplicationMember::getUserId).toList());
         return members.stream().map(member -> toMemberVO(member, identities)).toList();
     }
@@ -324,37 +401,75 @@ public class ApplicationServiceImpl implements ApplicationService {
                                         + userId + " and tenant_id = " + tenantId));
     }
 
-    private ApplicationVO toVO(BizApplication app, Map<String, String> texts) {
+    private static String normalizeAppType(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return APP_TYPE_CUSTOM;
+        }
+        String type = raw.trim().toUpperCase();
+        if (!CREATABLE_APP_TYPES.contains(type)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported application type");
+        }
+        return type;
+    }
+
+    private static String resolveEntryMode(String raw, boolean external) {
+        if (!external) {
+            return StringUtils.hasText(raw) ? raw.trim().toUpperCase() : "WORKBENCH";
+        }
+        String mode = StringUtils.hasText(raw) ? raw.trim().toUpperCase() : ENTRY_MODE_MICRO;
+        return Set.of(ENTRY_MODE_MICRO, ENTRY_MODE_IFRAME, ENTRY_MODE_NEW_TAB).contains(mode)
+                ? mode : ENTRY_MODE_MICRO;
+    }
+
+    private static String trimToNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+
+    private static String defaultIfBlank(String value, String fallback) {
+        return StringUtils.hasText(value) ? value.trim() : fallback;
+    }
+
+    private ApplicationVO toVO(BizApplication app, ApplicationTexts texts) {
         ApplicationVO vo = new ApplicationVO();
         vo.setId(app.getId());
         vo.setAppKey(app.getAppKey());
-        vo.setName(app.getName() != null ? app.getName() : texts.get(app.getNameKey()));
+        vo.setName(StringUtils.hasText(app.getName()) ? app.getName() : texts.find(app.getNameKey()));
         vo.setNameKey(app.getNameKey());
-        vo.setDescription(app.getDescription() != null
-                ? app.getDescription() : texts.get(app.getDescriptionKey()));
+        vo.setDescription(StringUtils.hasText(app.getDescription())
+                ? app.getDescription()
+                : texts.find(app.getDescriptionKey()));
         vo.setDescriptionKey(app.getDescriptionKey());
         vo.setDefaultLocale(app.getDefaultLocale());
         vo.setIcon(app.getIcon());
         vo.setAppType(app.getAppType());
         vo.setEntryMode(app.getEntryMode());
         vo.setEntryKey(app.getEntryKey());
+        vo.setEntryUrl(app.getEntryUrl());
+        vo.setActiveRule(app.getActiveRule());
+        vo.setAppVersion(app.getAppVersion());
+        vo.setCompatibleAs(app.getCompatibleAs());
+        vo.setAllowedOrigins(app.getAllowedOrigins());
+        vo.setHealthUrl(app.getHealthUrl());
         vo.setVisibility(app.getVisibility());
         vo.setOwnerUserId(app.getOwnerUserId());
         vo.setSortOrder(app.getSortOrder());
         vo.setStatus(app.getStatus());
+        vo.setRemark(app.getRemark());
+        vo.setConfig(app.getConfig());
         vo.setCreatedAt(app.getCreatedAt());
+        vo.setUpdatedAt(app.getUpdatedAt());
         return vo;
     }
 
-    private ApplicationSceneVO toSceneVO(BizApplicationScene scene, Map<String, String> texts) {
+    private ApplicationSceneVO toSceneVO(BizApplicationScene scene, ApplicationTexts texts) {
         ApplicationSceneVO vo = new ApplicationSceneVO();
         vo.setId(scene.getId());
         vo.setApplicationId(scene.getApplicationId());
         vo.setSceneKey(scene.getSceneKey());
-        vo.setName(scene.getName() != null ? scene.getName() : texts.get(scene.getNameKey()));
+        vo.setName(scene.getName() != null ? scene.getName() : textFor(texts, scene.getNameKey()));
         vo.setNameKey(scene.getNameKey());
         vo.setDescription(scene.getDescription() != null
-                ? scene.getDescription() : texts.get(scene.getDescriptionKey()));
+                ? scene.getDescription() : textFor(texts, scene.getDescriptionKey()));
         vo.setDescriptionKey(scene.getDescriptionKey());
         vo.setTenantId(scene.getTenantId());
         vo.setSceneType(scene.getSceneType());
@@ -362,17 +477,24 @@ public class ApplicationServiceImpl implements ApplicationService {
         JsonNode config = parseConfig(scene.getConfig());
         if (config != null) {
             String welcomeKey = textValue(config, CFG_WELCOME_KEY);
-            vo.setWelcome(welcomeKey == null ? null : texts.get(welcomeKey));
+            vo.setWelcome(welcomeKey == null ? null : texts.find(welcomeKey));
             vo.setSuggestions(resolveSuggestionKeys(config, texts));
             vo.setContextScopes(stringList(config, CFG_CONTEXT_SCOPES));
         }
         vo.setSortOrder(scene.getSortOrder());
         vo.setStatus(scene.getStatus());
+        vo.setRemark(scene.getRemark());
+        vo.setCreatedAt(scene.getCreatedAt());
+        vo.setUpdatedAt(scene.getUpdatedAt());
         return vo;
     }
 
-    private List<String> sceneTextKeys(BizApplicationScene scene) {
-        List<String> keys = new ArrayList<>();
+    /** Resolves an optional i18n key; a blank key yields null. */
+    private static String textFor(ApplicationTexts texts, String key) {
+        return texts.find(key);
+    }
+
+    private List<String> sceneTextKeys(BizApplicationScene scene) {        List<String> keys = new ArrayList<>();
         if (StringUtils.hasText(scene.getNameKey())) {
             keys.add(scene.getNameKey());
         }
@@ -419,10 +541,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         return values;
     }
 
-    private static List<String> resolveSuggestionKeys(JsonNode config, Map<String, String> texts) {
+    private static List<String> resolveSuggestionKeys(JsonNode config, ApplicationTexts texts) {
         List<String> suggestions = new ArrayList<>();
         for (String key : stringList(config, CFG_SUGGESTION_KEYS)) {
-            String text = texts.get(key);
+            String text = texts.find(key);
             if (text != null && !text.isBlank()) {
                 suggestions.add(text);
             }
@@ -430,22 +552,14 @@ public class ApplicationServiceImpl implements ApplicationService {
         return suggestions;
     }
 
-    private Map<String, String> resolveTexts(List<BizApplication> apps) {
+    private ApplicationTexts resolveApplicationTexts(List<BizApplication> apps) {
         List<String> keys = apps.stream()
                 .flatMap(app -> java.util.stream.Stream.of(app.getNameKey(), app.getDescriptionKey()))
                 .filter(StringUtils::hasText)
                 .distinct()
                 .toList();
-        return resolveKeys(keys);
-    }
-
-    private Map<String, String> resolveKeys(Collection<String> candidateKeys) {
-        List<String> keys = candidateKeys.stream()
-                .filter(StringUtils::hasText)
-                .distinct()
-                .toList();
         if (keys.isEmpty()) {
-            return Map.of();
+            return ApplicationTexts.empty();
         }
         String locale = LocaleContext.get();
         Long tenantId = currentTenant();
@@ -455,18 +569,30 @@ public class ApplicationServiceImpl implements ApplicationService {
                 .in(SysI18nText::getTenantId, 0L, tenantId)
                 .eq(SysI18nText::getStatus, STATUS_ACTIVE)
                 .orderByAsc(SysI18nText::getTenantId));
-        Map<String, String> fallback = new HashMap<>();
-        Map<String, String> exact = new HashMap<>();
-        for (SysI18nText row : rows) {
-            Map<String, String> target = locale.equals(row.getLocale()) ? exact : fallback;
-            target.put(row.getMessageKey(), row.getText());
+        return new ApplicationTexts(rows, locale);
+    }
+
+    private ApplicationTexts resolveKeys(Collection<String> candidateKeys) {
+        List<String> keys = candidateKeys.stream()
+                .filter(StringUtils::hasText)
+                .distinct()
+                .toList();
+        if (keys.isEmpty()) {
+            return ApplicationTexts.empty();
         }
-        fallback.putAll(exact);
-        return fallback;
+        String locale = LocaleContext.get();
+        Long tenantId = currentTenant();
+        List<SysI18nText> rows = i18nTextMapper.selectList(new LambdaQueryWrapper<SysI18nText>()
+                .in(SysI18nText::getMessageKey, keys)
+                .in(SysI18nText::getLocale, locale, DEFAULT_LOCALE)
+                .in(SysI18nText::getTenantId, 0L, tenantId)
+                .eq(SysI18nText::getStatus, STATUS_ACTIVE)
+                .orderByAsc(SysI18nText::getTenantId));
+        return new ApplicationTexts(rows, locale);
     }
 
     private ApplicationMemberVO toMemberVO(BizApplicationMember member,
-                                            Map<Long, UserIdentityVO> identities) {
+                                            KeyedList<Long, UserIdentityVO> identities) {
         ApplicationMemberVO vo = new ApplicationMemberVO();
         vo.setId(member.getId());
         vo.setApplicationId(member.getApplicationId());
@@ -477,15 +603,15 @@ public class ApplicationServiceImpl implements ApplicationService {
         return vo;
     }
 
-    private Map<Long, UserIdentityVO> identities(Collection<Long> userIds) {
+    private KeyedList<Long, UserIdentityVO> identities(Collection<Long> userIds) {
         List<Long> ids = userIds.stream()
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        return ids.isEmpty() ? Map.of() : userSpi.identityMap(ids);
+        return ids.isEmpty() ? KeyedList.empty() : userSpi.identityMap(ids);
     }
 
-    private String displayName(Long userId, Map<Long, UserIdentityVO> identities) {
+    private String displayName(Long userId, KeyedList<Long, UserIdentityVO> identities) {
         if (userId == null) {
             return null;
         }

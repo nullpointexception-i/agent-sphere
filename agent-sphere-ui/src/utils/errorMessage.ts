@@ -7,6 +7,11 @@ import { getIntl } from '@umijs/max';
 export function localizeApiError(body: any, fallback: string): string {
   const namespace = body?.errorNamespace;
   const code = body?.errorCode;
+  // Parameter validation carries the actionable reason in errorMessage; the localized userTip is
+  // only "Check the input parameters" and would hide the real cause.
+  if (code === 'A0100' && body?.errorMessage) {
+    return body.errorMessage;
+  }
   const serverText = body?.userTip || body?.errorMessage || body?.message;
   if (namespace && code) {
     try {
