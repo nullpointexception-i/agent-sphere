@@ -1,4 +1,4 @@
-﻿import { ArrowLeftOutlined, ExportOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ExportOutlined } from '@ant-design/icons';
 import { getLocale, history } from '@umijs/max';
 import { Button, Result, Spin, Typography } from 'antd';
 import { loadMicroApp } from 'qiankun';
@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ApplicationVO } from '@/services/agentSphere/application';
 import { getStoredUser, getToken } from '@/utils/auth';
 import { tw } from '../i18n';
+import { resolveExternalAppUrl } from './externalAppUrl';
 
 interface ExternalAppHostProps {
   app: ApplicationVO;
@@ -22,7 +23,7 @@ function resolvePublicPath(app: ApplicationVO) {
   }
   if (app.entryUrl) {
     try {
-      const path = new URL(app.entryUrl, window.location.origin).pathname;
+      const path = new URL(resolveExternalAppUrl(app.entryUrl)).pathname;
       if (path.endsWith('/')) return path;
       const last = path.split('/').pop() ?? '';
       // Treat `.../index.html` as a file; a trailing segment without a dot is
@@ -112,7 +113,7 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
     try {
       const micro = loadMicroApp({
         name: app.appKey,
-        entry: app.entryUrl,
+        entry: resolveExternalAppUrl(app.entryUrl),
         container,
         props: shellProps(app),
       });
@@ -160,7 +161,13 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
         <Button
           type="link"
           icon={<ExportOutlined />}
-          onClick={() => window.open(app.entryUrl, '_blank', 'noopener')}
+          onClick={() =>
+            window.open(
+              resolveExternalAppUrl(app.entryUrl),
+              '_blank',
+              'noopener',
+            )
+          }
         >
           {t('apps.external.openNewWindow', 'Open in new window')}
         </Button>
@@ -183,7 +190,13 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
             app.entryUrl ? (
               <Button
                 type="primary"
-                onClick={() => window.open(app.entryUrl, '_blank', 'noopener')}
+                onClick={() =>
+                  window.open(
+                    resolveExternalAppUrl(app.entryUrl),
+                    '_blank',
+                    'noopener',
+                  )
+                }
               >
                 {t('apps.external.open', 'Open')}
               </Button>
@@ -212,7 +225,13 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
             app.entryUrl ? (
               <Button
                 type="primary"
-                onClick={() => window.open(app.entryUrl, '_blank', 'noopener')}
+                onClick={() =>
+                  window.open(
+                    resolveExternalAppUrl(app.entryUrl),
+                    '_blank',
+                    'noopener',
+                  )
+                }
               >
                 {t('apps.external.openNewWindow', 'Open in new window')}
               </Button>
@@ -224,7 +243,7 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
         app.entryUrl ? (
           <iframe
             title={app.name || app.appKey}
-            src={app.entryUrl}
+            src={resolveExternalAppUrl(app.entryUrl)}
             style={{ width: '100%', height: 'calc(100vh - 200px)', border: 0 }}
             sandbox="allow-scripts allow-forms allow-popups allow-downloads allow-same-origin"
           />
