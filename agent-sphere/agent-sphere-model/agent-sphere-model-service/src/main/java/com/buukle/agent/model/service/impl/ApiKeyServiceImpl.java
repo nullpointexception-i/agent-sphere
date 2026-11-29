@@ -1,6 +1,8 @@
 package com.buukle.agent.model.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.security.CryptoService;
 import com.buukle.agent.model.domain.AgentApiKey;
@@ -66,13 +68,35 @@ public class ApiKeyServiceImpl extends ServiceImpl<ApiKeyMapper, AgentApiKey> im
 
     @Override
     public String getApiKeyValue(Long id) {
-        AgentApiKey entity = getById(id);
-        if (entity == null) return null;
+        TenantScope previous = TenantScopeHolder.get();
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        boolean widen = current != null && current.selfOnly();
         try {
-            return cryptoService.decrypt(entity.getKeyValue());
-        } catch (Exception e) {
-            // Not encrypted or not decryptable — return as-is for backward compatibility
-            return entity.getKeyValue();
+            // Tenant-owned providers are shared by every tenant user; the key may
+            // have been created by another administrator. Keep the tenant filter,
+            // but drop the created_by self-only restriction for key resolution.
+            if (widen) {
+                TenantScopeHolder.start(new TenantScope(
+                        current.userId(), current.username(), current.currentTenantId(),
+                        current.visibleTenantIds(), false,
+                        current.manageableTenantIds(), current.subtreeVisible()));
+            }
+            AgentApiKey entity = getById(id);
+            if (entity == null) return null;
+            try {
+                return cryptoService.decrypt(entity.getKeyValue());
+            } catch (Exception e) {
+                // Not encrypted or not decryptable — return as-is for backward compatibility
+                return entity.getKeyValue();
+            }
+        } finally {
+            if (widen) {
+                if (previous == null) {
+                    TenantScopeHolder.clear();
+                } else {
+                    TenantScopeHolder.start(previous);
+                }
+            }
         }
     }
 }
