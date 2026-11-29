@@ -64,7 +64,7 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
 
     @Override
     public ModelRouteVO getRoute(Long id) {
-        AgentModelRoute route = getById(id);
+        AgentModelRoute route = loadRouteForRead(id);
         if (route == null || !providerSelectable(route.getProviderId(),
                 OwnerScope.isTenant(route.getOwnerScope()))) {
             throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
@@ -79,7 +79,7 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
     @Override
     @Transactional
     public ModelRouteVO setDefault(Long id) {
-        AgentModelRoute route = getById(id);
+        AgentModelRoute route = loadRouteForRead(id);
         if (route == null || !providerSelectable(route.getProviderId())) {
             throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
         }
@@ -125,6 +125,27 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         return toSelectableVO(baseMapper.selectTenantDefault(tenantId));
     }
 
+    /**
+     * Reads a route for display/runtime use. Tenant-owned routes may have been created by a system
+     * or another admin user, so a normal self-only read misses them; user-owned routes still require
+     * the caller to be the creator.
+     */
+    private AgentModelRoute loadRouteForRead(Long id) {
+        AgentModelRoute route = getById(id);
+        if (route != null) {
+            return route;
+        }
+        AgentModelRoute shared = withTenantShared(() -> getById(id));
+        if (shared == null) {
+            return null;
+        }
+        if (OwnerScope.isTenant(shared.getOwnerScope())) {
+            return shared;
+        }
+        String current = TenantScopeHolder.currentUsername();
+        return current != null && current.equals(shared.getCreatedBy()) ? shared : null;
+    }
+
     private ModelRouteVO toSelectableVO(AgentModelRoute route) {
         if (route == null || !providerSelectable(route.getProviderId(),
                 OwnerScope.isTenant(route.getOwnerScope()))) {
@@ -142,7 +163,7 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
     public ModelRouteVO updateRoute(Long id, CreateRouteDTO dto) {
         assertProviderSelectable(dto.getProviderId());
         validateFallbacks(id, dto);
-        AgentModelRoute existing = getById(id);
+        AgentModelRoute existing = loadRouteForRead(id);
         if (existing == null) {
             throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
         }
