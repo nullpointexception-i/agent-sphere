@@ -32,6 +32,10 @@ export default {
   'applications.field.entryMode': 'Entry mode',
   'applications.field.entryUrl': 'Entry URL',
   'applications.field.activeRule': 'Active rule',
+  'applications.field.activeRuleHint':
+    'Mount path passed to the app as basename; defaults to /apps/{appKey}',
+  'applications.activeRulePattern':
+    'Format: /apps/<lowercase letters, digits or dashes>',
   'applications.field.appVersion': 'App version',
   'applications.field.compatibleAs': 'Compatible AS',
   'applications.field.allowedOrigins': 'Allowed origins',

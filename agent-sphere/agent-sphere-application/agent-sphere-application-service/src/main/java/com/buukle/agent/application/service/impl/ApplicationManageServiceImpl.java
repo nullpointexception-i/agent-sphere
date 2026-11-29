@@ -22,6 +22,7 @@ import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
 import com.buukle.agent.application.service.ApplicationManageService;
 import com.buukle.agent.application.service.validation.SceneConfigValidator;
+import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
@@ -159,8 +160,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                 : "WORKBENCH");
         app.setEntryKey(trimToNull(dto.getEntryKey()));
         app.setEntryUrl(trimToNull(dto.getEntryUrl()));
-        app.setActiveRule(defaultIfBlank(dto.getActiveRule(),
-                external ? "/apps/" + appKey : null));
+        app.setActiveRule(external
+                ? ExternalAppRules.normalizeActiveRule(dto.getActiveRule(), appKey)
+                : trimToNull(dto.getActiveRule()));
         app.setAppVersion(trimToNull(dto.getAppVersion()));
         app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
         app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
@@ -201,9 +203,10 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             if (StringUtils.hasText(dto.getEntryUrl())) {
                 app.setEntryUrl(dto.getEntryUrl().trim());
             }
-            if (StringUtils.hasText(dto.getActiveRule())) {
-                app.setActiveRule(dto.getActiveRule().trim());
-            }
+            app.setActiveRule(ExternalAppRules.normalizeActiveRule(
+                    StringUtils.hasText(dto.getActiveRule())
+                            ? dto.getActiveRule() : app.getActiveRule(),
+                    app.getAppKey()));
             app.setAppVersion(trimToNull(dto.getAppVersion()));
             app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
             app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
@@ -758,4 +761,5 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
     private static String defaultIfBlank(String value, String fallback) {
         return StringUtils.hasText(value) ? value.trim() : fallback;
     }
+
 }

@@ -32,6 +32,16 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
   const external = appType === 'EXTERNAL';
   const t = (id: string) => intl.formatMessage({ id });
 
+  const handleValuesChange = (changed: Record<string, unknown>) => {
+    if (!('appKey' in changed) && !('appType' in changed)) return;
+    if (form.getFieldValue('appType') !== 'EXTERNAL') return;
+    if (form.getFieldValue('activeRule')) return;
+    const key = String(form.getFieldValue('appKey') ?? '').trim();
+    if (!key) return;
+    // Mirror the backend default so the mount path stays in one place.
+    form.setFieldValue('activeRule', `/apps/${key}`);
+  };
+
   useEffect(() => {
     if (!open) return;
     form.resetFields();
@@ -109,7 +119,7 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
       onCancel={onClose}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical">
+      <Form form={form} layout="vertical" onValuesChange={handleValuesChange}>
         <Row gutter={16}>
           <Col span={12}>
             <Form.Item
@@ -235,15 +245,22 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
                   label={t('applications.field.entryUrl')}
                   rules={[{ required: true }]}
                 >
-                  <Input placeholder="http://localhost:8001/apps/insight/" />
+                  <Input placeholder="https://app.example.com/" />
                 </Form.Item>
               </Col>
               <Col span={12}>
                 <Form.Item
                   name="activeRule"
                   label={t('applications.field.activeRule')}
+                  extra={t('applications.field.activeRuleHint')}
+                  rules={[
+                    {
+                      pattern: /^\/apps\/[a-z0-9-]+$/,
+                      message: t('applications.activeRulePattern'),
+                    },
+                  ]}
                 >
-                  <Input placeholder="/apps/insight" />
+                  <Input placeholder="/apps/your-app" />
                 </Form.Item>
               </Col>
               <Col span={12}>

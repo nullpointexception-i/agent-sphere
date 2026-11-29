@@ -17,6 +17,7 @@ import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
 import com.buukle.agent.application.service.ApplicationService;
+import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
 import com.buukle.agent.common.context.TenantContext;
@@ -133,7 +134,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         app.setEntryKey(dto.getEntryKey());
         app.setEntryUrl(trimToNull(dto.getEntryUrl()));
         app.setActiveRule(external
-                ? defaultIfBlank(dto.getActiveRule(), "/apps/" + appKey)
+                ? ExternalAppRules.normalizeActiveRule(dto.getActiveRule(), appKey)
                 : trimToNull(dto.getActiveRule()));
         app.setAppVersion(trimToNull(dto.getAppVersion()));
         app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
@@ -172,7 +173,11 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setEntryUrl(dto.getEntryUrl().trim());
             }
             if (StringUtils.hasText(dto.getActiveRule())) {
-                app.setActiveRule(dto.getActiveRule().trim());
+                app.setActiveRule(ExternalAppRules.normalizeActiveRule(
+                        dto.getActiveRule(), app.getAppKey()));
+            } else if (!StringUtils.hasText(app.getActiveRule())) {
+                app.setActiveRule(ExternalAppRules.normalizeActiveRule(
+                        null, app.getAppKey()));
             }
             if (dto.getAppVersion() != null) {
                 app.setAppVersion(trimToNull(dto.getAppVersion()));

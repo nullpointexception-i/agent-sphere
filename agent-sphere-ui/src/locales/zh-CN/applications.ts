@@ -31,6 +31,9 @@ export default {
   'applications.field.entryMode': '入口模式',
   'applications.field.entryUrl': '入口地址',
   'applications.field.activeRule': '激活路径',
+  'applications.field.activeRuleHint':
+    '子应用的挂载路径，作为 basename 下发；留空时按 /apps/{appKey} 生成',
+  'applications.activeRulePattern': '格式：/apps/小写字母、数字或短横线',
   'applications.field.appVersion': '应用版本',
   'applications.field.compatibleAs': '兼容 AS 版本',
   'applications.field.allowedOrigins': '允许来源',

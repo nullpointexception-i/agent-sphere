@@ -16,11 +16,45 @@ function t(id: string, defaultMessage: string) {
   return tw(id, defaultMessage);
 }
 
+function resolvePublicPath(app: ApplicationVO) {
+  if (app.activeRule) {
+    return app.activeRule.endsWith('/') ? app.activeRule : `${app.activeRule}/`;
+  }
+  if (app.entryUrl) {
+    try {
+      const path = new URL(app.entryUrl, window.location.origin).pathname;
+      if (path.endsWith('/')) return path;
+      const last = path.split('/').pop() ?? '';
+      // Treat `.../index.html` as a file; a trailing segment without a dot is
+      // the mount directory itself.
+      return last.includes('.')
+        ? path.slice(0, path.length - last.length)
+        : `${path}/`;
+    } catch {
+      // Fall through to the appKey convention.
+    }
+  }
+  return `/apps/${app.appKey}/`;
+}
+
+function parseAppConfig(config?: string): Record<string, unknown> {
+  if (!config) return {};
+  try {
+    const parsed = JSON.parse(config);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 function shellProps(app: ApplicationVO) {
   const user = getStoredUser();
   const permissions = new Set(user?.permissions ?? []);
   return {
     basename: app.activeRule || `/apps/${app.appKey}`,
+    publicPath: resolvePublicPath(app),
+    appName: app.name || app.appKey,
+    appConfig: parseAppConfig(app.config),
     getToken: () => getToken() ?? '',
     getUser: () => ({
       id: user?.id ?? 0,
@@ -51,10 +85,11 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
     while (node && node !== document.body) {
       const overflowY = getComputedStyle(node).overflowY;
       if (overflowY === 'auto' || overflowY === 'scroll') {
-        const previous = node.style.overflowY;
-        node.style.overflowY = 'hidden';
+        const target = node;
+        const previous = target.style.overflowY;
+        target.style.overflowY = 'hidden';
         return () => {
-          node.style.overflowY = previous;
+          target.style.overflowY = previous;
         };
       }
       node = node.parentElement;
