@@ -91,13 +91,21 @@ public class TitleService {
                         event -> {
                             if (event instanceof LLMEvent.TextDelta(String text)) content.append(text);
                             else if (event instanceof LLMEvent.Finish f) done.countDown();
+                            else if (event instanceof LLMEvent.Error error) {
+                                log.debug("Title generation failed for session {}: {}",
+                                        sessionId, error.message());
+                                done.countDown();
+                            }
                         },
                         new LlmInteractionMeta()
                                 .setSessionId(sessionId)
                                 .setInteractionType(LlmInteractionType.TITLE_GENERATION));
 
                 try {
-                    done.await();
+                    if (!done.await(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                        log.debug("Title generation timed out for session {}", sessionId);
+                        return "";
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }

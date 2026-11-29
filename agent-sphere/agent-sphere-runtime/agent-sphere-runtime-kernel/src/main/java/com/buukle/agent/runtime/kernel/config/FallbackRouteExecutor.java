@@ -13,9 +13,14 @@ public class FallbackRouteExecutor {
 
     public <T> T execute(List<ModelRouteFullVO> routes, BiFunction<Integer, ModelRouteFullVO, T> fn) {
         Exception lastEx = null;
+        boolean attempted = false;
         for (int i = 0; i < routes.size(); i++) {
             ModelRouteFullVO route = routes.get(i);
-            if (route.getBaseUrl() == null) continue;
+            if (route.getBaseUrl() == null || route.getBaseUrl().isBlank()) {
+                log.warn("Route {} has no provider baseUrl, skip", route.getId());
+                continue;
+            }
+            attempted = true;
             try {
                 return fn.apply(i, route);
             } catch (RouteAttemptException e) {
@@ -32,6 +37,10 @@ public class FallbackRouteExecutor {
                 lastEx = e;
                 log.warn("Route {} failed, trying next", route.getId(), e);
             }
+        }
+        if (!attempted) {
+            throw new RouteAttemptException(
+                    "Model route is not ready: provider baseUrl is missing", null, false);
         }
         if (lastEx instanceof RuntimeException re) throw re;
         throw new RuntimeException("All routes exhausted", lastEx);

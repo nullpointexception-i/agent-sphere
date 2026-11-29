@@ -10,6 +10,7 @@ public enum OrchestrationErrorCode implements ErrorCode {
     SESSION_NOT_FOUND("A0101", "Session not found", "Check the session ID"),
     INSTANCE_NOT_FOUND("A0102", "Agent instance not found", "Check the instance ID"),
     MODEL_ROUTE_NOT_FOUND("A0103", "Model route is not configured", "Configure a model route for this instance"),
+    MODEL_ROUTE_NOT_READY("A0105", "Model route provider is not ready", "Check the provider base URL and active API key"),
     MODEL_ROUTE_NO_API_KEY("A0104", "The provider has no API key configured", "Set the active API key in API key management first");
 
     private final String code;
