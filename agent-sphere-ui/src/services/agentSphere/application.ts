@@ -68,6 +68,25 @@ export interface ApplicationInstanceVO {
   modelName?: string | null;
   providerName?: string | null;
   status?: string | null;
+  systemPrompt?: string | null;
+  capabilitySpecs?: string | null;
+  instanceConfig?: string | null;
+  templateInstanceId?: number | null;
+}
+
+export interface ApplicationInstanceTemplateInput {
+  systemPrompt?: string;
+  capabilitySpecs?: string;
+  instanceConfig?: string;
+  templateInstanceId?: number | null;
+}
+
+export interface ApplicationInstanceRepairItemVO {
+  applicationId: number;
+  sceneId: number;
+  instanceId?: number | null;
+  status: 'REPAIRED' | 'SKIPPED' | 'FAILED' | string;
+  message?: string | null;
 }
 
 export interface ApplicationMemberVO {
@@ -370,6 +389,28 @@ export const applicationManageApi = {
     return request<ApplicationInstanceVO>(
       `${BASE}/application/manage/apps/${appId}/scenes/${sceneId}/instance`,
       { method: 'PUT', data: { instanceId } },
+    );
+  },
+  saveSceneInstanceTemplate(
+    appId: number,
+    sceneId: number,
+    data: ApplicationInstanceTemplateInput,
+  ) {
+    return request<ApplicationInstanceVO>(
+      `${BASE}/application/manage/apps/${appId}/scenes/${sceneId}/instance/template`,
+      { method: 'PUT', data },
+    );
+  },
+  repairSceneInstance(appId: number, sceneId: number) {
+    return request<ApplicationInstanceRepairItemVO>(
+      `${BASE}/application/manage/apps/${appId}/scenes/${sceneId}/instance/repair`,
+      { method: 'POST' },
+    );
+  },
+  repairInstances(dryRun = true) {
+    return request<ApplicationInstanceRepairItemVO[]>(
+      `${BASE}/application/manage/instances/repair`,
+      { method: 'POST', params: { dryRun } },
     );
   },
 };

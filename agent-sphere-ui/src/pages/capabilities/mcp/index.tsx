@@ -966,6 +966,20 @@ export default function McpList() {
             <Input.TextArea rows={2} maxLength={255} />
           </Form.Item>
           <Form.Item
+            name="capabilityKey"
+            label={intl.formatMessage({
+              id: 'pages.capabilities.mcp.capabilityKey',
+              defaultMessage: 'Capability key',
+            })}
+            extra={intl.formatMessage({
+              id: 'pages.capabilities.mcp.capabilityKeyHint',
+              defaultMessage:
+                'Stable logical key used by application templates, e.g. insight',
+            })}
+          >
+            <Input maxLength={64} placeholder="insight" />
+          </Form.Item>
+          <Form.Item
             name="serverUrl"
             label={labelWithRule(
               intl.formatMessage({ id: 'pages.capabilities.serverUrl' }),

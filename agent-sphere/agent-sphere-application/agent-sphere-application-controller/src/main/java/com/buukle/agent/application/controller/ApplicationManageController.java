@@ -227,7 +227,8 @@ public class ApplicationManageController extends BaseController {
             return ok(current);
         }
         return ok(new ApplicationInstanceVO(null, appId, sceneId, null, null,
-                null, null, null, null, null, null, "UNBOUND"));
+                null, null, null, null, null, null, "UNBOUND",
+                null, null, null, null));
     }
 
     @PutMapping("/apps/{appId}/scenes/{sceneId}/instance")

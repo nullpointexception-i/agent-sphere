@@ -1,4 +1,5 @@
-﻿import { useIntl } from '@umijs/max';
+﻿import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { useIntl } from '@umijs/max';
 import {
   Alert,
   App,
@@ -17,7 +18,6 @@ import {
   Switch,
   Table,
   Tag,
-  Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
 import {
@@ -47,6 +47,12 @@ interface Props {
   open: boolean;
   app: ApplicationVO | null;
   onClose: () => void;
+}
+
+interface CapabilityRow {
+  type?: string;
+  key?: string;
+  id?: number;
 }
 
 export function SceneDrawer({ open, app, onClose }: Props) {
@@ -301,6 +307,10 @@ function SceneFormModal({
   const [instanceLoading, setInstanceLoading] = useState(false);
   const [bindValue, setBindValue] = useState<number | undefined>(undefined);
   const [binding, setBinding] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [repairing, setRepairing] = useState(false);
+  const [templateForm] = Form.useForm();
   const canBindInstance = useCan(PERM.applicationUpdate);
   const sceneType = Form.useWatch('sceneType', form);
   const canValidate = useCan(PERM.applicationSceneValidate);
@@ -329,6 +339,26 @@ function SceneFormModal({
       .catch(() => setInstances([]));
   }, [open, scene?.id, form]);
 
+  const loadSceneInstance = async () => {
+    if (!scene?.id) {
+      setSceneInstance(null);
+      return;
+    }
+    setInstanceLoading(true);
+    try {
+      const item = await applicationManageApi.sceneInstance(
+        scene.applicationId,
+        scene.id,
+      );
+      setSceneInstance(item);
+      setBindValue(item?.instanceId);
+    } catch {
+      setSceneInstance(null);
+    } finally {
+      setInstanceLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     const applicationId = scene?.applicationId ?? appId;
@@ -338,19 +368,7 @@ function SceneFormModal({
         .then((app) => setAppVisibility(app?.visibility ?? 'TENANT'))
         .catch(() => setAppVisibility('TENANT'));
     }
-    if (!scene?.id) {
-      setSceneInstance(null);
-      return;
-    }
-    setInstanceLoading(true);
-    applicationManageApi
-      .sceneInstance(scene.applicationId, scene.id)
-      .then((item) => {
-        setSceneInstance(item);
-        setBindValue(item?.instanceId);
-      })
-      .catch(() => setSceneInstance(null))
-      .finally(() => setInstanceLoading(false));
+    void loadSceneInstance();
   }, [open, scene?.id, appId]);
 
   const buildConfig = (values: any) => {
@@ -479,6 +497,112 @@ function SceneFormModal({
     setAdvanced(next);
   };
 
+  const parseCapabilityRows = (json?: string | null): CapabilityRow[] => {
+    if (!json?.trim()) return [];
+    try {
+      const parsed = JSON.parse(json);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((item) => ({
+        type: String(item?.type ?? '').toLowerCase() || undefined,
+        key: item?.key ? String(item.key) : undefined,
+        id: item?.id ? Number(item.id) : undefined,
+      }));
+    } catch {
+      return [];
+    }
+  };
+
+  const openTemplateEditor = () => {
+    templateForm.setFieldsValue({
+      systemPrompt: sceneInstance?.systemPrompt ?? '',
+      capabilities: parseCapabilityRows(sceneInstance?.capabilitySpecs),
+      instanceConfig: sceneInstance?.instanceConfig ?? '',
+      templateInstanceId: sceneInstance?.templateInstanceId ?? undefined,
+    });
+    setTemplateOpen(true);
+  };
+
+  const saveTemplate = async () => {
+    if (!scene?.id) return;
+    const values = await templateForm.validateFields();
+    const rows = (values.capabilities ?? []) as CapabilityRow[];
+    const specs = rows
+      .filter((row) => row?.type && (row.key || row.id))
+      .map((row) => {
+        const item: Record<string, unknown> = {
+          type: String(row.type).toLowerCase(),
+        };
+        if (row.key) item.key = String(row.key).trim();
+        if (row.id) item.id = Number(row.id);
+        return item;
+      });
+    let instanceConfig = '';
+    if (String(values.instanceConfig ?? '').trim()) {
+      try {
+        const parsed = JSON.parse(String(values.instanceConfig));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          message.error(t('applications.scene.template.instanceConfigInvalid'));
+          return;
+        }
+        instanceConfig = JSON.stringify(parsed);
+      } catch {
+        message.error(t('applications.scene.template.instanceConfigInvalid'));
+        return;
+      }
+    }
+    setTemplateSaving(true);
+    try {
+      await applicationManageApi.saveSceneInstanceTemplate(
+        scene.applicationId,
+        scene.id,
+        {
+          systemPrompt: String(values.systemPrompt ?? ''),
+          capabilitySpecs: specs.length ? JSON.stringify(specs) : '',
+          instanceConfig,
+          templateInstanceId: values.templateInstanceId ?? null,
+        },
+      );
+      message.success(t('applications.scene.template.saved'));
+      setTemplateOpen(false);
+      await loadSceneInstance();
+    } catch (error: any) {
+      message.error(
+        error?.message ?? t('applications.scene.template.saveFailed'),
+      );
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
+
+  const repairInstance = async () => {
+    if (!scene?.id) return;
+    setRepairing(true);
+    try {
+      const result = await applicationManageApi.repairSceneInstance(
+        scene.applicationId,
+        scene.id,
+      );
+      if (result?.status === 'REPAIRED') {
+        message.success(t('applications.scene.template.repaired'));
+        await loadSceneInstance();
+      } else if (result?.status === 'FAILED') {
+        message.error(
+          result?.message || t('applications.scene.template.repairFailed'),
+        );
+      } else {
+        message.warning(
+          result?.message || t('applications.scene.template.repairSkipped'),
+        );
+      }
+    } catch (error: any) {
+      message.error(
+        error?.message ?? t('applications.scene.template.repairFailed'),
+      );
+    } finally {
+      setRepairing(false);
+    }
+  };
+
   const typeChanged = (value: string) => {
     const template = sceneConfigTemplate(value);
     setConfigText(template);
@@ -486,342 +610,475 @@ function SceneFormModal({
   };
 
   return (
-    <Modal
-      open={open}
-      title={t(scene ? 'applications.scene.edit' : 'applications.scene.create')}
-      width={760}
-      okText={t('applications.save')}
-      confirmLoading={saving}
-      onOk={() => void submit()}
-      onCancel={onClose}
-      destroyOnHidden
-      footer={(_, { OkBtn, CancelBtn }) => (
-        <Space>
-          {canValidate ? (
-            <Button onClick={() => void validate()}>
-              {t('applications.scene.validate')}
+    <>
+      <Modal
+        open={open}
+        title={t(
+          scene ? 'applications.scene.edit' : 'applications.scene.create',
+        )}
+        width={760}
+        okText={t('applications.save')}
+        confirmLoading={saving}
+        onOk={() => void submit()}
+        onCancel={onClose}
+        destroyOnHidden
+        footer={(_, { OkBtn, CancelBtn }) => (
+          <Space>
+            {canValidate ? (
+              <Button onClick={() => void validate()}>
+                {t('applications.scene.validate')}
+              </Button>
+            ) : null}
+            <Button
+              onClick={() => {
+                const template = sceneConfigTemplate(sceneType);
+                setConfigText(template);
+                form.setFieldsValue(configToForm(template));
+              }}
+            >
+              {t('applications.scene.generate')}
             </Button>
-          ) : null}
-          <Button
-            onClick={() => {
-              const template = sceneConfigTemplate(sceneType);
-              setConfigText(template);
-              form.setFieldsValue(configToForm(template));
-            }}
-          >
-            {t('applications.scene.generate')}
-          </Button>
-          <CancelBtn />
-          <OkBtn />
-        </Space>
-      )}
-    >
-      <Form form={form} layout="vertical">
-        <Row gutter={16}>
-          <Col span={12}>
-            <Form.Item
-              name="sceneKey"
-              label={t('applications.scene.key')}
-              rules={[
-                { required: true },
-                {
-                  pattern: /^[a-z][a-z0-9-]{0,63}$/,
-                  message: '^[a-z][a-z0-9-]{0,63}$',
-                },
-              ]}
-            >
-              <Input disabled={Boolean(scene)} />
-            </Form.Item>
-          </Col>
-          <Col span={12}>
-            <Form.Item name="name" label={t('applications.scene.name')}>
-              <Input />
-            </Form.Item>
-          </Col>
-          <Col span={12}>
-            <Form.Item
-              name="sceneType"
-              label={t('applications.scene.type')}
-              rules={[{ required: true }]}
-            >
-              <Select
-                options={SCENE_TYPE_OPTIONS.map((item) => ({
-                  value: item.value,
-                  label: t(item.labelKey),
-                }))}
-                onChange={typeChanged}
-              />
-            </Form.Item>
-          </Col>
-          <Col span={6}>
-            <Form.Item name="sortOrder" label={t('applications.scene.sort')}>
-              <InputNumber min={1} max={9999} style={{ width: '100%' }} />
-            </Form.Item>
-          </Col>
-          <Col span={6}>
-            <Form.Item name="status" label={t('applications.scene.status')}>
-              <Select
-                options={[
+            <CancelBtn />
+            <OkBtn />
+          </Space>
+        )}
+      >
+        <Form form={form} layout="vertical">
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item
+                name="sceneKey"
+                label={t('applications.scene.key')}
+                rules={[
+                  { required: true },
                   {
-                    value: APPLICATION_STATUS.ACTIVE,
-                    label: t('applications.status.active'),
-                  },
-                  {
-                    value: APPLICATION_STATUS.DISABLED,
-                    label: t('applications.status.disabled'),
+                    pattern: /^[a-z][a-z0-9-]{0,63}$/,
+                    message: '^[a-z][a-z0-9-]{0,63}$',
                   },
                 ]}
+              >
+                <Input disabled={Boolean(scene)} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="name" label={t('applications.scene.name')}>
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="sceneType"
+                label={t('applications.scene.type')}
+                rules={[{ required: true }]}
+              >
+                <Select
+                  options={SCENE_TYPE_OPTIONS.map((item) => ({
+                    value: item.value,
+                    label: t(item.labelKey),
+                  }))}
+                  onChange={typeChanged}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="sortOrder" label={t('applications.scene.sort')}>
+                <InputNumber min={1} max={9999} style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="status" label={t('applications.scene.status')}>
+                <Select
+                  options={[
+                    {
+                      value: APPLICATION_STATUS.ACTIVE,
+                      label: t('applications.status.active'),
+                    },
+                    {
+                      value: APPLICATION_STATUS.DISABLED,
+                      label: t('applications.status.disabled'),
+                    },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={24}>
+              <Form.Item name="remark" label={t('applications.field.remark')}>
+                <Input.TextArea rows={2} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Space style={{ marginBottom: 12 }}>
+            <Switch checked={advanced} onChange={toggleAdvanced} />
+            <span>
+              {advanced
+                ? t('applications.scene.jsonMode')
+                : t('applications.scene.formMode')}
+            </span>
+          </Space>
+
+          {advanced ? (
+            <Form.Item label={t('applications.scene.config')}>
+              <Input.TextArea
+                rows={12}
+                value={configText}
+                onChange={(event) => setConfigText(event.target.value)}
               />
             </Form.Item>
-          </Col>
-          <Col span={24}>
-            <Form.Item name="remark" label={t('applications.field.remark')}>
-              <Input.TextArea rows={2} />
-            </Form.Item>
-          </Col>
-        </Row>
-
-        <Space style={{ marginBottom: 12 }}>
-          <Switch checked={advanced} onChange={toggleAdvanced} />
-          <span>
-            {advanced
-              ? t('applications.scene.jsonMode')
-              : t('applications.scene.formMode')}
-          </span>
-        </Space>
-
-        {advanced ? (
-          <Form.Item label={t('applications.scene.config')}>
-            <Input.TextArea
-              rows={12}
-              value={configText}
-              onChange={(event) => setConfigText(event.target.value)}
-            />
-          </Form.Item>
-        ) : (
-          <>
-            {sceneType === APPLICATION_SCENE_TYPE.CHAT ? (
-              <Row gutter={16}>
-                <Col span={24}>
-                  <Alert
-                    type="info"
-                    showIcon
-                    style={{ marginBottom: 12 }}
-                    title={t('applications.scene.chatHint')}
-                  />
-                  {scene?.id ? (
-                    <Descriptions
-                      size="small"
-                      bordered
-                      column={2}
-                      style={{ marginBottom: 12 }}
-                    >
-                      <Descriptions.Item
-                        label={t('applications.scene.instance')}
-                        span={2}
-                      >
-                        {instanceLoading
-                          ? '...'
-                          : sceneInstance
-                            ? `${sceneInstance.instanceName ?? ''} (#${sceneInstance.instanceId})`
-                            : '-'}
-                      </Descriptions.Item>
-                      <Descriptions.Item
-                        label={t('applications.scene.instanceScope')}
-                      >
-                        {sceneInstance
-                          ? t(
-                              `applications.scene.instanceScope.${String(sceneInstance.ownerScope).toLowerCase()}`,
-                            )
-                          : '-'}
-                      </Descriptions.Item>
-                      <Descriptions.Item
-                        label={t('applications.scene.instanceRoute')}
-                      >
-                        {sceneInstance?.modelName
-                          ? `${sceneInstance.providerName ?? ''} / ${sceneInstance.modelName}`
-                          : '-'}
-                      </Descriptions.Item>
-                      {canBindInstance ? (
-                        <Descriptions.Item
-                          label={t('applications.scene.instanceBind')}
-                          span={2}
-                        >
-                          <Space>
-                            <Select
-                              showSearch
-                              optionFilterProp="label"
-                              style={{ width: 320 }}
-                              value={bindValue}
-                              onChange={setBindValue}
-                              options={eligibleInstances.map((item) => ({
-                                value: item.id,
-                                label: `${item.name ?? item.id} (#${item.id})`,
-                              }))}
-                            />
-                            <Button
-                              loading={binding}
-                              disabled={
-                                !bindValue ||
-                                bindValue === sceneInstance?.instanceId
-                              }
-                              onClick={() => void bindInstance()}
-                            >
-                              {t('applications.scene.instanceBindAction')}
-                            </Button>
-                          </Space>
-                        </Descriptions.Item>
-                      ) : null}
-                    </Descriptions>
-                  ) : (
+          ) : (
+            <>
+              {sceneType === APPLICATION_SCENE_TYPE.CHAT ? (
+                <Row gutter={16}>
+                  <Col span={24}>
                     <Alert
                       type="info"
                       showIcon
                       style={{ marginBottom: 12 }}
-                      title={t('applications.scene.instanceAutoCreate')}
+                      title={t('applications.scene.chatHint')}
                     />
-                  )}
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="welcomeKey"
-                    label={t('applications.scene.welcomeKey')}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-              </Row>
-            ) : null}
-            {sceneType === APPLICATION_SCENE_TYPE.PAGE ? (
+                    {scene?.id ? (
+                      <Descriptions
+                        size="small"
+                        bordered
+                        column={2}
+                        style={{ marginBottom: 12 }}
+                      >
+                        <Descriptions.Item
+                          label={t('applications.scene.instance')}
+                          span={2}
+                        >
+                          {instanceLoading
+                            ? '...'
+                            : sceneInstance
+                              ? `${sceneInstance.instanceName ?? ''} (#${sceneInstance.instanceId})`
+                              : '-'}
+                        </Descriptions.Item>
+                        <Descriptions.Item
+                          label={t('applications.scene.instanceScope')}
+                        >
+                          {sceneInstance
+                            ? t(
+                                `applications.scene.instanceScope.${String(sceneInstance.ownerScope).toLowerCase()}`,
+                              )
+                            : '-'}
+                        </Descriptions.Item>
+                        <Descriptions.Item
+                          label={t('applications.scene.instanceRoute')}
+                        >
+                          {sceneInstance?.modelName
+                            ? `${sceneInstance.providerName ?? ''} / ${sceneInstance.modelName}`
+                            : '-'}
+                        </Descriptions.Item>
+                        {canBindInstance ? (
+                          <Descriptions.Item
+                            label={t('applications.scene.instanceBind')}
+                            span={2}
+                          >
+                            <Space>
+                              <Select
+                                showSearch
+                                optionFilterProp="label"
+                                style={{ width: 320 }}
+                                value={bindValue}
+                                onChange={setBindValue}
+                                options={eligibleInstances.map((item) => ({
+                                  value: item.id,
+                                  label: `${item.name ?? item.id} (#${item.id})`,
+                                }))}
+                              />
+                              <Button
+                                loading={binding}
+                                disabled={
+                                  !bindValue ||
+                                  bindValue === sceneInstance?.instanceId
+                                }
+                                onClick={() => void bindInstance()}
+                              >
+                                {t('applications.scene.instanceBindAction')}
+                              </Button>
+                            </Space>
+                          </Descriptions.Item>
+                        ) : null}
+                        {canBindInstance ? (
+                          <Descriptions.Item
+                            label={t('applications.scene.template.title')}
+                            span={2}
+                          >
+                            <Space>
+                              <Button onClick={openTemplateEditor}>
+                                {t('applications.scene.template.edit')}
+                              </Button>
+                              <Button
+                                loading={repairing}
+                                onClick={() => void repairInstance()}
+                              >
+                                {t('applications.scene.template.repair')}
+                              </Button>
+                            </Space>
+                          </Descriptions.Item>
+                        ) : null}
+                      </Descriptions>
+                    ) : (
+                      <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        title={t('applications.scene.instanceAutoCreate')}
+                      />
+                    )}
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item
+                      name="welcomeKey"
+                      label={t('applications.scene.welcomeKey')}
+                    >
+                      <Input />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              ) : null}
+              {sceneType === APPLICATION_SCENE_TYPE.PAGE ? (
+                <Form.Item
+                  name="schemaText"
+                  label={t('applications.scene.pageSchema')}
+                  rules={[{ required: true }]}
+                >
+                  <Input.TextArea rows={8} />
+                </Form.Item>
+              ) : null}
+              {sceneType === APPLICATION_SCENE_TYPE.PERIODIC ? (
+                <Row gutter={16}>
+                  <Col span={8}>
+                    <Form.Item
+                      name="enabled"
+                      label={t('applications.scene.enabled')}
+                      valuePropName="checked"
+                    >
+                      <Switch />
+                    </Form.Item>
+                  </Col>
+                  <Col span={8}>
+                    <Form.Item
+                      name="cron"
+                      label={t('applications.scene.cron')}
+                      rules={[{ required: true }]}
+                    >
+                      <Input />
+                    </Form.Item>
+                  </Col>
+                  <Col span={8}>
+                    <Form.Item
+                      name="timezone"
+                      label={t('applications.scene.timezone')}
+                    >
+                      <Input />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item
+                      name="runAsUserId"
+                      label={t('applications.scene.runAsUserId')}
+                      rules={[{ required: true }]}
+                    >
+                      <InputNumber min={1} style={{ width: '100%' }} />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item
+                      name="runMode"
+                      label={t('applications.scene.runMode')}
+                    >
+                      <Select
+                        options={RUN_MODE_OPTIONS.map((item) => ({
+                          value: item.value,
+                          label: t(item.labelKey),
+                        }))}
+                      />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              ) : null}
+              {sceneType === APPLICATION_SCENE_TYPE.QA ? (
+                <Alert
+                  type="info"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  title={t('applications.scene.qaHint')}
+                />
+              ) : null}
+              {sceneType === APPLICATION_SCENE_TYPE.ACTION ? (
+                <Alert
+                  type="info"
+                  showIcon
+                  style={{ marginBottom: 12 }}
+                  title={t('applications.scene.actionHint')}
+                />
+              ) : null}
+              {sceneType !== APPLICATION_SCENE_TYPE.CHAT ? (
+                <Row gutter={16}>
+                  <Col span={12}>
+                    <Form.Item
+                      name="welcomeKey"
+                      label={t('applications.scene.welcomeKey')}
+                    >
+                      <Input />
+                    </Form.Item>
+                  </Col>
+                  <Col span={12}>
+                    <Form.Item
+                      name="contextScopes"
+                      label={t('applications.scene.contextScopes')}
+                    >
+                      <Select mode="tags" />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              ) : null}
               <Form.Item
-                name="schemaText"
-                label={t('applications.scene.pageSchema')}
-                rules={[{ required: true }]}
+                name="suggestionKeys"
+                label={t('applications.scene.suggestionKeys')}
               >
-                <Input.TextArea rows={8} />
+                <Select mode="tags" />
               </Form.Item>
-            ) : null}
-            {sceneType === APPLICATION_SCENE_TYPE.PERIODIC ? (
-              <Row gutter={16}>
-                <Col span={8}>
-                  <Form.Item
-                    name="enabled"
-                    label={t('applications.scene.enabled')}
-                    valuePropName="checked"
-                  >
-                    <Switch />
-                  </Form.Item>
-                </Col>
-                <Col span={8}>
-                  <Form.Item
-                    name="cron"
-                    label={t('applications.scene.cron')}
-                    rules={[{ required: true }]}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-                <Col span={8}>
-                  <Form.Item
-                    name="timezone"
-                    label={t('applications.scene.timezone')}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="runAsUserId"
-                    label={t('applications.scene.runAsUserId')}
-                    rules={[{ required: true }]}
-                  >
-                    <InputNumber min={1} style={{ width: '100%' }} />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="runMode"
-                    label={t('applications.scene.runMode')}
-                  >
-                    <Select
-                      options={RUN_MODE_OPTIONS.map((item) => ({
-                        value: item.value,
-                        label: t(item.labelKey),
-                      }))}
-                    />
-                  </Form.Item>
-                </Col>
-              </Row>
-            ) : null}
-            {sceneType === APPLICATION_SCENE_TYPE.QA ? (
-              <Alert
-                type="info"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title={t('applications.scene.qaHint')}
-              />
-            ) : null}
-            {sceneType === APPLICATION_SCENE_TYPE.ACTION ? (
-              <Alert
-                type="info"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title={t('applications.scene.actionHint')}
-              />
-            ) : null}
-            {sceneType !== APPLICATION_SCENE_TYPE.CHAT ? (
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Form.Item
-                    name="welcomeKey"
-                    label={t('applications.scene.welcomeKey')}
-                  >
-                    <Input />
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item
-                    name="contextScopes"
-                    label={t('applications.scene.contextScopes')}
-                  >
-                    <Select mode="tags" />
-                  </Form.Item>
-                </Col>
-              </Row>
-            ) : null}
-            <Form.Item
-              name="suggestionKeys"
-              label={t('applications.scene.suggestionKeys')}
-            >
-              <Select mode="tags" />
-            </Form.Item>
-          </>
-        )}
+            </>
+          )}
 
-        {validation ? (
-          <Space
-            orientation="vertical"
-            style={{ width: '100%', marginTop: 12 }}
+          {validation ? (
+            <Space
+              orientation="vertical"
+              style={{ width: '100%', marginTop: 12 }}
+            >
+              <Alert
+                type={validation.valid ? 'success' : 'error'}
+                showIcon
+                title={
+                  validation.valid
+                    ? t('applications.scene.valid')
+                    : t('applications.scene.invalid')
+                }
+                description={[
+                  ...validation.errors,
+                  ...validation.warnings,
+                ].join('; ')}
+              />
+              <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+                {JSON.stringify(validation.resolved, null, 2)}
+              </pre>
+            </Space>
+          ) : null}
+        </Form>
+      </Modal>
+      <Modal
+        open={templateOpen}
+        title={t('applications.scene.template.title')}
+        width={720}
+        okText={t('applications.save')}
+        confirmLoading={templateSaving}
+        onOk={() => void saveTemplate()}
+        onCancel={() => setTemplateOpen(false)}
+        destroyOnHidden
+      >
+        <Form form={templateForm} layout="vertical">
+          <Form.Item
+            name="systemPrompt"
+            label={t('applications.scene.template.systemPrompt')}
+            extra={t('applications.scene.template.systemPromptHint')}
           >
-            <Alert
-              type={validation.valid ? 'success' : 'error'}
-              showIcon
-              title={
-                validation.valid
-                  ? t('applications.scene.valid')
-                  : t('applications.scene.invalid')
-              }
-              description={[...validation.errors, ...validation.warnings].join(
-                '; ',
+            <Input.TextArea rows={6} maxLength={20000} />
+          </Form.Item>
+          <Form.Item
+            label={t('applications.scene.template.capabilities')}
+            extra={t('applications.scene.template.capabilitiesHint')}
+          >
+            <Form.List name="capabilities">
+              {(fields, { add, remove }) => (
+                <>
+                  {fields.map(({ key, name, ...restField }) => (
+                    <Row gutter={8} key={key} align="top">
+                      <Col span={6}>
+                        <Form.Item
+                          {...restField}
+                          name={[name, 'type']}
+                          rules={[{ required: true }]}
+                          style={{ marginBottom: 8 }}
+                        >
+                          <Select
+                            options={[
+                              { value: 'mcp', label: 'mcp' },
+                              { value: 'mcp_hub', label: 'mcp_hub' },
+                              { value: 'builtin', label: 'builtin' },
+                              { value: 'cli', label: 'cli' },
+                              { value: 'skill', label: 'skill' },
+                            ]}
+                          />
+                        </Form.Item>
+                      </Col>
+                      <Col span={9}>
+                        <Form.Item
+                          {...restField}
+                          name={[name, 'key']}
+                          style={{ marginBottom: 8 }}
+                        >
+                          <Input
+                            maxLength={64}
+                            placeholder={t('applications.mcp.keyPlaceholder')}
+                          />
+                        </Form.Item>
+                      </Col>
+                      <Col span={7}>
+                        <Form.Item
+                          {...restField}
+                          name={[name, 'id']}
+                          style={{ marginBottom: 8 }}
+                        >
+                          <InputNumber
+                            min={1}
+                            style={{ width: '100%' }}
+                            placeholder={t(
+                              'applications.scene.template.idPlaceholder',
+                            )}
+                          />
+                        </Form.Item>
+                      </Col>
+                      <Col span={2}>
+                        <Button
+                          danger
+                          type="text"
+                          icon={<DeleteOutlined />}
+                          onClick={() => remove(name)}
+                        />
+                      </Col>
+                    </Row>
+                  ))}
+                  <Button
+                    type="dashed"
+                    block
+                    icon={<PlusOutlined />}
+                    onClick={() => add({ type: 'mcp' })}
+                  >
+                    {t('applications.scene.template.addCapability')}
+                  </Button>
+                </>
               )}
-            />
-            <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
-              {JSON.stringify(validation.resolved, null, 2)}
-            </pre>
-          </Space>
-        ) : null}
-      </Form>
-    </Modal>
+            </Form.List>
+          </Form.Item>
+          <Form.Item
+            name="instanceConfig"
+            label={t('applications.scene.template.instanceConfig')}
+            extra={t('applications.scene.template.instanceConfigHint')}
+          >
+            <Input.TextArea rows={3} placeholder="{}" />
+          </Form.Item>
+          <Form.Item
+            name="templateInstanceId"
+            label={t('applications.scene.template.templateInstanceId')}
+            extra={t('applications.scene.template.templateInstanceIdHint')}
+          >
+            <InputNumber min={1} style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
   );
 }
 

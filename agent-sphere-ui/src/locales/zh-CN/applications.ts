@@ -151,4 +151,35 @@ export default {
   'applications.scene.instanceBindFailed': '实例改绑失败',
   'applications.scene.instanceAutoCreate':
     '保存场景后，系统会按应用可见性自动创建实例',
+  'applications.mcp.title': 'MCP 服务',
+  'applications.mcp.hint': '应用级 MCP 服务定义；场景实例模板可按逻辑键引用',
+  'applications.mcp.add': '添加 MCP 服务',
+  'applications.mcp.keyPlaceholder': '逻辑键，如 insight',
+  'applications.mcp.incomplete': 'MCP 服务的键和地址不能为空',
+  'applications.mcp.duplicateKey': 'MCP 服务键不能重复',
+  'applications.mcp.authConfigInvalid': 'authConfig 必须是 JSON 对象',
+  'applications.scene.template.title': '实例模板',
+  'applications.scene.template.edit': '编辑模板',
+  'applications.scene.template.repair': '修复实例',
+  'applications.scene.template.saved': '实例模板已保存',
+  'applications.scene.template.saveFailed': '实例模板保存失败',
+  'applications.scene.template.repaired': '实例已修复',
+  'applications.scene.template.repairFailed': '实例修复失败',
+  'applications.scene.template.repairSkipped': '实例未修复',
+  'applications.scene.template.systemPrompt': '系统提示词',
+  'applications.scene.template.systemPromptHint':
+    '写入实例的系统提示词，留空表示清空',
+  'applications.scene.template.capabilities': '能力配置',
+  'applications.scene.template.capabilitiesHint':
+    '按类型和键（或数字 ID）绑定能力',
+  'applications.scene.template.addCapability': '添加能力',
+  'applications.scene.template.idPlaceholder': '数字 ID',
+  'applications.scene.template.instanceConfig': '实例参数（JSON）',
+  'applications.scene.template.instanceConfigHint':
+    '采样/请求参数，留空表示清空',
+  'applications.scene.template.instanceConfigInvalid':
+    '实例参数必须是 JSON 对象',
+  'applications.scene.template.templateInstanceId': '模板实例 ID',
+  'applications.scene.template.templateInstanceIdHint':
+    '可选；从已有实例复制提示词和能力',
 };

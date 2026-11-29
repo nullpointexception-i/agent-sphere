@@ -157,4 +157,36 @@ export default {
   'applications.scene.instanceBindFailed': 'Unable to rebind instance',
   'applications.scene.instanceAutoCreate':
     'The instance is created automatically from the application visibility after saving',
+  'applications.mcp.title': 'MCP services',
+  'applications.mcp.hint':
+    'Application-level MCP definitions; scene instance templates reference them by key',
+  'applications.mcp.add': 'Add MCP service',
+  'applications.mcp.keyPlaceholder': 'Logical key, e.g. insight',
+  'applications.mcp.incomplete': 'MCP key and server URL are required',
+  'applications.mcp.duplicateKey': 'MCP keys must be unique',
+  'applications.mcp.authConfigInvalid': 'authConfig must be a JSON object',
+  'applications.scene.template.title': 'Instance template',
+  'applications.scene.template.edit': 'Edit template',
+  'applications.scene.template.repair': 'Repair instance',
+  'applications.scene.template.saved': 'Instance template saved',
+  'applications.scene.template.saveFailed': 'Unable to save instance template',
+  'applications.scene.template.repaired': 'Instance repaired',
+  'applications.scene.template.repairFailed': 'Unable to repair instance',
+  'applications.scene.template.repairSkipped': 'Instance not repaired',
+  'applications.scene.template.systemPrompt': 'System prompt',
+  'applications.scene.template.systemPromptHint':
+    'Written into the agent instance; empty clears it',
+  'applications.scene.template.capabilities': 'Capabilities',
+  'applications.scene.template.capabilitiesHint':
+    'Bind by type plus key (or numeric id)',
+  'applications.scene.template.addCapability': 'Add capability',
+  'applications.scene.template.idPlaceholder': 'Numeric id',
+  'applications.scene.template.instanceConfig': 'Instance config (JSON)',
+  'applications.scene.template.instanceConfigHint':
+    'Sampling/request parameters; empty clears them',
+  'applications.scene.template.instanceConfigInvalid':
+    'Instance config must be a JSON object',
+  'applications.scene.template.templateInstanceId': 'Template instance id',
+  'applications.scene.template.templateInstanceIdHint':
+    'Optional; copy prompt and capabilities from an existing instance',
 };

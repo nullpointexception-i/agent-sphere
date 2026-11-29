@@ -430,7 +430,11 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
         String type = normalizeType(spec.type());
         if (InstanceCapabilityEnum.CAPABILITY_TYPE_MCP.equals(type)) {
             McpVO mcp = ensureApplicationMcp(app, spec.key());
-            return mcp == null ? null : mcp.getId();
+            if (mcp == null) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID,
+                        "application MCP service is not configured: " + spec.key());
+            }
+            return mcp.getId();
         }
         return null;
     }
@@ -608,7 +612,11 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
                 instance == null ? null : instance.getModelRouteId(),
                 route == null ? null : route.getModelName(),
                 route == null ? null : route.getProviderName(),
-                binding.getStatus());
+                binding.getStatus(),
+                binding.getSystemPrompt(),
+                binding.getCapabilitySpecs(),
+                binding.getInstanceConfig(),
+                binding.getTemplateInstanceId());
     }
 
     private BizApplication requireApplication(Long applicationId) {

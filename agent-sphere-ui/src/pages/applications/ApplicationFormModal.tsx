@@ -1,5 +1,16 @@
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
-import { App, Col, Form, Input, InputNumber, Modal, Row, Select } from 'antd';
+import {
+  App,
+  Button,
+  Col,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Select,
+} from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PERM } from '@/constants/permissions';
 import { useCan } from '@/hooks/usePermission';
@@ -36,6 +47,41 @@ function parseConfig(config?: string): Record<string, unknown> {
   }
 }
 
+const DEFAULT_MCP_AUTH = '{"mode":"AS_USER"}';
+
+interface McpRow {
+  key?: string;
+  serverUrl?: string;
+  serverType?: string;
+  description?: string;
+  authConfig?: string;
+}
+
+function toMcpRows(config: Record<string, unknown>): McpRow[] {
+  const mcp = config.mcp;
+  if (!mcp || typeof mcp !== 'object' || Array.isArray(mcp)) return [];
+  return Object.entries(mcp as Record<string, unknown>).map(([key, value]) => {
+    const item =
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    const auth = item.authConfig;
+    return {
+      key,
+      serverUrl: typeof item.serverUrl === 'string' ? item.serverUrl : '',
+      serverType:
+        typeof item.serverType === 'string' ? item.serverType : 'http',
+      description: typeof item.description === 'string' ? item.description : '',
+      authConfig:
+        typeof auth === 'string'
+          ? auth
+          : auth && typeof auth === 'object'
+            ? JSON.stringify(auth, null, 2)
+            : DEFAULT_MCP_AUTH,
+    };
+  });
+}
+
 export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
   const intl = useIntl();
   const { message } = App.useApp();
@@ -68,9 +114,15 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
     form.resetFields();
     if (app) {
       const config = parseConfig(app.config);
-      const { sceneId, apiBase, ...extra } = config as {
+      const {
+        sceneId,
+        apiBase,
+        mcp: _mcp,
+        ...extra
+      } = config as {
         sceneId?: number | string;
         apiBase?: string;
+        mcp?: unknown;
         [key: string]: unknown;
       };
       form.setFieldsValue({
@@ -95,6 +147,7 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
         configExtra: Object.keys(extra).length
           ? JSON.stringify(extra, null, 2)
           : '',
+        mcpServers: toMcpRows(config),
       });
     } else {
       form.setFieldsValue({
@@ -106,6 +159,7 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
         configApiBase: '',
         configSceneId: undefined,
         configExtra: '',
+        mcpServers: [],
       });
     }
   }, [app, form, open]);
@@ -194,7 +248,8 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
   const submit = async () => {
     try {
       const values = await form.validateFields();
-      const { configApiBase, configSceneId, configExtra, ...rest } = values;
+      const { configApiBase, configSceneId, configExtra, mcpServers, ...rest } =
+        values;
       let extra: Record<string, unknown> = {};
       if (configExtra?.trim()) {
         const parsed = JSON.parse(configExtra);
@@ -204,7 +259,46 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
         }
         extra = parsed as Record<string, unknown>;
       }
+      const mcp: Record<string, unknown> = {};
+      const seen = new Set<string>();
+      for (const row of (mcpServers ?? []) as McpRow[]) {
+        const key = String(row?.key ?? '').trim();
+        const serverUrl = String(row?.serverUrl ?? '').trim();
+        if (!key && !serverUrl) continue;
+        if (!key || !serverUrl) {
+          message.error(t('applications.mcp.incomplete'));
+          return;
+        }
+        if (seen.has(key)) {
+          message.error(t('applications.mcp.duplicateKey'));
+          return;
+        }
+        seen.add(key);
+        const entry: Record<string, unknown> = {
+          serverUrl,
+          serverType: row.serverType || 'http',
+        };
+        if (row.description?.trim()) entry.description = row.description.trim();
+        if (row.authConfig?.trim()) {
+          try {
+            const auth = JSON.parse(row.authConfig);
+            if (!auth || typeof auth !== 'object' || Array.isArray(auth)) {
+              message.error(t('applications.mcp.authConfigInvalid'));
+              return;
+            }
+            entry.authConfig = auth;
+          } catch {
+            message.error(t('applications.mcp.authConfigInvalid'));
+            return;
+          }
+        }
+        mcp[key] = entry;
+      }
       const config: Record<string, unknown> = { ...extra };
+      delete config.mcp;
+      if (Object.keys(mcp).length) {
+        config.mcp = mcp;
+      }
       if (configApiBase?.trim()) {
         config.apiBase = configApiBase.trim();
       } else {
@@ -472,6 +566,99 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
               </Col>
             </>
           ) : null}
+          <Col span={24}>
+            <Form.Item
+              label={t('applications.mcp.title')}
+              extra={t('applications.mcp.hint')}
+            >
+              <Form.List name="mcpServers">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map(({ key, name, ...restField }) => (
+                      <Row gutter={8} key={key} align="top">
+                        <Col span={5}>
+                          <Form.Item
+                            {...restField}
+                            name={[name, 'key']}
+                            rules={[{ required: true }]}
+                            style={{ marginBottom: 8 }}
+                          >
+                            <Input
+                              maxLength={64}
+                              placeholder={t('applications.mcp.keyPlaceholder')}
+                            />
+                          </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                          <Form.Item
+                            {...restField}
+                            name={[name, 'serverUrl']}
+                            rules={[
+                              { required: true },
+                              {
+                                pattern: /^https?:\/\//i,
+                                message: 'http(s)://',
+                              },
+                            ]}
+                            style={{ marginBottom: 8 }}
+                          >
+                            <Input
+                              maxLength={500}
+                              placeholder="http://host/mcp"
+                            />
+                          </Form.Item>
+                        </Col>
+                        <Col span={4}>
+                          <Form.Item
+                            {...restField}
+                            name={[name, 'serverType']}
+                            style={{ marginBottom: 8 }}
+                          >
+                            <Select
+                              options={[
+                                { value: 'http', label: 'http' },
+                                { value: 'sse', label: 'sse' },
+                              ]}
+                            />
+                          </Form.Item>
+                        </Col>
+                        <Col span={6}>
+                          <Form.Item
+                            {...restField}
+                            name={[name, 'authConfig']}
+                            style={{ marginBottom: 8 }}
+                          >
+                            <Input placeholder={DEFAULT_MCP_AUTH} />
+                          </Form.Item>
+                        </Col>
+                        <Col span={1}>
+                          <Button
+                            danger
+                            type="text"
+                            icon={<DeleteOutlined />}
+                            onClick={() => remove(name)}
+                          />
+                        </Col>
+                      </Row>
+                    ))}
+                    <Button
+                      type="dashed"
+                      block
+                      icon={<PlusOutlined />}
+                      onClick={() =>
+                        add({
+                          serverType: 'http',
+                          authConfig: DEFAULT_MCP_AUTH,
+                        })
+                      }
+                    >
+                      {t('applications.mcp.add')}
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </Form.Item>
+          </Col>
           <Col span={24}>
             <Form.Item
               name="configExtra"
