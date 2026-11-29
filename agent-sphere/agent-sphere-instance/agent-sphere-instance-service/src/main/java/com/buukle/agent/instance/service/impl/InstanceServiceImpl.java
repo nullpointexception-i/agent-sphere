@@ -37,6 +37,9 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstance> implements InstanceService {
+    private static final String INSTANCE_STATUS_ENABLED = "ENABLED";
+    private static final int CANDIDATE_LIMIT = 200;
+
     private final InstanceConverter instanceConverter;
     private final RouteSpi routeSpi;
     private final ApplicationEventPublisher eventPublisher;
@@ -326,6 +329,47 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                 TenantScopeHolder.clear();
             } else {
                 TenantScopeHolder.start(previousScope);
+            }
+        }
+    }
+
+    @Override
+    public List<InstanceVO> listChatInstances(String ownerScope, String ownerUsername) {
+        boolean tenantScope = OwnerScope.isTenant(ownerScope);
+        TenantScope previous = TenantScopeHolder.get();
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        boolean widenSelfOnly = current != null && current.selfOnly()
+                && (tenantScope || (ownerUsername != null && !ownerUsername.isBlank()
+                && !ownerUsername.equals(current.username())));
+        try {
+            if (widenSelfOnly) {
+                TenantScopeHolder.start(new TenantScope(
+                        current.userId(), current.username(), current.currentTenantId(),
+                        current.visibleTenantIds(), false,
+                        current.manageableTenantIds(), current.subtreeVisible()));
+            }
+            return lambdaQuery()
+                    .eq(AgentInstance::getOwnerScope,
+                            tenantScope ? OwnerScope.TENANT : OwnerScope.USER)
+                    .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
+                    .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
+                    .isNotNull(AgentInstance::getModelRouteId)
+                    .eq(!tenantScope && ownerUsername != null && !ownerUsername.isBlank(),
+                            AgentInstance::getCreatedBy, ownerUsername)
+                    .orderByAsc(AgentInstance::getName)
+                    .orderByAsc(AgentInstance::getId)
+                    .last("LIMIT " + CANDIDATE_LIMIT)
+                    .list()
+                    .stream()
+                    .map(instanceConverter::toVO)
+                    .toList();
+        } finally {
+            if (widenSelfOnly) {
+                if (previous == null) {
+                    TenantScopeHolder.clear();
+                } else {
+                    TenantScopeHolder.start(previous);
+                }
             }
         }
     }

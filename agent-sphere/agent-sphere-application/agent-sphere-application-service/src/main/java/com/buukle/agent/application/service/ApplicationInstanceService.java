@@ -1,6 +1,7 @@
 package com.buukle.agent.application.service;
 
 import com.buukle.agent.application.dtvo.ApplicationInstanceEnsureItemVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceCandidateVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceReferenceVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceRepairItemVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceTemplateDTO;
@@ -20,6 +21,9 @@ public interface ApplicationInstanceService {
 
     /** Rebinds a scene to an existing instance after scope validation. */
     ApplicationInstanceVO bind(Long applicationId, Long sceneId, Long instanceId);
+
+    /** Instances eligible for the scene's rebind selector. */
+    List<ApplicationInstanceCandidateVO> candidates(Long applicationId, Long sceneId);
 
     /** Instances referenced by application scenes. */
     List<ApplicationInstanceReferenceVO> references(Collection<Long> instanceIds);

@@ -98,6 +98,16 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
   const appType = Form.useWatch('appType', form);
   const external = appType === 'EXTERNAL';
   const t = (id: string) => intl.formatMessage({ id });
+  // Non-admins may only create private applications; tenant visibility is admin-only.
+  const visibilityOptions = (
+    canManageTenant
+      ? APPLICATION_VISIBILITY_OPTIONS
+      : app?.visibility === 'TENANT'
+        ? APPLICATION_VISIBILITY_OPTIONS
+        : APPLICATION_VISIBILITY_OPTIONS.filter(
+            (item) => item.value === 'PRIVATE',
+          )
+  ).map((item) => ({ value: item.value, label: t(item.labelKey) }));
 
   const handleValuesChange = (changed: Record<string, unknown>) => {
     if (!('appKey' in changed) && !('appType' in changed)) return;
@@ -152,7 +162,7 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
     } else {
       form.setFieldsValue({
         appType: 'CUSTOM',
-        visibility: 'TENANT',
+        visibility: canManageTenant ? 'TENANT' : 'PRIVATE',
         status: 'ACTIVE',
         sortOrder: 100,
         entryMode: 'MICRO',
@@ -162,7 +172,7 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
         mcpServers: [],
       });
     }
-  }, [app, form, open]);
+  }, [app, canManageTenant, form, open]);
 
   useEffect(() => {
     if (!open || !app || app.appType !== 'EXTERNAL') {
@@ -392,13 +402,13 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
             <Form.Item
               name="visibility"
               label={t('applications.field.visibility')}
+              extra={
+                canManageTenant
+                  ? undefined
+                  : t('applications.visibility.privateOnlyHint')
+              }
             >
-              <Select
-                options={APPLICATION_VISIBILITY_OPTIONS.map((item) => ({
-                  value: item.value,
-                  label: t(item.labelKey),
-                }))}
-              />
+              <Select options={visibilityOptions} disabled={!canManageTenant} />
             </Form.Item>
           </Col>
           <Col span={12}>

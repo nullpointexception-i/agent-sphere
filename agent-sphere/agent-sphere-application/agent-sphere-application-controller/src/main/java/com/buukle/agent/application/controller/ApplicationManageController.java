@@ -1,6 +1,7 @@
 package com.buukle.agent.application.controller;
 
 import com.buukle.agent.application.dtvo.AddApplicationMemberDTO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceCandidateVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceEnsureItemVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceReferenceVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceRepairItemVO;
@@ -229,6 +230,13 @@ public class ApplicationManageController extends BaseController {
         return ok(new ApplicationInstanceVO(null, appId, sceneId, null, null,
                 null, null, null, null, null, null, "UNBOUND",
                 null, null, null, null));
+    }
+
+    @GetMapping("/apps/{appId}/scenes/{sceneId}/instance/candidates")
+    @RequirePermission(PermissionCodes.APPLICATION_READ)
+    public ResponseEntity<List<ApplicationInstanceCandidateVO>> sceneInstanceCandidates(
+            @PathVariable Long appId, @PathVariable Long sceneId) {
+        return ok(applicationInstanceService.candidates(appId, sceneId));
     }
 
     @PutMapping("/apps/{appId}/scenes/{sceneId}/instance")

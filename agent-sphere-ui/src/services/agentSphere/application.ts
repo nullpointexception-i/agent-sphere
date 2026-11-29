@@ -74,6 +74,16 @@ export interface ApplicationInstanceVO {
   templateInstanceId?: number | null;
 }
 
+export interface ApplicationInstanceCandidateVO {
+  id: number;
+  name?: string | null;
+  ownerScope: 'TENANT' | 'USER' | string;
+  modelRouteId?: number | null;
+  modelName?: string | null;
+  providerName?: string | null;
+  status?: string | null;
+}
+
 export interface ApplicationInstanceTemplateInput {
   systemPrompt?: string;
   capabilitySpecs?: string;
@@ -382,6 +392,12 @@ export const applicationManageApi = {
   sceneInstance(appId: number, sceneId: number) {
     return request<ApplicationInstanceVO | null>(
       `${BASE}/application/manage/apps/${appId}/scenes/${sceneId}/instance`,
+      { method: 'GET' },
+    );
+  },
+  sceneInstanceCandidates(appId: number, sceneId: number) {
+    return request<ApplicationInstanceCandidateVO[]>(
+      `${BASE}/application/manage/apps/${appId}/scenes/${sceneId}/instance/candidates`,
       { method: 'GET' },
     );
   },

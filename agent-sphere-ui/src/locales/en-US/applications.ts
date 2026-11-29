@@ -68,6 +68,8 @@ export default {
   'applications.type.external': 'External',
   'applications.visibility.tenant': 'Tenant',
   'applications.visibility.private': 'Owner / members only',
+  'applications.visibility.privateOnlyHint':
+    'Only tenant admins can create tenant-visible applications; yours stays personal with your own instance and model route',
   'applications.status.active': 'Active',
   'applications.status.disabled': 'Disabled',
   'applications.entryMode.workbench': 'Workbench',
@@ -155,6 +157,10 @@ export default {
   'applications.scene.instanceBindAction': 'Rebind',
   'applications.scene.instanceBound': 'Instance rebound',
   'applications.scene.instanceBindFailed': 'Unable to rebind instance',
+  'applications.scene.instanceBindPlaceholder': 'Select an instance',
+  'applications.scene.instanceCandidateEmpty': 'No eligible instances',
+  'applications.scene.instanceCurrentMissing':
+    'currently bound, not in the candidate list',
   'applications.scene.instanceAutoCreate':
     'The instance is created automatically from the application visibility after saving',
   'applications.mcp.title': 'MCP services',

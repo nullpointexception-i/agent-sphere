@@ -50,9 +50,16 @@ public interface InstanceSpi {
 
     /** The tenant's current GROUP_ROUTER instance, or null. */
     InstanceVO findCurrentGroupRouter(Long tenantId);
-
     /** A tenant-scoped instance by role (CHAT / GROUP_ROUTER / PROJECT_ROUTER ...), or null. */
     InstanceVO findByRole(String role);
+
+    /**
+     * Chat instances eligible as an application-scene binding candidate.
+     *
+     * @param ownerScope TENANT or USER
+     * @param ownerUsername for USER scope, the application owner; ignored for TENANT
+     */
+    List<InstanceVO> listChatInstances(String ownerScope, String ownerUsername);
 
     /** Idempotently provision the tenant-level PROJECT_ROUTER; null when no model route exists. */
     InstanceVO ensureProjectRouter(Long tenantId);

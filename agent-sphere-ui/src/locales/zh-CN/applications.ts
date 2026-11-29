@@ -64,6 +64,8 @@ export default {
   'applications.type.external': '外部应用',
   'applications.visibility.tenant': '租户可见',
   'applications.visibility.private': '仅负责人/成员',
+  'applications.visibility.privateOnlyHint':
+    '非租户管理员只能创建个人应用，实例与模型路由归你本人',
   'applications.status.active': '启用',
   'applications.status.disabled': '停用',
   'applications.entryMode.workbench': '工作台',
@@ -149,6 +151,9 @@ export default {
   'applications.scene.instanceBindAction': '改绑',
   'applications.scene.instanceBound': '实例已改绑',
   'applications.scene.instanceBindFailed': '实例改绑失败',
+  'applications.scene.instanceBindPlaceholder': '选择要绑定的实例',
+  'applications.scene.instanceCandidateEmpty': '暂无可绑定的实例',
+  'applications.scene.instanceCurrentMissing': '当前绑定，不在候选列表中',
   'applications.scene.instanceAutoCreate':
     '保存场景后，系统会按应用可见性自动创建实例',
   'applications.mcp.title': 'MCP 服务',

@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.domain.BizApplicationInstance;
 import com.buukle.agent.application.domain.BizApplicationScene;
+import com.buukle.agent.application.dtvo.ApplicationInstanceCandidateVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceEnsureItemVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceReferenceVO;
 import com.buukle.agent.application.dtvo.ApplicationInstanceRepairItemVO;
@@ -179,6 +180,36 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
         }
         return toVO(upsertBinding(app, scene, instanceId, scope,
                 SCOPE_USER.equals(scope) ? app.getOwnerUserId() : null));
+    }
+
+    @Override
+    public List<ApplicationInstanceCandidateVO> candidates(Long applicationId, Long sceneId) {
+        BizApplication app = requireApplication(applicationId);
+        requireScene(applicationId, sceneId);
+        String scope = scopeOf(app);
+        String owner = SCOPE_USER.equals(scope) ? ownerUsername(app) : null;
+        List<InstanceVO> instances = instanceSpi.listChatInstances(scope, owner);
+        if (instances == null || instances.isEmpty()) {
+            return List.of();
+        }
+        List<ApplicationInstanceCandidateVO> candidates = new ArrayList<>();
+        for (InstanceVO instance : instances) {
+            if (instance == null || instance.getId() == null || instance.getModelRouteId() == null) {
+                continue;
+            }
+            ModelRouteVO route = null;
+            try {
+                route = routeSpi.getRoute(instance.getModelRouteId());
+            } catch (RuntimeException ignored) {
+                // A removed route must not hide the candidate; it shows without model metadata.
+            }
+            candidates.add(new ApplicationInstanceCandidateVO(instance.getId(), instance.getName(),
+                    instance.getOwnerScope(), instance.getModelRouteId(),
+                    route == null ? null : route.getModelName(),
+                    route == null ? null : route.getProviderName(),
+                    instance.getStatus()));
+        }
+        return candidates;
     }
 
     @Override

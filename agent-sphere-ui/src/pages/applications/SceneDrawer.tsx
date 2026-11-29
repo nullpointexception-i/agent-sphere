@@ -26,8 +26,8 @@ import {
 } from '@/constants/application';
 import { PERM } from '@/constants/permissions';
 import { useCan } from '@/hooks/usePermission';
-import { agentApi } from '@/services/agentSphere/api';
 import {
+  type ApplicationInstanceCandidateVO,
   type ApplicationInstanceVO,
   type ApplicationSceneInput,
   type ApplicationSceneValidation,
@@ -300,8 +300,9 @@ function SceneFormModal({
   const [configText, setConfigText] = useState('{}');
   const [validation, setValidation] =
     useState<ApplicationSceneValidation | null>(null);
-  const [instances, setInstances] = useState<any[]>([]);
-  const [appVisibility, setAppVisibility] = useState<string>('TENANT');
+  const [candidates, setCandidates] = useState<
+    ApplicationInstanceCandidateVO[]
+  >([]);
   const [sceneInstance, setSceneInstance] =
     useState<ApplicationInstanceVO | null>(null);
   const [instanceLoading, setInstanceLoading] = useState(false);
@@ -333,27 +334,29 @@ function SceneFormModal({
       remark: scene?.remark,
       ...configToForm(initialConfig),
     });
-    agentApi.instances
-      .listAll()
-      .then((rows) => setInstances(Array.isArray(rows) ? rows : []))
-      .catch(() => setInstances([]));
   }, [open, scene?.id, form]);
 
   const loadSceneInstance = async () => {
     if (!scene?.id) {
       setSceneInstance(null);
+      setCandidates([]);
       return;
     }
+    const applicationId = scene.applicationId ?? appId;
     setInstanceLoading(true);
     try {
-      const item = await applicationManageApi.sceneInstance(
-        scene.applicationId,
-        scene.id,
-      );
+      const [item, candidateRows] = await Promise.all([
+        applicationManageApi.sceneInstance(applicationId, scene.id),
+        applicationManageApi
+          .sceneInstanceCandidates(applicationId, scene.id)
+          .catch(() => []),
+      ]);
       setSceneInstance(item);
       setBindValue(item?.instanceId);
+      setCandidates(Array.isArray(candidateRows) ? candidateRows : []);
     } catch {
       setSceneInstance(null);
+      setCandidates([]);
     } finally {
       setInstanceLoading(false);
     }
@@ -361,13 +364,6 @@ function SceneFormModal({
 
   useEffect(() => {
     if (!open) return;
-    const applicationId = scene?.applicationId ?? appId;
-    if (applicationId) {
-      applicationManageApi
-        .detail(applicationId)
-        .then((app) => setAppVisibility(app?.visibility ?? 'TENANT'))
-        .catch(() => setAppVisibility('TENANT'));
-    }
     void loadSceneInstance();
   }, [open, scene?.id, appId]);
 
@@ -465,13 +461,22 @@ function SceneFormModal({
     }
   };
 
-  const eligibleInstances = instances.filter((item) => {
-    if (item.status && item.status !== 'ENABLED') return false;
-    if (item.instanceRole && item.instanceRole !== 'CHAT') return false;
-    return appVisibility === 'TENANT'
-      ? item.ownerScope === 'TENANT'
-      : item.ownerScope === 'USER';
-  });
+  const instanceOptions = (() => {
+    const options = candidates.map((item) => ({
+      value: item.id,
+      label: `${item.name ?? item.id} (#${item.id})`,
+    }));
+    if (
+      sceneInstance?.instanceId &&
+      !candidates.some((item) => item.id === sceneInstance.instanceId)
+    ) {
+      options.unshift({
+        value: sceneInstance.instanceId,
+        label: `${sceneInstance.instanceName ?? sceneInstance.instanceId} (#${sceneInstance.instanceId}) · ${t('applications.scene.instanceCurrentMissing')}`,
+      });
+    }
+    return options;
+  })();
 
   const toggleAdvanced = (next: boolean) => {
     if (next) {
@@ -781,10 +786,13 @@ function SceneFormModal({
                                 style={{ width: 320 }}
                                 value={bindValue}
                                 onChange={setBindValue}
-                                options={eligibleInstances.map((item) => ({
-                                  value: item.id,
-                                  label: `${item.name ?? item.id} (#${item.id})`,
-                                }))}
+                                placeholder={t(
+                                  'applications.scene.instanceBindPlaceholder',
+                                )}
+                                notFoundContent={t(
+                                  'applications.scene.instanceCandidateEmpty',
+                                )}
+                                options={instanceOptions}
                               />
                               <Button
                                 loading={binding}

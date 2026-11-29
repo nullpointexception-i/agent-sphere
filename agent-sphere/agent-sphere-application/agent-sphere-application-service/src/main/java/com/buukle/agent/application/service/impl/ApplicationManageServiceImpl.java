@@ -171,8 +171,15 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
         app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
         app.setHealthUrl(trimToNull(dto.getHealthUrl()));
-        app.setVisibility(normalizeVisibility(dto.getVisibility()));
-        app.setOwnerUserId(resolveOwner(dto.getOwnerUserId(), userId));
+        boolean tenantAdmin = canManageTenant();
+        if (!tenantAdmin && dto.getOwnerUserId() != null
+                && !userId.equals(dto.getOwnerUserId())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "only tenant administrators can assign an owner");
+        }
+        app.setVisibility(normalizeVisibility(dto.getVisibility(), tenantAdmin));
+        app.setOwnerUserId(tenantAdmin
+                ? resolveOwner(dto.getOwnerUserId(), userId) : userId);
         app.setSortOrder(normalizeSort(dto.getSortOrder()));
         app.setStatus(normalizeStatus(dto.getStatus()));
         app.setRemark(trimToNull(dto.getRemark()));
@@ -220,7 +227,20 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         if (dto.getEntryKey() != null) {
             app.setEntryKey(trimToNull(dto.getEntryKey()));
         }
-        app.setVisibility(normalizeVisibility(dto.getVisibility()));
+        boolean tenantAdmin = canManageTenant();
+        String requestedVisibility = StringUtils.hasText(dto.getVisibility())
+                ? normalizeVisibility(dto.getVisibility(), tenantAdmin) : null;
+        if (!tenantAdmin) {
+            if (VISIBILITY_TENANT.equals(app.getVisibility())
+                    || VISIBILITY_TENANT.equals(requestedVisibility)) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "only tenant administrators can modify a tenant-visible application");
+            }
+            requestedVisibility = VISIBILITY_PRIVATE;
+        }
+        if (requestedVisibility != null) {
+            app.setVisibility(requestedVisibility);
+        }
         if (dto.getOwnerUserId() != null && !dto.getOwnerUserId().equals(app.getOwnerUserId())) {
             if (!canManageTenant()) {
                 throw new BizException(CommonErrorCode.FORBIDDEN,
@@ -723,11 +743,16 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         return status;
     }
 
-    private static String normalizeVisibility(String raw) {
+    private static String normalizeVisibility(String raw, boolean tenantAdmin) {
         String visibility = StringUtils.hasText(raw)
-                ? raw.trim().toUpperCase(Locale.ROOT) : VISIBILITY_TENANT;
+                ? raw.trim().toUpperCase(Locale.ROOT)
+                : (tenantAdmin ? VISIBILITY_TENANT : VISIBILITY_PRIVATE);
         if (!VISIBILITIES.contains(visibility)) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported visibility: " + raw);
+        }
+        if (VISIBILITY_TENANT.equals(visibility) && !tenantAdmin) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "only tenant administrators can create tenant-visible applications");
         }
         return visibility;
     }
