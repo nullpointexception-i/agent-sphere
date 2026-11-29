@@ -28,6 +28,7 @@ public class AgentLocalToolRun {
     private String arguments;
     private String result;
     private String summary;
+    private String remark;
     private String errorCode;
     private String errorMessage;
     private String jobId;

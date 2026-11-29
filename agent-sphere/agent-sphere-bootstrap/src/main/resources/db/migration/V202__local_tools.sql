@@ -1,5 +1,5 @@
 -- ============================================================
--- V195: desktop local tools (shell / computer / media)
+-- V202: desktop local tools (shell / computer / media)
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS agent_local_tool (
@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS agent_local_tool_run (
     arguments       JSONB,
     result          JSONB,
     summary         TEXT,
+    remark          VARCHAR(500),
     error_code      VARCHAR(64),
     error_message   VARCHAR(1000),
     job_id          VARCHAR(128),
