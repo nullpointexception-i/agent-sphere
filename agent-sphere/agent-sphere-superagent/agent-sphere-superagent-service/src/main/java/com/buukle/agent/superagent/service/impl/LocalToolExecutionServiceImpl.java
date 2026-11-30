@@ -42,21 +42,38 @@ public class LocalToolExecutionServiceImpl implements LocalToolExecutionSpi {
 
     @Override
     public String execute(LocalToolExecutionRequest request) {
-        if (request == null || request.getToolId() == null || request.getRuntimeId() == null) {
+        if (request == null) {
             return error("local_tool_invalid", "local tool binding is incomplete");
         }
-        LocalToolVO tool = catalogSpi.getTool(request.getToolId());
-        if (tool == null || !tool.isEnabled()) {
-            return error("local_tool_unavailable", "local tool is not available on this runtime");
+        String toolKey = request.getToolKey();
+        if (toolKey == null || toolKey.isBlank()) {
+            toolKey = request.getToolName();
         }
-        if (!isRuntimeOnline(request.getRuntimeId())) {
+        LocalToolVO tool = null;
+        if (toolKey != null && !toolKey.isBlank()
+                && request.getUsername() != null && !request.getUsername().isBlank()) {
+            tool = catalogSpi.findByOwnerAndName(request.getUsername(), toolKey,
+                    request.getRuntimeId());
+        }
+        if (tool == null && request.getToolId() != null && request.getToolId() > 0) {
+            // Legacy binding by a concrete device tool id.
+            tool = catalogSpi.getTool(request.getToolId());
+        }
+        if (tool == null || !tool.isEnabled()) {
+            return error("local_tool_unavailable",
+                    "no online desktop has registered this local tool");
+        }
+        if (tool.getRuntimeId() == null) {
+            return error("local_tool_invalid", "local tool has no device");
+        }
+        if (!isRuntimeOnline(tool.getRuntimeId())) {
             return error("local_runtime_offline",
                     "desktop runtime is offline; open AgentSphere Desktop and retry");
         }
 
         String arguments = request.getArgumentsJson() == null || request.getArgumentsJson().isBlank()
                 ? "{}" : request.getArgumentsJson();
-        AgentLocalToolRun run = runService.create(request.getRuntimeId(), tool.getId(),
+        AgentLocalToolRun run = runService.create(tool.getRuntimeId(), tool.getId(),
                 request.getSessionId(), request.getRunId(), request.getCallId(), arguments);
 
         String commandId = UUID.randomUUID().toString();
@@ -64,7 +81,7 @@ public class LocalToolExecutionServiceImpl implements LocalToolExecutionSpi {
         command.setCommandId(commandId);
         command.setRunId(run.getId());
         command.setCallId(request.getCallId());
-        command.setRuntimeId(request.getRuntimeId());
+        command.setRuntimeId(tool.getRuntimeId());
         command.setToolName(tool.getName());
         command.setArgumentsJson(arguments);
         command.setTimeoutSec(timeoutSeconds(tool));
@@ -73,7 +90,7 @@ public class LocalToolExecutionServiceImpl implements LocalToolExecutionSpi {
         CompletableFuture<LocalToolCallbackDTO> future = new CompletableFuture<>();
         LocalToolPendingStore.put(commandId, future);
         try {
-            streamService.publish(request.getRuntimeId(), new LocalRuntimeStreamEvent(
+            streamService.publish(tool.getRuntimeId(), new LocalRuntimeStreamEvent(
                     LocalToolConstants.EVENT_CALL, null, null, command));
             LocalToolCallbackDTO callback = future.get(command.getTimeoutSec(), TimeUnit.SECONDS);
             runService.applyCallback(callback);
@@ -97,7 +114,7 @@ public class LocalToolExecutionServiceImpl implements LocalToolExecutionSpi {
             return error("local_tool_interrupted", "local tool was interrupted");
         } catch (Exception e) {
             log.warn("Local tool execution failed: tool={} runtime={}", tool.getName(),
-                    request.getRuntimeId(), e);
+                    tool.getRuntimeId(), e);
             runService.fail(run.getId(), "local_tool_error", e.getMessage());
             return error("local_tool_error", e.getMessage());
         } finally {
@@ -154,3 +171,4 @@ public class LocalToolExecutionServiceImpl implements LocalToolExecutionSpi {
         }
     }
 }
+

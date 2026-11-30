@@ -14,8 +14,11 @@ public class CreateInstanceCapabilityDTO implements Serializable {
     @NotBlank(message = "capabilityType can't be blank")
     @Size(min = 1, max = 64)
     private String capabilityType;
-    @NotNull(message = "capabilityId can't be null")
+    /** Required for non-local capabilities; local tools bind by {@link #capabilityKey}. */
     private Long capabilityId;
+    /** Logical key for local tools (shell / computer / media). */
+    @Size(max = 64)
+    private String capabilityKey;
     @NotBlank
     @Size(min = 1, max = 64)
     private String status;

@@ -19,5 +19,7 @@ public class SendMessageDTO implements Serializable {
     private Boolean noClarification;
     /** Optional override for the next run; null uses session.runMode. */
     private String runMode;
+    /** Desktop device that should run local tools for this message; null keeps the session device. */
+    private Long desktopDeviceId;
     private List<String> attachmentKeys;
 }

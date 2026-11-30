@@ -49,6 +49,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { LocalToolsSettingsModal } from '@/components/LocalToolsSettings';
 import { ServerSettingsModal } from '@/components/ServerSettings';
 import { API_PATHS } from '@/constants/endpoints';
+import { API_BASE } from '@/constants/api';
 import { STATUS } from '@/constants/status';
 import type { ImStreamPayload } from '@/hooks/useReconnectingSse';
 import { agentApi } from '@/services/agentSphere/api';
@@ -101,6 +102,51 @@ export default function WorkspacePage() {
   useIntl();
   const { initialState } = useModel('@@initialState');
   const me = getStoredUser() || initialState?.currentUser;
+
+  // Desktop registers itself on login; local tools never require creating a runtime.
+  useEffect(() => {
+    const bridge = getDesktopBridge();
+    const stored = getStoredUser();
+    if (!bridge || !stored?.token) return;
+    let active = true;
+    void (async () => {
+      try {
+        const settings = await bridge.settings.get();
+        const origin = settings.serverUrl;
+        const bound =
+          settings.environments?.[origin]?.runtimeId ?? settings.runtimeId;
+        if (bound || !active) return;
+        const response = await fetch(`${API_BASE}/desktop/devices/register`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${stored.token}`,
+          },
+          body: JSON.stringify({
+            deviceKey: settings.deviceKey,
+            name: settings.runtimeName,
+            os: navigator.platform,
+            arch: undefined,
+            appVersion: getAppVersion(),
+          }),
+        });
+        if (!response.ok || !active) return;
+        const device = await response.json();
+        if (!device?.id || !device?.token) return;
+        await bridge.runtime.configure({
+          serverUrl: origin,
+          deviceToken: device.token,
+          runtimeId: device.id,
+          runtimeName: device.name,
+        });
+      } catch {
+        // Silent: the server-connection/setup UI still offers manual binding.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
   const [workspaceQuery, setWorkspaceQuery] = useState(() =>
     parseWorkspaceQuery(history.location.search),
   );

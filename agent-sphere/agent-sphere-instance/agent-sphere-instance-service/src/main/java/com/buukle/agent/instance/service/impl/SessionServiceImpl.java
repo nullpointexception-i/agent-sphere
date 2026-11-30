@@ -133,6 +133,15 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     }
 
     @Override
+    public SessionVO updateDesktopDevice(Long id, Long desktopDeviceId) {
+        AgentSession session = getById(id);
+        if (session == null) throw new BizException(InstanceErrorCode.SESSION_NOT_FOUND);
+        session.setDesktopDeviceId(desktopDeviceId);
+        updateById(session);
+        return sessionConverter.toVO(session);
+    }
+
+    @Override
     public SessionVO findActiveTrainingSession(Long superAgentId, String createdBy) {
         if (superAgentId == null || createdBy == null || createdBy.isBlank()) {
             return null;

@@ -145,17 +145,23 @@ public class ToolExecutor {
                         taskMcpCredential, callerIdentity(ctx));
             }
             if (CAPABILITY_TYPE_LOCAL_TOOL.equals(type) && localToolExecutionSpi != null) {
-                Long runtimeId = binding == null ? null
-                        : asLong(binding.get(LocalToolConstants.BINDING_RUNTIME_ID));
-                String toolName = binding == null ? null
-                        : (String) binding.get(LocalToolConstants.BINDING_TOOL_NAME);
+                Long preferredDeviceId = ctx == null || ctx.getKernelContext() == null
+                        || ctx.getKernelContext().getSession() == null
+                        ? null : ctx.getKernelContext().getSession().getDesktopDeviceId();
+                String toolKey = binding == null ? null
+                        : (String) binding.get(LocalToolConstants.BINDING_TOOL_KEY);
+                if (toolKey == null && binding != null) {
+                    toolKey = (String) binding.get(LocalToolConstants.BINDING_TOOL_NAME);
+                }
                 return localToolExecutionSpi.execute(LocalToolExecutionRequest.builder()
                         .sessionId(sessionId)
                         .runId(runId)
                         .callId(tc.id())
                         .toolId(tool.getCapabilityId())
-                        .runtimeId(runtimeId)
-                        .toolName(toolName)
+                        .runtimeId(preferredDeviceId)
+                        .toolKey(toolKey)
+                        .toolName(toolKey)
+                        .username(callerIdentity(ctx).username())
                         .argumentsJson(args)
                         .runMode(runMode)
                         .build());

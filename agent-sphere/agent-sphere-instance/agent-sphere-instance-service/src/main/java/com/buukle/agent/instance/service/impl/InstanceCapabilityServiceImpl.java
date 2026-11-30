@@ -41,6 +41,7 @@ public class InstanceCapabilityServiceImpl extends ServiceImpl<InstanceCapabilit
             vo.setId(cap.getId());
             vo.setCapabilityType(cap.getCapabilityType());
             vo.setCapabilityId(cap.getCapabilityId());
+            vo.setCapabilityKey(cap.getCapabilityKey());
             vo.setStatus(cap.getStatus());
             result.add(vo);
         }
@@ -52,15 +53,41 @@ public class InstanceCapabilityServiceImpl extends ServiceImpl<InstanceCapabilit
         AgentInstanceCapability cap = new AgentInstanceCapability();
         cap.setInstanceId(dto.getInstanceId());
         cap.setCapabilityType(dto.getCapabilityType());
-        cap.setCapabilityId(dto.getCapabilityId());
+        cap.setCapabilityId(normalizeCapabilityId(dto.getCapabilityType(), dto.getCapabilityId()));
+        cap.setCapabilityKey(normalizeCapabilityKey(dto.getCapabilityType(), dto.getCapabilityKey()));
         cap.setStatus(dto.getStatus() != null ? dto.getStatus() : InstanceCapabilityEnum.STATUS_ENABLED);
         save(cap);
         CapabilityVO vo = new CapabilityVO();
         vo.setId(cap.getId());
         vo.setCapabilityType(cap.getCapabilityType());
         vo.setCapabilityId(cap.getCapabilityId());
+        vo.setCapabilityKey(cap.getCapabilityKey());
         vo.setStatus(cap.getStatus());
         return vo;
+    }
+
+    private static Long normalizeCapabilityId(String type, Long id) {
+        if (InstanceCapabilityEnum.CAPABILITY_TYPE_LOCAL_TOOL.equals(type)) {
+            return id == null ? 0L : id;
+        }
+        if (id == null) {
+            throw new com.buukle.agent.common.exception.BizException(
+                    com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
+                    "capabilityId is required");
+        }
+        return id;
+    }
+
+    private static String normalizeCapabilityKey(String type, String key) {
+        if (InstanceCapabilityEnum.CAPABILITY_TYPE_LOCAL_TOOL.equals(type)) {
+            if (key == null || key.isBlank()) {
+                throw new com.buukle.agent.common.exception.BizException(
+                        com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
+                        "capabilityKey is required for local tools");
+            }
+            return key.trim();
+        }
+        return key == null ? "" : key.trim();
     }
 
     @Override
@@ -82,17 +109,22 @@ public class InstanceCapabilityServiceImpl extends ServiceImpl<InstanceCapabilit
             try {
                 List<CapabilityVO> result = new ArrayList<>();
                 for (BatchCreateInstanceCapabilityDTO.CapabilityItem item : items) {
-                    baseMapper.hardDeleteByUniqueKey(item.getInstanceId(), item.getCapabilityType(), item.getCapabilityId());
+                    Long capabilityId = normalizeCapabilityId(item.getCapabilityType(), item.getCapabilityId());
+                    String capabilityKey = normalizeCapabilityKey(item.getCapabilityType(), item.getCapabilityKey());
+                    baseMapper.hardDeleteByUniqueKey(item.getInstanceId(), item.getCapabilityType(),
+                            capabilityId, capabilityKey);
                     AgentInstanceCapability cap = new AgentInstanceCapability();
                     cap.setInstanceId(item.getInstanceId());
                     cap.setCapabilityType(item.getCapabilityType());
-                    cap.setCapabilityId(item.getCapabilityId());
+                    cap.setCapabilityId(capabilityId);
+                    cap.setCapabilityKey(capabilityKey);
                     cap.setStatus(item.getStatus() != null ? item.getStatus() : InstanceCapabilityEnum.STATUS_ENABLED);
                     save(cap);
                     CapabilityVO vo = new CapabilityVO();
                     vo.setId(cap.getId());
                     vo.setCapabilityType(cap.getCapabilityType());
                     vo.setCapabilityId(cap.getCapabilityId());
+                    vo.setCapabilityKey(cap.getCapabilityKey());
                     vo.setStatus(cap.getStatus());
                     result.add(vo);
                 }

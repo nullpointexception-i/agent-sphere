@@ -13,6 +13,8 @@ public class AgentInstanceCapability {
     private Long instanceId;
     private String capabilityType;
     private Long capabilityId;
+    /** Logical key for device-provided tools (shell / computer / media); empty for other types. */
+    private String capabilityKey;
     private String status;
     @TableLogic
     private Boolean deleteFlag;

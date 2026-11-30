@@ -194,6 +194,11 @@ export const agentApi = {
         method: 'POST',
         data,
       }),
+    updateDesktopDevice: (id: number, desktopDeviceId: number | null) =>
+      request<any>(`${BASE}/instance/sessions/${id}/desktop-device`, {
+        method: 'PUT',
+        data: { desktopDeviceId },
+      }),
     get: (id: number) => request<any>(`${BASE}/instance/sessions/${id}`),
     list: (offset = 0, limit = 20, keyword?: string, scope?: string, role?: string) =>
       request<any[]>(`${BASE}/instance/sessions`, {
@@ -234,12 +239,13 @@ export const agentApi = {
       attachmentKeys?: string[],
       runMode?: string,
       reasoningEffort?: string,
+      desktopDeviceId?: number,
     ) =>
       request<{ runId: number; status: string; assistantReply?: string; queueId?: string }>(
         `${BASE}/runtime/${id}/chat`,
         {
           method: 'POST',
-          data: { message, modelRouteId, attachmentKeys, runMode, reasoningEffort },
+          data: { message, modelRouteId, attachmentKeys, runMode, reasoningEffort, desktopDeviceId },
         },
       ),
     getTodos: (id: number) =>
@@ -920,9 +926,14 @@ export const agentApi = {
     list: () => request<any[]>(`${BASE}/local-runtimes`),
   },
 
+  desktopDevices: {
+    list: () => request<any[]>(`${BASE}/desktop/devices`),
+  },
+
   localTools: {
     list: (runtimeId: number) =>
       request<any[]>(`${BASE}/local-tools`, { params: { runtimeId } }),
+    catalog: () => request<any[]>(`${BASE}/local-tools/catalog`),
     runs: (params: { sessionId?: number; runtimeId?: number }) =>
       request<any[]>(`${BASE}/local-tool-runs`, { params }),
     cancelRun: (id: number) =>

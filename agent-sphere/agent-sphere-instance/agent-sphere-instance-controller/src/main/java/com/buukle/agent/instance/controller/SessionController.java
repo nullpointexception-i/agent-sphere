@@ -9,6 +9,7 @@ import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.util.BaseController;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionDTO;
+import com.buukle.agent.instance.dtvo.dto.UpdateSessionDeviceDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionRunModeDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSummaryDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
@@ -69,6 +70,13 @@ public class SessionController extends BaseController {
                                            @Valid @RequestBody UpdateSessionRunModeDTO dto) {
         sessionAccessGuard.requireWritable(id);
         return ok(sessionService.updateRunMode(id, dto.getRunMode()));
+    }
+
+    @PutMapping("/{id}/desktop-device")
+    public ResponseEntity<?> updateDesktopDevice(@PathVariable Long id,
+                                                 @RequestBody UpdateSessionDeviceDTO dto) {
+        sessionAccessGuard.requireWritable(id);
+        return ok(sessionService.updateDesktopDevice(id, dto.getDesktopDeviceId()));
     }
 
     @PutMapping("/{id}/summary")

@@ -33,6 +33,12 @@ public class LocalToolController extends BaseController {
         return ok(tools);
     }
 
+    /** Logical tool catalog across the caller's devices; used by instance capability binding. */
+    @GetMapping("/catalog")
+    public ResponseEntity<?> catalog() {
+        return ok(registryService.listByOwner(com.buukle.agent.common.context.AuthContext.getUsername()));
+    }
+
     @RequirePermission(PermissionCodes.SUPER_AGENT_READ)
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable Long id) {

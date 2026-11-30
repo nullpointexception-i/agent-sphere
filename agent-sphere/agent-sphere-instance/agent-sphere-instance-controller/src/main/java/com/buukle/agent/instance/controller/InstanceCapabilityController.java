@@ -118,6 +118,7 @@ public class InstanceCapabilityController extends BaseController {
             vo.setId(c.getId());
             vo.setCapabilityType(c.getCapabilityType());
             vo.setCapabilityId(c.getCapabilityId());
+            vo.setCapabilityKey(c.getCapabilityKey());
             vo.setStatus(c.getStatus());
             String name = switch (c.getCapabilityType()) {
                 case "mcp" -> mcpNames.get(c.getCapabilityId());
@@ -126,7 +127,11 @@ public class InstanceCapabilityController extends BaseController {
                 case "skill_hub" -> hubNames.get(c.getCapabilityId());
                 case "cli" -> cliNames.get(c.getCapabilityId());
                 case "local_tool" -> {
-                    LocalToolVO local = localToolCatalogSpi.getTool(c.getCapabilityId());
+                    LocalToolVO local = c.getCapabilityId() != null && c.getCapabilityId() > 0
+                            ? localToolCatalogSpi.getTool(c.getCapabilityId())
+                            : localToolCatalogSpi.findByOwnerAndName(
+                                    com.buukle.agent.common.context.AuthContext.getUsername(),
+                                    c.getCapabilityKey(), null);
                     if (local != null) {
                         vo.setDisplayNameCn(local.getDisplayName());
                         vo.setDisplayNameEn(local.getDisplayName());
@@ -137,7 +142,7 @@ public class InstanceCapabilityController extends BaseController {
                                 ? "L2" : "L1");
                         vo.setApprovalScope("SESSION");
                     }
-                    yield local != null ? local.getName() : null;
+                    yield local != null ? local.getName() : c.getCapabilityKey();
                 }
                 case "builtin" -> {
                     BuiltinToolVO b = builtinMap.get(c.getCapabilityId());

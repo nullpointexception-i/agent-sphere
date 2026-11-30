@@ -51,8 +51,6 @@ export default function CapabilityEditDrawer({
   const [addingType, setAddingType] = useState<string | null>(null);
   const [allBuiltin, setAllBuiltin] = useState<any[]>([]);
   const [toRemoveIds, setToRemoveIds] = useState<Set<number>>(new Set());
-  const [localRuntimes, setLocalRuntimes] = useState<any[]>([]);
-  const [localRuntimeId, setLocalRuntimeId] = useState<number | undefined>();
   const [localTools, setLocalTools] = useState<any[]>([]);
   const [localToolsLoading, setLocalToolsLoading] = useState(false);
   const recordId = record?.id;
@@ -74,21 +72,10 @@ export default function CapabilityEditDrawer({
 
   useEffect(() => {
     if (addingType !== 'local_tool') return;
-    agentApi.localRuntimes
-      .list()
-      .then((rows) => setLocalRuntimes(Array.isArray(rows) ? rows : []))
-      .catch(() => setLocalRuntimes([]));
-  }, [addingType]);
-
-  useEffect(() => {
-    if (!localRuntimeId) {
-      setLocalTools([]);
-      return;
-    }
     let active = true;
     setLocalToolsLoading(true);
     agentApi.localTools
-      .list(localRuntimeId)
+      .catalog()
       .then((rows) => {
         if (active) setLocalTools(Array.isArray(rows) ? rows : []);
       })
@@ -101,7 +88,7 @@ export default function CapabilityEditDrawer({
     return () => {
       active = false;
     };
-  }, [localRuntimeId]);
+  }, [addingType]);
 
   const save = async () => {
     for (const id of toRemoveIds) {
@@ -111,6 +98,7 @@ export default function CapabilityEditDrawer({
       instanceId: record.id,
       capabilityType: c.capabilityType,
       capabilityId: c.id,
+      capabilityKey: c.capabilityKey,
     }));
     if (items.length > 0) {
       await agentApi.instanceCapabilities.batchCreate({ capabilities: items });
@@ -203,12 +191,15 @@ export default function CapabilityEditDrawer({
   };
 
   const toggleLocalTool = (tool: any) => {
+    const key = tool.name;
     if (
-      addCaps.some((c) => c.capabilityType === 'local_tool' && c.id === tool.id)
+      addCaps.some(
+        (c) => c.capabilityType === 'local_tool' && c.capabilityKey === key,
+      )
     ) {
       setAddCaps((prev) =>
         prev.filter(
-          (c) => !(c.capabilityType === 'local_tool' && c.id === tool.id),
+          (c) => !(c.capabilityType === 'local_tool' && c.capabilityKey === key),
         ),
       );
       return;
@@ -216,9 +207,10 @@ export default function CapabilityEditDrawer({
     setAddCaps((prev) => [
       ...prev,
       {
-        id: tool.id,
+        id: 0,
         name: tool.displayName || tool.name,
         capabilityType: 'local_tool',
+        capabilityKey: key,
       },
     ]);
   };
@@ -226,6 +218,8 @@ export default function CapabilityEditDrawer({
   const bindName = (cap: any) => {
     if (cap.capabilityType === 'builtin')
       return builtinName(cap.capabilityId ?? cap.id);
+    if (cap.capabilityType === 'local_tool' && cap.capabilityKey)
+      return cap.capabilityKey;
     if (cap.name) return cap.name;
     return `#${cap.capabilityId}`;
   };
@@ -577,37 +571,18 @@ export default function CapabilityEditDrawer({
           width={820}
         >
           <Space direction="vertical" style={{ width: '100%' }} size={12}>
-            <Select
-              style={{ width: '100%' }}
-              placeholder={intl.formatMessage({
-                id: 'pages.instances.pickLocalRuntime',
-                defaultMessage: 'Select a desktop runtime',
-              })}
-              value={localRuntimeId}
-              onChange={setLocalRuntimeId}
-              options={localRuntimes.map((runtime: any) => ({
-                value: runtime.id,
-                label: `${runtime.name || `#${runtime.id}`} · ${
-                  runtime.online
-                    ? intl.formatMessage({
-                        id: 'pages.instances.runtimeOnline',
-                        defaultMessage: 'online',
-                      })
-                    : intl.formatMessage({
-                        id: 'pages.instances.runtimeOffline',
-                        defaultMessage: 'offline',
-                      })
-                }`,
-              }))}
-            />
             <Table
-              rowKey="id"
+              rowKey="name"
               size="small"
               loading={localToolsLoading}
               dataSource={localTools}
               pagination={false}
               locale={{
-                emptyText: intl.formatMessage({ id: 'pages.table.empty' }),
+                emptyText: intl.formatMessage({
+                  id: 'pages.instances.localToolEmpty',
+                  defaultMessage:
+                    'No local tool is registered. Open AgentSphere Desktop, enable local tools and save.',
+                }),
               }}
               columns={[
                 {
@@ -643,11 +618,13 @@ export default function CapabilityEditDrawer({
                     const isBound = boundCaps.some(
                       (c) =>
                         c.capabilityType === 'local_tool' &&
-                        c.capabilityId === tool.id,
+                        (c.capabilityKey === tool.name ||
+                          (c.capabilityId != null && c.capabilityId === tool.id)),
                     );
                     const isAdded = addCaps.some(
                       (c) =>
-                        c.capabilityType === 'local_tool' && c.id === tool.id,
+                        c.capabilityType === 'local_tool' &&
+                        c.capabilityKey === tool.name,
                     );
                     return (
                       <Button

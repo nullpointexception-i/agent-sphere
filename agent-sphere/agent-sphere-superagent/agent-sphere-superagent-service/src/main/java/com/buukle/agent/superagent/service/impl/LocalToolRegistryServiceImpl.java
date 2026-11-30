@@ -4,7 +4,9 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.buukle.agent.common.localtool.LocalToolConstants;
 import com.buukle.agent.common.localtool.LocalToolManifest;
 import com.buukle.agent.common.localtool.LocalToolVO;
+import com.buukle.agent.superagent.domain.AgentLocalRuntime;
 import com.buukle.agent.superagent.domain.AgentLocalTool;
+import com.buukle.agent.superagent.repository.AgentLocalRuntimeMapper;
 import com.buukle.agent.superagent.repository.AgentLocalToolMapper;
 import com.buukle.agent.superagent.service.LocalToolRegistryService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,6 +37,7 @@ public class LocalToolRegistryServiceImpl implements LocalToolRegistryService {
     private static final int MAX_TIMEOUT_SECONDS = 300;
 
     private final AgentLocalToolMapper toolMapper;
+    private final AgentLocalRuntimeMapper runtimeMapper;
 
     @Override
     @Transactional
@@ -100,6 +103,64 @@ public class LocalToolRegistryServiceImpl implements LocalToolRegistryService {
     public LocalToolVO get(Long id) {
         AgentLocalTool row = toolMapper.selectById(id);
         return row == null ? null : toVO(row);
+    }
+
+    @Override
+    public LocalToolVO findByOwnerAndName(String username, String toolName, Long preferredRuntimeId) {
+        List<Long> runtimeIds = ownerRuntimeIds(username);
+        if (runtimeIds.isEmpty() || toolName == null || toolName.isBlank()) {
+            return null;
+        }
+        if (preferredRuntimeId != null && runtimeIds.contains(preferredRuntimeId)) {
+            AgentLocalTool preferred = enabledTool(preferredRuntimeId, toolName);
+            return preferred == null ? null : toVO(preferred);
+        }
+        AgentLocalTool row = toolMapper.selectOne(Wrappers.<AgentLocalTool>lambdaQuery()
+                .in(AgentLocalTool::getRuntimeId, runtimeIds)
+                .eq(AgentLocalTool::getName, toolName)
+                .eq(AgentLocalTool::getEnabled, true)
+                .orderByDesc(AgentLocalTool::getId)
+                .last("LIMIT 1"));
+        return row == null ? null : toVO(row);
+    }
+
+    @Override
+    public List<LocalToolVO> listByOwner(String username) {
+        List<Long> runtimeIds = ownerRuntimeIds(username);
+        if (runtimeIds.isEmpty()) {
+            return List.of();
+        }
+        List<AgentLocalTool> rows = toolMapper.selectList(Wrappers.<AgentLocalTool>lambdaQuery()
+                .in(AgentLocalTool::getRuntimeId, runtimeIds)
+                .eq(AgentLocalTool::getEnabled, true)
+                .orderByDesc(AgentLocalTool::getId));
+        List<LocalToolVO> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (AgentLocalTool row : rows) {
+            if (seen.add(row.getName())) {
+                result.add(toVO(row));
+            }
+        }
+        return result;
+    }
+
+    private AgentLocalTool enabledTool(Long runtimeId, String toolName) {
+        return toolMapper.selectOne(Wrappers.<AgentLocalTool>lambdaQuery()
+                .eq(AgentLocalTool::getRuntimeId, runtimeId)
+                .eq(AgentLocalTool::getName, toolName)
+                .eq(AgentLocalTool::getEnabled, true)
+                .last("LIMIT 1"));
+    }
+
+    private List<Long> ownerRuntimeIds(String username) {
+        if (username == null || username.isBlank()) {
+            return List.of();
+        }
+        return runtimeMapper.selectList(Wrappers.<AgentLocalRuntime>lambdaQuery()
+                        .eq(AgentLocalRuntime::getCreatedBy, username)
+                        .eq(AgentLocalRuntime::getStatus, LocalToolConstants.STATUS_ACTIVE)
+                        .orderByDesc(AgentLocalRuntime::getLastSeenAt))
+                .stream().map(AgentLocalRuntime::getId).toList();
     }
 
     private void validate(LocalToolManifest manifest, Set<String> seen) {

@@ -13,4 +13,10 @@ public interface LocalToolRegistryService {
     List<LocalToolVO> listByRuntime(Long runtimeId);
 
     LocalToolVO get(Long id);
+
+    /** Enabled tool by owner + name, preferring an explicitly selected device. */
+    LocalToolVO findByOwnerAndName(String username, String toolName, Long preferredRuntimeId);
+
+    /** One enabled tool per name across all devices owned by the user. */
+    List<LocalToolVO> listByOwner(String username);
 }

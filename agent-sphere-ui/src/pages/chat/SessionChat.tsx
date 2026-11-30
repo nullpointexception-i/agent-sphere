@@ -189,6 +189,10 @@ export function SessionChat(props: SessionChatProps = {}) {
   const [toolStats, setToolStats] = useState<any>(null);
   const [queuedMessages, setQueuedMessages] = useState<any[]>([]);
   const [runMode, setRunMode] = useState<'WRITE' | 'READ_ONLY'>('WRITE');
+  const [desktopDevices, setDesktopDevices] = useState<any[]>([]);
+  const [desktopDeviceId, setDesktopDeviceId] = useState<number | undefined>(
+    undefined,
+  );
   const [toolApprovalBatch, setToolApprovalBatch] =
     useState<ToolApprovalBatch | null>(null);
   const [toolApprovalSubmitting, setToolApprovalSubmitting] = useState(false);
@@ -2043,6 +2047,32 @@ export function SessionChat(props: SessionChatProps = {}) {
     [currentSession],
   );
 
+  useEffect(() => {
+    agentApi.desktopDevices
+      .list()
+      .then((rows) => setDesktopDevices(Array.isArray(rows) ? rows : []))
+      .catch(() => setDesktopDevices([]));
+  }, []);
+
+  useEffect(() => {
+    setDesktopDeviceId(currentSession?.desktopDeviceId ?? undefined);
+  }, [currentSession?.id]);
+
+  useEffect(() => {
+    if (desktopDeviceId == null && desktopDevices.length === 1) {
+      changeDesktopDevice(desktopDevices[0].id);
+    }
+  }, [desktopDevices.length]);
+
+  const changeDesktopDevice = (value?: number) => {
+    setDesktopDeviceId(value);
+    if (currentSession?.id) {
+      agentApi.sessions
+        .updateDesktopDevice(currentSession.id, value ?? null)
+        .catch(() => undefined);
+    }
+  };
+
   const sendMessage = async (attachmentKeys?: string[]) => {
     const hasAttachment =
       Array.isArray(attachmentKeys) && attachmentKeys.length > 0;
@@ -2086,6 +2116,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         attachmentKeys,
         runMode,
         reasoningEffort,
+        desktopDeviceId,
       );
       if (res?.status === STATUS.RUN.QUEUED) {
         setQueuedMessages((prev) => [
@@ -2294,6 +2325,9 @@ export function SessionChat(props: SessionChatProps = {}) {
               inputValue={inputValue}
               onInputValueChange={setInputValue}
               sending={sending}
+              desktopDevices={desktopDevices}
+              desktopDeviceId={desktopDeviceId}
+              onDesktopDeviceChange={changeDesktopDevice}
               onSendMessage={sendMessage}
               onCancelSend={() => {
                 // Cancel any pending clarification first (source tables only: the batch awaiting clarification) and unlock locally right away

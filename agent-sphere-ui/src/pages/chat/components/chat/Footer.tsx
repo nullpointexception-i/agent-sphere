@@ -7,7 +7,7 @@ import {
 import { Sender } from '@ant-design/x';
 import type { SenderRef } from '@ant-design/x/es/sender/interface';
 import { useIntl } from '@umijs/max';
-import { message, Segmented, Tooltip } from 'antd';
+import { message, Segmented, Select, Tooltip } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { agentApi } from '@/services/agentSphere/api';
 import { useVoiceInput } from './useVoiceInput';
@@ -16,6 +16,9 @@ interface FooterProps {
   inputValue: string;
   onInputValueChange: (v: string) => void;
   sending: boolean;
+  desktopDevices?: any[];
+  desktopDeviceId?: number;
+  onDesktopDeviceChange?: (value?: number) => void;
   hasPendingClarifications?: boolean;
   hasPendingToolApproval?: boolean;
   onSendMessage: (attachmentKeys?: string[]) => void;
@@ -39,6 +42,9 @@ export default function Footer({
   inputValue,
   onInputValueChange,
   sending,
+  desktopDevices = [],
+  desktopDeviceId,
+  onDesktopDeviceChange,
   hasPendingClarifications,
   hasPendingToolApproval,
   onSendMessage,
@@ -378,6 +384,40 @@ export default function Footer({
           ]}
         />
       </div>
+      {desktopDevices.length > 0 ? (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span style={{ color: '#8c8c8c', fontSize: 12 }}>
+            {intl.formatMessage({
+              id: 'pages.chat.desktopDevice',
+              defaultMessage: 'Local device',
+            })}
+          </span>
+          <Select
+            size="small"
+            style={{ width: 260 }}
+            allowClear
+            value={desktopDeviceId}
+            placeholder={intl.formatMessage({
+              id: 'pages.chat.desktopDeviceAuto',
+              defaultMessage: 'Auto select',
+            })}
+            onChange={(value?: number) => onDesktopDeviceChange?.(value)}
+            options={desktopDevices.map((device: any) => ({
+              value: device.id,
+              label: `${device.name || `#${device.id}`}${
+                device.online ? ' · online' : ' · offline'
+              }`,
+            }))}
+          />
+        </div>
+      ) : null}
       {consoleBlocked ? (
         <div
           style={{

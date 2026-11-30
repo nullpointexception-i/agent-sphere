@@ -44,6 +44,9 @@ public interface SessionSpi {
 
     SessionVO updateRunMode(Long id, String runMode);
 
+    /** Rebinds the session's local-tool device; null clears it (auto-resolve at run time). */
+    SessionVO updateDesktopDevice(Long id, Long desktopDeviceId);
+
     /** Latest active training session for this agent and creator, or null. */
     SessionVO findActiveTrainingSession(Long superAgentId, String createdBy);
 

@@ -627,6 +627,8 @@ export default {
   'pages.chat.assistant.thinking': 'Thinking',
   'pages.chat.runMode.write': 'Write',
   'pages.chat.runMode.readOnly': 'Read only',
+  'pages.chat.desktopDevice': 'Local device',
+  'pages.chat.desktopDeviceAuto': 'Auto select',
   'pages.capabilities.commandTemplate': 'Command Template',
   'pages.capabilities.paramSchema': 'Parameter Schema (JSON)',
   'pages.capabilities.responseSchema': 'Response Schema (JSON)',
@@ -789,6 +791,8 @@ export default {
   'pages.instances.systemPromptRestoreDefault': 'Restore default',
   'pages.instances.systemPromptDefaultedTag': 'System default',
   'pages.instances.pickLocalRuntime': 'Select a desktop runtime',
+  'pages.instances.localToolEmpty':
+    'No local tool yet. Open AgentSphere Desktop, enable local tools and save.',
   'pages.instances.runtimeOnline': 'online',
   'pages.instances.runtimeOffline': 'offline',
   'pages.instances.localToolRisk': 'Risk',

@@ -18,6 +18,7 @@ public class BatchCreateInstanceCapabilityDTO implements Serializable {
         private Long instanceId;
         private String capabilityType;
         private Long capabilityId;
+        private String capabilityKey;
         private String status;
     }
 }

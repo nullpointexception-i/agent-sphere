@@ -25,7 +25,34 @@ public final class LocalToolConstants {
     public static final String BINDING_TOOL_ID = "localToolId";
     public static final String BINDING_RUNTIME_ID = "runtimeId";
     public static final String BINDING_TOOL_NAME = "toolName";
+    public static final String BINDING_TOOL_KEY = "toolKey";
     public static final String BINDING_VERSION = "version";
+
+    public static final String TOOL_SHELL = "shell";
+    public static final String TOOL_COMPUTER = "computer";
+
+    private static final String SHELL_SCHEMA = """
+            {"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},\
+            "minItems":1,"maxItems":32,"description":"Command and arguments, never a shell string."},\
+            "cwd":{"type":"string","description":"Optional working directory relative to the workspace."},\
+            "timeoutSec":{"type":"integer","minimum":1,"maximum":300}},\
+            "required":["argv"],"additionalProperties":false}""";
+
+    private static final String COMPUTER_SCHEMA = """
+            {"type":"object","properties":{"action":{"type":"string"},\
+            "x":{"type":"integer"},"y":{"type":"integer"},"text":{"type":"string"}},\
+            "required":["action"],"additionalProperties":false}""";
+
+    /** Schema used before a device has registered the tool (keeps the tool callable). */
+    public static String defaultSchema(String toolName) {
+        if (TOOL_SHELL.equals(toolName)) {
+            return SHELL_SCHEMA;
+        }
+        if (TOOL_COMPUTER.equals(toolName)) {
+            return COMPUTER_SCHEMA;
+        }
+        return "{\"type\":\"object\"}";
+    }
 
     public static final int DEFAULT_TIMEOUT_SECONDS = 60;
     public static final int MAX_TIMEOUT_SECONDS = 300;

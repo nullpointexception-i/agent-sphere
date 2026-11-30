@@ -9,5 +9,7 @@ public class CapabilityVO implements Serializable {
     private Long id;
     private String capabilityType;
     private Long capabilityId;
+    /** Logical key for device-provided tools (shell / computer / media). */
+    private String capabilityKey;
     private String status;
 }

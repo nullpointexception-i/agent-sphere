@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface InstanceCapabilityMapper extends BaseMapper<AgentInstanceCapability> {
-    @Delete("DELETE FROM agent_instance_capability WHERE instance_id = #{instanceId} AND capability_type = #{capabilityType} AND capability_id = #{capabilityId}")
-    int hardDeleteByUniqueKey(@Param("instanceId") Long instanceId, @Param("capabilityType") String capabilityType, @Param("capabilityId") Long capabilityId);
+    @Delete("DELETE FROM agent_instance_capability WHERE instance_id = #{instanceId} AND capability_type = #{capabilityType} AND capability_id = #{capabilityId} AND capability_key = #{capabilityKey}")
+    int hardDeleteByUniqueKey(@Param("instanceId") Long instanceId,
+                              @Param("capabilityType") String capabilityType,
+                              @Param("capabilityId") Long capabilityId,
+                              @Param("capabilityKey") String capabilityKey);
 }

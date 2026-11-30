@@ -40,6 +40,10 @@ interface ChatMainProps {
   inputValue: string;
   onInputValueChange: (v: string) => void;
   sending: boolean;
+  /** Desktop devices available for local tools. */
+  desktopDevices?: any[];
+  desktopDeviceId?: number;
+  onDesktopDeviceChange?: (value?: number) => void;
   /** Authoritative runtime values (aggregated from source tables): the single source for the send lock / pending judgment. */
   runtimeState?: any;
   onSendMessage: () => void;
@@ -103,6 +107,9 @@ export default function ChatMain({
   inputValue,
   onInputValueChange,
   sending,
+  desktopDevices = [],
+  desktopDeviceId,
+  onDesktopDeviceChange,
   runtimeState,
   onSendMessage,
   onCancelSend,
@@ -245,6 +252,9 @@ export default function ChatMain({
     inputValue,
     onInputValueChange,
     sending,
+    desktopDevices,
+    desktopDeviceId,
+    onDesktopDeviceChange,
     hasPendingClarifications,
     hasPendingToolApproval: Number(runtimeState?.pendingToolApprovals || 0) > 0,
     onSendMessage,

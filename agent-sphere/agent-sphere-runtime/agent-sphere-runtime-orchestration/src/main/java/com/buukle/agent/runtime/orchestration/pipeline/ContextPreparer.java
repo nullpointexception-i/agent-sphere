@@ -343,7 +343,7 @@ public class ContextPreparer {
                         if (cli != null) resolveCliTool(cli, cap, result);
                     }
                     case CAPABILITY_TYPE_BUILTIN -> resolveBuiltinTool(cap, result);
-                    case CAPABILITY_TYPE_LOCAL_TOOL -> resolveLocalTool(cap, result);
+                    case CAPABILITY_TYPE_LOCAL_TOOL -> resolveLocalTool(cap, result, identity.username());
                 }
             } catch (Exception e) {
                 log.warn("Failed to resolve RuntimeTool id={} type={}", cap.getId(), cap.getCapabilityType(), e);
@@ -551,36 +551,54 @@ public class ContextPreparer {
         }
     }
 
-    private void resolveLocalTool(CapabilityVO cap, List<RuntimeTool> result) {
+    private void resolveLocalTool(CapabilityVO cap, List<RuntimeTool> result, String username) {
         if (localToolCatalogSpi == null) {
             return;
         }
-        LocalToolVO tool = localToolCatalogSpi.getTool(cap.getCapabilityId());
-        if (tool == null || !tool.isEnabled()) {
+        String toolName = cap.getCapabilityKey();
+        LocalToolVO tool = null;
+        if (toolName != null && !toolName.isBlank()) {
+            tool = localToolCatalogSpi.findByOwnerAndName(username, toolName, null);
+        } else if (cap.getCapabilityId() != null && cap.getCapabilityId() > 0) {
+            // Backward compatibility: old bindings point at a concrete device tool row.
+            tool = localToolCatalogSpi.getTool(cap.getCapabilityId());
+            if (tool != null) {
+                toolName = tool.getName();
+            }
+        }
+        if (toolName == null || toolName.isBlank()) {
             return;
         }
-        String schema = tool.getInputSchema() == null || tool.getInputSchema().isBlank()
-                ? DEFAULT_EMPTY_SCHEMA : tool.getInputSchema();
-        String accessMode = LocalToolConstants.RISK_READ.equals(tool.getRisk())
+        String schema = tool != null && tool.getInputSchema() != null
+                && !tool.getInputSchema().isBlank()
+                ? tool.getInputSchema() : LocalToolConstants.defaultSchema(toolName);
+        String risk = tool == null ? LocalToolConstants.RISK_CRITICAL : tool.getRisk();
+        String accessMode = LocalToolConstants.RISK_READ.equals(risk)
                 ? ToolAccessMode.READ.name() : ToolAccessMode.WRITE.name();
-        String securityLevel = LocalToolConstants.RISK_CRITICAL.equals(tool.getRisk())
+        String securityLevel = LocalToolConstants.RISK_CRITICAL.equals(risk)
                 ? ToolSecurityLevel.L2.name() : ToolSecurityLevel.L1.name();
         Map<String, Object> binding = new HashMap<>();
-        binding.put(LocalToolConstants.BINDING_TOOL_ID, tool.getId());
-        binding.put(LocalToolConstants.BINDING_RUNTIME_ID, tool.getRuntimeId());
-        binding.put(LocalToolConstants.BINDING_TOOL_NAME, tool.getName());
-        binding.put(LocalToolConstants.BINDING_VERSION, tool.getVersion());
-        String displayName = tool.getDisplayName() == null || tool.getDisplayName().isBlank()
-                ? tool.getName() : tool.getDisplayName();
+        binding.put(LocalToolConstants.BINDING_TOOL_KEY, toolName);
+        binding.put(LocalToolConstants.BINDING_TOOL_NAME, toolName);
+        if (tool != null) {
+            binding.put(LocalToolConstants.BINDING_TOOL_ID, tool.getId());
+            binding.put(LocalToolConstants.BINDING_VERSION, tool.getVersion());
+        }
+        String displayName = tool != null && tool.getDisplayName() != null
+                && !tool.getDisplayName().isBlank()
+                ? tool.getDisplayName() : toolName;
+        String description = tool == null || tool.getDescription() == null
+                ? "Run the " + toolName + " tool on the user's desktop"
+                : tool.getDescription();
         result.add(RuntimeTool.builder()
                 .capabilityType(CAPABILITY_TYPE_LOCAL_TOOL)
-                .capabilityId(tool.getId())
-                .llmToolName(LLM_PREFIX_LOCAL + tool.getName())
-                .toolRef("local:" + tool.getName())
+                .capabilityId(tool == null ? 0L : tool.getId())
+                .llmToolName(LLM_PREFIX_LOCAL + toolName)
+                .toolRef("local:" + toolName)
                 .displayName(displayName)
                 .displayNameCn(displayName)
                 .displayNameEn(displayName)
-                .description(tool.getDescription() != null ? tool.getDescription() : "")
+                .description(description)
                 .parametersSchemaJson(schema)
                 .execBinding(binding)
                 .compressEnabled(true)

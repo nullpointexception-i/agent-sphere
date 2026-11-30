@@ -608,6 +608,8 @@ export default {
   'pages.chat.assistant.thinking': '思考中',
   'pages.chat.runMode.write': '写模式',
   'pages.chat.runMode.readOnly': '只读模式',
+  'pages.chat.desktopDevice': '本地设备',
+  'pages.chat.desktopDeviceAuto': '自动选择设备',
   'pages.capabilities.commandTemplate': '命令模板',
   'pages.capabilities.paramSchema': '参数模式 (JSON)',
   'pages.capabilities.responseSchema': '响应模式 (JSON)',
@@ -760,6 +762,8 @@ export default {
   'pages.instances.systemPromptRestoreDefault': '恢复默认',
   'pages.instances.systemPromptDefaultedTag': '系统默认',
   'pages.instances.pickLocalRuntime': '选择桌面运行端',
+  'pages.instances.localToolEmpty':
+    '暂无本地工具。请打开 AgentSphere Desktop，在“本地工具”里开启并保存。',
   'pages.instances.runtimeOnline': '在线',
   'pages.instances.runtimeOffline': '离线',
   'pages.instances.localToolRisk': '风险',

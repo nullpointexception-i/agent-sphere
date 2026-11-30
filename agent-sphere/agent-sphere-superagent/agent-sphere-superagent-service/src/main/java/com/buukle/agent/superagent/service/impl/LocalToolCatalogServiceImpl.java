@@ -23,4 +23,14 @@ public class LocalToolCatalogServiceImpl implements LocalToolCatalogSpi {
     public List<LocalToolVO> listToolsByRuntime(Long runtimeId) {
         return registryService.listByRuntime(runtimeId);
     }
+
+    @Override
+    public LocalToolVO findByOwnerAndName(String username, String toolName, Long preferredRuntimeId) {
+        return registryService.findByOwnerAndName(username, toolName, preferredRuntimeId);
+    }
+
+    @Override
+    public List<LocalToolVO> listByOwner(String username) {
+        return registryService.listByOwner(username);
+    }
 }

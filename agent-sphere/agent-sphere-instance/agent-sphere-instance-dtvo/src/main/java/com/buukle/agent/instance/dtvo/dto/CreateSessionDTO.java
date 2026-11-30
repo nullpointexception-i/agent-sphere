@@ -20,6 +20,8 @@ public class CreateSessionDTO implements Serializable {
     private Long superAgentId;
     private Long threadId;
     private String createdBy;
+    /** Desktop device used for local tools; null means auto-resolve. */
+    private Long desktopDeviceId;
     /** Session-scoped metadata (project assistant stores projectId/requesterUserId here). */
     private String contextData;
     /** Parent Router session when this is a soft fork. */
