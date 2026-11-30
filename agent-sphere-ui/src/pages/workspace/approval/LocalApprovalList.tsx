@@ -26,7 +26,7 @@ export function LocalApprovalList() {
 
   const respond = async (
     item: DesktopBridgeApproval,
-    decision: 'accept' | 'acceptForSession' | 'decline',
+    decision: 'accept' | 'acceptForSession' | 'acceptAlways' | 'decline',
   ) => {
     try {
       await bridge.approvals.respond(item.id, decision);
@@ -117,6 +117,16 @@ export function LocalApprovalList() {
             >
               {tw('approval.session', 'Allow for this session')}
             </Button>
+            {item.allowPermanent ? (
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                onClick={() => void respond(item, 'acceptAlways')}
+              >
+                {tw('approval.always', 'Always allow')}
+              </Button>
+            ) : null}
             <Button
               size="small"
               danger

@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
-import { clipboard, desktopCapturer, screen } from 'electron';
+import { clipboard, desktopCapturer, screen, shell } from 'electron';
 import type { LocalToolCall, LocalToolContext, LocalToolResult } from './types';
+import { findAllowedApp, normalizeApp } from './apps';
 import {
   activeWindow,
   clickAt,
@@ -99,11 +99,6 @@ function parseArgs(call: LocalToolCall): ComputerArguments {
   }
 }
 
-function normalizeApp(value: string): string {
-  const base = path.basename(value).toLowerCase();
-  return base.endsWith('.exe') ? base.slice(0, -4) : base;
-}
-
 async function screenshot(call: LocalToolCall, context: LocalToolContext): Promise<LocalToolResult> {
   const display = screen.getPrimaryDisplay();
   const sources = await desktopCapturer.getSources({
@@ -149,16 +144,31 @@ async function launchApp(
   }
   const value = app.trim();
   const executable = normalizeApp(value);
-  if (!context.allowedApps.map(normalizeApp).includes(executable)) {
+  const allowed = findAllowedApp(context.allowedApps, value);
+  if (!allowed) {
     return fail(call, 'app_not_allowed', `application is not allowlisted: ${value}`);
   }
-  const child = spawn(value, [], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: false,
-  });
-  child.unref();
-  return ok(call, { ok: true, app: value }, `launched ${value}`);
+  const target = allowed;
+  if (process.platform === 'darwin') {
+    const child = spawn('open', ['-a', target], {
+      detached: true,
+      stdio: 'ignore',
+    });
+    child.unref();
+  } else if (process.platform === 'win32' && target.toLowerCase().endsWith('.lnk')) {
+    const failure = await shell.openPath(target);
+    if (failure) {
+      return fail(call, 'app_launch_failed', failure);
+    }
+  } else {
+    const child = spawn(target, [], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+    });
+    child.unref();
+  }
+  return ok(call, { ok: true, app: value, executable }, `launched ${value}`);
 }
 
 export async function executeComputer(

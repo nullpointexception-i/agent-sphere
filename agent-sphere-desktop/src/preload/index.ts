@@ -31,6 +31,7 @@ const bridge: DesktopBridge = {
   },
   localTools: {
     openWorkspace: () => ipcRenderer.invoke(IPC.localToolsOpenWorkspace),
+    listApplications: () => ipcRenderer.invoke(IPC.localToolsListApplications),
     secrets: () => ipcRenderer.invoke(IPC.localToolsSecrets),
     setMinimaxApiKey: (key: string | null) =>
       ipcRenderer.invoke(IPC.localToolsSetMinimaxKey, key),

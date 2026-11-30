@@ -142,6 +142,8 @@ export default {
   'desktop.localTools.deviceName': 'Device name',
   'desktop.localTools.deviceNameHint':
     'Shown in the chat device selector; defaults to this computer name.',
+  'desktop.localTools.computer.allowedAppsHint':
+    'Pick installed apps or type an executable/path. Apps outside the list still ask for approval when launched.',
   'desktop.localTools.enabled': 'Allow cloud instances to run tools here',
   'desktop.localTools.localOnlyNote':
     'Videos, audio and screenshots stay in the local workspace; the cloud only stores the desktop id and an opaque reference.',

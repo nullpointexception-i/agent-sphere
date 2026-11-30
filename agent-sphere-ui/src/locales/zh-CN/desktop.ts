@@ -138,6 +138,8 @@ export default {
   'desktop.localTools.deviceName': '设备名称',
   'desktop.localTools.deviceNameHint':
     '显示在聊天页的设备选择器里，默认使用电脑名称。',
+  'desktop.localTools.computer.allowedAppsHint':
+    '可从已安装应用中选择，也可手动输入可执行文件或路径；不在列表中的应用会在启动时询问是否允许。',
   'desktop.localTools.enabled': '允许云端实例在本机运行工具',
   'desktop.localTools.localOnlyNote':
     '视频、音频和截图只保存在本机工作区；云端只记录桌面端 id 和不透明引用。',

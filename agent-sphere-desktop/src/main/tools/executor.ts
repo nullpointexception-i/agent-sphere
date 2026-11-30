@@ -24,6 +24,7 @@ import { LocalRateLimiter } from './rate-limit';
 import { executeShell } from './shell';
 import { executeComputer } from './computer';
 import { executeMedia } from './media';
+import { appKey, findAllowedApp } from './apps';
 import type { ArtifactUploadResult, LocalToolCall, LocalToolContext, LocalToolManifest, LocalToolResult } from './types';
 
 const DEFAULT_ALLOWED_COMMANDS = [
@@ -235,11 +236,16 @@ export class LocalToolExecutor {
       return fail(call, 'local_computer_disabled', 'local computer is disabled on this runtime');
     }
     let action = '';
+    let app: unknown;
     try {
-      const args = JSON.parse(call.argumentsJson || '{}') as { action?: unknown };
+      const args = JSON.parse(call.argumentsJson || '{}') as { action?: unknown; app?: unknown };
       action = typeof args.action === 'string' ? args.action : '';
+      app = args.app;
     } catch {
       return fail(call, 'invalid_arguments', 'arguments must be a JSON object');
+    }
+    if (action === 'launchApp') {
+      return this.executeLaunchApp(call, config, context, app);
     }
     const readOnly = ['screenshot', 'observe', 'listWindows', 'activeWindow'].includes(action);
     const approved = await this.approved(
@@ -253,6 +259,69 @@ export class LocalToolExecutor {
     );
     if (!approved) {
       return fail(call, 'approval_denied', 'local computer action was not approved');
+    }
+    return executeComputer(call, context);
+  }
+
+  private async executeLaunchApp(
+    call: LocalToolCall,
+    config: NonNullable<ReturnType<SettingsStore['get']>['localTools']>,
+    context: LocalToolContext,
+    app: unknown,
+  ): Promise<LocalToolResult> {
+    if (typeof app !== 'string' || !app.trim()) {
+      return fail(call, 'invalid_arguments', 'app is required');
+    }
+    const requested = app.trim();
+    const key = appKey(requested);
+    const sessionKey = `local_tool.computer.launchApp:${key}`;
+    let allowed = findAllowedApp(config.allowedApps, requested);
+    const alreadyAllowed = Boolean(allowed);
+
+    if (!allowed && !this.sessionApprovals.has(sessionKey)) {
+      const decision = await this.deps.approvals.request({
+        taskId: call.runId,
+        kind: sessionKey,
+        category: 'input',
+        title: 'Allow launching this application?',
+        detail: `The agent wants to start "${requested}" on this computer.`,
+        app: { name: requested, executable: key },
+        allowPermanent: true,
+      });
+      if (decision === 'decline' || decision === 'cancel') {
+        return fail(call, 'app_denied', `user did not allow launching ${requested}`);
+      }
+      if (decision === 'acceptForSession') {
+        this.sessionApprovals.add(sessionKey);
+      }
+      if (decision === 'acceptAlways') {
+        const current = this.deps.settings.get().localTools;
+        const allowedApps = [...new Set([...(current.allowedApps ?? []), requested])];
+        await this.deps.settings.update({ localTools: { ...current, allowedApps } });
+        config.allowedApps = allowedApps;
+      }
+      allowed = requested;
+    }
+
+    if (!allowed) {
+      allowed = requested;
+    }
+    context.allowedApps = [...new Set([...(context.allowedApps ?? []), allowed])];
+
+    // Already-allowlisted apps still use the normal desktop approval.
+    if (alreadyAllowed) {
+      const approved = await this.approved(
+        call.runId,
+        sessionKey,
+        'input',
+        'Launch a local application',
+        `app=${requested}`,
+        undefined,
+        config.workspaceRoot,
+      );
+      if (!approved) {
+        return fail(call, 'approval_denied', `launching ${requested} was not approved`);
+      }
     }
     return executeComputer(call, context);
   }

@@ -126,6 +126,30 @@ export function LocalToolsSettingsModal({
   const [savingKey, setSavingKey] = useState(false);
   const shellEnabled = Form.useWatch('shellEnabled', form);
   const mediaEnabled = Form.useWatch('mediaEnabled', form);
+  const [installedApps, setInstalledApps] = useState<
+    Array<{ id: string; name: string; path: string; executable: string }>
+  >([]);
+  const [appsLoading, setAppsLoading] = useState(false);
+
+  const loadInstalledApps = async () => {
+    const list = bridge?.localTools.listApplications;
+    if (!list) return;
+    setAppsLoading(true);
+    try {
+      const rows = await list();
+      setInstalledApps(Array.isArray(rows) ? rows : []);
+    } catch {
+      setInstalledApps([]);
+    } finally {
+      setAppsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    void loadInstalledApps();
+    // The bridge method is optional (older desktop builds do not expose it).
+  }, [open, bridge]);
 
   useEffect(() => {
     if (!open || !bridge) return;
@@ -347,8 +371,26 @@ export function LocalToolsSettingsModal({
                   'Launchable applications',
                 )}
               >
-                <Select mode="tags" placeholder="notepad.exe" />
+                <Select
+                  mode="tags"
+                  loading={appsLoading}
+                  placeholder="notepad.exe"
+                  options={installedApps.map((app) => ({
+                    value: app.path || app.executable,
+                    label: app.name,
+                  }))}
+                />
               </Form.Item>
+              <Typography.Paragraph
+                type="secondary"
+                style={{ fontSize: 12, marginTop: -8 }}
+              >
+                {t(
+                  intl,
+                  'computer.allowedAppsHint',
+                  'Pick installed apps above, or type an executable/path. Apps outside the list still ask for approval when launched.',
+                )}
+              </Typography.Paragraph>
             </Col>
           </Row>
           <Typography.Paragraph type="secondary">

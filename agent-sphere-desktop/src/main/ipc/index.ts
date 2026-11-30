@@ -19,6 +19,7 @@ import type { DriverRegistry } from '../runtime/drivers/registry';
 import type { RuntimeManager } from '../runtime/manager';
 import type { ApprovalBroker } from '../runtime/approval';
 import { IPC } from './channels';
+import { listInstalledApplications } from '../apps/registry';
 
 const localToolsPatchSchema = z.object({
   enabled: z.boolean().optional(),
@@ -230,6 +231,8 @@ export function registerIpc(deps: IpcDependencies): void {
     await shell.openPath(root);
     return root;
   });
+
+  ipcMain.handle(IPC.localToolsListApplications, async () => listInstalledApplications());
 
   ipcMain.handle(IPC.localToolsSecrets, () => secretStatus(deps.settings));
 

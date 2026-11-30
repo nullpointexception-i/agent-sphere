@@ -6,6 +6,7 @@ export const IPC = {
   settingsTest: 'settings:test',
   settingsPickDirectory: 'settings:pick-directory',
   localToolsOpenWorkspace: 'local-tools:open-workspace',
+  localToolsListApplications: 'local-tools:list-applications',
   localToolsSecrets: 'local-tools:secrets',
   localToolsSetMinimaxKey: 'local-tools:set-minimax-key',
   runtimeStatus: 'runtime:status',

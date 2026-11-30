@@ -170,11 +170,16 @@ export interface ApprovalView {
   command?: string;
   cwd?: string;
   createdAt: number;
+  /** Set for launchApp: the app the model wants to start. */
+  app?: { name: string; path?: string; executable?: string };
+  /** Whether "always allow" can persist this approval into settings. */
+  allowPermanent?: boolean;
 }
 
 export type ApprovalDecision =
   | 'accept'
   | 'acceptForSession'
+  | 'acceptAlways'
   | 'decline'
   | 'cancel';
 
@@ -221,6 +226,14 @@ export interface DesktopBridge {
   localTools: {
     /** Reveal the folder that keeps videos, audio and screenshots on this machine. */
     openWorkspace(): Promise<string>;
+    /** Installed applications for the allowlist picker; optional on older builds. */
+    listApplications(): Promise<Array<{
+      id: string;
+      name: string;
+      path: string;
+      executable: string;
+      platform: string;
+    }>>;
     secrets(): Promise<LocalToolSecretsStatus>;
     setMinimaxApiKey(key: string | null): Promise<LocalToolSecretsStatus>;
   };

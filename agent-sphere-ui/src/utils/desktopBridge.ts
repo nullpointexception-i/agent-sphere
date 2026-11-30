@@ -56,6 +56,7 @@ export type DesktopDriverKind = 'OPENCODE' | 'CODEX';
 export type DesktopApprovalDecision =
   | 'accept'
   | 'acceptForSession'
+  | 'acceptAlways'
   | 'decline'
   | 'cancel';
 
@@ -119,6 +120,8 @@ export interface DesktopBridgeApproval {
   command?: string;
   cwd?: string;
   createdAt: number;
+  app?: { name: string; path?: string; executable?: string };
+  allowPermanent?: boolean;
 }
 
 export interface DesktopBridge {
@@ -132,6 +135,13 @@ export interface DesktopBridge {
   };
   localTools: {
     openWorkspace(): Promise<string>;
+    listApplications?(): Promise<Array<{
+      id: string;
+      name: string;
+      path: string;
+      executable: string;
+      platform: string;
+    }>>;
     secrets(): Promise<DesktopLocalToolSecrets>;
     setMinimaxApiKey(key: string | null): Promise<DesktopLocalToolSecrets>;
   };
