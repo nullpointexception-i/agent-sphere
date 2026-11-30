@@ -41,10 +41,12 @@ export class AppController {
     this.approvals = new ApprovalBroker(this.settings, (request) => {
       this.send(IPC.eventApproval, request);
       if (Notification.isSupported()) {
-        new Notification({
+        const notification = new Notification({
           title: request.title,
           body: request.detail.slice(0, 200),
-        }).show();
+        });
+        notification.on('click', () => this.show());
+        notification.show();
       }
     }, {
       create: async (request) => {

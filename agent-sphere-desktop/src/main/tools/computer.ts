@@ -1,8 +1,12 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { clipboard, desktopCapturer, screen, shell } from 'electron';
 import type { LocalToolCall, LocalToolContext, LocalToolResult } from './types';
 import { findAllowedApp, normalizeApp } from './apps';
+import { listInstalledApplications } from '../apps/registry';
+import { logger } from '../logging/logger';
 import {
   activeWindow,
   clickAt,
@@ -148,27 +152,64 @@ async function launchApp(
   if (!allowed) {
     return fail(call, 'app_not_allowed', `application is not allowlisted: ${value}`);
   }
-  const target = allowed;
-  if (process.platform === 'darwin') {
-    const child = spawn('open', ['-a', target], {
-      detached: true,
-      stdio: 'ignore',
-    });
-    child.unref();
-  } else if (process.platform === 'win32' && target.toLowerCase().endsWith('.lnk')) {
-    const failure = await shell.openPath(target);
-    if (failure) {
-      return fail(call, 'app_launch_failed', failure);
-    }
-  } else {
-    const child = spawn(target, [], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: false,
-    });
-    child.unref();
+  const target = await resolveLaunchTarget(allowed, executable, value);
+  if (!target) {
+    logger.warn(`launchApp unresolved: requested=${value} allowed=${allowed}`);
+    return fail(call, 'app_not_found',
+      `application could not be resolved: ${value}`);
   }
-  return ok(call, { ok: true, app: value, executable }, `launched ${value}`);
+  try {
+    if (process.platform === 'win32') {
+      const failure = await shell.openPath(target);
+      if (failure) {
+        logger.warn(`launchApp failed: target=${target} error=${failure}`);
+        return fail(call, 'app_launch_failed', failure);
+      }
+    } else if (process.platform === 'darwin') {
+      await spawnAndWait('open', ['-a', target]);
+    } else {
+      await spawnAndWait(target, []);
+    }
+  } catch (error) {
+    logger.warn(`launchApp failed: target=${target} error=${String(error)}`);
+    return fail(call, 'app_launch_failed', String(error));
+  }
+  logger.info(`launchApp: requested=${value} target=${target}`);
+  return ok(call, { ok: true, app: value, executable, target }, `launched ${value}`);
+}
+
+async function resolveLaunchTarget(
+  allowed: string,
+  executable: string,
+  requested: string,
+): Promise<string | null> {
+  if (path.isAbsolute(allowed) && existsSync(allowed)) {
+    return allowed;
+  }
+  if (path.isAbsolute(requested) && existsSync(requested)) {
+    return requested;
+  }
+  const apps = await listInstalledApplications();
+  const match = apps.find((item) =>
+    [item.name, item.executable, item.path]
+      .some((candidate) => normalizeApp(candidate) === executable));
+  return match?.path ?? (path.isAbsolute(allowed) ? allowed : null);
+}
+
+function spawnAndWait(command: string, args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+    const timer = setTimeout(() => resolve(), 500);
+    child.once('spawn', () => {
+      clearTimeout(timer);
+      child.unref();
+      resolve();
+    });
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
 }
 
 export async function executeComputer(
