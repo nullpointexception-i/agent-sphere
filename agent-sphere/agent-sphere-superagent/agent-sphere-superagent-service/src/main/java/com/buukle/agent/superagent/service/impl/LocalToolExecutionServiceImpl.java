@@ -80,6 +80,8 @@ public class LocalToolExecutionServiceImpl implements LocalToolExecutionSpi {
         LocalToolCallDTO command = new LocalToolCallDTO();
         command.setCommandId(commandId);
         command.setRunId(run.getId());
+        command.setAgentRunId(request.getRunId());
+        command.setSessionId(request.getSessionId());
         command.setCallId(request.getCallId());
         command.setRuntimeId(tool.getRuntimeId());
         command.setToolName(tool.getName());

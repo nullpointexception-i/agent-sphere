@@ -9,7 +9,11 @@ import java.io.Serializable;
 public class LocalToolCallDTO implements Serializable {
 
     private String commandId;
+    /** Local tool run row id used for callbacks. */
     private Long runId;
+    /** Agent run id used for approvals/timeline. */
+    private Long agentRunId;
+    private Long sessionId;
     private String callId;
     private Long runtimeId;
     /** Internal tool name, e.g. {@code shell}. */

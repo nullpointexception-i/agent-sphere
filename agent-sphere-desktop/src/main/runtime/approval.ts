@@ -154,7 +154,10 @@ function decisionsJson(callId: string, decision: ApprovalDecision): string {
 
 function decisionFromJson(value?: string): ApprovalDecision {
   try {
-    const rows = JSON.parse(value ?? '[]') as Array<{ decision?: string }>;
+    const parsed = JSON.parse(value ?? '[]') as
+      | Array<{ decision?: string }>
+      | { decision?: string };
+    const rows = Array.isArray(parsed) ? parsed : [parsed];
     const code = String(rows[0]?.decision ?? '').toUpperCase();
     if (code === 'ALLOW_ALWAYS') return 'acceptAlways';
     if (code === 'ALLOW_SESSION') return 'acceptForSession';

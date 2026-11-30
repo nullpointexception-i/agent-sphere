@@ -160,10 +160,14 @@ async function launchApp(
   }
   try {
     if (process.platform === 'win32') {
-      const failure = await shell.openPath(target);
-      if (failure) {
-        logger.warn(`launchApp failed: target=${target} error=${failure}`);
-        return fail(call, 'app_launch_failed', failure);
+      if (path.isAbsolute(target)) {
+        const failure = await shell.openPath(target);
+        if (failure) {
+          logger.warn(`launchApp failed: target=${target} error=${failure}`);
+          return fail(call, 'app_launch_failed', failure);
+        }
+      } else {
+        await spawnAndWait(target, []);
       }
     } else if (process.platform === 'darwin') {
       await spawnAndWait('open', ['-a', target]);
@@ -193,7 +197,7 @@ async function resolveLaunchTarget(
   const match = apps.find((item) =>
     [item.name, item.executable, item.path]
       .some((candidate) => normalizeApp(candidate) === executable));
-  return match?.path ?? (path.isAbsolute(allowed) ? allowed : null);
+  return match?.path ?? allowed;
 }
 
 function spawnAndWait(command: string, args: string[]): Promise<void> {
@@ -246,7 +250,7 @@ export async function executeComputer(
         }
         const blocked = await requireNonSensitive(call);
         if (blocked) return blocked;
-        const busy = await requireUserIdle(call);
+        const busy = context.allowActiveInput ? null : await requireUserIdle(call);
         if (busy) return busy;
         const button = args.button === 'right' ? 'right' : 'left';
         const count = Number.isFinite(Number(args.count)) ? Number(args.count) : 1;
@@ -262,7 +266,7 @@ export async function executeComputer(
         }
         const blocked = await requireNonSensitive(call);
         if (blocked) return blocked;
-        const busy = await requireUserIdle(call);
+        const busy = context.allowActiveInput ? null : await requireUserIdle(call);
         if (busy) return busy;
         await scrollAt(x, y, dy);
         return ok(call, { ok: true }, `scrolled ${dy} at ${x},${y}`);
@@ -273,7 +277,7 @@ export async function executeComputer(
         }
         const blocked = await requireNonSensitive(call);
         if (blocked) return blocked;
-        const busy = await requireUserIdle(call);
+        const busy = context.allowActiveInput ? null : await requireUserIdle(call);
         if (busy) return busy;
         const previous = await clipboard.readText();
         await clipboard.writeText(args.text);
@@ -290,13 +294,13 @@ export async function executeComputer(
         }
         const blocked = await requireNonSensitive(call);
         if (blocked) return blocked;
-        const busy = await requireUserIdle(call);
+        const busy = context.allowActiveInput ? null : await requireUserIdle(call);
         if (busy) return busy;
         await pressKeys(args.keys);
         return ok(call, { ok: true, keys: args.keys }, `pressed ${args.keys}`);
       }
       case 'launchApp': {
-        const busy = await requireUserIdle(call);
+        const busy = context.allowActiveInput ? null : await requireUserIdle(call);
         if (busy) return busy;
         return await launchApp(call, context, args.app);
       }
@@ -304,7 +308,7 @@ export async function executeComputer(
         if (typeof args.title !== 'string' || !args.title.trim()) {
           return fail(call, 'invalid_arguments', 'title is required');
         }
-        const busy = await requireUserIdle(call);
+        const busy = context.allowActiveInput ? null : await requireUserIdle(call);
         if (busy) return busy;
         const focused = await focusWindow(args.title);
         return focused

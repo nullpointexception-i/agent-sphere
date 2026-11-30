@@ -19,6 +19,9 @@ export interface LocalToolManifest {
 export interface LocalToolCall {
   commandId: string;
   runId: number;
+  /** Agent run id (approvals/timeline); runId stays the local-tool-run row id. */
+  agentRunId?: number;
+  sessionId?: number;
   callId?: string;
   runtimeId: number;
   toolName: string;
@@ -51,6 +54,8 @@ import type { LocalJobRegistry } from './jobs';
 
 export interface LocalToolContext {
   workspaceRoot: string;
+  /** Set once the user explicitly approved this call; approval itself counts as activity. */
+  allowActiveInput?: boolean;
   allowedCommands: string[];
   allowedApps: string[];
   timeoutSec: number;

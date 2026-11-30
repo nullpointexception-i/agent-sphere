@@ -213,7 +213,7 @@ export class LocalToolExecutor {
     }
 
     const approved = await this.approved(
-      call.runId,
+      call.agentRunId ?? call.runId,
       'local_tool.shell',
       'shell',
       'Run a local command',
@@ -249,7 +249,7 @@ export class LocalToolExecutor {
     }
     const readOnly = ['screenshot', 'observe', 'listWindows', 'activeWindow'].includes(action);
     const approved = await this.approved(
-      call.runId,
+      call.agentRunId ?? call.runId,
       `local_tool.computer.${action || 'unknown'}`,
       readOnly ? 'read' : 'input',
       readOnly ? 'Observe the local desktop' : `Control the local desktop: ${action}`,
@@ -260,6 +260,7 @@ export class LocalToolExecutor {
     if (!approved) {
       return fail(call, 'approval_denied', 'local computer action was not approved');
     }
+    context.allowActiveInput = true;
     return executeComputer(call, context);
   }
 
@@ -280,7 +281,7 @@ export class LocalToolExecutor {
 
     if (!allowed && !this.sessionApprovals.has(sessionKey)) {
       const decision = await this.deps.approvals.request({
-        taskId: call.runId,
+        taskId: call.agentRunId ?? call.runId,
         kind: sessionKey,
         category: 'input',
         title: 'Allow launching this application?',
@@ -307,11 +308,12 @@ export class LocalToolExecutor {
       allowed = requested;
     }
     context.allowedApps = [...new Set([...(context.allowedApps ?? []), allowed])];
+    context.allowActiveInput = true;
 
     // Already-allowlisted apps still use the normal desktop approval.
     if (alreadyAllowed) {
       const approved = await this.approved(
-        call.runId,
+        call.agentRunId ?? call.runId,
         sessionKey,
         'input',
         'Launch a local application',
@@ -350,7 +352,7 @@ export class LocalToolExecutor {
       ? action === 'probe'
       : call.toolName === JOB_TOOL_NAME && action !== 'cancel';
     const approved = await this.approved(
-      call.runId,
+      call.agentRunId ?? call.runId,
       `local_tool.${call.toolName}.${action || 'run'}`,
       readOnly ? 'read' : 'input',
       readOnly ? 'Inspect local media' : `Run local media: ${call.toolName}`,
