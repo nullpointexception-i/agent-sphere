@@ -37,6 +37,7 @@ export class AppController {
     await this.profiles.load();
 
     this.drivers = new DriverRegistry(this.settings);
+    const api = new LocalApiClient(this.settings);
     this.approvals = new ApprovalBroker(this.settings, (request) => {
       this.send(IPC.eventApproval, request);
       if (Notification.isSupported()) {
@@ -45,8 +46,31 @@ export class AppController {
           body: request.detail.slice(0, 200),
         }).show();
       }
+    }, {
+      create: async (request) => {
+        const record = await api.createApproval({
+          runId: request.taskId,
+          scope: request.allowPermanent ? 'SESSION' : 'ONCE',
+          toolCallsJson: JSON.stringify([{
+            callId: request.id,
+            toolRef: request.kind,
+            toolName: request.kind,
+            displayName: request.title,
+            arguments: JSON.stringify({ detail: request.detail, app: request.app }),
+            app: request.app,
+            pending: true,
+          }]),
+        });
+        return record?.approvalId ?? null;
+      },
+      decide: async (approvalId, decisionsJson, status) => {
+        await api.decideApproval(approvalId, decisionsJson, status);
+      },
+      status: async (approvalId) => {
+        const record = await api.approvalStatus(approvalId);
+        return record ? { status: record.status, decisionsJson: record.decisionsJson } : null;
+      },
     });
-    const api = new LocalApiClient(this.settings);
     this.runtime = new RuntimeManager(
       {
         api,

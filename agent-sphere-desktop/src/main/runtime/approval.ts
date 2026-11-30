@@ -11,14 +11,26 @@ interface PendingApproval {
   request: ApprovalView;
   resolve: (decision: ApprovalDecision) => void;
   timer: NodeJS.Timeout;
+  approvalId?: string;
+  poll?: NodeJS.Timeout;
+  decided?: ApprovalDecision;
+}
+
+/** Mirrors desktop-local approvals into the unified backend approval table. */
+export interface ApprovalSync {
+  create(request: ApprovalView): Promise<string | null>;
+  decide(approvalId: string, decisionsJson: string, status: string): Promise<void>;
+  status(approvalId: string): Promise<{ status: string; decisionsJson?: string } | null>;
 }
 
 export class ApprovalBroker {
   private readonly pending = new Map<string, PendingApproval>();
+  private static readonly POLL_MS = 2000;
 
   constructor(
     private readonly settings: SettingsStore,
     private readonly emit: (request: ApprovalView) => void,
+    private readonly sync?: ApprovalSync,
   ) {}
 
   list(): ApprovalView[] {
@@ -43,7 +55,10 @@ export class ApprovalBroker {
         logger.warn(`approval timeout: ${request.id} ${request.kind}`);
         this.resolve(request.id, 'decline');
       }, timeoutSec * 1000);
-      this.pending.set(request.id, { request, resolve, timer });
+
+      const pending: PendingApproval = { request, resolve, timer };
+      this.pending.set(request.id, pending);
+      void this.attachRemote(pending);
     });
   }
 
@@ -51,12 +66,61 @@ export class ApprovalBroker {
     this.resolve(id, decision);
   }
 
-  private resolve(id: string, decision: ApprovalDecision): void {
+  private async attachRemote(pending: PendingApproval): Promise<void> {
+    if (!this.sync) return;
+    try {
+      const approvalId = await this.sync.create(pending.request);
+      if (!approvalId) return;
+      pending.approvalId = approvalId;
+      if (pending.decided) {
+        const status = pending.decided === 'cancel'
+          ? 'CANCELLED'
+          : pending.decided === 'decline' ? 'DENIED' : 'APPROVED';
+        await this.sync.decide(approvalId,
+          decisionsJson(pending.request.id, pending.decided), status);
+        return;
+      }
+      pending.poll = setInterval(() => {
+        void this.pollRemote(pending);
+      }, ApprovalBroker.POLL_MS);
+    } catch (error) {
+      logger.warn(`approval persistence failed: ${String(error)}`);
+    }
+  }
+
+  private async pollRemote(pending: PendingApproval): Promise<void> {
+    if (!this.sync || !pending.approvalId || !this.pending.has(pending.request.id)) return;
+    try {
+      const record = await this.sync.status(pending.approvalId);
+      if (!record || record.status === 'PENDING') return;
+      if (record.status === 'APPROVED') {
+        this.resolve(pending.request.id, decisionFromJson(record.decisionsJson), true);
+      } else if (record.status === 'CANCELLED') {
+        this.resolve(pending.request.id, 'cancel', true);
+      } else {
+        this.resolve(pending.request.id, 'decline', true);
+      }
+    } catch {
+      // Keep polling; a transient network failure must not decide for the user.
+    }
+  }
+
+  private resolve(id: string, decision: ApprovalDecision, remote = false): void {
     const pending = this.pending.get(id);
     if (!pending) return;
+    pending.decided = decision;
     clearTimeout(pending.timer);
+    if (pending.poll) clearInterval(pending.poll);
     this.pending.delete(id);
     pending.resolve(decision);
+    if (!remote && this.sync && pending.approvalId) {
+      const status = decision === 'cancel'
+        ? 'CANCELLED'
+        : decision === 'decline' ? 'DENIED' : 'APPROVED';
+      void this.sync
+        .decide(pending.approvalId, decisionsJson(pending.request.id, decision), status)
+        .catch((error) => logger.warn(`approval decision sync failed: ${String(error)}`));
+    }
   }
 
   private isAutoApproved(category: ApprovalCategory): boolean {
@@ -75,4 +139,28 @@ export class ApprovalBroker {
         return false;
     }
   }
+}
+
+function decisionsJson(callId: string, decision: ApprovalDecision): string {
+  const code = decision === 'accept'
+    ? 'ALLOW_ONCE'
+    : decision === 'acceptForSession'
+      ? 'ALLOW_SESSION'
+      : decision === 'acceptAlways'
+        ? 'ALLOW_ALWAYS'
+        : 'DENY';
+  return JSON.stringify([{ callId, decision: code }]);
+}
+
+function decisionFromJson(value?: string): ApprovalDecision {
+  try {
+    const rows = JSON.parse(value ?? '[]') as Array<{ decision?: string }>;
+    const code = String(rows[0]?.decision ?? '').toUpperCase();
+    if (code === 'ALLOW_ALWAYS') return 'acceptAlways';
+    if (code === 'ALLOW_SESSION') return 'acceptForSession';
+    if (code === 'ALLOW_ONCE' || code === 'ALLOW_RUN') return 'accept';
+  } catch {
+    // fall through
+  }
+  return 'decline';
 }

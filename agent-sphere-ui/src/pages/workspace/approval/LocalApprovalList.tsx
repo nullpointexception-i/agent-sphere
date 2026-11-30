@@ -1,35 +1,67 @@
 import { App, Button, Empty, Space, Tag, Typography } from 'antd';
-import {
-  type DesktopBridgeApproval,
-  getDesktopBridge,
-} from '@/utils/desktopBridge';
+import { useCallback, useEffect, useState } from 'react';
+import { agentApi } from '@/services/agentSphere/api';
 import { tw } from '../i18n';
-import { useLocalApprovals } from './useLocalApprovals';
 
-/** Desktop-runtime approvals, rendered apart from the cloud L2 inbox. */
-export function LocalApprovalList() {
-  const bridge = getDesktopBridge();
-  const { message } = App.useApp();
-  const { items, loading, reload } = useLocalApprovals();
+interface DesktopApprovalRow {
+  approvalId: string;
+  runId: number;
+  toolCallsJson: string;
+  expiresAt?: string;
+  status: string;
+}
 
-  if (!bridge) {
-    return (
-      <Empty
-        image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description={tw(
-          'approval.localDesktopOnly',
-          'Local approvals are available in AgentSphere Desktop.',
-        )}
-      />
-    );
+interface ParsedCall {
+  callId: string;
+  toolName?: string;
+  displayName?: string;
+  arguments?: string;
+  app?: { name?: string; path?: string };
+}
+
+function parseCall(json: string): ParsedCall {
+  try {
+    const rows = JSON.parse(json) as ParsedCall[];
+    return rows[0] ?? { callId: 'local' };
+  } catch {
+    return { callId: 'local' };
   }
+}
 
-  const respond = async (
-    item: DesktopBridgeApproval,
-    decision: 'accept' | 'acceptForSession' | 'acceptAlways' | 'decline',
-  ) => {
+/** Desktop approvals, read from the unified backend approval table. */
+export function LocalApprovalList() {
+  const { message } = App.useApp();
+  const [items, setItems] = useState<DesktopApprovalRow[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
     try {
-      await bridge.approvals.respond(item.id, decision);
+      const rows = await agentApi.approvals.list({
+        status: 'PENDING',
+        source: 'DESKTOP',
+      });
+      setItems(Array.isArray(rows) ? rows : []);
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const respond = async (item: DesktopApprovalRow, decision: string) => {
+    const call = parseCall(item.toolCallsJson);
+    const status = decision === 'DENY' ? 'DENIED' : 'APPROVED';
+    try {
+      await agentApi.approvals.decide(
+        item.approvalId,
+        JSON.stringify([{ callId: call.callId, decision }]),
+        status,
+      );
       message.success(tw('approval.submitted', 'Approval submitted'));
       await reload();
     } catch (reason) {
@@ -48,95 +80,75 @@ export function LocalApprovalList() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <Button
-        type="text"
-        size="small"
-        loading={loading}
-        onClick={() => void reload()}
-      >
+      <Button type="text" size="small" loading={loading} onClick={() => void reload()}>
         {tw('common.refresh', 'Refresh')}
       </Button>
-      {items.map((item) => (
-        <div
-          key={item.id}
-          style={{
-            border: '1px solid #e5e7eb',
-            borderRadius: 10,
-            padding: 14,
-            background: '#fff',
-          }}
-        >
+      {items.map((item) => {
+        const call = parseCall(item.toolCallsJson);
+        const appName = call.app?.name || call.displayName || call.toolName;
+        return (
           <div
+            key={item.approvalId}
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              marginBottom: 8,
+              border: '1px solid #e5e7eb',
+              borderRadius: 10,
+              padding: 14,
+              background: '#fff',
             }}
           >
-            <Typography.Text strong>{item.title}</Typography.Text>
-            <Tag color="geekblue">{item.category}</Tag>
-            <Tag>LOCAL</Tag>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {new Date(item.createdAt).toLocaleString()}
-            </Typography.Text>
-          </div>
-          {item.command ? (
-            <pre
+            <div
               style={{
-                margin: '0 0 8px',
-                background: '#f7f7f8',
-                borderRadius: 6,
-                padding: 8,
-                fontSize: 11,
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 8,
               }}
             >
-              {item.command}
-            </pre>
-          ) : null}
-          <Typography.Paragraph
-            type="secondary"
-            ellipsis={{ rows: 3, expandable: true }}
-            style={{ fontSize: 12, marginBottom: 10 }}
-          >
-            {item.detail}
-          </Typography.Paragraph>
-          <Space wrap>
-            <Button
-              size="small"
-              type="primary"
-              onClick={() => void respond(item, 'accept')}
+              <Typography.Text strong>
+                {appName || tw('approval.localTitle', 'Local approval')}
+              </Typography.Text>
+              <Tag color="geekblue">DESKTOP</Tag>
+              <Tag>#{item.runId}</Tag>
+            </div>
+            <Typography.Paragraph
+              type="secondary"
+              style={{ fontSize: 12, marginBottom: 10 }}
             >
-              {tw('approval.once', 'Allow once')}
-            </Button>
-            <Button
-              size="small"
-              onClick={() => void respond(item, 'acceptForSession')}
-            >
-              {tw('approval.session', 'Allow for this session')}
-            </Button>
-            {item.allowPermanent ? (
+              {call.arguments || call.toolName || item.toolCallsJson}
+            </Typography.Paragraph>
+            <Space wrap>
+              <Button
+                size="small"
+                type="primary"
+                onClick={() => void respond(item, 'ALLOW_ONCE')}
+              >
+                {tw('approval.once', 'Allow once')}
+              </Button>
+              <Button
+                size="small"
+                onClick={() => void respond(item, 'ALLOW_SESSION')}
+              >
+                {tw('approval.session', 'Allow for this session')}
+              </Button>
               <Button
                 size="small"
                 type="primary"
                 ghost
-                onClick={() => void respond(item, 'acceptAlways')}
+                onClick={() => void respond(item, 'ALLOW_ALWAYS')}
               >
                 {tw('approval.always', 'Always allow')}
               </Button>
-            ) : null}
-            <Button
-              size="small"
-              danger
-              onClick={() => void respond(item, 'decline')}
-            >
-              {tw('approval.deny', 'Do not allow')}
-            </Button>
-          </Space>
-        </div>
-      ))}
+              <Button
+                size="small"
+                danger
+                onClick={() => void respond(item, 'DENY')}
+              >
+                {tw('approval.deny', 'Do not allow')}
+              </Button>
+            </Space>
+          </div>
+        );
+      })}
     </div>
   );
 }

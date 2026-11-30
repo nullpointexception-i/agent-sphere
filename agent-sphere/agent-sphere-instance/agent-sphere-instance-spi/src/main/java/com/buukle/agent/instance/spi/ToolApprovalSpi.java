@@ -20,4 +20,17 @@ public interface ToolApprovalSpi {
     void consume(String approvalId);
 
     void dismissByRunId(Long runId, String status);
+
+    /** Desktop-local approval persisted in the same table with source=DESKTOP. */
+    ToolApprovalVO createDesktopPending(String approvalId, Long sessionId, Long runId,
+                                        Long deviceId, String toolCallsJson,
+                                        String scope, java.time.LocalDateTime expiresAt);
+
+    ToolApprovalVO resolveDesktop(String approvalId, Long deviceId, String decisionsJson,
+                                  String status, String approvedBy);
+
+    ToolApprovalVO getDesktopApproval(String approvalId);
+
+    java.util.List<ToolApprovalVO> listApprovals(Long sessionId, Long runId, String status,
+                                                  String source);
 }

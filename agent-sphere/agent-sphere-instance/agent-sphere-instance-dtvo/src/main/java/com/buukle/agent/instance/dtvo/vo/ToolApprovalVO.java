@@ -3,6 +3,7 @@ package com.buukle.agent.instance.dtvo.vo;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
 
 @Data
 public class ToolApprovalVO implements Serializable {
@@ -13,4 +14,11 @@ public class ToolApprovalVO implements Serializable {
     private String toolCallsJson;
     private String decisionsJson;
     private String status;
+    private String source;
+    private String executor;
+    private Long deviceId;
+    private String scope;
+    private LocalDateTime expiresAt;
+    private String approvedBy;
+    private LocalDateTime decidedAt;
 }

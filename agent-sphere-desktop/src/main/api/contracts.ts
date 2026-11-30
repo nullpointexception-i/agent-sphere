@@ -41,8 +41,23 @@ export interface TaskAckResponse {
   leaseToken: string;
 }
 
-export interface HeartbeatRequest {
-  version: string;
+export interface CreateApprovalRequest {
+  runId: number;
+  toolCallsJson: string;
+  scope?: string;
+  expiresInSec?: number;
+}
+
+export interface ApprovalRecord {
+  approvalId: string;
+  status: string;
+  decisionsJson?: string;
+  source?: string;
+  executor?: string;
+  deviceId?: number;
+}
+
+export interface HeartbeatRequest {  version: string;
   os: string;
   arch: string;
   runningTaskIds: number[];

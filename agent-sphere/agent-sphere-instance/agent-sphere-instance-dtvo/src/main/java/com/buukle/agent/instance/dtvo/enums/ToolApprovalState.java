@@ -8,6 +8,8 @@ public final class ToolApprovalState {
     public static final String DENIED = "DENIED";
     public static final String CONSUMED = "CONSUMED";
     public static final String DISMISSED = "DISMISSED";
+    public static final String EXPIRED = "EXPIRED";
+    public static final String CANCELLED = "CANCELLED";
 
     private ToolApprovalState() {
     }

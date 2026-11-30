@@ -1,6 +1,8 @@
 import type { SettingsStore } from '../config/settings';
 import type { ArtifactUploadResult, LocalToolManifest, LocalToolResult } from '../tools/types';
 import type {
+  ApprovalRecord,
+  CreateApprovalRequest,
   HeartbeatRequest,
   LocalTaskPayload,
   LocalTaskSummary,
@@ -81,6 +83,36 @@ export class LocalApiClient {
       method: 'PUT',
       body: JSON.stringify(tools),
     }, 15_000);
+  }
+
+  createApproval(body: CreateApprovalRequest): Promise<ApprovalRecord> {
+    return this.request<ApprovalRecord>('/local-runtimes/me/approvals', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }, 15_000);
+  }
+
+  decideApproval(
+    approvalId: string,
+    decisionsJson: string,
+    status: string,
+  ): Promise<ApprovalRecord> {
+    return this.request<ApprovalRecord>(
+      `/local-runtimes/me/approvals/${encodeURIComponent(approvalId)}/decision`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ decisionsJson, status }),
+      },
+      15_000,
+    );
+  }
+
+  approvalStatus(approvalId: string): Promise<ApprovalRecord> {
+    return this.request<ApprovalRecord>(
+      `/local-runtimes/me/approvals/${encodeURIComponent(approvalId)}`,
+      { method: 'GET' },
+      10_000,
+    );
   }
 
   toolCallback(result: LocalToolResult): Promise<void> {

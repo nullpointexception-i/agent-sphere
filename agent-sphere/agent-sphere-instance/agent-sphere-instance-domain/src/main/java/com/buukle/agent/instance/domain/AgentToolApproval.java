@@ -18,6 +18,14 @@ public class AgentToolApproval {
     private String status;
     private String approvedBy;
     private String comment;
+    /** CLOUD or DESKTOP. */
+    private String source;
+    /** BACKEND or DESKTOP. */
+    private String executor;
+    private Long deviceId;
+    private String scope;
+    private LocalDateTime expiresAt;
+    private LocalDateTime decidedAt;
     @TableField(fill = FieldFill.INSERT)
     private Long tenantId;
     @TableLogic

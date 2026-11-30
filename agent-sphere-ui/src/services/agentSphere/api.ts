@@ -188,8 +188,17 @@ export const agentApi = {
       }),
   },
 
-  sessions: {
-    create: (data: any) =>
+  approvals: {
+    list: (params: { sessionId?: number; runId?: number; status?: string; source?: string }) =>
+      request<any[]>(`${BASE}/instance/approvals`, { params }),
+    decide: (approvalId: string, decisionsJson: string, status: string) =>
+      request<any>(
+        `${BASE}/instance/approvals/${encodeURIComponent(approvalId)}/decision`,
+        { method: 'POST', data: { decisionsJson, status } },
+      ),
+  },
+
+  sessions: {    create: (data: any) =>
       request<any>(`${BASE}/instance/sessions`, {
         method: 'POST',
         data,
