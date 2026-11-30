@@ -46,6 +46,8 @@ export interface HeartbeatRequest {
   os: string;
   arch: string;
   runningTaskIds: number[];
+  /** Device display name; blank keeps the stored name (old clients omit it). */
+  name?: string;
 }
 
 export interface RuntimeInfo {

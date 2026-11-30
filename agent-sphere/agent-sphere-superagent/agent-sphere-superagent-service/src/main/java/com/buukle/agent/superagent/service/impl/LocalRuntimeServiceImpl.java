@@ -192,6 +192,9 @@ public class LocalRuntimeServiceImpl implements LocalRuntimeService {
         runtime.setAppVersion(dto.getAppVersion());
         runtime.setOs(dto.getOs());
         runtime.setArch(dto.getArch());
+        if (dto.getName() != null && !dto.getName().isBlank()) {
+            runtime.setName(dto.getName().trim());
+        }
         runtimeMapper.updateById(runtime);
 
         if (dto.getRunningTaskIds() != null && !dto.getRunningTaskIds().isEmpty()) {

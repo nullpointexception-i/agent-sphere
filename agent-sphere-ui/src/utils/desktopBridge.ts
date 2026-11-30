@@ -37,6 +37,7 @@ export interface DesktopBridgeSettings {
   environments?: Record<string, DesktopEnvironmentBinding>;
   recentServers?: string[];
   runtimeName: string;
+  deviceName?: string;
   language: 'system' | 'zh-CN' | 'en-US';
   localTools?: DesktopBridgeLocalTools;
 }

@@ -19,6 +19,8 @@ export interface DesktopSettings {
   /** Recently used server origins, newest first. */
   recentServers?: string[];
   runtimeName: string;
+  /** Human-facing name of this computer; independent from the task runtime name. */
+  deviceName?: string;
   /** Desktop chrome language; the web UI keeps its own locale switcher. */
   language: 'system' | 'zh-CN' | 'en-US';
   startAtLogin: boolean;

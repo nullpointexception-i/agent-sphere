@@ -139,6 +139,9 @@ export default {
   'desktop.localTools.save': 'Save',
   'desktop.localTools.cancel': 'Cancel',
   'desktop.localTools.saved': 'Local tool settings saved',
+  'desktop.localTools.deviceName': 'Device name',
+  'desktop.localTools.deviceNameHint':
+    'Shown in the chat device selector; defaults to this computer name.',
   'desktop.localTools.enabled': 'Allow cloud instances to run tools here',
   'desktop.localTools.localOnlyNote':
     'Videos, audio and screenshots stay in the local workspace; the cloud only stores the desktop id and an opaque reference.',

@@ -59,6 +59,7 @@ function defaultSettings(): DesktopSettings {
     environments: {},
     recentServers: [DEFAULT_SERVER_URL],
     runtimeName: process.env.COMPUTERNAME || process.env.HOSTNAME || 'AgentSphere Desktop',
+    deviceName: process.env.COMPUTERNAME || process.env.HOSTNAME || 'AgentSphere Desktop',
     language: 'system',
     startAtLogin: false,
     closeToTray: true,
@@ -118,6 +119,9 @@ export class SettingsStore {
           ...(raw.localTools ?? {}),
         },
       };
+      if (!this.settings.deviceName || !this.settings.deviceName.trim()) {
+        this.settings.deviceName = defaults.deviceName;
+      }
     } catch {
       this.settings = defaultSettings();
     }

@@ -124,7 +124,7 @@ export default function WorkspacePage() {
           },
           body: JSON.stringify({
             deviceKey: settings.deviceKey,
-            name: settings.runtimeName,
+            name: settings.deviceName || settings.runtimeName,
             os: navigator.platform,
             arch: undefined,
             appVersion: getAppVersion(),

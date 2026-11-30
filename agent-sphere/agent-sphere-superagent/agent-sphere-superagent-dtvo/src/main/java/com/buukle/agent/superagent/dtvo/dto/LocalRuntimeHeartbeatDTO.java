@@ -19,5 +19,9 @@ public class LocalRuntimeHeartbeatDTO implements Serializable {
     @Size(max = 32)
     private String arch;
 
+    /** Device display name; blank keeps the stored name (old clients omit it). */
+    @Size(max = 128)
+    private String name;
+
     private List<Long> runningTaskIds;
 }

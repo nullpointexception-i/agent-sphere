@@ -135,6 +135,9 @@ export default {
   'desktop.localTools.save': '保存',
   'desktop.localTools.cancel': '取消',
   'desktop.localTools.saved': '本地工具设置已保存',
+  'desktop.localTools.deviceName': '设备名称',
+  'desktop.localTools.deviceNameHint':
+    '显示在聊天页的设备选择器里，默认使用电脑名称。',
   'desktop.localTools.enabled': '允许云端实例在本机运行工具',
   'desktop.localTools.localOnlyNote':
     '视频、音频和截图只保存在本机工作区；云端只记录桌面端 id 和不透明引用。',

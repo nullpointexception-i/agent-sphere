@@ -45,6 +45,7 @@ const settingsPatchSchema = z.object({
   serverUrl: z.string().min(1).optional(),
   webOrigin: z.string().min(1).optional(),
   runtimeName: z.string().min(1).optional(),
+  deviceName: z.string().min(1).optional(),
   language: z.enum(['system', 'zh-CN', 'en-US']).optional(),
   startAtLogin: z.boolean().optional(),
   closeToTray: z.boolean().optional(),
@@ -160,6 +161,9 @@ export function registerIpc(deps: IpcDependencies): void {
     applyLoginItem(next);
     if (patch.localTools) {
       await deps.runtime.syncLocalTools();
+    }
+    if (patch.deviceName) {
+      await deps.runtime.syncDeviceProfile();
     }
     if (before.serverUrl !== next.serverUrl || before.webOrigin !== next.webOrigin) {
       await deps.runtime.restart();

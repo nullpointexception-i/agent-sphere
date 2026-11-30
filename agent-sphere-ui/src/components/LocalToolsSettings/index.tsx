@@ -35,6 +35,7 @@ const DEFAULT_RATE_LIMIT_PER_MINUTE = 60;
 const DEFAULT_MAX_CONCURRENT_JOBS = 2;
 
 interface LocalToolsFormValues {
+  deviceName?: string;
   enabled: boolean;
   shellEnabled: boolean;
   computerEnabled: boolean;
@@ -80,6 +81,7 @@ function toFormValues(
     shellEnabled: false,
   };
   return {
+    deviceName: settings?.deviceName ?? '',
     enabled: config.enabled,
     shellEnabled: config.shellEnabled,
     computerEnabled: config.computerEnabled ?? false,
@@ -206,7 +208,10 @@ export function LocalToolsSettingsModal({
         maxConcurrentJobs:
           values.maxConcurrentJobs ?? DEFAULT_MAX_CONCURRENT_JOBS,
       };
-      await bridge.settings.update({ localTools });
+      await bridge.settings.update({
+        localTools,
+        deviceName: values.deviceName?.trim() || undefined,
+      });
       message.success(t(intl, 'saved', 'Local tool settings saved'));
       onClose();
     } catch (error) {
@@ -259,6 +264,17 @@ export function LocalToolsSettingsModal({
           )}
         />
         <Form form={form} layout="vertical" size="small">
+          <Form.Item
+            name="deviceName"
+            label={t(intl, 'deviceName', 'Device name')}
+            extra={t(
+              intl,
+              'deviceNameHint',
+              'Shown in the chat device selector; defaults to this computer name.',
+            )}
+          >
+            <Input maxLength={128} />
+          </Form.Item>
           <Form.Item
             name="enabled"
             label={t(

@@ -145,6 +145,11 @@ export class RuntimeManager {
     await this.registerLocalTools();
   }
 
+  /** Push a renamed device to the backend without reconnecting. */
+  async syncDeviceProfile(): Promise<void> {
+    await this.heartbeat();
+  }
+
   private async connect(): Promise<void> {
     if (!this.started) return;
     this.setStatus('CONNECTING', 'Connecting to AgentSphere');
@@ -207,6 +212,7 @@ export class RuntimeManager {
         os: process.platform,
         arch: process.arch,
         runningTaskIds: this.scheduler.runningIds(),
+        name: this.deps.settings.get().deviceName,
       });
       this.heartbeatFailures = 0;
       if (this.status.state === 'OFFLINE' && this.status.message !== 'Task intake paused') {

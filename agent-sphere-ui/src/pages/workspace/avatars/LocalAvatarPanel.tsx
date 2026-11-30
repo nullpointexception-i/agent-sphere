@@ -244,7 +244,6 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
         serverUrl: settings.serverUrl,
         runtimeId: issued.id,
         deviceToken: issued.token,
-        runtimeName: issued.name,
       });
 
       const online = await waitUntilOnline();
