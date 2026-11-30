@@ -463,7 +463,9 @@ export default function CapabilityEditDrawer({
           })}
         />
       </Drawer>
-      {addingType && addingType !== 'builtin' && (
+      {addingType &&
+        addingType !== 'builtin' &&
+        addingType !== 'local_tool' && (
         <Modal
           title={`${intl.formatMessage({ id: 'pages.instances.addCapability', defaultMessage: 'Add' })} - ${capTypeLabel[addingType]}`}
           open
