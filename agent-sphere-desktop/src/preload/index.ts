@@ -70,6 +70,8 @@ const bridge: DesktopBridge = {
   events: {
     onRuntime: (callback: (status: RuntimeStatus) => void) =>
       subscribe(IPC.eventRuntime, callback),
+    onApprovalOpen: (callback: () => void) =>
+      subscribe(IPC.eventApprovalOpen, callback),
     onTask: (callback: (task: TaskView) => void) =>
       subscribe(IPC.eventTask, callback),
     onChunk: (callback: (chunk: TaskChunk) => void) =>

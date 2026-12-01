@@ -1,5 +1,6 @@
 import { App, Button, Empty, Space, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
+import { TIMING } from '@/constants/timing';
 import { agentApi } from '@/services/agentSphere/api';
 import { tw } from '../i18n';
 
@@ -51,6 +52,10 @@ export function LocalApprovalList() {
 
   useEffect(() => {
     void reload();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void reload();
+    }, TIMING.APPROVAL_INBOX_POLL_MS);
+    return () => window.clearInterval(timer);
   }, [reload]);
 
   const respond = async (item: DesktopApprovalRow, decision: string) => {

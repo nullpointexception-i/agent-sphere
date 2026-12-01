@@ -45,7 +45,10 @@ export class AppController {
           title: request.title,
           body: request.detail.slice(0, 200),
         });
-        notification.on('click', () => this.show());
+        notification.on('click', () => {
+          this.show();
+          this.send(IPC.eventApprovalOpen, { id: request.id });
+        });
         notification.show();
       }
     }, {

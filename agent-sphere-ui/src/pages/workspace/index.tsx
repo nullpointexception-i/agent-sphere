@@ -156,6 +156,12 @@ export default function WorkspacePage() {
   };
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [approvalOpen, setApprovalOpen] = useState(false);
+
+  useEffect(() => {
+    const bridge = getDesktopBridge();
+    if (!bridge?.events?.onApprovalOpen) return undefined;
+    return bridge.events.onApprovalOpen(() => setApprovalOpen(true));
+  }, []);
   const [trainingAgent, setTrainingAgent] = useState<SuperAgent | null>(null);
   const {
     items: pendingApprovals,

@@ -29,4 +29,5 @@ export const IPC = {
   eventTask: 'event:task',
   eventChunk: 'event:chunk',
   eventApproval: 'event:approval',
+  eventApprovalOpen: 'event:approval-open',
 } as const;

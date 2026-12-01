@@ -1,20 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { TIMING } from '@/constants/timing';
+import { agentApi } from '@/services/agentSphere/api';
 import type { PendingApproval } from '@/services/agentSphere/superAgent';
 import { superAgentApi } from '@/services/agentSphere/superAgent';
 
-/** Polls the owner's pending L2 approvals; the DB inbox works across replicas. */
+/**
+ * Pending approvals for the inbox bell.
+ *
+ * <p>Cloud L2 approvals and desktop-local approvals live in the same backend
+ * table; the bell must count both so a desktop approval cannot be missed.
+ */
 export function usePendingApprovals() {
   const [items, setItems] = useState<PendingApproval[]>([]);
+  const [localCount, setLocalCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await superAgentApi.pendingApprovals();
-      setItems(Array.isArray(rows) ? rows : []);
-    } catch {
-      // Keep the last known list on transient failures.
+      const [cloud, desktop] = await Promise.all([
+        superAgentApi.pendingApprovals().catch(() => []),
+        agentApi.approvals
+          .list({ status: 'PENDING', source: 'DESKTOP' })
+          .catch(() => []),
+      ]);
+      setItems(Array.isArray(cloud) ? cloud : []);
+      setLocalCount(Array.isArray(desktop) ? desktop.length : 0);
     } finally {
       setLoading(false);
     }
@@ -37,5 +48,11 @@ export function usePendingApprovals() {
     };
   }, [reload]);
 
-  return { items, loading, reload, count: items.length };
+  return {
+    items,
+    loading,
+    reload,
+    localCount,
+    count: items.length + localCount,
+  };
 }

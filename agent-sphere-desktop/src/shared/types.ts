@@ -268,6 +268,7 @@ export interface DesktopBridge {
   };
   events: {
     onRuntime(callback: (status: RuntimeStatus) => void): () => void;
+    onApprovalOpen(callback: () => void): () => void;
     onTask(callback: (task: TaskView) => void): () => void;
     onChunk(callback: (chunk: TaskChunk) => void): () => void;
   };

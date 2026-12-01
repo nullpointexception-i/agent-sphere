@@ -36,7 +36,7 @@ public class DesktopApprovalController extends BaseController {
     private static final String APPROVAL_PREFIX = "dev-";
     private static final Set<String> FINAL_STATUSES =
             Set.of("APPROVED", "DENIED", "EXPIRED", "CANCELLED");
-    private static final int DEFAULT_EXPIRES_SEC = 120;
+    private static final int DEFAULT_EXPIRES_SEC = 300;
     private static final int MAX_EXPIRES_SEC = 3600;
 
     private final ToolApprovalSpi toolApprovalSpi;

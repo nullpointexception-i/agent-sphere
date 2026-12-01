@@ -65,7 +65,7 @@ function defaultSettings(): DesktopSettings {
     closeToTray: true,
     maxConcurrentTasks: 2,
     taskTimeoutSec: 600,
-    approvalTimeoutSec: 120,
+    approvalTimeoutSec: 300,
     autoApprove: {
       readOnly: true,
       network: false,
@@ -121,6 +121,11 @@ export class SettingsStore {
       };
       if (!this.settings.deviceName || !this.settings.deviceName.trim()) {
         this.settings.deviceName = defaults.deviceName;
+      }
+      if (!this.settings.approvalTimeoutSec || this.settings.approvalTimeoutSec < 180) {
+        // Older builds defaulted to 120s, which is too short once the approval
+        // prompt lives behind a hidden window.
+        this.settings.approvalTimeoutSec = defaults.approvalTimeoutSec;
       }
     } catch {
       this.settings = defaultSettings();
