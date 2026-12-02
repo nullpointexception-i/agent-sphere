@@ -1,0 +1,85 @@
+package com.buukle.agent.instance.service.impl;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.notification.ApprovalChangedPort;
+import com.buukle.agent.instance.domain.AgentToolApproval;
+import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
+import com.buukle.agent.instance.repository.AgentToolApprovalMapper;
+import com.buukle.agent.instance.spi.ApprovalNotificationPort;
+import com.buukle.agent.instance.spi.UserSpi;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ToolApprovalServiceImplTest {
+
+    @Mock
+    private AgentToolApprovalMapper mapper;
+    @Mock
+    private ObjectProvider<ApprovalNotificationPort> notificationPorts;
+    @Mock
+    private ObjectProvider<ApprovalChangedPort> changedPorts;
+    @Mock
+    private ApprovalChangedPort changedPort;
+    @Mock
+    private UserSpi userSpi;
+
+    @BeforeAll
+    static void initTableInfo() {
+        MybatisConfiguration configuration = new MybatisConfiguration();
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(configuration, ""), AgentToolApproval.class);
+    }
+
+    @AfterEach
+    void clearContext() {
+        AuthContext.clear();
+    }
+
+    @Test
+    void createPendingPublishesApprovalChange() {
+        when(changedPorts.getIfAvailable()).thenReturn(changedPort);
+        ToolApprovalServiceImpl service = service();
+        AuthContext.setUserId(7L);
+
+        service.createPending("a-1", 11L, 22L, "[]");
+
+        verify(changedPort).publishApprovalChanged(7L, "a-1", "PENDING", "CLOUD");
+    }
+
+    @Test
+    void resolveDesktopNotifiesActorAndOwner() {
+        AuthContext.setUserId(7L);
+        AgentToolApproval approved = new AgentToolApproval();
+        approved.setApprovalId("dev-1");
+        approved.setDeviceId(3L);
+        approved.setStatus(ToolApprovalState.APPROVED);
+        approved.setSource("DESKTOP");
+        approved.setCreatedBy("alice");
+        when(mapper.selectOne(any())).thenReturn(approved);
+        when(changedPorts.getIfAvailable()).thenReturn(changedPort);
+        when(userSpi.findUserIdByUsername("alice")).thenReturn(9L);
+        ToolApprovalServiceImpl service = service();
+
+        service.resolveDesktop("dev-1", 3L, "[]", "APPROVED", "admin");
+
+        verify(changedPort).publishApprovalChanged(7L, "dev-1", "APPROVED", "DESKTOP");
+        verify(changedPort).publishApprovalChanged(9L, "dev-1", "APPROVED", "DESKTOP");
+    }
+
+    private ToolApprovalServiceImpl service() {
+        return new ToolApprovalServiceImpl(mapper, notificationPorts, changedPorts, userSpi);
+    }
+}

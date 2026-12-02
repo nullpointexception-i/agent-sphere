@@ -21,4 +21,6 @@ public class ToolApprovalVO implements Serializable {
     private LocalDateTime expiresAt;
     private String approvedBy;
     private LocalDateTime decidedAt;
+    /** Owner username captured by the audit handler at creation time. */
+    private String createdBy;
 }

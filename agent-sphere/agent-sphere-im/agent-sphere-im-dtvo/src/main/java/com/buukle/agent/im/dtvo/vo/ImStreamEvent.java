@@ -47,4 +47,12 @@ public class ImStreamEvent implements Serializable {
     private String senderType;
     private Long senderId;
     private String clientMsgId;
+    /** approval_changed only: resource type (TOOL_APPROVAL). */
+    private String resourceType;
+    /** approval_changed only: approval id. */
+    private String resourceId;
+    /** approval_changed only: PENDING / APPROVED / DENIED / CANCELLED / EXPIRED. */
+    private String resourceStatus;
+    /** approval_changed only: CLOUD / DESKTOP. */
+    private String source;
 }

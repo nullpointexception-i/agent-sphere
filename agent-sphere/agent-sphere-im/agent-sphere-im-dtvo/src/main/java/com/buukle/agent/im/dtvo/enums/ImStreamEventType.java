@@ -16,6 +16,8 @@ public final class ImStreamEventType {
     public static final String PARTICIPANT_CHANGED = "participant_changed";
     /** Ephemeral Agent streaming fragments (thinking / reply / status); authority stays in REST. */
     public static final String AGENT_STREAM = "agent_stream";
+    /** A tool approval was created or decided; clients refetch their pending list. */
+    public static final String APPROVAL_CHANGED = "approval_changed";
     public static final String HEARTBEAT = "heartbeat";
 
     private ImStreamEventType() {

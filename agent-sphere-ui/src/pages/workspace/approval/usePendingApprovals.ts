@@ -4,6 +4,7 @@ import { agentApi } from '@/services/agentSphere/api';
 import type { PendingApproval } from '@/services/agentSphere/superAgent';
 import { superAgentApi } from '@/services/agentSphere/superAgent';
 import { getDesktopBridge } from '@/utils/desktopBridge';
+import { useOptionalImStream } from '../chat/ImStreamProvider';
 
 /**
  * Pending approvals for the inbox bell.
@@ -15,6 +16,7 @@ export function usePendingApprovals() {
   const [items, setItems] = useState<PendingApproval[]>([]);
   const [localCount, setLocalCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const stream = useOptionalImStream();
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -53,6 +55,13 @@ export function usePendingApprovals() {
       window.removeEventListener('focus', onVisible);
     };
   }, [reload]);
+
+  // Server push over the workspace user stream; the 10s poll stays as a fallback.
+  useEffect(() => {
+    if (stream?.event?.type === 'approval_changed') {
+      void reload();
+    }
+  }, [stream?.event?.nonce, stream?.event?.type, reload]);
 
   return {
     items,

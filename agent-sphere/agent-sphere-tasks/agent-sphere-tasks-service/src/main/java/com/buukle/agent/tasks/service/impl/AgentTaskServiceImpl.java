@@ -51,6 +51,7 @@ import com.buukle.agent.util.json.JsonUtils;
 import com.buukle.agent.common.util.VersionUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -64,6 +65,7 @@ import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -79,7 +81,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
      * When the task carries an mcpCredential, the credential's Redis TTL = task timeout + this margin.
      *
      * <p>It must be **greater** than the margin the caller adds when issuing the JWT (agreed 5 minutes);
-     * otherwise Redis expires before the JWT — the symptom is "missing credential" rather than
+     * otherwise Redis expires before the JWT 鈥?the symptom is "missing credential" rather than
      * "credential expired", which is extremely hard to diagnose.
      */
     private static final Duration CREDENTIAL_TTL_MARGIN = Duration.ofMinutes(15);
@@ -119,8 +121,20 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     private final SystemConfigSpi systemConfigSpi;
     private final UserConnectionRegistry userConnectionRegistry;
 
-    @Value("${hri-ai.tasks.poll-interval:2s}")
+    @Qualifier("runtimeAsyncExecutor")
+    private final Executor wakeExecutor;
+
+    @Value("${hri-ai.tasks.poll-interval:30s}")
     private Duration pollInterval;
+
+    @Value("${hri-ai.tasks.event-wake-enabled:true}")
+    private boolean eventWakeEnabled;
+
+    @Value("${hri-ai.tasks.event-wake-retries:3}")
+    private int eventWakeRetries;
+
+    @Value("${hri-ai.tasks.event-wake-delay-ms:1000}")
+    private long eventWakeDelayMs;
 
     /**
      * Task timeout fallback (seconds): used when the caller does not specify {@code taskTimeoutSeconds}
@@ -136,7 +150,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
      *
      * <p>Why not just adjust max-poll-seconds: 155 of 158 production tasks had the caller
      * <b>explicitly</b> pass taskTimeoutSeconds=3600, already persisted in the {@code task_timeout_seconds}
-     * column — changing the default only affects the 3 tasks where that column is NULL. The lower bound is
+     * column 鈥?changing the default only affects the 3 tasks where that column is NULL. The lower bound is
      * the only place that can raise the actual timeout without touching the caller's code.
      *
      * <p>Measured durations (155 tasks): mean 838s, max 9818s (2h43m); only 2 exceeded 2h and none
@@ -478,7 +492,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                 "Update the browser extension to " + minVersion + " or later");
     }
 
-    /** Resolves the caller identity: external (code+subject) is looked up via SSO, internal (admin UI) uses AuthContext; failure → 401. */
+    /** Resolves the caller identity: external (code+subject) is looked up via SSO, internal (admin UI) uses AuthContext; failure 鈫?401. */
     private ResolvedIdentityVO resolveIdentity(CallerAuth auth) {
         if (StringUtils.hasText(auth.code()) && StringUtils.hasText(auth.subject())) {
             ResolvedIdentityVO identity = ssoIdentitySpi.resolveByCodeSubject(auth.code(), auth.subject());
@@ -514,7 +528,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     /** Per-replica @Scheduled sweep: claims due RUNNING tasks and runs one pollOnce for each (DB-backed, replicas are interchangeable). */
-    @Scheduled(fixedDelayString = "${hri-ai.tasks.poll-interval:2s}")
+    @Scheduled(fixedDelayString = "${hri-ai.tasks.poll-interval:30s}")
     public void pollSweep() {
         // Scheduler threads are reused: clear any scope inherited from the previous task before querying.
         TenantScopeHolder.clear();
@@ -539,9 +553,92 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         }
     }
 
+    @Override
+    public void wakeByRun(Long runId) {
+        if (!eventWakeEnabled || runId == null || wakeExecutor == null) {
+            return;
+        }
+        try {
+            wakeExecutor.execute(() -> wakeRun(runId));
+        } catch (Exception e) {
+            log.warn("Task wake rejected: run={}, error={}", runId, e.getMessage());
+        }
+    }
+
+    /** Polls the task bound to a completed run; retries briefly while the run row is not yet visible. */
+    private void wakeRun(Long runId) {
+        int attempts = Math.max(1, eventWakeRetries);
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            WakeOutcome outcome = pollRunOnce(runId);
+            if (outcome != WakeOutcome.RETRY) {
+                return;
+            }
+            if (attempt + 1 < attempts && eventWakeDelayMs > 0) {
+                try {
+                    TimeUnit.MILLISECONDS.sleep(eventWakeDelayMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }
+    }
+
+    private WakeOutcome pollRunOnce(Long runId) {
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        AuthContext.clear();
+        List<AgentTask> tasks = taskMapper.selectList(new LambdaQueryWrapper<AgentTask>()
+                .eq(AgentTask::getRunId, runId)
+                .eq(AgentTask::getStatus, TaskEnum.STATUS_RUNNING)
+                .last("LIMIT 3"));
+        if (tasks.isEmpty()) {
+            return WakeOutcome.NO_TASK;
+        }
+        boolean retry = false;
+        for (AgentTask task : tasks) {
+            if (!claimTaskForEvent(task)) {
+                continue; // another replica/thread already picked it up
+            }
+            try {
+                boolean[] terminal = {false};
+                runAsTaskTenant(task, () -> terminal[0] = pollOnce(task));
+                if (!terminal[0]) {
+                    retry = true;
+                }
+            } catch (Exception e) {
+                retry = true;
+                log.warn("Task {} wake poll failed: {}", task.getId(), e.getMessage());
+            }
+        }
+        return retry ? WakeOutcome.RETRY : WakeOutcome.HANDLED;
+    }
+
+    /**
+     * Claim for the event path: compare-and-set on the observed {@code polled_at} instead of the
+     * sweep's time window, so an immediate wake is not rejected as "polled recently".
+     */
+    private boolean claimTaskForEvent(AgentTask task) {
+        LambdaUpdateWrapper<AgentTask> wrapper = new LambdaUpdateWrapper<AgentTask>()
+                .eq(AgentTask::getId, task.getId())
+                .eq(AgentTask::getStatus, TaskEnum.STATUS_RUNNING);
+        if (task.getPolledAt() == null) {
+            wrapper.isNull(AgentTask::getPolledAt);
+        } else {
+            wrapper.eq(AgentTask::getPolledAt, task.getPolledAt());
+        }
+        wrapper.set(AgentTask::getPolledAt, LocalDateTime.now());
+        return taskMapper.update(null, wrapper) > 0;
+    }
+
+    private enum WakeOutcome {
+        NO_TASK,
+        HANDLED,
+        RETRY
+    }
+
     /** Runs task-scoped work under the task's tenant; the external task API and scheduler have no request scope. */
-    private void runAsTaskTenant(AgentTask task, Runnable action) {
-        Long tenantId = task.getTenantId();
+    private void runAsTaskTenant(AgentTask task, Runnable action) {        Long tenantId = task.getTenantId();
         String username = task.getCreatedBy();
         if (tenantId != null) {
             TenantScopeHolder.start(TenantScope.tenantOnly(tenantId, username));
@@ -576,7 +673,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
      * Task timeout in seconds: the larger of the caller-provided value and the configured lower bound;
      * falls back to the configured default when unspecified.
      *
-     * <p>Semantics changed: previously "caller value wins, unconditionally". A lower bound was added —
+     * <p>Semantics changed: previously "caller value wins, unconditionally". A lower bound was added 鈥?
      * callers commonly pass 3600, but tasks have been measured running for 2h43m; under the old rule they
      * would be judged "task poll timeout" and their completed structured output discarded.
      *
@@ -592,40 +689,40 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     /** One polling round for a single task: timeout / run terminal state / phase advancement. */
-    private void pollOnce(AgentTask task) {
+    private boolean pollOnce(AgentTask task) {
         Long taskId = task.getId();
         long timeoutSeconds = effectiveTimeoutSeconds(task.getTaskTimeoutSeconds());
         if (task.getStartedAt() != null
                 && Duration.between(task.getStartedAt(), LocalDateTime.now()).toMillis() > timeoutSeconds * 1000) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED,
                     JsonUtils.toJson(Map.of("error", "task poll timeout")));
-            return;
+            return true;
         }
         String phase = task.getPollPhase() == null ? PHASE_EXECUTE : task.getPollPhase();
-        // Read the latest runId from the DB each time (execute→extract→refine updates it)
+        // Read the latest runId from the DB each time (execute鈫抏xtract鈫抮efine updates it)
         AgentTask fresh = taskMapper.selectById(taskId);
         if (fresh == null || fresh.getRunId() == null) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED,
                     JsonUtils.toJson(Map.of("error", "run not found")));
-            return;
+            return true;
         }
         Long currentRunId = fresh.getRunId();
         RunVO run = runSpi.getRun(currentRunId);
         if (run == null) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED,
                     JsonUtils.toJson(Map.of("error", "run not found")));
-            return;
+            return true;
         }
         String rs = run.getStatus();
         if (TaskEnum.STATUS_FAILED.equals(rs) || TaskEnum.STATUS_CANCELLED.equals(rs)) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED.equals(rs)
                     ? TaskEnum.STATUS_FAILED : TaskEnum.STATUS_CANCELLED, replyJson(run));
-            return;
+            return true;
         }
         if (!TaskEnum.STATUS_COMPLETED.equals(rs)) {
-            return; // still running; wait for the next round
+            return false; // still running; wait for the next round
         }
-        handleCompletedPhase(fresh, phase, currentRunId, run);
+        return handleCompletedPhase(fresh, phase, currentRunId, run);
     }
 
     /**
@@ -637,7 +734,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         switch (phase) {
             case PHASE_EXECUTE -> {
                 // Hit the loop cap and was <b>actually truncated</b> (still calling tools in the last round)
-                // → treat it as an execution failure and do not enter the extraction phase.
+                // 鈫?treat it as an execution failure and do not enter the extraction phase.
                 // Note that loopCapped is now only set in SessionRunner's tool-round finalization branch; the
                 // model delivering an answer in the last round (COMPLETE branch) no longer sets it, otherwise a
                 // normal completion would be misjudged as a partial result and its output discarded.
@@ -645,13 +742,13 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                     log.warn("Task {} execute run {} hit loop cap, failing task", task.getId(), currentRunId);
                     // Must include the run's actual output: the run has usually written a structured conclusion
                     // (even a self-declared interruption with status=INCOMPLETE), and returning only {"error": ...}
-                    // leaves the caller unable to see what the model did or where it got stuck — production tasks
+                    // leaves the caller unable to see what the model did or where it got stuck 鈥?production tasks
                     // 360/362 received only an unrelated error string exactly this way.
                     markTerminalWithRemark(task.getId(), TaskEnum.STATUS_FAILED,
                             replyJson(run), REASON_LOOP_LIMIT);
                     return true;
                 }
-                // No contract (expectedOutput not configured) → keep the previous behavior and finish directly
+                // No contract (expectedOutput not configured) 鈫?keep the previous behavior and finish directly
                 if (!StringUtils.hasText(task.getExpectedOutputJson())) {
                     markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, replyJson(run));
                     return true;
@@ -677,7 +774,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                     markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, content);
                     return true;
                 }
-                // Extraction failed → one refine round; refine failed → no more retries, fall back
+                // Extraction failed 鈫?one refine round; refine failed 鈫?no more retries, fall back
                 if (phase.equals(PHASE_EXTRACT)) {
                     log.warn("Task {} extract output invalid ({}), starting refine", task.getId(), errors.size());
                     startRefine(task, content, errors);
@@ -924,3 +1021,4 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         return vo;
     }
 }
+

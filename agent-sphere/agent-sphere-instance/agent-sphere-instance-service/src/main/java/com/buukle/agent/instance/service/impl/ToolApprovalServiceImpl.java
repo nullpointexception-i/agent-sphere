@@ -2,12 +2,15 @@ package com.buukle.agent.instance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.notification.ApprovalChangedPort;
 import com.buukle.agent.instance.domain.AgentToolApproval;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 import com.buukle.agent.instance.repository.AgentToolApprovalMapper;
 import com.buukle.agent.instance.spi.ApprovalNotificationPort;
 import com.buukle.agent.instance.spi.ToolApprovalSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,6 +30,8 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
 
     private final AgentToolApprovalMapper mapper;
     private final ObjectProvider<ApprovalNotificationPort> approvalNotificationPort;
+    private final ObjectProvider<ApprovalChangedPort> approvalChangedPort;
+    private final UserSpi userSpi;
 
     @Override
     public void createPending(String approvalId, Long sessionId, Long runId, String toolCallsJson) {
@@ -39,6 +44,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         row.setSource(SOURCE_CLOUD);
         row.setExecutor(EXECUTOR_BACKEND);
         mapper.insert(row);
+        publishActorChanged(toVO(row));
     }
 
     @Override
@@ -88,6 +94,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                 .set(AgentToolApproval::getStatus, status)
                 .set(AgentToolApproval::getApprovedBy, approvedBy)
                 .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
+        publishDecisionChanged(getByApprovalId(approvalId));
     }
 
     @Override
@@ -106,7 +113,9 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         row.setScope(scope);
         row.setExpiresAt(expiresAt);
         mapper.insert(row);
-        return toVO(row);
+        ToolApprovalVO created = toVO(row);
+        publishActorChanged(created);
+        return created;
     }
 
     @Override
@@ -122,7 +131,69 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                 .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
         ToolApprovalVO updated = getByApprovalId(approvalId);
         notifyDesktop(approvalId, deviceId, status, updated);
+        publishDecisionChanged(updated);
         return updated;
+    }
+
+    /** Notify the acting user (and the approval owner when different) that the list changed. */
+    private void publishActorChanged(ToolApprovalVO approval) {
+        publishChanged(currentUserId(), approval);
+    }
+
+    private void publishDecisionChanged(ToolApprovalVO approval) {
+        Long actor = currentUserId();
+        publishChanged(actor, approval);
+        Long owner = resolveOwner(approval);
+        if (owner != null && !owner.equals(actor)) {
+            publishChanged(owner, approval);
+        }
+    }
+
+    private Long currentUserId() {
+        Long userId = AuthContext.getUserId();
+        if (userId != null) {
+            return userId;
+        }
+        String username = AuthContext.getUsername();
+        if (username == null || username.isBlank()) {
+            return null;
+        }
+        try {
+            return userSpi.findUserIdByUsername(username);
+        } catch (Exception e) {
+            log.debug("Approval actor lookup failed: user={}, error={}", username, e.getMessage());
+            return null;
+        }
+    }
+
+    private Long resolveOwner(ToolApprovalVO approval) {
+        if (approval == null || approval.getCreatedBy() == null) {
+            return null;
+        }
+        try {
+            return userSpi.findUserIdByUsername(approval.getCreatedBy());
+        } catch (Exception e) {
+            log.debug("Approval owner lookup failed: approval={}, error={}",
+                    approval.getApprovalId(), e.getMessage());
+            return null;
+        }
+    }
+
+    private void publishChanged(Long userId, ToolApprovalVO approval) {
+        if (userId == null || approval == null) {
+            return;
+        }
+        ApprovalChangedPort port = approvalChangedPort.getIfAvailable();
+        if (port == null) {
+            return;
+        }
+        try {
+            port.publishApprovalChanged(userId, approval.getApprovalId(),
+                    approval.getStatus(), approval.getSource());
+        } catch (Exception e) {
+            log.warn("Approval change publish failed: approval={}, user={}, error={}",
+                    approval.getApprovalId(), userId, e.getMessage());
+        }
     }
 
     /** Push the decision to the owning device so its SSE client resolves without polling. */
@@ -196,6 +267,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         vo.setExpiresAt(row.getExpiresAt());
         vo.setApprovedBy(row.getApprovedBy());
         vo.setDecidedAt(row.getDecidedAt());
+        vo.setCreatedBy(row.getCreatedBy());
         return vo;
     }
 }

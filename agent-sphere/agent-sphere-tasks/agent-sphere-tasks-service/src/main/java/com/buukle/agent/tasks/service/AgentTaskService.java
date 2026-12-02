@@ -22,4 +22,10 @@ public interface AgentTaskService {
 
     /** Task artifact detail. */
     TaskArtifactVO getArtifact(Long id);
+
+    /**
+     * Event-driven nudge: a run reached a terminal state, so poll the RUNNING task bound to it
+     * immediately instead of waiting for the next sweep.
+     */
+    void wakeByRun(Long runId);
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { TIMING } from '@/constants/timing';
 import { agentApi } from '@/services/agentSphere/api';
 import { getDesktopBridge } from '@/utils/desktopBridge';
+import { useOptionalImStream } from '../chat/ImStreamProvider';
 import { tw } from '../i18n';
 
 interface DesktopApprovalRow {
@@ -35,6 +36,7 @@ export function LocalApprovalList() {
   const { message } = App.useApp();
   const [items, setItems] = useState<DesktopApprovalRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const stream = useOptionalImStream();
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -65,6 +67,13 @@ export function LocalApprovalList() {
       window.clearInterval(timer);
     };
   }, [reload]);
+
+  // Server push over the workspace user stream; the 10s poll stays as a fallback.
+  useEffect(() => {
+    if (stream?.event?.type === 'approval_changed') {
+      void reload();
+    }
+  }, [stream?.event?.nonce, stream?.event?.type, reload]);
 
   const respond = async (item: DesktopApprovalRow, decision: string) => {
     const call = parseCall(item.toolCallsJson);

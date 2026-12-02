@@ -63,3 +63,8 @@ export function useImStream() {
   }
   return value;
 }
+
+/** For components that may also render outside the workspace (no provider). */
+export function useOptionalImStream() {
+  return useContext(ImStreamContext);
+}

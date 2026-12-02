@@ -33,6 +33,11 @@ export interface ImStreamPayload {
   senderType?: string;
   senderId?: number;
   clientMsgId?: string;
+  // approval_changed (unified approval inbox)
+  resourceType?: string;
+  resourceId?: string;
+  resourceStatus?: string;
+  source?: string;
 }
 
 /**

@@ -258,6 +258,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
     }
 
     @Override
+    public Long findUserIdByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            return null;
+        }
+        AgentUser user = lambdaQuery()
+                .eq(AgentUser::getUsername, username)
+                .last("LIMIT 1")
+                .one();
+        return user == null ? null : user.getId();
+    }
+
+    @Override
     public UserVO loginByUserId(Long userId) {
         AgentUser user = getById(userId);
         if (user == null) throw new BizException(InstanceErrorCode.USER_NOT_FOUND);

@@ -52,6 +52,9 @@ public interface UserSpi {
 
     UserVO getByUserId(Long userId);
 
+    /** Resolve a username to its user id without mutating the request context. */
+    Long findUserIdByUsername(String username);
+
     com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO> listPage(int page, int size);
 
     /** Safe contact fields for the C-end workspace; never exposes token/email/permissions. */

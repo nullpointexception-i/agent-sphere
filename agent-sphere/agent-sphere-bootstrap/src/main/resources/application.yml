@@ -490,7 +490,10 @@ hri-ai:
   completions:
     call-timeout: 60s                              # Completions call timeout
   tasks:
-    poll-interval: 2s                              # Task poll interval (DB-backed; no submit wake yet)
+    poll-interval: 30s                              # Fallback sweep; terminal run events wake the task immediately
+    event-wake-enabled: true                       # Terminal run -> targeted task poll
+    event-wake-retries: 3                          # Retries while the run row is not yet visible
+    event-wake-delay-ms: 1000                      # Delay between wake retries
     max-poll-seconds: 3600                         # Fallback seconds when the caller does not specify
     min-timeout-seconds: 10800                     # Timeout floor (3h): explicit caller values below this are raised to the floor
                                                  # Callers typically pass 3600 and it is already persisted, so changing max-poll-seconds has no effect; observed max duration 9818s
