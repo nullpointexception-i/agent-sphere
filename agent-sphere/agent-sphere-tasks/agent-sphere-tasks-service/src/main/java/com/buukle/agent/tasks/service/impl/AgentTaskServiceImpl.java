@@ -81,7 +81,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
      * When the task carries an mcpCredential, the credential's Redis TTL = task timeout + this margin.
      *
      * <p>It must be **greater** than the margin the caller adds when issuing the JWT (agreed 5 minutes);
-     * otherwise Redis expires before the JWT 鈥?the symptom is "missing credential" rather than
+     * otherwise Redis expires before the JWT — the symptom is "missing credential" rather than
      * "credential expired", which is extremely hard to diagnose.
      */
     private static final Duration CREDENTIAL_TTL_MARGIN = Duration.ofMinutes(15);
@@ -150,7 +150,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
      *
      * <p>Why not just adjust max-poll-seconds: 155 of 158 production tasks had the caller
      * <b>explicitly</b> pass taskTimeoutSeconds=3600, already persisted in the {@code task_timeout_seconds}
-     * column 鈥?changing the default only affects the 3 tasks where that column is NULL. The lower bound is
+     * column — changing the default only affects the 3 tasks where that column is NULL. The lower bound is
      * the only place that can raise the actual timeout without touching the caller's code.
      *
      * <p>Measured durations (155 tasks): mean 838s, max 9818s (2h43m); only 2 exceeded 2h and none
@@ -492,7 +492,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                 "Update the browser extension to " + minVersion + " or later");
     }
 
-    /** Resolves the caller identity: external (code+subject) is looked up via SSO, internal (admin UI) uses AuthContext; failure 鈫?401. */
+    /** Resolves the caller identity: external (code+subject) is looked up via SSO, internal (admin UI) uses AuthContext; failure → 401. */
     private ResolvedIdentityVO resolveIdentity(CallerAuth auth) {
         if (StringUtils.hasText(auth.code()) && StringUtils.hasText(auth.subject())) {
             ResolvedIdentityVO identity = ssoIdentitySpi.resolveByCodeSubject(auth.code(), auth.subject());
@@ -638,7 +638,8 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     /** Runs task-scoped work under the task's tenant; the external task API and scheduler have no request scope. */
-    private void runAsTaskTenant(AgentTask task, Runnable action) {        Long tenantId = task.getTenantId();
+    private void runAsTaskTenant(AgentTask task, Runnable action) {
+        Long tenantId = task.getTenantId();
         String username = task.getCreatedBy();
         if (tenantId != null) {
             TenantScopeHolder.start(TenantScope.tenantOnly(tenantId, username));
@@ -673,7 +674,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
      * Task timeout in seconds: the larger of the caller-provided value and the configured lower bound;
      * falls back to the configured default when unspecified.
      *
-     * <p>Semantics changed: previously "caller value wins, unconditionally". A lower bound was added 鈥?
+     * <p>Semantics changed: previously "caller value wins, unconditionally". A lower bound was added —
      * callers commonly pass 3600, but tasks have been measured running for 2h43m; under the old rule they
      * would be judged "task poll timeout" and their completed structured output discarded.
      *
@@ -699,7 +700,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
             return true;
         }
         String phase = task.getPollPhase() == null ? PHASE_EXECUTE : task.getPollPhase();
-        // Read the latest runId from the DB each time (execute鈫抏xtract鈫抮efine updates it)
+        // Read the latest runId from the DB each time (execute→extract→refine updates it)
         AgentTask fresh = taskMapper.selectById(taskId);
         if (fresh == null || fresh.getRunId() == null) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED,
@@ -734,7 +735,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         switch (phase) {
             case PHASE_EXECUTE -> {
                 // Hit the loop cap and was <b>actually truncated</b> (still calling tools in the last round)
-                // 鈫?treat it as an execution failure and do not enter the extraction phase.
+                // → treat it as an execution failure and do not enter the extraction phase.
                 // Note that loopCapped is now only set in SessionRunner's tool-round finalization branch; the
                 // model delivering an answer in the last round (COMPLETE branch) no longer sets it, otherwise a
                 // normal completion would be misjudged as a partial result and its output discarded.
@@ -742,13 +743,13 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                     log.warn("Task {} execute run {} hit loop cap, failing task", task.getId(), currentRunId);
                     // Must include the run's actual output: the run has usually written a structured conclusion
                     // (even a self-declared interruption with status=INCOMPLETE), and returning only {"error": ...}
-                    // leaves the caller unable to see what the model did or where it got stuck 鈥?production tasks
+                    // leaves the caller unable to see what the model did or where it got stuck — production tasks
                     // 360/362 received only an unrelated error string exactly this way.
                     markTerminalWithRemark(task.getId(), TaskEnum.STATUS_FAILED,
                             replyJson(run), REASON_LOOP_LIMIT);
                     return true;
                 }
-                // No contract (expectedOutput not configured) 鈫?keep the previous behavior and finish directly
+                // No contract (expectedOutput not configured) → keep the previous behavior and finish directly
                 if (!StringUtils.hasText(task.getExpectedOutputJson())) {
                     markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, replyJson(run));
                     return true;
@@ -774,7 +775,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                     markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, content);
                     return true;
                 }
-                // Extraction failed 鈫?one refine round; refine failed 鈫?no more retries, fall back
+                // Extraction failed → one refine round; refine failed → no more retries, fall back
                 if (phase.equals(PHASE_EXTRACT)) {
                     log.warn("Task {} extract output invalid ({}), starting refine", task.getId(), errors.size());
                     startRefine(task, content, errors);
@@ -1021,4 +1022,3 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         return vo;
     }
 }
-
