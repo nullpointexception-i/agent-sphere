@@ -25,7 +25,8 @@ export interface ApprovalSync {
 
 export class ApprovalBroker {
   private readonly pending = new Map<string, PendingApproval>();
-  private static readonly POLL_MS = 2000;
+  /** Fallback only: decisions are pushed through the device SSE stream. */
+  private static readonly POLL_MS = 15000;
 
   constructor(
     private readonly settings: SettingsStore,
@@ -64,6 +65,20 @@ export class ApprovalBroker {
 
   respond(id: string, decision: ApprovalDecision): void {
     this.resolve(id, decision);
+  }
+
+  /**
+   * SSE hint from the backend: the approval reached a final status elsewhere (web console).
+   * Resolve immediately instead of waiting for the next fallback poll.
+   */
+  notifyRemote(approvalId: string): void {
+    if (!approvalId) return;
+    for (const pending of this.pending.values()) {
+      if (pending.approvalId === approvalId) {
+        void this.pollRemote(pending);
+        return;
+      }
+    }
   }
 
   private async attachRemote(pending: PendingApproval): Promise<void> {

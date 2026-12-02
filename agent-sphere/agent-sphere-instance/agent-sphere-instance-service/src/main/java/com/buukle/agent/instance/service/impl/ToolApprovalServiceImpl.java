@@ -6,12 +6,16 @@ import com.buukle.agent.instance.domain.AgentToolApproval;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 import com.buukle.agent.instance.repository.AgentToolApprovalMapper;
+import com.buukle.agent.instance.spi.ApprovalNotificationPort;
 import com.buukle.agent.instance.spi.ToolApprovalSpi;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ToolApprovalServiceImpl implements ToolApprovalSpi {
@@ -22,6 +26,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
     private static final String EXECUTOR_DESKTOP = "DESKTOP";
 
     private final AgentToolApprovalMapper mapper;
+    private final ObjectProvider<ApprovalNotificationPort> approvalNotificationPort;
 
     @Override
     public void createPending(String approvalId, Long sessionId, Long runId, String toolCallsJson) {
@@ -115,7 +120,28 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                 .set(AgentToolApproval::getStatus, status)
                 .set(AgentToolApproval::getApprovedBy, approvedBy)
                 .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
-        return getByApprovalId(approvalId);
+        ToolApprovalVO updated = getByApprovalId(approvalId);
+        notifyDesktop(approvalId, deviceId, status, updated);
+        return updated;
+    }
+
+    /** Push the decision to the owning device so its SSE client resolves without polling. */
+    private void notifyDesktop(String approvalId, Long deviceId, String status,
+                               ToolApprovalVO updated) {
+        if (deviceId == null || updated == null
+                || !status.equals(updated.getStatus())) {
+            return;
+        }
+        ApprovalNotificationPort port = approvalNotificationPort.getIfAvailable();
+        if (port == null) {
+            return;
+        }
+        try {
+            port.notifyDecided(approvalId, deviceId, status);
+        } catch (Exception e) {
+            log.warn("Desktop approval notification failed: approval={}, device={}, error={}",
+                    approvalId, deviceId, e.getMessage());
+        }
     }
 
     @Override

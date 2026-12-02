@@ -252,6 +252,12 @@ export class RuntimeManager {
   }
 
   private onStreamEvent(event: StreamEvent): void {
+    if (event.type === 'approval_decided') {
+      const payload = event.payload as { approvalId?: unknown } | undefined;
+      const approvalId = typeof payload?.approvalId === 'string' ? payload.approvalId : '';
+      if (approvalId) this.deps.approvals.notifyRemote(approvalId);
+      return;
+    }
     if (event.type === 'local_tool_call') {
       void this.handleLocalToolCall(event);
       return;
