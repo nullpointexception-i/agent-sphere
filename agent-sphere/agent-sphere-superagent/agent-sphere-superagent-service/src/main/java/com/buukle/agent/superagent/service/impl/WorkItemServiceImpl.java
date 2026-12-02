@@ -16,10 +16,12 @@ import com.buukle.agent.superagent.dtvo.enums.WorkItemStatus;
 import com.buukle.agent.superagent.dtvo.vo.WorkItemVO;
 import com.buukle.agent.superagent.repository.AgentSuperAgentMapper;
 import com.buukle.agent.superagent.repository.AgentWorkItemMapper;
+import com.buukle.agent.superagent.service.event.WorkerWorkItemQueuedEvent;
 import com.buukle.agent.superagent.service.WorkItemService;
 import com.buukle.agent.superagent.spi.WorkerControlPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -44,6 +46,7 @@ public class WorkItemServiceImpl implements WorkItemService {
     private final AgentSuperAgentMapper superAgentMapper;
     private final AgentTimelineSpi agentTimelineSpi;
     private final ObjectProvider<WorkerControlPort> workerControlPortProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public List<WorkItemVO> list(Long superAgentId, String status) {
@@ -81,6 +84,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         item.setSummary(null);
         item.setLastProgressAt(LocalDateTime.now());
         workItemMapper.updateById(item);
+        eventPublisher.publishEvent(new WorkerWorkItemQueuedEvent(item.getId()));
         return toVO(item);
     }
 
@@ -112,6 +116,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         item.setStatus(WorkItemStatus.QUEUED);
         item.setLastProgressAt(LocalDateTime.now());
         workItemMapper.updateById(item);
+        eventPublisher.publishEvent(new WorkerWorkItemQueuedEvent(item.getId()));
         return toVO(item);
     }
 

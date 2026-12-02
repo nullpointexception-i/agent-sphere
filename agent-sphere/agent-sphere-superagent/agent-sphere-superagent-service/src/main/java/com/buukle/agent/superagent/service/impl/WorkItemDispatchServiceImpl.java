@@ -6,10 +6,12 @@ import com.buukle.agent.common.constant.ActorType;
 import com.buukle.agent.superagent.domain.AgentWorkItem;
 import com.buukle.agent.superagent.dtvo.enums.WorkItemStatus;
 import com.buukle.agent.superagent.repository.AgentWorkItemMapper;
+import com.buukle.agent.superagent.service.event.WorkerWorkItemQueuedEvent;
 import com.buukle.agent.superagent.spi.WorkItemCreateCommand;
 import com.buukle.agent.superagent.spi.WorkItemDispatchSpi;
 import com.buukle.agent.superagent.spi.WorkItemStatusSnapshot;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -27,6 +29,7 @@ public class WorkItemDispatchServiceImpl implements WorkItemDispatchSpi {
             WorkItemStatus.FAILED, WorkItemStatus.CANCELLED);
 
     private final AgentWorkItemMapper workItemMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -60,6 +63,7 @@ public class WorkItemDispatchServiceImpl implements WorkItemDispatchSpi {
         item.setStatus(WorkItemStatus.QUEUED);
         item.setActorType(ActorType.SYSTEM);
         workItemMapper.insert(item);
+        eventPublisher.publishEvent(new WorkerWorkItemQueuedEvent(item.getId()));
         return item.getId();
     }
 

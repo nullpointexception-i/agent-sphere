@@ -82,7 +82,7 @@ buukle:
       interval-ms: 60000                           # Fallback scan; ProjectAutoAnalysisListener wakes immediately
       reconcile-interval-ms: 60000
     project-mention:
-      reconcile-interval-ms: 30000                # Fallback for comment mention processing (no wake event yet)
+      reconcile-interval-ms: 300000               # Compensation only; mention events are published synchronously
     # ============================================================
     # Super-Agent / group-level dispatch
     # The Group Router runs through the normal runtime on the tenant's current instance.
@@ -120,7 +120,7 @@ buukle:
           final-max-chars: 8000                    # Max characters for automatic final replies
       worker:
         enabled: true
-        interval-ms: 3000                          # Scheduling interval (no dedicated wake event yet)
+        interval-ms: 30000                         # Fallback polling; QUEUED work items wake the scheduler immediately
         max-concurrent: 5                          # Concurrent in-flight Workers
         max-concurrent-scope: REPLICA              # REPLICA | GLOBAL (cluster-wide quota)
         max-active-per-agent: 8                    # In-flight cap per employee

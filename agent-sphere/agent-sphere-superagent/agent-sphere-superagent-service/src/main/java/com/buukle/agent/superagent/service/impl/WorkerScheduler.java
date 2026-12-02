@@ -20,19 +20,25 @@ import com.buukle.agent.superagent.spi.DispatchResult;
 import com.buukle.agent.superagent.spi.WorkerDispatchCommand;
 import com.buukle.agent.superagent.spi.WorkerDispatchPort;
 import com.buukle.agent.superagent.spi.WorkItemLifecycleSpi;
+import com.buukle.agent.superagent.service.event.WorkerWorkItemQueuedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Worker scheduler.
@@ -60,6 +66,12 @@ public class WorkerScheduler {
     private final AgentMetrics metrics;
     private final ObjectProvider<WorkItemLifecycleSpi> lifecycleProvider;
 
+    @Qualifier("runtimeAsyncExecutor")
+    private final Executor wakeExecutor;
+
+    private final AtomicBoolean waking = new AtomicBoolean(false);
+    private final AtomicBoolean wakeAgain = new AtomicBoolean(false);
+
     @Value("${buukle.agent.super-agent.enabled:false}")
     private boolean superAgentEnabled;
     @Value("${buukle.agent.super-agent.worker.enabled:false}")
@@ -76,6 +88,12 @@ public class WorkerScheduler {
     private int dispatchTimeoutMinutes;
     @Value("${buukle.agent.super-agent.worker.max-concurrent-scope:REPLICA}")
     private String maxConcurrentScope;
+
+    /** Event-driven wake: QUEUED work items are dispatched within milliseconds; polling is a fallback. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onWorkItemQueued(WorkerWorkItemQueuedEvent event) {
+        wakeAsync();
+    }
 
     @Scheduled(fixedDelayString = "${buukle.agent.super-agent.worker.interval-ms:3000}")
     public void run() {
@@ -274,5 +292,33 @@ public class WorkerScheduler {
             return null;
         }
         return text.length() <= MAX_TITLE ? text : text.substring(0, MAX_TITLE);
+    }
+
+    private void wakeAsync() {
+        if (!superAgentEnabled || !enabled || wakeExecutor == null) {
+            return;
+        }
+        if (!waking.compareAndSet(false, true)) {
+            wakeAgain.set(true);
+            return;
+        }
+        try {
+            wakeExecutor.execute(() -> {
+                try {
+                    do {
+                        wakeAgain.set(false);
+                        run();
+                    } while (wakeAgain.get());
+                } finally {
+                    waking.set(false);
+                    if (wakeAgain.get()) {
+                        wakeAsync();
+                    }
+                }
+            });
+        } catch (Exception e) {
+            waking.set(false);
+            log.warn("Worker wake rejected: {}", e.getMessage());
+        }
     }
 }

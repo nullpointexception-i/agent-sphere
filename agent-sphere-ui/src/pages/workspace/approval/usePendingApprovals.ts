@@ -3,6 +3,7 @@ import { TIMING } from '@/constants/timing';
 import { agentApi } from '@/services/agentSphere/api';
 import type { PendingApproval } from '@/services/agentSphere/superAgent';
 import { superAgentApi } from '@/services/agentSphere/superAgent';
+import { getDesktopBridge } from '@/utils/desktopBridge';
 
 /**
  * Pending approvals for the inbox bell.
@@ -33,6 +34,10 @@ export function usePendingApprovals() {
 
   useEffect(() => {
     void reload();
+    const bridge = getDesktopBridge();
+    const off = bridge?.approvals.onRequest(() => {
+      void reload();
+    });
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void reload();
     }, TIMING.APPROVAL_INBOX_POLL_MS);
@@ -42,6 +47,7 @@ export function usePendingApprovals() {
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     return () => {
+      off?.();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);

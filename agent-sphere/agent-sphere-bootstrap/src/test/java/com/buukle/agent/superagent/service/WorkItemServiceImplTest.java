@@ -16,6 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
@@ -34,13 +35,15 @@ class WorkItemServiceImplTest {
     ObjectProvider<WorkerControlPort> workerControlPortProvider;
     @Mock
     WorkerControlPort workerControlPort;
+    @Mock
+    ApplicationEventPublisher eventPublisher;
 
     WorkItemServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new WorkItemServiceImpl(workItemMapper, superAgentMapper, agentTimelineSpi,
-                workerControlPortProvider);
+                workerControlPortProvider, eventPublisher);
         AuthContext.setUserId(1L);
         AuthContext.setUsername("alice");
     }
