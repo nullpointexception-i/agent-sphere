@@ -33,6 +33,9 @@ public class ControllerLogAspect {
     @Value("${buukle.agent.controller-log.full-prefixes:}")
     private String fullPrefixes;
 
+    @Value("${buukle.agent.controller-log.slow-ms:2000}")
+    private long slowMs;
+
     private static String resolveHttpMethod(MethodSignature sig) {
         for (Annotation a : sig.getMethod().getDeclaredAnnotations()) {
             if (a instanceof GetMapping) return "GET";
@@ -73,7 +76,7 @@ public class ControllerLogAspect {
 
         String params = argsToJson(sig.getParameterNames(), pjp.getArgs(), full);
 
-        log.info("→ {} {}.{} {} {} params={}", httpMethod, className, methodName, path, userInfo, params);
+        log.debug("→ {} {}.{} {} {} params={}", httpMethod, className, methodName, path, userInfo, params);
 
         long start = System.currentTimeMillis();
         Object result;
@@ -85,7 +88,11 @@ public class ControllerLogAspect {
         }
         long elapsed = System.currentTimeMillis() - start;
         String resultStr = resultToJson(result, full);
-        log.info("← {} {}.{} {} {} {}ms result={}", httpMethod, className, methodName, path, userInfo, elapsed, resultStr);
+        if (elapsed >= slowMs) {
+            log.info("← {} {}.{} {} {} {}ms result={}", httpMethod, className, methodName, path, userInfo, elapsed, resultStr);
+        } else {
+            log.debug("← {} {}.{} {} {} {}ms result={}", httpMethod, className, methodName, path, userInfo, elapsed, resultStr);
+        }
         return result;
     }
 

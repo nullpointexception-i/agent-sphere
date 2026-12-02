@@ -99,8 +99,12 @@ public class SuperAgentWatchdogTask {
                 run.setStatus(AgentWatchdogRunStatus.SUCCESS);
                 run.setFinishedAt(LocalDateTime.now());
                 runMapper.updateById(run);
-                log.info("Watchdog done: dispatched={}, deliveries={}, outbound={}",
-                        dispatched, deliveries, outbound);
+                if (dispatched > 0 || deliveries > 0 || outbound > 0) {
+                    log.info("Watchdog done: dispatched={}, deliveries={}, outbound={}",
+                            dispatched, deliveries, outbound);
+                } else {
+                    log.debug("Watchdog done: no stuck records");
+                }
         } catch (Exception e) {
             run.setStatus(AgentWatchdogRunStatus.FAILED);
             run.setErrorMessage(e.getMessage());

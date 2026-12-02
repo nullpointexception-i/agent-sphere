@@ -123,14 +123,14 @@ public class CapabilitySkillServiceImpl extends ServiceImpl<SkillMapper, Capabil
 
     @Override
     public List<SkillVO> listSkills(String keyword, LocalDateTime startTime, LocalDateTime endTime) {
-        log.warn("listSkills called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
+        log.debug("listSkills called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
         List<CapabilitySkill> list = lambdaQuery()
                 .like(keyword != null && !keyword.isBlank(), CapabilitySkill::getName, keyword)
                 .ge(startTime != null, CapabilitySkill::getCreatedAt, startTime)
                 .le(endTime != null, CapabilitySkill::getCreatedAt, endTime)
                 .orderByDesc(CapabilitySkill::getCreatedAt)
                 .list();
-        log.warn("listSkills result: {} rows", list.size());
+        log.debug("listSkills result: {} rows", list.size());
         List<SkillVO> vos = list.stream().map(capabilitySkillConverter::toVO).collect(Collectors.toList());
         attachHubState(list, vos);
         return vos;
@@ -433,3 +433,4 @@ public class CapabilitySkillServiceImpl extends ServiceImpl<SkillMapper, Capabil
         }
     }
 }
+

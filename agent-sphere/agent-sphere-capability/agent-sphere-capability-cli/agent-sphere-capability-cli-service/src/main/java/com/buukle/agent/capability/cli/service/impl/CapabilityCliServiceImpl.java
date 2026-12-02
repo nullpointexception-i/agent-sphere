@@ -60,14 +60,14 @@ public class CapabilityCliServiceImpl extends ServiceImpl<CliMapper, CapabilityC
 
     @Override
     public List<CliVO> listClis(String keyword, LocalDateTime startTime, LocalDateTime endTime) {
-        log.warn("listClis called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
+        log.debug("listClis called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
         List<CapabilityCli> list = lambdaQuery()
                 .like(keyword != null && !keyword.isBlank(), CapabilityCli::getName, keyword)
                 .ge(startTime != null, CapabilityCli::getCreatedAt, startTime)
                 .le(endTime != null, CapabilityCli::getCreatedAt, endTime)
                 .orderByDesc(CapabilityCli::getCreatedAt)
                 .list();
-        log.warn("listClis result: {} rows", list.size());
+        log.debug("listClis result: {} rows", list.size());
         return list.stream().map(capabilityCliConverter::toVO).toList();
     }
 
@@ -88,3 +88,4 @@ public class CapabilityCliServiceImpl extends ServiceImpl<CliMapper, CapabilityC
         return lambdaQuery().in(CapabilityCli::getId, ids).list().stream().map(capabilityCliConverter::toVO).toList();
     }
 }
+

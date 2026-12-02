@@ -86,14 +86,14 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     @Override
     public List<McpVO> listMcps(String keyword, LocalDateTime startTime, LocalDateTime endTime) {
-        log.warn("listMcps called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
+        log.debug("listMcps called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
         List<CapabilityMcp> list = lambdaQuery()
                 .like(keyword != null && !keyword.isBlank(), CapabilityMcp::getName, keyword)
                 .ge(startTime != null, CapabilityMcp::getCreatedAt, startTime)
                 .le(endTime != null, CapabilityMcp::getCreatedAt, endTime)
                 .orderByDesc(CapabilityMcp::getCreatedAt)
                 .list();
-        log.warn("listMcps result: {} rows", list.size());
+        log.debug("listMcps result: {} rows", list.size());
         List<McpVO> vos = list.stream().map(capabilityMcpConverter::toVO).toList();
         attachHubState(list, vos);
         return vos;
@@ -460,3 +460,4 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
         }
     }
 }
+

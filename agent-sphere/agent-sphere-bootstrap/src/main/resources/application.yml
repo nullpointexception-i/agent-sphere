@@ -54,6 +54,14 @@ logging:
     com.buukle.agent.completions.repository: WARN   # Completions SQL log level
     com.buukle.agent.sso.repository: WARN           # SSO SQL log level
     com.buukle.agent.admin.repository: WARN         # Admin SQL log level
+    com.buukle.agent.project.repository: WARN       # Project SQL log level
+    com.buukle.agent.application.repository: WARN   # Application SQL log level
+    com.buukle.agent.superagent.repository: WARN    # Super-agent SQL log level
+    com.buukle.agent.im.repository: WARN            # IM SQL log level
+    com.buukle.agent.infrastructure.persistence: WARN # System config SQL log level
+    com.buukle.agent.runtime.kernel.config.LlmContextValidator: INFO   # startup dump only at DEBUG
+    com.buukle.agent.infrastructure.aspect.ControllerLogAspect: INFO   # request lines at DEBUG; slow calls at INFO
+    com.buukle.agent.superagent.service.impl.SuperAgentWatchdogTask: INFO
     com.buukle.agent.superagent.repository.AgentEventDeliveryMapper: INFO
     com.buukle.agent.superagent.repository.AgentOutboundMessageMapper: INFO
     com.buukle.agent.superagent.repository.AgentWorkItemMapper: INFO
@@ -68,6 +76,14 @@ buukle:
         hmac-secret: ${INSIGHT_HMAC_SECRET:dev-hmac-secret}
         clock-skew-seconds: 60
     # ============================================================
+    # Project assistant background scans (event wake is the main path)
+    # ============================================================
+    project-baseline:
+      interval-ms: 60000                           # Fallback scan; ProjectAutoAnalysisListener wakes immediately
+      reconcile-interval-ms: 60000
+    project-mention:
+      reconcile-interval-ms: 30000                # Fallback for comment mention processing (no wake event yet)
+    # ============================================================
     # Super-Agent / group-level dispatch
     # The Group Router runs through the normal runtime on the tenant's current instance.
     # ============================================================
@@ -77,7 +93,7 @@ buukle:
         enabled: true
         run-timeout-ms: 60000                      # Max wait for one router run before retrying the batch
         batch:
-          interval-ms: 3000                        # Scheduling interval
+          interval-ms: 60000                       # Fallback polling; realtime wake is the main path
           max-events: 20                           # Max events per batch
           max-wait-ms: 3000                        # Batch accumulation wait window
           max-chars: 12000                         # Max characters per batch
@@ -86,7 +102,7 @@ buukle:
           base-backoff-ms: 3000
       agent-router:
         enabled: true
-        interval-ms: 5000                          # Fallback polling interval (the main path is millisecond wake-up on transaction-commit events; this only covers lost events / work left hanging by a restart)
+        interval-ms: 60000                         # Fallback polling interval (the main path is millisecond wake-up on transaction-commit events; this only covers lost events / work left hanging by a restart)
         batch-size: 20                             # Deliveries per batch
         max-loop-count: 64                         # Agent Router loop limit per run
       router:
@@ -104,7 +120,7 @@ buukle:
           final-max-chars: 8000                    # Max characters for automatic final replies
       worker:
         enabled: true
-        interval-ms: 3000                          # Scheduling interval
+        interval-ms: 3000                          # Scheduling interval (no dedicated wake event yet)
         max-concurrent: 5                          # Concurrent in-flight Workers
         max-concurrent-scope: REPLICA              # REPLICA | GLOBAL (cluster-wide quota)
         max-active-per-agent: 8                    # In-flight cap per employee
@@ -121,7 +137,7 @@ buukle:
         batch-sleep-ms: 200
       outbound:
         enabled: true
-        interval-ms: 5000                          # Fallback polling interval (the main path is millisecond wake-up on outbound-insert events)
+        interval-ms: 30000                         # Fallback polling interval (the main path is millisecond wake-up on outbound-insert events)
         batch-size: 20                             # Messages sent per batch
         max-attempts: 8                            # Max retry attempts
         retry-base-ms: 2000                        # Backoff base
@@ -398,9 +414,9 @@ buukle:
     wait:
       # Wake compensation sweep cron. The main path is one in-memory timer per wait record;
       # replica restarts/deploys lose every timer, so this layer falls back to wake_at (CAS prevents duplicate resumes).
-      wake-cron: "*/10 * * * * ?"                   # Wait wake compensation sweep
+      wake-cron: "*/60 * * * * ?"                  # Wait wake compensation sweep
       # Stuck-WAITING reconcile: find runs still WAITING past the threshold with no PENDING record and push them forward again; set a terminal state on failure.
-      reconcile-interval: "PT30S"                   # Stuck-WAITING reconcile interval
+      reconcile-interval: "PT2M"                   # Stuck-WAITING reconcile interval
       reconcile-stale-minutes: 11                   # Stale threshold in minutes (must be > MAX_WAIT_MS=10)
 
     # ============================================================
@@ -474,7 +490,7 @@ hri-ai:
   completions:
     call-timeout: 60s                              # Completions call timeout
   tasks:
-    poll-interval: 2s                              # Task poll interval
+    poll-interval: 2s                              # Task poll interval (DB-backed; no submit wake yet)
     max-poll-seconds: 3600                         # Fallback seconds when the caller does not specify
     min-timeout-seconds: 10800                     # Timeout floor (3h): explicit caller values below this are raised to the floor
                                                  # Callers typically pass 3600 and it is already persisted, so changing max-poll-seconds has no effect; observed max duration 9818s

@@ -32,9 +32,9 @@ public class LlmContextValidator {
 
     @PostConstruct
     public void validate() {
-        log.info("=== buukle.agent configuration dump ===");
+        log.debug("=== buukle.agent configuration dump ===");
         dumpConfig("", properties);
-        log.info("=== end of configuration dump ===");
+        log.debug("=== end of configuration dump ===");
 
         // === Fatal checks (block startup) ===
         var t = properties.getTool();
@@ -221,7 +221,7 @@ public class LlmContextValidator {
                 if (isConfigClass(item.getClass())) {
                     dumpConfig(itemKey, item);
                 } else {
-                    log.info("  {} = {}", itemKey, maskIfSensitive(prefix, item));
+                    log.debug("  {} = {}", itemKey, maskIfSensitive(prefix, item));
                 }
                 index++;
             }
@@ -234,7 +234,7 @@ public class LlmContextValidator {
                 if (value != null && isConfigClass(value.getClass())) {
                     dumpConfig(itemKey, value);
                 } else {
-                    log.info("  {} = {}", itemKey, maskIfSensitive(prefix, value));
+                    log.debug("  {} = {}", itemKey, maskIfSensitive(prefix, value));
                 }
             }
             return;
@@ -242,7 +242,7 @@ public class LlmContextValidator {
         if (obj.getClass().isArray()) {
             String display = obj instanceof Object[] array
                     ? Arrays.deepToString(array) : String.valueOf(obj);
-            log.info("  {} = {}", prefix, maskIfSensitive(prefix, display));
+            log.debug("  {} = {}", prefix, maskIfSensitive(prefix, display));
             return;
         }
 
@@ -263,7 +263,7 @@ public class LlmContextValidator {
                     dumpConfig(fullKey, value);
                 } else {
                     String displayValue = maskIfSensitive(name, value);
-                    log.info("  {} = {}", fullKey, displayValue);
+                    log.debug("  {} = {}", fullKey, displayValue);
                 }
             } catch (RuntimeException | IllegalAccessException e) {
                 log.warn("  {} = <unreadable>", fullKey);
@@ -309,3 +309,4 @@ public class LlmContextValidator {
         return value.toString();
     }
 }
+
