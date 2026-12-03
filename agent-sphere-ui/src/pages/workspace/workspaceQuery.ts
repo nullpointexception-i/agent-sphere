@@ -19,6 +19,7 @@ export interface WorkspaceQuery {
   sceneId?: number;
   projectId?: number;
   requirementId?: number;
+  conversationId?: number;
 }
 
 const TAB_SET = new Set<string>(WORKSPACE_TABS);
@@ -51,6 +52,7 @@ export function parseWorkspaceQuery(search: string): WorkspaceQuery {
     sceneId: numberParam(params, 'sceneId'),
     projectId: numberParam(params, 'projectId'),
     requirementId: numberParam(params, 'requirementId'),
+    conversationId: numberParam(params, 'conversationId'),
   };
 }
 
@@ -64,6 +66,9 @@ export function toWorkspaceSearch(query: Partial<WorkspaceQuery>): string {
   if (query.projectId) params.set('projectId', String(query.projectId));
   if (query.requirementId) {
     params.set('requirementId', String(query.requirementId));
+  }
+  if (query.conversationId) {
+    params.set('conversationId', String(query.conversationId));
   }
   const value = params.toString();
   return value ? `?${value}` : '';

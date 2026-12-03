@@ -8,11 +8,15 @@ import com.buukle.agent.channel.spi.OutboundFormat;
 import com.buukle.agent.channel.spi.TaskCardPayload;
 import com.buukle.agent.channel.spi.TaskCardType;
 import com.buukle.agent.common.constant.ActorType;
+import com.buukle.agent.common.constant.ToolApprovalDecision;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.metrics.AgentMetrics;
+import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
+import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
+import com.buukle.agent.instance.spi.ToolApprovalSpi;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.superagent.domain.AgentEvent;
@@ -70,6 +74,7 @@ public class SessionInputServiceImpl implements SessionInputSpi {
     private final AgentMetrics metrics;
     private final ObjectProvider<RouterInputResumePort> resumePortProvider;
     private final ApplicationEventPublisher eventPublisher;
+    private final ToolApprovalSpi toolApprovalSpi;
 
     @Override
     public void projectPending(SessionInputCommand command) {
@@ -394,19 +399,30 @@ public class SessionInputServiceImpl implements SessionInputSpi {
                         && !java.util.Objects.equals(AuthContext.getUserId(), owner.getOwnerUserId()))) {
                 throw new BizException(CommonErrorCode.FORBIDDEN);
             }
-            RouterInputResumePort port = resumePortProvider.getIfAvailable();
-            if (port == null) {
-                throw new BizException(CommonErrorCode.PARAM_INVALID, "Approval resume is unavailable");
-            }
-            // Persist the decisions before resuming: the synchronous RESPONDED event
+            // Persist the decisions before resolving: the synchronous RESPONDED event
             // re-projects the card and must already see which option was chosen.
             AgentSessionInput decisionPatch = new AgentSessionInput();
             decisionPatch.setId(input.getId());
             decisionPatch.setDecisionsJson(decisionsJson);
             sessionInputMapper.updateById(decisionPatch);
             input.setDecisionsJson(decisionsJson);
-            port.resolveApproval(input.getSessionId(), input.getRunId(), inputId,
-                    decisionsJson, AuthContext.getUsername());
+
+            ToolApprovalVO approval = toolApprovalSpi.getByApprovalId(inputId);
+            if (approval != null && "DESKTOP".equals(approval.getSource())) {
+                // Local desktop approval: notify the device and let it execute; the run is
+                // resumed by the local tool result, not by the router resume port.
+                String status = allDenied(decisionsJson)
+                        ? ToolApprovalState.DENIED : ToolApprovalState.APPROVED;
+                toolApprovalSpi.resolveDesktop(inputId, approval.getDeviceId(),
+                        decisionsJson, status, AuthContext.getUsername());
+            } else {
+                RouterInputResumePort port = resumePortProvider.getIfAvailable();
+                if (port == null) {
+                    throw new BizException(CommonErrorCode.PARAM_INVALID, "Approval resume is unavailable");
+                }
+                port.resolveApproval(input.getSessionId(), input.getRunId(), inputId,
+                        decisionsJson, AuthContext.getUsername());
+            }
             // Mirror answerRouterClarification: the resume path already resolved the
             // synchronously published event; a duplicate ANSWERED card outbound would
             // abort the caller's transaction via the swallowed duplicate key.
@@ -639,6 +655,22 @@ public class SessionInputServiceImpl implements SessionInputSpi {
 
     private boolean isApproval(AgentSessionInput input) {
         return SessionInputType.APPROVAL.equals(input.getInputType());
+    }
+
+    private static boolean allDenied(String decisionsJson) {
+        try {
+            List<com.buukle.agent.superagent.dtvo.dto.ApprovalDecisionDTO> rows =
+                    JsonUtils.parse(decisionsJson,
+                            new com.fasterxml.jackson.core.type.TypeReference<>() {
+                            });
+            if (rows == null || rows.isEmpty()) {
+                return false;
+            }
+            return rows.stream().allMatch(row -> row != null
+                    && ToolApprovalDecision.from(row.getDecision()) == ToolApprovalDecision.DENY);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static final String LIMIT_ONE = "LIMIT 1";

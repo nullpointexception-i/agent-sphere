@@ -55,4 +55,12 @@ public class ImStreamEvent implements Serializable {
     private String resourceStatus;
     /** approval_changed only: CLOUD / DESKTOP. */
     private String source;
+    /** approval_changed only: owning session. */
+    private Long sessionId;
+    /** approval_changed only: ROUTER / WORKER / CONSOLE ... */
+    private String sessionType;
+    /** approval_changed only: SESSION / CONVERSATION. */
+    private String targetType;
+    /** approval_changed only: sessionId or conversationId. */
+    private Long targetId;
 }

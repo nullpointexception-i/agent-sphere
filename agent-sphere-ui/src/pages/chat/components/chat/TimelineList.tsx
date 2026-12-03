@@ -129,6 +129,7 @@ interface TimelineListProps {
   onLoadOlder: () => void;
   onRespondClarify?: (c: any, resp: string) => void;
   onCancelClarification?: (row: any) => void;
+  onOpenToolApproval?: (row: any) => void;
   loadSubAgentSteps?: (subId: number) => Promise<any[]>;
   subAgentLive?: SubAgentLiveMap;
   preparingTool?: { publishId?: string; name?: string } | null;
@@ -2358,7 +2359,7 @@ function BrowserCard({ content, state }: any) {
   );
 }
 
-function ToolApprovalCard({ row }: any) {
+function ToolApprovalCard({ row, onOpen }: any) {
   const intl = useIntl();
   const content = row.content || {};
   const calls = parseJsonArray(content.toolCalls);
@@ -2388,6 +2389,21 @@ function ToolApprovalCard({ row }: any) {
                 })}
         </Typography.Text>
         <StateTag state={displayState(row)} />
+        {content.source === 'DESKTOP' ? (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            Desktop
+          </Tag>
+        ) : null}
+        {displayState(row) === TIMELINE_STATE.PENDING &&
+        content.approvalId &&
+        onOpen ? (
+          <Button size="small" type="link" onClick={() => onOpen(row)}>
+            {intl.formatMessage({
+              id: 'pages.chat.tool.review',
+              defaultMessage: 'Review',
+            })}
+          </Button>
+        ) : null}
       </div>
       <div
         style={{
@@ -3132,6 +3148,7 @@ function RowCardImpl({
   preparingTool,
   onRespondClarify,
   onCancelClarification,
+  onOpenToolApproval,
   loadSubAgentSteps,
   subAgentLive,
   retryState,
@@ -3284,7 +3301,7 @@ function RowCardImpl({
       case 'tool':
         return <ToolCard row={row} />;
       case 'tool_approval':
-        return <ToolApprovalCard row={row} />;
+        return <ToolApprovalCard row={row} onOpen={onOpenToolApproval} />;
       case 'clarification':
         return (
           <ClarificationCard
@@ -3391,6 +3408,7 @@ const RowCard = memo(RowCardImpl, (prev: any, next: any) => {
   if (prev.sessionId !== next.sessionId) return false;
   if (prev.onRespondClarify !== next.onRespondClarify) return false;
   if (prev.onCancelClarification !== next.onCancelClarification) return false;
+  if (prev.onOpenToolApproval !== next.onOpenToolApproval) return false;
   if (prev.loadSubAgentSteps !== next.loadSubAgentSteps) return false;
   if (prev.retryState?.runId !== next.retryState?.runId) return false;
   if (prev.retryState?.attempt !== next.retryState?.attempt) return false;
@@ -3411,6 +3429,7 @@ export default function TimelineList({
   onLoadOlder,
   onRespondClarify,
   onCancelClarification,
+  onOpenToolApproval,
   loadSubAgentSteps,
   subAgentLive,
   preparingTool,
@@ -3525,6 +3544,7 @@ export default function TimelineList({
             }
             onRespondClarify={onRespondClarify}
             onCancelClarification={onCancelClarification}
+            onOpenToolApproval={onOpenToolApproval}
             loadSubAgentSteps={loadSubAgentSteps}
             subAgentLive={subAgentLive}
             retryState={retryState}

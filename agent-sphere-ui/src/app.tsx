@@ -23,7 +23,10 @@ import {
   OfflineBanner,
   TenantSwitcher,
 } from '@/components';
+import { GlobalApprovalNotifier } from '@/components/GlobalApprovalNotifier';
 import MessageInitializer from '@/components/MessageInitializer';
+import { ApprovalViewProvider } from '@/contexts/ApprovalViewContext';
+import { ImStreamProvider } from '@/pages/workspace/chat/ImStreamProvider';
 import {
   clearStoredUser,
   getStoredUser,
@@ -300,7 +303,12 @@ export function rootContainer(container: React.ReactNode) {
       <MessageInitializer />
       <OfflineBanner />
       <TrackerInit />
-      <ErrorBoundary>{container}</ErrorBoundary>
+      <ApprovalViewProvider>
+        <ImStreamProvider>
+          <GlobalApprovalNotifier />
+          <ErrorBoundary>{container}</ErrorBoundary>
+        </ImStreamProvider>
+      </ApprovalViewProvider>
     </App>
   );
 }

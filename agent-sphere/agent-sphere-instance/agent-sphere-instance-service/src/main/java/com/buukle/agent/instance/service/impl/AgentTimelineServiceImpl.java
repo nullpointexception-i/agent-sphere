@@ -499,6 +499,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                             content.put(TimelineContentKey.STATUS.getCode(), approval.getStatus());
                             content.put(TimelineContentKey.DECISIONS.getCode(), approval.getDecisionsJson());
                             content.put(TimelineContentKey.TOOL_CALLS.getCode(), approval.getToolCallsJson());
+                            content.put(TimelineContentKey.SOURCE.getCode(), approval.getSource());
                         }
                     }
                     content.putIfAbsent(TimelineContentKey.TEXT.getCode(), row.getTitle());

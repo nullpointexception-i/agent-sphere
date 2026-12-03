@@ -22,6 +22,7 @@ import {
   TOOL_CALL_RECORD_STATUS,
 } from '@/constants/toolCall';
 import { useCan } from '@/hooks/usePermission';
+import { useApprovalViewSync } from '@/contexts/ApprovalViewContext';
 import { agentApi } from '@/services/agentSphere/api';
 import { getToken } from '@/utils/auth';
 import { localizeApiError } from '@/utils/errorMessage';
@@ -153,6 +154,11 @@ export function SessionChat(props: SessionChatProps = {}) {
     }
   }, [canViewTenant, conversationScope]);
   const [currentSession, setCurrentSession] = useState<any>(null);
+  useApprovalViewSync(
+    currentSession?.id
+      ? { type: 'SESSION', id: Number(currentSession.id) }
+      : null,
+  );
   const currentSessionRef = useRef<any>(null);
   const sessionsRef = useRef<any[]>([]);
   currentSessionRef.current = currentSession;
@@ -1072,6 +1078,8 @@ export function SessionChat(props: SessionChatProps = {}) {
         return {
           approvalId: String(payload.approvalId),
           runId: Number(payload.runId),
+          source: payload.approvalSource === 'DESKTOP' ? 'DESKTOP' : 'CLOUD',
+          scope: payload.scope || undefined,
           calls,
         };
       } catch {
@@ -1084,24 +1092,44 @@ export function SessionChat(props: SessionChatProps = {}) {
   const refreshPendingToolApproval = useCallback(async (sid: number) => {
     if (isReadOnlySessionId(sid)) return;
     try {
-      const vo = await agentApi.toolApprovals.pending(sid);
-      if (!vo?.approvalId || !vo?.toolCallsJson) {
-        setToolApprovalBatch(null);
-        return;
+      const [cloud, desktopRows] = await Promise.all([
+        agentApi.toolApprovals.pending(sid).catch(() => null),
+        agentApi.approvals
+          .list({ sessionId: sid, status: 'PENDING', source: 'DESKTOP' })
+          .catch(() => []),
+      ]);
+      let batch: ToolApprovalBatch | null = null;
+      if (cloud?.approvalId && cloud?.toolCallsJson) {
+        const calls = JSON.parse(cloud.toolCallsJson);
+        const pendingCalls = Array.isArray(calls)
+          ? calls.filter((c: any) => c?.pending !== false)
+          : [];
+        if (pendingCalls.length > 0) {
+          batch = {
+            approvalId: String(cloud.approvalId),
+            runId: Number(cloud.runId),
+            source: 'CLOUD',
+            calls: pendingCalls,
+          };
+        }
       }
-      const calls = JSON.parse(vo.toolCallsJson);
-      const pendingCalls = Array.isArray(calls)
-        ? calls.filter((c: any) => c?.pending !== false)
-        : [];
-      if (pendingCalls.length === 0) {
-        setToolApprovalBatch(null);
-        return;
+      if (!batch && Array.isArray(desktopRows) && desktopRows.length > 0) {
+        const row: any = desktopRows[0];
+        const calls = JSON.parse(row.toolCallsJson || '[]');
+        const pendingCalls = Array.isArray(calls)
+          ? calls.filter((c: any) => c?.pending !== false)
+          : [];
+        if (pendingCalls.length > 0) {
+          batch = {
+            approvalId: String(row.approvalId),
+            runId: Number(row.runId),
+            source: 'DESKTOP',
+            scope: row.scope,
+            calls: pendingCalls,
+          };
+        }
       }
-      setToolApprovalBatch({
-        approvalId: String(vo.approvalId),
-        runId: Number(vo.runId),
-        calls: pendingCalls,
-      });
+      setToolApprovalBatch(batch);
     } catch {
       // keep current drawer on transient errors
     }
@@ -1113,12 +1141,21 @@ export function SessionChat(props: SessionChatProps = {}) {
     if (!toolApprovalBatch || !currentSession?.id) return;
     setToolApprovalSubmitting(true);
     try {
-      await agentApi.toolApprovals.resolve(
-        currentSession.id,
-        toolApprovalBatch.runId,
-        toolApprovalBatch.approvalId,
-        decisions,
-      );
+      if (toolApprovalBatch.source === 'DESKTOP') {
+        const allDenied = decisions.every((item) => item.decision === 'DENY');
+        await agentApi.approvals.decide(
+          toolApprovalBatch.approvalId,
+          JSON.stringify(decisions),
+          allDenied ? 'DENIED' : 'APPROVED',
+        );
+      } else {
+        await agentApi.toolApprovals.resolve(
+          currentSession.id,
+          toolApprovalBatch.runId,
+          toolApprovalBatch.approvalId,
+          decisions,
+        );
+      }
       setToolApprovalBatch(null);
       await refreshPendingToolApproval(currentSession.id);
       await refreshToolStats(currentSession.id);
@@ -1127,6 +1164,28 @@ export function SessionChat(props: SessionChatProps = {}) {
     } finally {
       setToolApprovalSubmitting(false);
     }
+  };
+
+  const openToolApprovalFromTimeline = (row: any) => {
+    const content = row?.content || {};
+    const approvalId = content.approvalId;
+    if (!approvalId || !content.toolCalls) return;
+    let calls: any[] = [];
+    try {
+      const parsed = JSON.parse(content.toolCalls);
+      calls = Array.isArray(parsed)
+        ? parsed.filter((call: any) => call?.pending !== false)
+        : [];
+    } catch {
+      return;
+    }
+    if (calls.length === 0) return;
+    setToolApprovalBatch({
+      approvalId: String(approvalId),
+      runId: Number(row.runId),
+      source: content.source === 'DESKTOP' ? 'DESKTOP' : 'CLOUD',
+      calls,
+    });
   };
 
   useEffect(() => {
@@ -2400,6 +2459,7 @@ export function SessionChat(props: SessionChatProps = {}) {
               toolApprovalBatch={toolApprovalBatch}
               toolApprovalSubmitting={toolApprovalSubmitting}
               onResolveToolApproval={resolveToolApproval}
+              onOpenToolApproval={openToolApprovalFromTimeline}
               clarificationBatch={clarificationBatch}
               clarificationSubmitting={clarificationSubmitting}
               onResolveClarifications={resolveClarifications}

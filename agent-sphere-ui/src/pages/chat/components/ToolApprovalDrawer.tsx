@@ -15,6 +15,8 @@ export interface ToolApprovalCall {
 export interface ToolApprovalBatch {
   approvalId: string;
   runId: number;
+  source: 'CLOUD' | 'DESKTOP';
+  scope?: 'ONCE' | 'RUN' | 'SESSION';
   calls: ToolApprovalCall[];
 }
 
@@ -161,7 +163,7 @@ export default function ToolApprovalDrawer({
                 </pre>
               </details>
               <Space wrap>
-                {optionsFor(call.approvalScope).map((decision) => (
+                {optionsFor(call.approvalScope ?? batch?.scope).map((decision) => (
                   <Button
                     key={decision}
                     danger={decision === 'DENY'}

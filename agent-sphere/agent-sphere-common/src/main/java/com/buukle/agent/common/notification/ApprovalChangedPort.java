@@ -8,5 +8,6 @@ package com.buukle.agent.common.notification;
  */
 public interface ApprovalChangedPort {
 
-    void publishApprovalChanged(Long userId, String approvalId, String status, String source);
+    void publishApprovalChanged(Long userId, String approvalId, String status, String source,
+                                Long sessionId, String sessionType, Long threadId);
 }

@@ -68,6 +68,12 @@ public record RuntimeEventDataVO(
         String approvalId,
         /** L2 tool approval calls JSON (toolCallId/toolName/displayName/action/arguments/scope). */
         String toolCallsJson,
+        /** CLOUD or DESKTOP (L2 approvals). */
+        String approvalSource,
+        /** Session type carrying the approval (ROUTER / WORKER / CONSOLE ...). */
+        String sessionType,
+        /** IM thread of the session when the session is conversation-backed. */
+        Long threadId,
         /** Suspension kind (V115): WAIT / LLM_RETRY. */
         String waitKind,
         /** Retry progress: attempt k of N (V115). */
@@ -224,6 +230,18 @@ public record RuntimeEventDataVO(
 
     public String getToolCallsJson() {
         return toolCallsJson;
+    }
+
+    public String getApprovalSource() {
+        return approvalSource;
+    }
+
+    public String getSessionType() {
+        return sessionType;
+    }
+
+    public Long getThreadId() {
+        return threadId;
     }
 
     public String getWaitKind() {

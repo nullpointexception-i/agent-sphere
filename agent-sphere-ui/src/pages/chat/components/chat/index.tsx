@@ -60,6 +60,7 @@ interface ChatMainProps {
   onResolveToolApproval?: (
     decisions: Array<{ callId: string; decision: string }>,
   ) => void;
+  onOpenToolApproval?: (row: any) => void;
   clarificationBatch?: ClarificationBatch | null;
   clarificationSubmitting?: boolean;
   onResolveClarifications?: (
@@ -121,6 +122,7 @@ export default function ChatMain({
   toolApprovalBatch,
   toolApprovalSubmitting,
   onResolveToolApproval,
+  onOpenToolApproval,
   clarificationBatch,
   clarificationSubmitting,
   onResolveClarifications,
@@ -322,6 +324,7 @@ export default function ChatMain({
                 sessionId={currentSession?.id}
                 onLoadOlder={onLoadOlderTimeline}
                 onRespondClarify={onRespondClarify}
+                onOpenToolApproval={onOpenToolApproval}
                 onCancelClarification={(row: any) =>
                   onCancelClarification?.({
                     ...row,

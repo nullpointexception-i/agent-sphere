@@ -72,6 +72,8 @@ class SessionInputServiceImplTest {
     ObjectProvider<MeterRegistry> registryProvider;
     @Mock
     org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock
+    com.buukle.agent.instance.spi.ToolApprovalSpi toolApprovalSpi;
 
     SessionInputServiceImpl service;
 
@@ -82,7 +84,7 @@ class SessionInputServiceImplTest {
         when(resumePortProvider.getIfAvailable()).thenReturn(resumePort);
         service = new SessionInputServiceImpl(inputMapper, eventMapper, outboundMapper,
                 wakePublisher, superAgentMapper, userSpi, new AgentMetrics(registryProvider),
-                resumePortProvider, eventPublisher);
+                resumePortProvider, eventPublisher, toolApprovalSpi);
         AgentSuperAgent agent = new AgentSuperAgent();
         agent.setId(AGENT_ID);
         agent.setTenantId(1L);
@@ -196,6 +198,25 @@ class SessionInputServiceImplTest {
         verify(inputMapper, atLeastOnce()).updateById(patches.capture());
         assertTrue(patches.getAllValues().stream()
                 .anyMatch(row -> decisions.equals(row.getDecisionsJson())));
+    }
+
+    @Test
+    void resolveRouterApprovalUsesDesktopPathForDesktopApprovals() {
+        AgentSessionInput pending = pendingInput(SessionInputType.APPROVAL, "dev-1");
+        when(inputMapper.selectOne(any(Wrapper.class))).thenReturn(pending);
+        when(inputMapper.selectById(pending.getId())).thenReturn(pending);
+        com.buukle.agent.instance.dtvo.vo.ToolApprovalVO approval =
+                new com.buukle.agent.instance.dtvo.vo.ToolApprovalVO();
+        approval.setApprovalId("dev-1");
+        approval.setSource("DESKTOP");
+        approval.setDeviceId(3L);
+        when(toolApprovalSpi.getByApprovalId("dev-1")).thenReturn(approval);
+        String decisions = "[{\"callId\":\"call_1\",\"decision\":\"ALLOW_ONCE\"}]";
+
+        service.resolveRouterApproval(THREAD_ID, "dev-1", decisions);
+
+        verify(toolApprovalSpi).resolveDesktop("dev-1", 3L, decisions, "APPROVED", "owner");
+        verify(resumePort, never()).resolveApproval(any(), any(), any(), any(), any());
     }
 
     @Test

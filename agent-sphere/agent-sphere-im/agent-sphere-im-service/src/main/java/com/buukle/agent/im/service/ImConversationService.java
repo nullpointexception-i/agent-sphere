@@ -33,6 +33,9 @@ public interface ImConversationService {
 
     ConversationVO get(Long conversationId);
 
+    /** Internal lookup: conversation id bound to an IM thread (no membership check). */
+    Long findConversationIdByThread(Long threadId);
+
     ConversationVO updateMeta(Long conversationId, String title, String purpose);
 
     List<ParticipantVO> participants(Long conversationId);

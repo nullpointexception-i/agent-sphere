@@ -9,6 +9,7 @@ import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
 import com.buukle.agent.instance.repository.AgentToolApprovalMapper;
 import com.buukle.agent.instance.spi.ApprovalNotificationPort;
 import com.buukle.agent.instance.spi.UserSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -35,6 +37,10 @@ class ToolApprovalServiceImplTest {
     private ApprovalChangedPort changedPort;
     @Mock
     private UserSpi userSpi;
+    @Mock
+    private SessionSpi sessionSpi;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @BeforeAll
     static void initTableInfo() {
@@ -56,7 +62,7 @@ class ToolApprovalServiceImplTest {
 
         service.createPending("a-1", 11L, 22L, "[]");
 
-        verify(changedPort).publishApprovalChanged(7L, "a-1", "PENDING", "CLOUD");
+        verify(changedPort).publishApprovalChanged(7L, "a-1", "PENDING", "CLOUD", 11L, null, null);
     }
 
     @Test
@@ -75,11 +81,12 @@ class ToolApprovalServiceImplTest {
 
         service.resolveDesktop("dev-1", 3L, "[]", "APPROVED", "admin");
 
-        verify(changedPort).publishApprovalChanged(7L, "dev-1", "APPROVED", "DESKTOP");
-        verify(changedPort).publishApprovalChanged(9L, "dev-1", "APPROVED", "DESKTOP");
+        verify(changedPort).publishApprovalChanged(7L, "dev-1", "APPROVED", "DESKTOP", null, null, null);
+        verify(changedPort).publishApprovalChanged(9L, "dev-1", "APPROVED", "DESKTOP", null, null, null);
     }
 
     private ToolApprovalServiceImpl service() {
-        return new ToolApprovalServiceImpl(mapper, notificationPorts, changedPorts, userSpi);
+        return new ToolApprovalServiceImpl(mapper, notificationPorts, changedPorts, userSpi,
+                sessionSpi, eventPublisher);
     }
 }

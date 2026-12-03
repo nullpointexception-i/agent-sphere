@@ -14,6 +14,8 @@ public enum TimelineContentKey {
     APPROVAL_ID("approvalId"),
     DECISIONS("decisions"),
     TOOL_CALLS("toolCalls"),
+    /** Approval source (CLOUD / DESKTOP) for TOOL_APPROVAL rows. */
+    SOURCE("source"),
     TITLE("title"),
     TYPE("type"),
     MULTIPLE("multiple"),

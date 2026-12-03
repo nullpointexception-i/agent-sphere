@@ -1,7 +1,6 @@
 import {
   AppstoreOutlined,
   AudioOutlined,
-  BellOutlined,
   CheckOutlined,
   CloseOutlined,
   CloudServerOutlined,
@@ -32,7 +31,6 @@ import {
 import {
   App,
   Avatar,
-  Badge,
   Button,
   Dropdown,
   Empty,
@@ -63,14 +61,12 @@ import { clearStoredUser, getStoredUser } from '@/utils/auth';
 import { getDesktopBridge } from '@/utils/desktopBridge';
 import { getAppVersion, isDesktop } from '@/utils/runtimeEnv';
 import { applyAgentStreamEvent } from './agentStreamStore';
-import { ApprovalInboxDrawer } from './approval/ApprovalInboxDrawer';
-import { usePendingApprovals } from './approval/usePendingApprovals';
 import { AppCenter } from './apps/AppCenter';
 import { ProjectWorkspace } from './apps/projects/ProjectWorkspace';
 import { AvatarDetailDrawer } from './avatars/AvatarDetailDrawer';
 import { LocalTaskModal } from './avatars/LocalTaskModal';
 import { ConversationPane } from './chat/ConversationPane';
-import { ImStreamProvider, useImStream } from './chat/ImStreamProvider';
+import { useImStream } from './chat/ImStreamProvider';
 import { useChatStyles } from './chat/style';
 import {
   conversationAvatar,
@@ -154,21 +150,10 @@ export default function WorkspacePage() {
   const setTabState = (next: Tab) => {
     setWorkspaceQuery((current) => ({ ...current, tab: next }));
   };
-  const [conversationId, setConversationId] = useState<number | null>(null);
-  const [approvalOpen, setApprovalOpen] = useState(false);
-
-  useEffect(() => {
-    const bridge = getDesktopBridge();
-    if (!bridge?.events?.onApprovalOpen) return undefined;
-    return bridge.events.onApprovalOpen(() => setApprovalOpen(true));
-  }, []);
+  const [conversationId, setConversationId] = useState<number | null>(
+    workspaceQuery.conversationId ?? null,
+  );
   const [trainingAgent, setTrainingAgent] = useState<SuperAgent | null>(null);
-  const {
-    items: pendingApprovals,
-    loading: approvalsLoading,
-    reload: reloadApprovals,
-    count: pendingApprovalCount,
-  } = usePendingApprovals();
 
   const setTab = (next: Tab) => {
     setTabState(next);
@@ -182,11 +167,17 @@ export default function WorkspacePage() {
   const openChat = (id: number) => {
     setConversationId(id);
     setTab('chat');
+    const pathname = history.location.pathname || '/workspace';
+    history.replace(
+      `${pathname}${toWorkspaceSearch({ ...parseWorkspaceQuery(history.location.search), tab: 'chat', conversationId: id })}`,
+    );
   };
 
   useEffect(() => {
     const unlisten = history.listen(({ location }) => {
-      setWorkspaceQuery(parseWorkspaceQuery(location.search));
+      const next = parseWorkspaceQuery(location.search);
+      setWorkspaceQuery(next);
+      setConversationId(next.conversationId ?? null);
     });
     return () => {
       unlisten();
@@ -194,7 +185,7 @@ export default function WorkspacePage() {
   }, []);
 
   return (
-    <ImStreamProvider>
+    <>
       <div
         className={`${styles.backdrop} ${desktopShell ? styles.backdropDesktop : ''}`}
       >
@@ -206,15 +197,19 @@ export default function WorkspacePage() {
             onChange={setTab}
             me={me}
             styles={styles}
-            pendingCount={pendingApprovalCount}
-            onOpenApprovals={() => setApprovalOpen(true)}
           />
           <div className={styles.main} id="workspace-main">
             {tab === 'chat' ? (
               <ChatTab
                 conversationId={conversationId}
                 onOpenChat={setConversationId}
-                onCloseChat={() => setConversationId(null)}
+                onCloseChat={() => {
+                  setConversationId(null);
+                  const pathname = history.location.pathname || '/workspace';
+                  history.replace(
+                    `${pathname}${toWorkspaceSearch({ tab: 'chat' })}`,
+                  );
+                }}
               />
             ) : (
               <>
@@ -263,14 +258,7 @@ export default function WorkspacePage() {
           onExit={() => setTrainingAgent(null)}
         />
       ) : null}
-      <ApprovalInboxDrawer
-        open={approvalOpen}
-        items={pendingApprovals}
-        loading={approvalsLoading}
-        onClose={() => setApprovalOpen(false)}
-        onReload={() => void reloadApprovals()}
-      />
-    </ImStreamProvider>
+    </>
   );
 }
 
@@ -327,15 +315,11 @@ function SideRail({
   onChange,
   me,
   styles,
-  pendingCount,
-  onOpenApprovals,
 }: {
   tab: Tab;
   onChange: (tab: Tab) => void;
   me: any;
   styles: any;
-  pendingCount: number;
-  onOpenApprovals: () => void;
 }) {
   const items: { key: Tab; label: string; icon: ReactNode }[] = [
     { key: 'home', label: tw('nav.home', 'Home'), icon: <HomeOutlined /> },
@@ -382,20 +366,6 @@ function SideRail({
         </div>
       ))}
       <div className={styles.railSpacer} />
-      <div
-        className={styles.railItem}
-        title={tw('approval.title', 'Pending approvals')}
-        onClick={onOpenApprovals}
-      >
-        <span className={styles.railIcon}>
-          <Badge count={pendingCount} size="small" offset={[2, -2]}>
-            <BellOutlined />
-          </Badge>
-        </span>
-        <span className={styles.railLabel}>
-          {tw('approval.short', 'Approvals')}
-        </span>
-      </div>
       <div
         className={styles.railItem}
         title={tw('app.operations', 'console')}

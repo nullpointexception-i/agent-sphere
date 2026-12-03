@@ -163,6 +163,7 @@ public class SkillSyncRunner extends AbstractRecordedTask<SkillSyncRunVO, String
         int scanned = 0;
         int updated = 0;
         int skipped = 0;
+        int failed = 0;
         List<SkillSyncRunVO.SkippedCopy> detail = new ArrayList<>();
 
         long pageNo = 1;
@@ -198,10 +199,11 @@ public class SkillSyncRunner extends AbstractRecordedTask<SkillSyncRunVO, String
                 } catch (Exception e) {
                     // One copy failing must not affect the rest; but it must be recorded, otherwise "no effect" is again undiagnosable
                     skipped++;
+                    failed++;
                     if (detail.size() < MAX_DETAIL_ITEMS) {
-                        SkillSyncRunVO.SkippedCopy failed = toSkippedCopy(copy, SkillSyncOutcome.CONCURRENT_UPDATE);
-                        failed.setReason("ERROR: " + e.getMessage());
-                        detail.add(failed);
+                        SkillSyncRunVO.SkippedCopy failedCopy = toSkippedCopy(copy, SkillSyncOutcome.CONCURRENT_UPDATE);
+                        failedCopy.setReason("ERROR: " + e.getMessage());
+                        detail.add(failedCopy);
                     }
                     log.warn("{} failed: copyId={}, originId={}", TASK_NAME, copy.getId(),
                             copy.getOriginSkillId(), e);
@@ -222,8 +224,13 @@ public class SkillSyncRunner extends AbstractRecordedTask<SkillSyncRunVO, String
         skillSyncRunMapper.markSuccess(recordId, SkillSyncRunStatusEnum.STATUS_SUCCESS,
                 scanned, scanned, updated, skipped,
                 sizeLimit, JsonUtils.toJson(detail), elapsed, operator);
-        log.info("{} done: scanned={}, updated={}, skipped={}, prunedOldRuns={}, elapsed={}ms",
-                TASK_NAME, scanned, updated, skipped, pruned, elapsed);
+        if (failed > 0) {
+            log.warn("{} finished with failures: scanned={}, updated={}, skipped={}, failed={}, prunedOldRuns={}, elapsed={}ms",
+                    TASK_NAME, scanned, updated, skipped, failed, pruned, elapsed);
+        } else {
+            log.debug("{} done: scanned={}, updated={}, skipped={}, prunedOldRuns={}, elapsed={}ms",
+                    TASK_NAME, scanned, updated, skipped, pruned, elapsed);
+        }
         return null;
     }
 

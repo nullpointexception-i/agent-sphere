@@ -349,6 +349,18 @@ public class ImConversationServiceImpl implements ImConversationService {
     }
 
     @Override
+    public Long findConversationIdByThread(Long threadId) {
+        if (threadId == null) {
+            return null;
+        }
+        ImConversation conversation = systemRead(() -> conversationMapper.selectOne(
+                Wrappers.<ImConversation>lambdaQuery()
+                        .eq(ImConversation::getThreadId, threadId)
+                        .last("LIMIT 1")));
+        return conversation == null ? null : conversation.getId();
+    }
+
+    @Override
     public ConversationVO updateMeta(Long conversationId, String title, String purpose) {
         requireConversation(conversationId);
         assertAdmin(conversationId, currentUserId());

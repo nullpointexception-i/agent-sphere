@@ -6,15 +6,23 @@ import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.notification.ApprovalChangedPort;
 import com.buukle.agent.instance.domain.AgentToolApproval;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 import com.buukle.agent.instance.repository.AgentToolApprovalMapper;
 import com.buukle.agent.instance.spi.ApprovalNotificationPort;
+import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.instance.spi.ToolApprovalSpi;
 import com.buukle.agent.instance.spi.UserSpi;
+import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
+import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
+import com.buukle.agent.runtime.kernel.port.vo.ToolApprovalEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 
@@ -32,6 +40,8 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
     private final ObjectProvider<ApprovalNotificationPort> approvalNotificationPort;
     private final ObjectProvider<ApprovalChangedPort> approvalChangedPort;
     private final UserSpi userSpi;
+    private final SessionSpi sessionSpi;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public void createPending(String approvalId, Long sessionId, Long runId, String toolCallsJson) {
@@ -114,6 +124,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         row.setExpiresAt(expiresAt);
         mapper.insert(row);
         ToolApprovalVO created = toVO(row);
+        publishRuntime(ToolApprovalEvent.TOOL_APPROVAL_PENDING, created);
         publishActorChanged(created);
         return created;
     }
@@ -131,6 +142,9 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                 .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
         ToolApprovalVO updated = getByApprovalId(approvalId);
         notifyDesktop(approvalId, deviceId, status, updated);
+        publishRuntime(ToolApprovalState.APPROVED.equals(status) || ToolApprovalState.DENIED.equals(status)
+                ? ToolApprovalEvent.TOOL_APPROVAL_RESPONDED
+                : ToolApprovalEvent.TOOL_APPROVAL_DISMISSED, updated);
         publishDecisionChanged(updated);
         return updated;
     }
@@ -183,16 +197,67 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         if (userId == null || approval == null) {
             return;
         }
-        ApprovalChangedPort port = approvalChangedPort.getIfAvailable();
-        if (port == null) {
+        SessionVO session = sessionInfo(approval.getSessionId());
+        String sessionType = session == null ? null : session.getSessionType();
+        Long threadId = session == null ? null : session.getThreadId();
+        afterCommit(() -> {
+            ApprovalChangedPort port = approvalChangedPort.getIfAvailable();
+            if (port == null) {
+                return;
+            }
+            try {
+                port.publishApprovalChanged(userId, approval.getApprovalId(),
+                        approval.getStatus(), approval.getSource(),
+                        approval.getSessionId(), sessionType, threadId);
+            } catch (Exception e) {
+                log.warn("Approval change publish failed: approval={}, user={}, error={}",
+                        approval.getApprovalId(), userId, e.getMessage());
+            }
+        });
+    }
+
+    /** Publish the same runtime event cloud approvals use, so timeline/SSE/router cards all update. */
+    private void publishRuntime(ToolApprovalEvent type, ToolApprovalVO approval) {
+        if (approval == null || approval.getSessionId() == null) {
             return;
         }
+        SessionVO session = sessionInfo(approval.getSessionId());
+        RuntimeEventDataVO data = RuntimeEventDataVO.builder()
+                .sessionId(approval.getSessionId())
+                .runId(approval.getRunId())
+                .approvalId(approval.getApprovalId())
+                .toolCallsJson(approval.getToolCallsJson())
+                .approvalSource(approval.getSource())
+                .sessionType(session == null ? null : session.getSessionType())
+                .threadId(session == null ? null : session.getThreadId())
+                .prompt("Tool call requires confirmation")
+                .build();
+        afterCommit(() -> eventPublisher.publishEvent(new RuntimeEventVO(type, data)));
+    }
+
+    private SessionVO sessionInfo(Long sessionId) {
+        if (sessionId == null) {
+            return null;
+        }
         try {
-            port.publishApprovalChanged(userId, approval.getApprovalId(),
-                    approval.getStatus(), approval.getSource());
+            return sessionSpi.getSession(sessionId);
         } catch (Exception e) {
-            log.warn("Approval change publish failed: approval={}, user={}, error={}",
-                    approval.getApprovalId(), userId, e.getMessage());
+            log.debug("Approval session lookup failed: session={}, error={}",
+                    sessionId, e.getMessage());
+            return null;
+        }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 
@@ -248,6 +313,27 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                 .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING)
                 .eq(AgentToolApproval::getSource, SOURCE_CLOUD)
                 .set(AgentToolApproval::getStatus, status));
+
+        // Desktop approvals bypass the kernel dismissal path; close their card/SSE projections too.
+        List<AgentToolApproval> desktopPending = mapper.selectList(
+                new LambdaQueryWrapper<AgentToolApproval>()
+                        .eq(AgentToolApproval::getRunId, runId)
+                        .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING)
+                        .eq(AgentToolApproval::getSource, SOURCE_DESKTOP));
+        if (desktopPending.isEmpty()) {
+            return;
+        }
+        mapper.update(null, new LambdaUpdateWrapper<AgentToolApproval>()
+                .eq(AgentToolApproval::getRunId, runId)
+                .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING)
+                .eq(AgentToolApproval::getSource, SOURCE_DESKTOP)
+                .set(AgentToolApproval::getStatus, status));
+        for (AgentToolApproval row : desktopPending) {
+            row.setStatus(status);
+            ToolApprovalVO vo = toVO(row);
+            publishRuntime(ToolApprovalEvent.TOOL_APPROVAL_DISMISSED, vo);
+            publishChanged(resolveOwner(vo), vo);
+        }
     }
 
     private static ToolApprovalVO toVO(AgentToolApproval row) {

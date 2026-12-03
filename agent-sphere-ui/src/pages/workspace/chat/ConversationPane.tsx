@@ -16,6 +16,7 @@ import {
 import { useMentionSuggest } from '@/components/mention/useMentionSuggest';
 import { STATUS } from '@/constants/status';
 import { TIMING } from '@/constants/timing';
+import { useApprovalViewSync } from '@/contexts/ApprovalViewContext';
 import type { ImStreamPayload } from '@/hooks/useReconnectingSse';
 import { agentApi } from '@/services/agentSphere/api';
 import {
@@ -69,6 +70,7 @@ export function ConversationPane({
 }) {
   const { styles: chatStyles } = useChatStyles();
   const styles = chatStyles;
+  useApprovalViewSync({ type: 'CONVERSATION', id: conversationId });
   const { message, modal } = App.useApp();
   const me = getStoredUser();
   const [conversation, setConversation] = useState<ImConversation | null>(null);

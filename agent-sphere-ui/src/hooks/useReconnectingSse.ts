@@ -38,6 +38,10 @@ export interface ImStreamPayload {
   resourceId?: string;
   resourceStatus?: string;
   source?: string;
+  sessionId?: number;
+  sessionType?: string;
+  targetType?: 'SESSION' | 'CONVERSATION';
+  targetId?: number;
 }
 
 /**
