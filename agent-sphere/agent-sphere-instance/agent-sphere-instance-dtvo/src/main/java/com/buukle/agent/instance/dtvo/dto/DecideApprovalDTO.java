@@ -10,6 +10,9 @@ import java.util.List;
 @Data
 public class DecideApprovalDTO implements Serializable {
     private List<ApprovalDecisionDTO> decisions;
+    /** Legacy payload from pre-structured clients; prefer {@link #decisions}. */
+    @Deprecated
+    private String decisionsJson;
     /** APPROVED / DENIED / CANCELLED. */
     private String status;
 }

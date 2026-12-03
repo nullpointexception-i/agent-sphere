@@ -1,6 +1,7 @@
 package com.buukle.agent.instance.controller;
 
 import com.buukle.agent.common.constant.ApiPrefix;
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
@@ -21,6 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Set;
+
+import com.buukle.agent.util.json.JsonUtils;
+import com.fasterxml.jackson.core.type.TypeReference;
 
 /** Unified approval query/decision for the web console (cloud and desktop). */
 @RestController
@@ -59,7 +63,17 @@ public class ApprovalController extends BaseController {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "cloud approvals must be resolved through the chat approval endpoint");
         }
+        List<ApprovalDecisionDTO> decisions = dto.getDecisions();
+        if ((decisions == null || decisions.isEmpty()) && dto.getDecisionsJson() != null) {
+            try {
+                decisions = JsonUtils.parse(dto.getDecisionsJson(),
+                        new TypeReference<List<ApprovalDecisionDTO>>() {
+                        });
+            } catch (Exception e) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID, "invalid decisions");
+            }
+        }
         return ok(toolApprovalSpi.resolveDesktop(approvalId, approval.getDeviceId(),
-                dto.getDecisions(), status, AuthContext.getUsername()));
+                decisions, status, AuthContext.getUsername()));
     }
 }

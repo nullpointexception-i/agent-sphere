@@ -1,6 +1,7 @@
 package com.buukle.agent.superagent.controller;
 
 import com.buukle.agent.common.constant.ApiPrefix;
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
@@ -24,8 +25,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+
+import com.buukle.agent.util.json.JsonUtils;
+import com.fasterxml.jackson.core.type.TypeReference;
 
 /** Device-token API for desktop-local approvals, stored in the unified approval table. */
 @RestController
@@ -77,8 +82,18 @@ public class DesktopApprovalController extends BaseController {
         if (!FINAL_STATUSES.contains(status)) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "invalid approval status");
         }
+        List<ApprovalDecisionDTO> decisions = dto.getDecisions();
+        if ((decisions == null || decisions.isEmpty()) && dto.getDecisionsJson() != null) {
+            try {
+                decisions = JsonUtils.parse(dto.getDecisionsJson(),
+                        new TypeReference<List<ApprovalDecisionDTO>>() {
+                        });
+            } catch (Exception e) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID, "invalid decisions");
+            }
+        }
         return ok(toolApprovalSpi.resolveDesktop(approvalId, runtimeId,
-                dto.getDecisions(), status, AuthContext.getUsername()));
+                decisions, status, AuthContext.getUsername()));
     }
 
     private ToolApprovalVO requireOwned(Long runtimeId, String approvalId) {
