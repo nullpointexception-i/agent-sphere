@@ -5,6 +5,7 @@ import type {
   ApprovalView,
 } from '../../shared/types';
 import type { SettingsStore } from '../config/settings';
+import type { ApprovalDecisionEntry } from '../api/contracts';
 import { logger } from '../logging/logger';
 
 interface PendingApproval {
@@ -19,8 +20,8 @@ interface PendingApproval {
 /** Mirrors desktop-local approvals into the unified backend approval table. */
 export interface ApprovalSync {
   create(request: ApprovalView): Promise<string | null>;
-  decide(approvalId: string, decisionsJson: string, status: string): Promise<void>;
-  status(approvalId: string): Promise<{ status: string; decisionsJson?: string } | null>;
+  decide(approvalId: string, decisions: ApprovalDecisionEntry[], status: string): Promise<void>;
+  status(approvalId: string): Promise<{ status: string; decisions?: ApprovalDecisionEntry[] } | null>;
 }
 
 export class ApprovalBroker {
@@ -92,7 +93,7 @@ export class ApprovalBroker {
           ? 'CANCELLED'
           : pending.decided === 'decline' ? 'DENIED' : 'APPROVED';
         await this.sync.decide(approvalId,
-          decisionsJson(pending.request.id, pending.decided), status);
+          decisions(pending.request.id, pending.decided), status);
         return;
       }
       pending.poll = setInterval(() => {
@@ -109,7 +110,7 @@ export class ApprovalBroker {
       const record = await this.sync.status(pending.approvalId);
       if (!record || record.status === 'PENDING') return;
       if (record.status === 'APPROVED') {
-        this.resolve(pending.request.id, decisionFromJson(record.decisionsJson), true);
+        this.resolve(pending.request.id, decisionFromEntries(record.decisions), true);
       } else if (record.status === 'CANCELLED') {
         this.resolve(pending.request.id, 'cancel', true);
       } else {
@@ -133,7 +134,7 @@ export class ApprovalBroker {
         ? 'CANCELLED'
         : decision === 'decline' ? 'DENIED' : 'APPROVED';
       void this.sync
-        .decide(pending.approvalId, decisionsJson(pending.request.id, decision), status)
+        .decide(pending.approvalId, decisions(pending.request.id, decision), status)
         .catch((error) => logger.warn(`approval decision sync failed: ${String(error)}`));
     }
   }
@@ -156,7 +157,7 @@ export class ApprovalBroker {
   }
 }
 
-function decisionsJson(callId: string, decision: ApprovalDecision): string {
+function decisions(callId: string, decision: ApprovalDecision): ApprovalDecisionEntry[] {
   const code = decision === 'accept'
     ? 'ALLOW_ONCE'
     : decision === 'acceptForSession'
@@ -164,21 +165,14 @@ function decisionsJson(callId: string, decision: ApprovalDecision): string {
       : decision === 'acceptAlways'
         ? 'ALLOW_ALWAYS'
         : 'DENY';
-  return JSON.stringify([{ callId, decision: code }]);
+  return [{ callId, decision: code }];
 }
 
-function decisionFromJson(value?: string): ApprovalDecision {
-  try {
-    const parsed = JSON.parse(value ?? '[]') as
-      | Array<{ decision?: string }>
-      | { decision?: string };
-    const rows = Array.isArray(parsed) ? parsed : [parsed];
-    const code = String(rows[0]?.decision ?? '').toUpperCase();
-    if (code === 'ALLOW_ALWAYS') return 'acceptAlways';
-    if (code === 'ALLOW_SESSION') return 'acceptForSession';
-    if (code === 'ALLOW_ONCE' || code === 'ALLOW_RUN') return 'accept';
-  } catch {
-    // fall through
-  }
+function decisionFromEntries(value?: ApprovalDecisionEntry[]): ApprovalDecision {
+  const rows = Array.isArray(value) ? value : [];
+  const code = String(rows[0]?.decision ?? '').toUpperCase();
+  if (code === 'ALLOW_ALWAYS') return 'acceptAlways';
+  if (code === 'ALLOW_SESSION') return 'acceptForSession';
+  if (code === 'ALLOW_ONCE' || code === 'ALLOW_RUN') return 'accept';
   return 'decline';
 }

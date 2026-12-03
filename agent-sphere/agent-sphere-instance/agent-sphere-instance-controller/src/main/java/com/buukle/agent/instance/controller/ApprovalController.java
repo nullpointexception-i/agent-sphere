@@ -60,6 +60,6 @@ public class ApprovalController extends BaseController {
                     "cloud approvals must be resolved through the chat approval endpoint");
         }
         return ok(toolApprovalSpi.resolveDesktop(approvalId, approval.getDeviceId(),
-                dto.getDecisionsJson(), status, AuthContext.getUsername()));
+                dto.getDecisions(), status, AuthContext.getUsername()));
     }
 }

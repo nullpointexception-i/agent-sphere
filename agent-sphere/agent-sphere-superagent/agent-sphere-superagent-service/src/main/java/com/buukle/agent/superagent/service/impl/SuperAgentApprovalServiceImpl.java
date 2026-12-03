@@ -79,10 +79,9 @@ public class SuperAgentApprovalServiceImpl implements SuperAgentApprovalService 
             throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "runtime resume port is unavailable");
         }
-        String decisionsJson = JsonUtils.toJson(dto.getDecisions());
         String approver = AuthContext.getUsername();
         port.resolveApproval(row.getSessionId(), row.getRunId(), approvalId,
-                decisionsJson, approver);
+                dto.getDecisions(), approver);
         log.info("Super-agent approval resolved: approval={}, session={}, run={}, by={}",
                 approvalId, row.getSessionId(), row.getRunId(), approver);
     }

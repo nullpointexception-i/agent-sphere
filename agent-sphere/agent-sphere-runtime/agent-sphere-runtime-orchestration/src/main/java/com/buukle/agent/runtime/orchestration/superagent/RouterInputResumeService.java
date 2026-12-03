@@ -2,6 +2,7 @@ package com.buukle.agent.runtime.orchestration.superagent;
 
 import com.buukle.agent.common.context.TenantScopeHolder;
 
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import com.buukle.agent.common.context.AgentContextSnapshot;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.SessionSurface;
@@ -15,6 +16,8 @@ import com.buukle.agent.superagent.spi.RouterInputResumePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /**
  * Resumes a parked Router run from the IM channel by acting as the session owner.
@@ -38,15 +41,16 @@ public class RouterInputResumeService implements RouterInputResumePort {
     }
 
     @Override
-    public void resolveApproval(Long sessionId, Long runId, String approvalId, String decisionsJson) {
-        resolveApproval(sessionId, runId, approvalId, decisionsJson, null);
+    public void resolveApproval(Long sessionId, Long runId, String approvalId,
+                                List<ApprovalDecisionDTO> decisions) {
+        resolveApproval(sessionId, runId, approvalId, decisions, null);
     }
 
     @Override
     public void resolveApproval(Long sessionId, Long runId, String approvalId,
-                                String decisionsJson, String approvedBy) {
+                                List<ApprovalDecisionDTO> decisions, String approvedBy) {
         withOwnerContext(sessionId, () -> chatRuntimeService.resolveToolApproval(
-                sessionId, runId, approvalId, decisionsJson, approvedBy));
+                sessionId, runId, approvalId, decisions, approvedBy));
     }
 
     private void withOwnerContext(Long sessionId, Runnable action) {

@@ -731,13 +731,15 @@ public class ChatRuntimeService {
         return vo;
     }
 
-    public void resolveToolApproval(Long sessionId, Long runId, String approvalId, String decisionsJson) {
-        resolveToolApproval(sessionId, runId, approvalId, decisionsJson,
+    public void resolveToolApproval(Long sessionId, Long runId, String approvalId,
+                                    List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions) {
+        resolveToolApproval(sessionId, runId, approvalId, decisions,
                 AuthContext.getUsername());
     }
 
     public void resolveToolApproval(Long sessionId, Long runId, String approvalId,
-                                    String decisionsJson, String approvedBy) {
+                                    List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions,
+                                    String approvedBy) {
         assertWritable(sessionId);
         ToolApprovalVO approval = toolApprovalService.getByApprovalId(approvalId);
         if (approval == null
@@ -746,7 +748,7 @@ public class ChatRuntimeService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "Tool approval not found");
         }
         if (ToolApprovalState.PENDING.equals(approval.getStatus())) {
-            if (!toolApprovalService.resolve(sessionId, runId, approvalId, decisionsJson, approvedBy)) {
+            if (!toolApprovalService.resolve(sessionId, runId, approvalId, decisions, approvedBy)) {
                 throw new BizException(CommonErrorCode.PARAM_INVALID,
                         "Tool approval is not pending or decisions are invalid");
             }

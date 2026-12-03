@@ -33,6 +33,8 @@ import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -188,7 +190,8 @@ class SessionInputServiceImplTest {
         AgentSessionInput pending = pendingInput(SessionInputType.APPROVAL, "ap1abc456");
         when(inputMapper.selectOne(any(Wrapper.class))).thenReturn(pending);
         when(inputMapper.selectById(pending.getId())).thenReturn(pending);
-        String decisions = "[{\"callId\":\"call_1\",\"decision\":\"ALLOW_ONCE\"}]";
+        List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions =
+                List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("call_1", "ALLOW_ONCE"));
 
         service.resolveRouterApproval(THREAD_ID, "ap1abc456", decisions);
 
@@ -197,7 +200,11 @@ class SessionInputServiceImplTest {
         ArgumentCaptor<AgentSessionInput> patches = ArgumentCaptor.forClass(AgentSessionInput.class);
         verify(inputMapper, atLeastOnce()).updateById(patches.capture());
         assertTrue(patches.getAllValues().stream()
-                .anyMatch(row -> decisions.equals(row.getDecisionsJson())));
+                .anyMatch(row -> decisions.equals(
+                        com.buukle.agent.util.json.JsonUtils.parse(row.getDecisionsJson(),
+                                new com.fasterxml.jackson.core.type.TypeReference<
+                                        List<com.buukle.agent.common.approval.ApprovalDecisionDTO>>() {
+                                }))));
     }
 
     @Test
@@ -211,7 +218,8 @@ class SessionInputServiceImplTest {
         approval.setSource("DESKTOP");
         approval.setDeviceId(3L);
         when(toolApprovalSpi.getByApprovalId("dev-1")).thenReturn(approval);
-        String decisions = "[{\"callId\":\"call_1\",\"decision\":\"ALLOW_ONCE\"}]";
+        List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions =
+                List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("call_1", "ALLOW_ONCE"));
 
         service.resolveRouterApproval(THREAD_ID, "dev-1", decisions);
 
@@ -228,7 +236,8 @@ class SessionInputServiceImplTest {
         when(inputMapper.selectById(pending.getId())).thenReturn(resolved);
 
         service.resolveRouterApproval(THREAD_ID, "ap1abc456",
-                "[{\"callId\":\"call_1\",\"decision\":\"ALLOW_ONCE\"}]");
+                List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO(
+                        "call_1", "ALLOW_ONCE")));
 
         // Decisions are persisted before resuming; only the status patch + card update are skipped.
         ArgumentCaptor<AgentSessionInput> patches = ArgumentCaptor.forClass(AgentSessionInput.class);
@@ -336,3 +345,4 @@ class SessionInputServiceImplTest {
         });
     }
 }
+

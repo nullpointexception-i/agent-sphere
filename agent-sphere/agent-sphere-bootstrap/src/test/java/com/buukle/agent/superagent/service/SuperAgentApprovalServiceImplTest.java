@@ -22,6 +22,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -81,7 +82,7 @@ class SuperAgentApprovalServiceImplTest {
         verify(resumePort, never()).resolveApproval(
                 org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyLong(),
-                anyString(), anyString(), anyString());
+                anyString(), anyList(), anyString());
     }
 
     @Test
@@ -93,7 +94,9 @@ class SuperAgentApprovalServiceImplTest {
 
         verify(resumePort).resolveApproval(
                 eq(11L), eq(22L), eq("ap1"),
-                org.mockito.ArgumentMatchers.argThat(json -> json.contains("\"callId\":\"c1\"")),
+                org.mockito.ArgumentMatchers.argThat(list -> list != null
+                        && !list.isEmpty()
+                        && "c1".equals(list.get(0).callId())),
                 eq(USERNAME));
     }
 
@@ -106,7 +109,7 @@ class SuperAgentApprovalServiceImplTest {
         verify(resumePort, never()).resolveApproval(
                 org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyLong(),
-                anyString(), anyString(), anyString());
+                anyString(), anyList(), anyString());
     }
 
     private static PendingApprovalRow row(String approvalId, String status, Long ownerUserId) {
@@ -122,11 +125,9 @@ class SuperAgentApprovalServiceImplTest {
     }
 
     private static ResolveApprovalDTO dto() {
-        ResolveApprovalDTO.Decision decision = new ResolveApprovalDTO.Decision();
-        decision.setCallId("c1");
-        decision.setDecision("ALLOW_ONCE");
         ResolveApprovalDTO dto = new ResolveApprovalDTO();
-        dto.setDecisions(List.of(decision));
+        dto.setDecisions(List.of(
+                new com.buukle.agent.common.approval.ApprovalDecisionDTO("c1", "ALLOW_ONCE")));
         return dto;
     }
 }

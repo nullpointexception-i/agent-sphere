@@ -1,5 +1,6 @@
 package com.buukle.agent.instance.spi;
 
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 
 import java.util.List;
@@ -15,7 +16,7 @@ public interface ToolApprovalSpi {
 
     ToolApprovalVO findResumableByRunId(Long runId);
 
-    void resolve(String approvalId, String decisionsJson, String status, String approvedBy);
+    void resolve(String approvalId, List<ApprovalDecisionDTO> decisions, String status, String approvedBy);
 
     void consume(String approvalId);
 
@@ -26,7 +27,8 @@ public interface ToolApprovalSpi {
                                         Long deviceId, String toolCallsJson,
                                         String scope, java.time.LocalDateTime expiresAt);
 
-    ToolApprovalVO resolveDesktop(String approvalId, Long deviceId, String decisionsJson,
+    ToolApprovalVO resolveDesktop(String approvalId, Long deviceId,
+                                  List<ApprovalDecisionDTO> decisions,
                                   String status, String approvedBy);
 
     ToolApprovalVO getDesktopApproval(String approvalId);

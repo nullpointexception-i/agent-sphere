@@ -68,12 +68,12 @@ export class AppController {
         });
         return record?.approvalId ?? null;
       },
-      decide: async (approvalId, decisionsJson, status) => {
-        await api.decideApproval(approvalId, decisionsJson, status);
+      decide: async (approvalId, decisions, status) => {
+        await api.decideApproval(approvalId, decisions, status);
       },
       status: async (approvalId) => {
         const record = await api.approvalStatus(approvalId);
-        return record ? { status: record.status, decisionsJson: record.decisionsJson } : null;
+        return record ? { status: record.status, decisions: record.decisions } : null;
       },
     });
     this.runtime = new RuntimeManager(

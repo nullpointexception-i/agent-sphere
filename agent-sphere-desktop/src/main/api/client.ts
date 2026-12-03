@@ -1,6 +1,7 @@
 import type { SettingsStore } from '../config/settings';
 import type { ArtifactUploadResult, LocalToolManifest, LocalToolResult } from '../tools/types';
 import type {
+  ApprovalDecisionEntry,
   ApprovalRecord,
   CreateApprovalRequest,
   HeartbeatRequest,
@@ -94,14 +95,14 @@ export class LocalApiClient {
 
   decideApproval(
     approvalId: string,
-    decisionsJson: string,
+    decisions: ApprovalDecisionEntry[],
     status: string,
   ): Promise<ApprovalRecord> {
     return this.request<ApprovalRecord>(
       `/local-runtimes/me/approvals/${encodeURIComponent(approvalId)}/decision`,
       {
         method: 'POST',
-        body: JSON.stringify({ decisionsJson, status }),
+        body: JSON.stringify({ decisions, status }),
       },
       15_000,
     );

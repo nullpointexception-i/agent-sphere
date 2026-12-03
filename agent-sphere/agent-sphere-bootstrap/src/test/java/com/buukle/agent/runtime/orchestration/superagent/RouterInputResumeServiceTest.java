@@ -11,11 +11,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
@@ -54,9 +57,9 @@ class RouterInputResumeServiceTest {
             return null;
         }).when(chatRuntimeService).resumeFromClarification(anyLong(), anyLong(), anyString(), anyString());
 
-        service.answerClarification(SESSION_ID, RUN_ID, "c1abc123", "差旅");
+        service.answerClarification(SESSION_ID, RUN_ID, "c1abc123", "宸梾");
 
-        verify(chatRuntimeService).resumeFromClarification(SESSION_ID, RUN_ID, "差旅", "c1abc123");
+        verify(chatRuntimeService).resumeFromClarification(SESSION_ID, RUN_ID, "宸梾", "c1abc123");
         // Context is cleared in finally so the scheduling thread is not polluted
         assertFalse(AuthContext.isSuperAdmin());
     }
@@ -65,28 +68,29 @@ class RouterInputResumeServiceTest {
     void resolveApprovalRunsAsSessionOwner() {
         stubOwnerSession("owner");
         RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService);
+        var decisions = List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("c1", "ALLOW_ONCE"));
         doAnswer(inv -> {
             assertEquals("owner", AuthContext.getUsername());
             return null;
         }).when(chatRuntimeService).resolveToolApproval(
-                anyLong(), anyLong(), anyString(), anyString(), any());
+                anyLong(), anyLong(), anyString(), anyList(), any());
 
-        service.resolveApproval(SESSION_ID, RUN_ID, "ap1abc456", "[{\"callId\":\"c1\"}]");
+        service.resolveApproval(SESSION_ID, RUN_ID, "ap1abc456", decisions);
 
         verify(chatRuntimeService).resolveToolApproval(SESSION_ID, RUN_ID, "ap1abc456",
-                "[{\"callId\":\"c1\"}]", null);
+                decisions, null);
     }
 
     @Test
     void resolveApprovalPassesRealApprover() {
         stubOwnerSession("owner");
         RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService);
+        var decisions = List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("c1", "ALLOW_ONCE"));
 
-        service.resolveApproval(SESSION_ID, RUN_ID, "ap1abc456",
-                "[{\"callId\":\"c1\"}]", "alice");
+        service.resolveApproval(SESSION_ID, RUN_ID, "ap1abc456", decisions, "alice");
 
         verify(chatRuntimeService).resolveToolApproval(SESSION_ID, RUN_ID, "ap1abc456",
-                "[{\"callId\":\"c1\"}]", "alice");
+                decisions, "alice");
     }
 
     @Test
@@ -94,7 +98,7 @@ class RouterInputResumeServiceTest {
         when(sessionSpi.getSession(SESSION_ID)).thenReturn(null);
         RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService);
 
-        service.answerClarification(SESSION_ID, RUN_ID, "c1abc123", "差旅");
+        service.answerClarification(SESSION_ID, RUN_ID, "c1abc123", "宸梾");
 
         verify(chatRuntimeService, never()).resumeFromClarification(anyLong(), anyLong(), anyString(), anyString());
     }
@@ -106,3 +110,4 @@ class RouterInputResumeServiceTest {
         when(sessionSpi.getSession(SESSION_ID)).thenReturn(session);
     }
 }
+

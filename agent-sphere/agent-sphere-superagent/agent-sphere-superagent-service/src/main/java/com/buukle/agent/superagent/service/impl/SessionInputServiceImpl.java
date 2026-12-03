@@ -14,6 +14,7 @@ import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.metrics.AgentMetrics;
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
 import com.buukle.agent.instance.spi.ToolApprovalSpi;
@@ -370,11 +371,13 @@ public class SessionInputServiceImpl implements SessionInputSpi {
     }
 
     @Override
-    public void resolveRouterApproval(Long threadId, String inputId, String decisionsJson) {
+    public void resolveRouterApproval(Long threadId, String inputId,
+                                      List<ApprovalDecisionDTO> decisions) {
         if (threadId == null || inputId == null || inputId.isBlank()
-                || decisionsJson == null || decisionsJson.isBlank()) {
+                || decisions == null || decisions.isEmpty()) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "inputId and decisions are required");
         }
+        String decisionsPayload = JsonUtils.toJson(decisions);
         TenantUtil.stop();
         TenantScopeHolder.clear();
         TenantContext.clear();
@@ -403,25 +406,25 @@ public class SessionInputServiceImpl implements SessionInputSpi {
             // re-projects the card and must already see which option was chosen.
             AgentSessionInput decisionPatch = new AgentSessionInput();
             decisionPatch.setId(input.getId());
-            decisionPatch.setDecisionsJson(decisionsJson);
+            decisionPatch.setDecisionsJson(decisionsPayload);
             sessionInputMapper.updateById(decisionPatch);
-            input.setDecisionsJson(decisionsJson);
+            input.setDecisionsJson(decisionsPayload);
 
             ToolApprovalVO approval = toolApprovalSpi.getByApprovalId(inputId);
             if (approval != null && "DESKTOP".equals(approval.getSource())) {
                 // Local desktop approval: notify the device and let it execute; the run is
                 // resumed by the local tool result, not by the router resume port.
-                String status = allDenied(decisionsJson)
+                String status = allDenied(decisions)
                         ? ToolApprovalState.DENIED : ToolApprovalState.APPROVED;
                 toolApprovalSpi.resolveDesktop(inputId, approval.getDeviceId(),
-                        decisionsJson, status, AuthContext.getUsername());
+                        decisions, status, AuthContext.getUsername());
             } else {
                 RouterInputResumePort port = resumePortProvider.getIfAvailable();
                 if (port == null) {
                     throw new BizException(CommonErrorCode.PARAM_INVALID, "Approval resume is unavailable");
                 }
                 port.resolveApproval(input.getSessionId(), input.getRunId(), inputId,
-                        decisionsJson, AuthContext.getUsername());
+                        decisions, AuthContext.getUsername());
             }
             // Mirror answerRouterClarification: the resume path already resolved the
             // synchronously published event; a duplicate ANSWERED card outbound would
@@ -584,7 +587,11 @@ public class SessionInputServiceImpl implements SessionInputSpi {
         card.setMultiple(input.getMultiple());
         card.setOptions(isClarification(input) ? input.getOptions() : null);
         card.setToolCallsJson(isApproval(input) ? input.getToolCallsJson() : null);
-        card.setDecisionsJson(input.getDecisionsJson());
+        if (isApproval(input)) {
+      card.setDecisions(parseApprovalDecisions(input.getDecisionsJson()));
+    } else {
+      card.setAnswerJson(input.getDecisionsJson());
+    }
         card.setRespondedBy(input.getRespondedBy());
         card.setRespondedAt(input.getRespondedAt() == null
                 ? null : input.getRespondedAt().toString());
@@ -642,34 +649,42 @@ public class SessionInputServiceImpl implements SessionInputSpi {
         vo.setToolCallsJson(input.getToolCallsJson());
         vo.setStatus(input.getStatus());
         vo.setRequestedBy(input.getRequestedBy());
-        vo.setDecisionsJson(input.getDecisionsJson());
+        if (isApproval(input)) {
+            vo.setDecisions(parseApprovalDecisions(input.getDecisionsJson()));
+        } else {
+            vo.setAnswerJson(input.getDecisionsJson());
+        }
         vo.setRespondedBy(input.getRespondedBy());
         vo.setRespondedAt(input.getRespondedAt() == null
                 ? null : input.getRespondedAt().toString());
         return vo;
     }
 
-    private boolean isClarification(AgentSessionInput input) {
+    private static boolean isClarification(AgentSessionInput input) {
         return SessionInputType.CLARIFICATION.equals(input.getInputType());
     }
 
-    private boolean isApproval(AgentSessionInput input) {
+    private static boolean isApproval(AgentSessionInput input) {
         return SessionInputType.APPROVAL.equals(input.getInputType());
     }
 
-    private static boolean allDenied(String decisionsJson) {
-        try {
-            List<com.buukle.agent.superagent.dtvo.dto.ApprovalDecisionDTO> rows =
-                    JsonUtils.parse(decisionsJson,
-                            new com.fasterxml.jackson.core.type.TypeReference<>() {
-                            });
-            if (rows == null || rows.isEmpty()) {
-                return false;
-            }
-            return rows.stream().allMatch(row -> row != null
-                    && ToolApprovalDecision.from(row.getDecision()) == ToolApprovalDecision.DENY);
-        } catch (Exception e) {
+    private static boolean allDenied(List<ApprovalDecisionDTO> decisions) {
+        if (decisions == null || decisions.isEmpty()) {
             return false;
+        }
+        return decisions.stream().allMatch(row -> row != null
+                && ToolApprovalDecision.from(row.decision()) == ToolApprovalDecision.DENY);
+    }
+
+    private static List<ApprovalDecisionDTO> parseApprovalDecisions(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return JsonUtils.parse(json, new com.fasterxml.jackson.core.type.TypeReference<>() {
+            });
+        } catch (Exception e) {
+            return null;
         }
     }
 

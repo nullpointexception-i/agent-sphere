@@ -24,8 +24,12 @@ export interface AgentInputCardView {
   multiple?: boolean;
   options?: string;
   toolCallsJson?: string;
-  /** Resolved cards: submitted decisions (approval) or answer (clarification). */
+  /** Resolved clarification cards: submitted answer JSON. */
+  answerJson?: string;
+  /** Legacy card payloads only; new writes use answerJson / decisions. */
   decisionsJson?: string;
+  /** Approval cards: structured decisions. */
+  decisions?: Array<{ callId: string; decision: string }>;
   /** Resolved cards: username that answered/approved. */
   respondedBy?: string;
   /** Resolved cards: answer/approval time. */
@@ -91,9 +95,15 @@ function toolCallArgsLabel(call: AgentInputToolCall) {
 }
 
 /** Resolved approval cards: callId → submitted decision. */
-function parseDecisions(json?: string): Record<string, string> {
+function parseDecisions(
+  json?: string,
+  structured?: Array<{ callId?: string; decision?: string }>,
+): Record<string, string> {
   const map: Record<string, string> = {};
-  for (const row of parseList<{ callId?: string; decision?: string }>(json)) {
+  const rows = structured?.length
+    ? structured
+    : parseList<{ callId?: string; decision?: string }>(json);
+  for (const row of rows) {
     if (row?.callId && row?.decision) {
       map[row.callId] = row.decision;
     }
@@ -195,8 +205,8 @@ export function AgentInputCard({
     const resolvedCalls = parseList<AgentInputToolCall>(
       card.toolCallsJson,
     ).slice(0, 20);
-    const resolvedDecisions = parseDecisions(card.decisionsJson);
-    const resolvedAnswer = parseAnswer(card.decisionsJson);
+    const resolvedDecisions = parseDecisions(card.decisionsJson, card.decisions);
+    const resolvedAnswer = parseAnswer(card.answerJson || card.decisionsJson);
     return (
       <div className={styles.taskCard}>
         <div className={styles.taskCardTop}>

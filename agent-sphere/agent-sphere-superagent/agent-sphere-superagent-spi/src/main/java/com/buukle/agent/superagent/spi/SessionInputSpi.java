@@ -48,5 +48,6 @@ public interface SessionInputSpi {
     boolean answerRouterClarification(Long threadId, String response);
 
     /** Resolves the thread's pending tool approval with the user's per-call decisions. */
-    void resolveRouterApproval(Long threadId, String inputId, String decisionsJson);
+    void resolveRouterApproval(Long threadId, String inputId,
+                               java.util.List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions);
 }

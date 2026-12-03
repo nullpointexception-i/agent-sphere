@@ -78,7 +78,7 @@ public class DesktopApprovalController extends BaseController {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "invalid approval status");
         }
         return ok(toolApprovalSpi.resolveDesktop(approvalId, runtimeId,
-                dto.getDecisionsJson(), status, AuthContext.getUsername()));
+                dto.getDecisions(), status, AuthContext.getUsername()));
     }
 
     private ToolApprovalVO requireOwned(Long runtimeId, String approvalId) {

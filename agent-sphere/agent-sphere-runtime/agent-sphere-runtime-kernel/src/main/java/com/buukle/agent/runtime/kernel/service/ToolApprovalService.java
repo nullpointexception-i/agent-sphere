@@ -67,13 +67,15 @@ public class ToolApprovalService {
         return approvalId;
     }
 
-    /** Resolve from the bottom drawer. decisionsJson = [{callId, decision}]. */
-    public boolean resolve(Long sessionId, Long runId, String approvalId, String decisionsJson) {
-        return resolve(sessionId, runId, approvalId, decisionsJson, null);
+    /** Resolve from the bottom drawer. */
+    public boolean resolve(Long sessionId, Long runId, String approvalId,
+                           List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions) {
+        return resolve(sessionId, runId, approvalId, decisions, null);
     }
 
     /** Resolve and record who actually approved the batch. */
-    public boolean resolve(Long sessionId, Long runId, String approvalId, String decisionsJson,
+    public boolean resolve(Long sessionId, Long runId, String approvalId,
+                           List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions,
                            String approvedBy) {
         String approver = approvedBy == null || approvedBy.isBlank() ? "user" : approvedBy;
         ToolApprovalVO approval = approvalSpi.getByApprovalId(approvalId);
@@ -81,17 +83,17 @@ public class ToolApprovalService {
             return false;
         }
         List<Map<String, Object>> rows = parseRows(approval.getToolCallsJson());
-        KeyedList<String, ToolApprovalDecision> decisions = parseDecisions(rows, decisionsJson);
-        if (decisions == null) {
+        KeyedList<String, ToolApprovalDecision> resolved = parseDecisions(rows, decisions);
+        if (resolved == null) {
             return false;
         }
-        approvalSpi.resolve(approvalId, decisionsJson, ToolApprovalState.APPROVED, approver);
+        approvalSpi.resolve(approvalId, decisions, ToolApprovalState.APPROVED, approver);
         for (Map<String, Object> row : rows) {
             if (!pending(row)) {
                 continue;
             }
             String callId = String.valueOf(row.getOrDefault("callId", ""));
-            ToolApprovalDecision d = decisions.get(callId);
+            ToolApprovalDecision d = resolved.get(callId);
             if (d == null) { d = ToolApprovalDecision.DENY; }
             String toolRef = String.valueOf(row.getOrDefault("toolRef", ""));
             String displayName = String.valueOf(row.getOrDefault("displayName", toolRef));
@@ -154,19 +156,11 @@ public class ToolApprovalService {
 
     public KeyedList<String, ToolApprovalDecision> decisions(ToolApprovalVO approval) {
         Map<String, ToolApprovalDecision> out = new HashMap<>();
-        if (approval == null || approval.getDecisionsJson() == null) {
+        if (approval == null || approval.getDecisions() == null) {
             return keyed(out);
         }
-        try {
-            List<Map<String, Object>> rows = JsonUtils.parse(approval.getDecisionsJson(),
-                    new TypeReference<List<Map<String, Object>>>() {
-                    });
-            for (Map<String, Object> row : rows) {
-                out.put(String.valueOf(row.getOrDefault("callId", "")),
-                        ToolApprovalDecision.from(String.valueOf(row.getOrDefault("decision", "DENY"))));
-            }
-        } catch (Exception e) {
-            log.warn("Failed to parse tool approval decisions: {}", e.getMessage());
+        for (var row : approval.getDecisions()) {
+            out.put(row.callId(), row.decisionEnum());
         }
         return keyed(out);
     }
@@ -187,45 +181,39 @@ public class ToolApprovalService {
         if (runId == null) return;
         List<ToolApprovalVO> pending = approvalSpi.listPendingByRunId(runId);
         for (ToolApprovalVO approval : pending) {
-            approvalSpi.resolve(approval.getApprovalId(), null, ToolApprovalState.DISMISSED, "system");
+            approvalSpi.resolve(approval.getApprovalId(), List.of(), ToolApprovalState.DISMISSED, "system");
             publishDismissed(approval.getSessionId(), runId, approval.getApprovalId());
         }
         approvalSpi.dismissByRunId(runId, ToolApprovalState.DISMISSED);
     }
 
     private static KeyedList<String, ToolApprovalDecision> parseDecisions(
-            List<Map<String, Object>> rows, String json) {
-        if (json == null || json.isBlank()) return null;
-        try {
-            List<Map<String, Object>> decisionRows = JsonUtils.parse(json,
-                    new TypeReference<List<Map<String, Object>>>() {
-                    });
-            Map<String, ToolApprovalDecision> out = new HashMap<>();
-            for (Map<String, Object> row : decisionRows) {
-                String callId = String.valueOf(row.getOrDefault("callId", ""));
-                ToolApprovalDecision d = ToolApprovalDecision.from(
-                        String.valueOf(row.getOrDefault("decision", "DENY")));
-                Map<String, Object> call = rows.stream()
-                        .filter(r -> pending(r)
-                                && callId.equals(String.valueOf(r.getOrDefault("callId", ""))))
-                        .findFirst().orElse(null);
-                if (call == null) return null;
-                if (!d.allowedFor(ToolApprovalScope.from(
-                        String.valueOf(call.getOrDefault("approvalScope", "ONCE"))))) {
-                    return null;
-                }
-                out.put(callId, d);
+            List<Map<String, Object>> rows,
+            List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions) {
+        if (decisions == null || decisions.isEmpty()) return null;
+        Map<String, ToolApprovalDecision> out = new HashMap<>();
+        for (var decision : decisions) {
+            String callId = decision.callId();
+            if (callId == null || callId.isBlank()) return null;
+            ToolApprovalDecision d = decision.decisionEnum();
+            Map<String, Object> call = rows.stream()
+                    .filter(r -> pending(r)
+                            && callId.equals(String.valueOf(r.getOrDefault("callId", ""))))
+                    .findFirst().orElse(null);
+            if (call == null) return null;
+            if (!d.allowedFor(ToolApprovalScope.from(
+                    String.valueOf(call.getOrDefault("approvalScope", "ONCE"))))) {
+                return null;
             }
-            for (Map<String, Object> row : rows) {
-                if (pending(row)
-                        && !out.containsKey(String.valueOf(row.getOrDefault("callId", "")))) {
-                    return null;
-                }
-            }
-            return keyed(out);
-        } catch (Exception e) {
-            return null;
+            out.put(callId, d);
         }
+        for (Map<String, Object> row : rows) {
+            if (pending(row)
+                    && !out.containsKey(String.valueOf(row.getOrDefault("callId", "")))) {
+                return null;
+            }
+        }
+        return keyed(out);
     }
 
     private static List<Map<String, Object>> parseRows(String json) {

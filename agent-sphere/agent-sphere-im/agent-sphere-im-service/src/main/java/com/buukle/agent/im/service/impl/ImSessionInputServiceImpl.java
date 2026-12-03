@@ -50,8 +50,8 @@ public class ImSessionInputServiceImpl implements ImSessionInputService {
         if (sessionInputSpi == null) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "session input bridge unavailable");
         }
-        String decisionsJson = JsonUtils.toJson(dto.getDecisions());
-        sessionInputSpi.resolveRouterApproval(conversation.getThreadId(), inputId, decisionsJson);
+        sessionInputSpi.resolveRouterApproval(conversation.getThreadId(), inputId,
+                dto.getDecisions());
     }
 
     private Long currentUserId() {

@@ -1,9 +1,11 @@
 package com.buukle.agent.superagent.dtvo.vo;
 
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.List;
 
 /** Bridged Router input (clarification / tool approval) projected to the IM DM. */
 @Data
@@ -24,7 +26,10 @@ public class SessionInputVO implements Serializable {
     private String status;
     /** User id that triggered the parked run; present only for inputs created after V173. */
     private Long requestedBy;
-    private String decisionsJson;
+    /** Clarification answer JSON; null for approvals. */
+    private String answerJson;
+    /** Structured decisions for approval inputs; null for clarification answers. */
+    private List<ApprovalDecisionDTO> decisions;
     private String respondedBy;
     private String respondedAt;
 }

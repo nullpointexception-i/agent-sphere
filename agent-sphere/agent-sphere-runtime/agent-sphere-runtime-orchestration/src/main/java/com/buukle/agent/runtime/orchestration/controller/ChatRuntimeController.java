@@ -65,7 +65,7 @@ public class ChatRuntimeController {
                                                  @PathVariable String approvalId,
                                                  @RequestBody ResolveToolApprovalDTO dto) {
         chatRuntimeService.resolveToolApproval(sessionId, runId, approvalId,
-                com.buukle.agent.util.json.JsonUtils.toJson(dto.getDecisions()));
+                dto.getDecisions());
         return ResponseEntity.ok().build();
     }
 

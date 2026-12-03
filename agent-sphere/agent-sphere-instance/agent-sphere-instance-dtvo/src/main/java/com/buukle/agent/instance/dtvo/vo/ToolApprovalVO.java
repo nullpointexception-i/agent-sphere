@@ -1,9 +1,11 @@
 package com.buukle.agent.instance.dtvo.vo;
 
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import lombok.Data;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class ToolApprovalVO implements Serializable {
@@ -12,7 +14,7 @@ public class ToolApprovalVO implements Serializable {
     private Long sessionId;
     private Long runId;
     private String toolCallsJson;
-    private String decisionsJson;
+    private List<ApprovalDecisionDTO> decisions;
     private String status;
     private String source;
     private String executor;

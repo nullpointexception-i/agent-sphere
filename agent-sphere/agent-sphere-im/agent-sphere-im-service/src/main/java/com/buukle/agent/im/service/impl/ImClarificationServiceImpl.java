@@ -251,7 +251,7 @@ public class ImClarificationServiceImpl implements ImClarificationService {
                 continue;
             }
             card.setStatus(STATUS_ANSWERED);
-            card.setDecisionsJson(JsonUtils.toJson(new ClarificationDecision(
+            card.setAnswerJson(JsonUtils.toJson(new ClarificationDecision(
                     payload.answerText(), payload.mode(), payload.selectedOptions())));
             card.setRespondedBy(responder);
             card.setRespondedAt(respondedAt);

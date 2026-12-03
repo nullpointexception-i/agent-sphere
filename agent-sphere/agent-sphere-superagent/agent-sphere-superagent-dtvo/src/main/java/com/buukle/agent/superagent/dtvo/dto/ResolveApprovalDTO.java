@@ -1,7 +1,7 @@
 package com.buukle.agent.superagent.dtvo.dto;
 
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import lombok.Data;
 
@@ -13,13 +13,5 @@ public class ResolveApprovalDTO implements Serializable {
 
     @NotEmpty
     @Valid
-    private List<Decision> decisions;
-
-    @Data
-    public static class Decision implements Serializable {
-        @NotBlank
-        private String callId;
-        @NotBlank
-        private String decision;
-    }
+    private List<ApprovalDecisionDTO> decisions;
 }

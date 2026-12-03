@@ -1145,7 +1145,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         const allDenied = decisions.every((item) => item.decision === 'DENY');
         await agentApi.approvals.decide(
           toolApprovalBatch.approvalId,
-          JSON.stringify(decisions),
+          decisions,
           allDenied ? 'DENIED' : 'APPROVED',
         );
       } else {

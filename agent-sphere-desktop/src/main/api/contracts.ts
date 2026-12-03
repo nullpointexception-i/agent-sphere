@@ -48,10 +48,15 @@ export interface CreateApprovalRequest {
   expiresInSec?: number;
 }
 
+export interface ApprovalDecisionEntry {
+  callId: string;
+  decision: string;
+}
+
 export interface ApprovalRecord {
   approvalId: string;
   status: string;
-  decisionsJson?: string;
+  decisions?: ApprovalDecisionEntry[];
   source?: string;
   executor?: string;
   deviceId?: number;

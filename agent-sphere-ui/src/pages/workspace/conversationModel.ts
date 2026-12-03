@@ -200,8 +200,12 @@ export type TaskCardView = {
   multiple?: boolean;
   options?: string;
   toolCallsJson?: string;
-  /** Resolved cards: submitted decisions (approval) or answer (clarification). */
+  /** Resolved clarification cards: submitted answer JSON. */
+  answerJson?: string;
+  /** Legacy card payloads only. */
   decisionsJson?: string;
+  /** Approval cards: structured decisions. */
+  decisions?: Array<{ callId: string; decision: string }>;
 };
 
 export function taskCardOf(message: ImMessage): TaskCardView | null {

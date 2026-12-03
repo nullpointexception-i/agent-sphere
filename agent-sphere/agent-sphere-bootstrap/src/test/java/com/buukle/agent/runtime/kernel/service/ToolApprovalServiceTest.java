@@ -19,6 +19,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -82,9 +83,9 @@ class ToolApprovalServiceTest {
         ToolApprovalService service = service();
         when(approvalSpi.getByApprovalId("a1")).thenReturn(approval(callsJson(ToolApprovalScope.SESSION)));
         assertTrue(service.resolve(1L, 2L, "a1",
-                "[{\"callId\":\"call-1\",\"decision\":\"ALLOW_SESSION\"}]"));
+                decisions("call-1", "ALLOW_SESSION")));
         verify(grantSpi, atLeastOnce()).grant(eq(1L), eq(2L), eq("builtin:6"), anyString(), anyString(), eq("SESSION"), anyString());
-        verify(approvalSpi).resolve(eq("a1"), anyString(), eq("APPROVED"), eq("user"));
+        verify(approvalSpi).resolve(eq("a1"), anyList(), eq("APPROVED"), eq("user"));
     }
 
     @Test
@@ -92,7 +93,7 @@ class ToolApprovalServiceTest {
         ToolApprovalService service = service();
         when(approvalSpi.getByApprovalId("a1")).thenReturn(approval(callsJson(ToolApprovalScope.RUN)));
         assertTrue(service.resolve(1L, 2L, "a1",
-                "[{\"callId\":\"call-1\",\"decision\":\"DENY\"}]"));
+                decisions("call-1", "DENY")));
         verify(grantSpi, atLeastOnce()).deny(eq(1L), eq(2L), eq("builtin:6"), anyString());
     }
 
@@ -101,7 +102,7 @@ class ToolApprovalServiceTest {
         ToolApprovalService service = service();
         when(approvalSpi.getByApprovalId("a1")).thenReturn(approval(callsJson(ToolApprovalScope.ONCE)));
         assertTrue(service.resolve(1L, 2L, "a1",
-                "[{\"callId\":\"call-1\",\"decision\":\"ALLOW_ONCE\"}]"));
+                decisions("call-1", "ALLOW_ONCE")));
         verify(grantSpi, never()).grant(eq(1L), eq(2L), anyString(), anyString(), anyString(), anyString(), anyString());
         verify(grantSpi, never()).deny(eq(1L), eq(2L), anyString(), anyString());
     }
@@ -111,8 +112,8 @@ class ToolApprovalServiceTest {
         ToolApprovalService service = service();
         when(approvalSpi.getByApprovalId("a1")).thenReturn(approval(callsJson(ToolApprovalScope.ONCE)));
         assertFalse(service.resolve(1L, 2L, "a1",
-                "[{\"callId\":\"call-1\",\"decision\":\"ALLOW_RUN\"}]"));
-        verify(approvalSpi, never()).resolve(eq("a1"), anyString(), anyString(), anyString());
+                decisions("call-1", "ALLOW_RUN")));
+        verify(approvalSpi, never()).resolve(eq("a1"), anyList(), anyString(), anyString());
     }
 
     @Test
@@ -121,7 +122,12 @@ class ToolApprovalServiceTest {
         ToolApprovalVO vo = approval(callsJson(ToolApprovalScope.ONCE));
         when(approvalSpi.listPendingByRunId(2L)).thenReturn(List.of(vo));
         service.cancelByRunId(2L);
-        verify(approvalSpi).resolve(eq("a1"), eq(null), eq("DISMISSED"), eq("system"));
+        verify(approvalSpi).resolve(eq("a1"), eq(List.of()), eq("DISMISSED"), eq("system"));
         verify(approvalSpi).dismissByRunId(2L, "DISMISSED");
+    }
+
+    private static List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions(
+            String callId, String decision) {
+        return List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO(callId, decision));
     }
 }

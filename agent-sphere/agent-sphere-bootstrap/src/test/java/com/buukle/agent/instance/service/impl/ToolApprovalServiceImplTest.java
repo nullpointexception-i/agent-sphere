@@ -20,6 +20,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -79,7 +81,9 @@ class ToolApprovalServiceImplTest {
         when(userSpi.findUserIdByUsername("alice")).thenReturn(9L);
         ToolApprovalServiceImpl service = service();
 
-        service.resolveDesktop("dev-1", 3L, "[]", "APPROVED", "admin");
+        service.resolveDesktop("dev-1", 3L,
+                List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("call-1", "ALLOW_ONCE")),
+                "APPROVED", "admin");
 
         verify(changedPort).publishApprovalChanged(7L, "dev-1", "APPROVED", "DESKTOP", null, null, null);
         verify(changedPort).publishApprovalChanged(9L, "dev-1", "APPROVED", "DESKTOP", null, null, null);
@@ -90,3 +94,4 @@ class ToolApprovalServiceImplTest {
                 sessionSpi, eventPublisher);
     }
 }
+

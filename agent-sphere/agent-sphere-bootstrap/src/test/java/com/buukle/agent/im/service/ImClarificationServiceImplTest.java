@@ -118,7 +118,7 @@ class ImClarificationServiceImplTest {
                 TaskCardPayload.class);
         assertEquals("ANSWERED", resolved.getStatus());
         assertEquals("alice", resolved.getRespondedBy());
-        assertTrue(resolved.getDecisionsJson().contains("\"quarterly\""));
+        assertTrue(resolved.getAnswerJson().contains("\"quarterly\""));
     }
 
     @Test
