@@ -1391,4 +1391,9 @@ export default {
   'pages.admin.settings.skillSyncRuns.errorMessage': '错误',
   'pages.admin.settings.skillSync.alreadyRunning':
     '已有同步在执行，切换到它的进度',
+  'pages.chat.toolApproval.desktopTitle': '桌面端审批',
+  'pages.chat.toolApproval.targetConversation': '工作区对话',
+  'pages.chat.toolApproval.targetSession': '智能体会话',
+  'pages.chat.toolApproval.handleIn': '请在{target}内处理。',
+  'pages.chat.toolApproval.open': '打开',
 };

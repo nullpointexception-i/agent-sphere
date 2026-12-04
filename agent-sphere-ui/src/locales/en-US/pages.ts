@@ -1450,4 +1450,9 @@ export default {
   'pages.admin.settings.skillSyncRuns.errorMessage': 'Error',
   'pages.admin.settings.skillSync.alreadyRunning':
     'A sync is already running, switching to its progress',
+  'pages.chat.toolApproval.desktopTitle': 'Desktop approval',
+  'pages.chat.toolApproval.targetConversation': 'conversation',
+  'pages.chat.toolApproval.targetSession': 'session',
+  'pages.chat.toolApproval.handleIn': 'Please handle it in the {target}.',
+  'pages.chat.toolApproval.open': 'Open',
 };
