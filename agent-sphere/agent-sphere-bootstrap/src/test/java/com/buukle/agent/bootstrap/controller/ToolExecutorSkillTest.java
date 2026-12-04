@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.capability.builtin.spi.CapabilityBuiltinSpi;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
@@ -105,7 +107,7 @@ class ToolExecutorSkillTest {
                 .capabilityType(SubAgentConstants.CAPABILITY_TYPE_SUB_AGENT)
                 .llmToolName(SubAgentConstants.DELEGATE_TOOL)
                 .toolRef(ToolRefs.agent(SubAgentConstants.DELEGATE_TOOL))
-                .execBinding(java.util.Map.of())
+                .execBinding(TestMaps.map())
                 .build();
     }
 

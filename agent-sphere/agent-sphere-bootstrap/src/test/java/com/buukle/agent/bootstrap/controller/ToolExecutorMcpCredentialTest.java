@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.capability.builtin.spi.CapabilityBuiltinSpi;
 import com.buukle.agent.capability.mcp.service.mcp.McpCallContext;
 import com.buukle.agent.capability.mcp.service.mcp.McpProtocolConstants;
@@ -87,7 +89,7 @@ class ToolExecutorMcpCredentialTest {
                 .llmToolName("check_candidate_history")
                 .capabilityType("mcp")
                 .capabilityId(101L)
-                .execBinding(Map.of(
+                .execBinding(TestMaps.map(
                         ExecBindingKeys.MCP_SERVER_URL, "http://bole/api/v1/mcp/sourcing",
                         ExecBindingKeys.MCP_NATIVE_TOOL_NAME, "check_candidate_history"))
                 .build());
@@ -116,7 +118,7 @@ class ToolExecutorMcpCredentialTest {
                 .llmToolName("check_candidate_history")
                 .capabilityType("mcp_hub")
                 .capabilityId(9001L)
-                .execBinding(Map.of(
+                .execBinding(TestMaps.map(
                         ExecBindingKeys.MCP_SERVER_URL, "http://bole/api/v1/mcp/sourcing",
                         ExecBindingKeys.MCP_NATIVE_TOOL_NAME, "check_candidate_history"))
                 .build());

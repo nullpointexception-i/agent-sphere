@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.capability.builtin.spi.CapabilityBuiltinSpi;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
@@ -83,7 +85,7 @@ class WaitBuiltinToolTest {
                 .llmToolName(WaitConstants.TOOL_NAME)
                 .toolRef(ToolRefs.builtin(WaitConstants.INTERNAL_NAME))
                 .description(WaitConstants.DESCRIPTION)
-                .execBinding(Map.of(ExecBindingKeys.BUILTIN_INTERNAL_NAME, WaitConstants.INTERNAL_NAME))
+                .execBinding(TestMaps.map(ExecBindingKeys.BUILTIN_INTERNAL_NAME, WaitConstants.INTERNAL_NAME))
                 .build();
     }
 
@@ -139,7 +141,7 @@ class WaitBuiltinToolTest {
                 .capabilityType("builtin")
                 .llmToolName("builtin_6")
                 .toolRef(ToolRefs.builtin("docwrite"))
-                .execBinding(Map.of(ExecBindingKeys.BUILTIN_INTERNAL_NAME, "docwrite"))
+                .execBinding(TestMaps.map(ExecBindingKeys.BUILTIN_INTERNAL_NAME, "docwrite"))
                 .build();
         given(builtinSpi.executeBuiltinTool(any(), any(), any(), any(), any())).willReturn("{\"ok\":true}");
 

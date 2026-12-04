@@ -60,6 +60,19 @@ public class GenericFileService {
                 entity.getContentType(), entity.getSizeBytes(), entity.getContent());
     }
 
+    /** Reads a file by fileKey within a business-key prefix (for runtime-scoped artifact buckets). */
+    public StoredFile getByFileKeyPrefix(String bizKeyPrefix, String fileKey) {
+        AgentFileStore entity = fileStoreMapper.selectOne(new LambdaQueryWrapper<AgentFileStore>()
+                .likeRight(AgentFileStore::getBizKey, bizKeyPrefix)
+                .eq(AgentFileStore::getFileKey, fileKey)
+                .last("LIMIT 1"));
+        if (entity == null) {
+            return null;
+        }
+        return new StoredFile(entity.getBizKey(), entity.getFileKey(), entity.getFileName(),
+                entity.getContentType(), entity.getSizeBytes(), entity.getContent());
+    }
+
     public boolean exists(String bizKey, String fileKey) {
         return fileStoreMapper.selectCount(new LambdaQueryWrapper<AgentFileStore>()
                 .eq(AgentFileStore::getBizKey, bizKey)

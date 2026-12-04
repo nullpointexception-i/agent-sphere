@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.completions.domain.AgentCompletions;
 import com.buukle.agent.completions.domain.AgentCompletionsCall;
@@ -111,16 +113,16 @@ class CompletionsServiceTest {
         KernelLlmService.InvokeResult result = new KernelLlmService.InvokeResult();
         result.setSuccess(true);
         result.setContent("好的，已处理");
-        result.setUsage(json(Map.of("total_tokens", 42)));
+        result.setUsage(json(TestMaps.map("total_tokens", 42)));
         given(llmService.invokeSync(anyString(), anyString(), anyString(), anyString(),
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(result);
 
-        ChatCompletionsResp resp = completionsService.execute(AUTH, CompletionsInput.of(Map.of("name", "张三", "input", "订单 123")));
+        ChatCompletionsResp resp = completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map("name", "张三", "input", "订单 123")));
 
         assertNotNull(resp);
         assertEquals("好的，已处理", resp.getContent());
         assertEquals("gpt-4o", resp.getModel());
-        assertEquals(Map.of("total_tokens", 42), resp.getUsage());
+        assertEquals(TestMaps.map("total_tokens", 42), resp.getUsage());
 
         ArgumentCaptor<AgentCompletionsCall> callCaptor = ArgumentCaptor.forClass(AgentCompletionsCall.class);
         verify(completionsCallService).record(callCaptor.capture());
@@ -136,7 +138,7 @@ class CompletionsServiceTest {
         given(completionsMapper.selectOne(any())).willReturn(null);
 
         BizException ex = assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of(Map.of())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
         assertEquals(CompletionsErrorCode.COMPLETIONS_NOT_FOUND.getCode(), ex.getErrorCode());
     }
 
@@ -145,7 +147,7 @@ class CompletionsServiceTest {
         given(ssoIdentitySpi.resolveByCodeSubject("bole", "elvin")).willReturn(null);
 
         assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of(Map.of())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
     }
 
     @Test
@@ -183,11 +185,11 @@ class CompletionsServiceTest {
         KernelLlmService.InvokeResult ok = new KernelLlmService.InvokeResult();
         ok.setSuccess(true);
         ok.setContent("fallback 成功");
-        ok.setUsage(json(Map.of("total_tokens", 10)));
+        ok.setUsage(json(TestMaps.map("total_tokens", 10)));
         given(llmService.invokeSync(anyString(), anyString(), anyString(), anyString(),
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(failed, ok);
 
-        ChatCompletionsResp resp = completionsService.execute(AUTH, CompletionsInput.of(Map.of()));
+        ChatCompletionsResp resp = completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map()));
 
         assertEquals("fallback 成功", resp.getContent());
         assertEquals("claude-3-5", resp.getModel());
@@ -230,7 +232,7 @@ class CompletionsServiceTest {
                 .willThrow(new RuntimeException("connection refused"))
                 .willReturn(ok);
 
-        ChatCompletionsResp resp = completionsService.execute(AUTH, CompletionsInput.of(Map.of()));
+        ChatCompletionsResp resp = completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map()));
 
         assertEquals("second route ok", resp.getContent());
         assertEquals("claude-3-5", resp.getModel());
@@ -258,7 +260,7 @@ class CompletionsServiceTest {
         given(llmService.invokeSync(anyString(), anyString(), anyString(), anyString(),
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(result);
 
-        completionsService.execute(AUTH, CompletionsInput.of(Map.of()));
+        completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map()));
 
         ArgumentCaptor<ChatCompletionRequestDTO> reqCaptor = ArgumentCaptor.forClass(ChatCompletionRequestDTO.class);
         verify(llmService).invokeSync(anyString(), anyString(), anyString(), anyString(),

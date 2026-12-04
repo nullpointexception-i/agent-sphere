@@ -1,5 +1,7 @@
 package com.buukle.agent.superagent.service;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.common.value.KeyedList;
 
 import com.buukle.agent.common.metrics.AgentMetrics;
@@ -68,12 +70,12 @@ class AgentRouterSchedulerIdentityTest {
     }
 
     private static AgentEvent event(Long speakerId, String speakerName) {
-        Map<String, Object> meta = Map.of(
+        Map<String, Object> meta = TestMaps.map(
                 "conversationType", "GROUP",
                 "memberUserIds", List.of(7L, 8L),
                 "speakerId", speakerId,
                 "speakerName", speakerName);
-        Map<String, Object> payload = Map.of(
+        Map<String, Object> payload = TestMaps.map(
                 "text", "hello",
                 "rawMeta", JsonUtils.toJson(meta));
         AgentEvent event = new AgentEvent();

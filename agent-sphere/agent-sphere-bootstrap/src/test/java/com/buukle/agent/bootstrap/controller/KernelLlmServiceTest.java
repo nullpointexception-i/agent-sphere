@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.model.dtvo.complete.LlmStreamStats;
 import com.buukle.agent.model.dtvo.dto.complete.ChatCompletionRequestDTO;
@@ -68,7 +70,7 @@ class KernelLlmServiceTest {
                     var onEvent = inv.getArgument(5, java.util.function.Consumer.class);
                     var onDone = inv.getArgument(6, Runnable.class);
                     onEvent.accept(new com.buukle.agent.model.dtvo.complete.LLMEvent.TextDelta("你好"));
-                    onEvent.accept(new com.buukle.agent.model.dtvo.complete.LLMEvent.Finish("stop", java.util.Map.of("total_tokens", 5)));
+                    onEvent.accept(new com.buukle.agent.model.dtvo.complete.LLMEvent.Finish("stop", TestMaps.map("total_tokens", 5)));
                     onDone.run();
                     return LlmStreamStats.firstAttempt();
                 })

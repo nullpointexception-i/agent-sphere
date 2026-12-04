@@ -21,8 +21,8 @@ import {
   TODOWRITE_TOOL_NAME,
   TOOL_CALL_RECORD_STATUS,
 } from '@/constants/toolCall';
-import { useCan } from '@/hooks/usePermission';
 import { useApprovalViewSync } from '@/contexts/ApprovalViewContext';
+import { useCan } from '@/hooks/usePermission';
 import { agentApi } from '@/services/agentSphere/api';
 import { getToken } from '@/utils/auth';
 import { localizeApiError } from '@/utils/errorMessage';

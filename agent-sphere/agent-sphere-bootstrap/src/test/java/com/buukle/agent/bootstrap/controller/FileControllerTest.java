@@ -1,7 +1,9 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.common.constant.FileStoreBizKeys;
 import com.buukle.agent.infrastructure.controller.FileController;
 import com.buukle.agent.infrastructure.controller.dtvo.AttachmentUploadResult;
+import com.buukle.agent.infrastructure.file.GenericFileService;
 import com.buukle.agent.infrastructure.file.StoredFile;
 import com.buukle.agent.infrastructure.service.AttachmentFileService;
 import com.buukle.agent.infrastructure.service.CommentAttachmentService;
@@ -38,6 +40,9 @@ class FileControllerTest {
 
     @Mock
     CommentAttachmentService commentAttachmentService;
+
+    @Mock
+    GenericFileService genericFileService;
 
     @InjectMocks
     FileController controller;
@@ -93,6 +98,22 @@ class FileControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "image/jpeg"))
                 .andExpect(content().bytes(new byte[]{7, 8, 9}));
+    }
+
+    @Test
+    void download_fallsBackToLocalToolArtifact() throws Exception {
+        given(attachmentFileService.load("shot-2")).willReturn(null);
+        given(screenshotFileService.load("shot-2")).willReturn(null);
+        given(commentAttachmentService.load("shot-2")).willReturn(null);
+        given(genericFileService.getByFileKeyPrefix(
+                FileStoreBizKeys.LOCAL_TOOL_ARTIFACT + ":", "shot-2"))
+                .willReturn(new StoredFile("local-tool-artifact:42", "shot-2",
+                        "screenshot.png", "image/png", 3L, new byte[]{4, 5, 6}));
+
+        mockMvc.perform(get("/api/v1/files/shot-2"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(content().bytes(new byte[]{4, 5, 6}));
     }
 
     @Test

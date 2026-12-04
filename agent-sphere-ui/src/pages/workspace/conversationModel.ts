@@ -200,10 +200,8 @@ export type TaskCardView = {
   multiple?: boolean;
   options?: string;
   toolCallsJson?: string;
-  /** Resolved clarification cards: submitted answer JSON. */
-  answerJson?: string;
-  /** Legacy card payloads only. */
-  decisionsJson?: string;
+  /** Resolved clarification cards: submitted answer. */
+  answer?: { answer?: string };
   /** Approval cards: structured decisions. */
   decisions?: Array<{ callId: string; decision: string }>;
 };

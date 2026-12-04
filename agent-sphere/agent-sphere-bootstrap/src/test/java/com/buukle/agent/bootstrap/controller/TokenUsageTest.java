@@ -1,5 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.model.dtvo.dto.TokenUsage;
 import org.junit.jupiter.api.Test;
 
@@ -13,13 +15,13 @@ class TokenUsageTest {
 
     @Test
     void fromDeepSeekTopLevelCounters() {
-        Map<String, Object> raw = Map.of(
+        Map<String, Object> raw = TestMaps.map(
                 "prompt_tokens", 120,
                 "prompt_cache_hit_tokens", 80,
                 "prompt_cache_miss_tokens", 40,
                 "completion_tokens", 30,
                 "total_tokens", 150,
-                "prompt_tokens_details", Map.of("cached_tokens", 80, "reasoning_tokens", 5));
+                "prompt_tokens_details", TestMaps.map("cached_tokens", 80, "reasoning_tokens", 5));
 
         TokenUsage u = TokenUsage.from(raw);
 
@@ -33,11 +35,11 @@ class TokenUsageTest {
 
     @Test
     void fromOpenAiOnlyDetails() {
-        Map<String, Object> raw = Map.of(
+        Map<String, Object> raw = TestMaps.map(
                 "prompt_tokens", 100,
                 "completion_tokens", 25,
                 "total_tokens", 125,
-                "prompt_tokens_details", Map.of("cached_tokens", 70));
+                "prompt_tokens_details", TestMaps.map("cached_tokens", 70));
 
         TokenUsage u = TokenUsage.from(raw);
 
@@ -51,12 +53,12 @@ class TokenUsageTest {
     @Test
     void fromEmptyOrNull_returnsNull() {
         assertNull(TokenUsage.from((Map<String, Object>) null));
-        assertNull(TokenUsage.from(Map.of()));
+        assertNull(TokenUsage.from(TestMaps.map()));
     }
 
     @Test
     void fromTotalMissing_fallsBackToSum() {
-        Map<String, Object> raw = Map.of(
+        Map<String, Object> raw = TestMaps.map(
                 "prompt_tokens", 60,
                 "completion_tokens", 20);
 

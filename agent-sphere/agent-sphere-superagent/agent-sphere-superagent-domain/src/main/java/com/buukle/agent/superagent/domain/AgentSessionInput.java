@@ -6,9 +6,13 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ClarificationAnswerDTO;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Router parked input (clarification / L2 tool approval) bridged to the IM DM as a card.
@@ -16,7 +20,7 @@ import java.time.LocalDateTime;
  * @see com.buukle.agent.superagent.spi.SessionInputSpi
  */
 @Data
-@TableName("agent_session_input")
+@TableName(value = "agent_session_input", autoResultMap = true)
 public class AgentSessionInput {
 
     @TableId(type = IdType.AUTO)
@@ -36,8 +40,12 @@ public class AgentSessionInput {
     private String options;
     private Boolean multiple;
     private String toolCallsJson;
-    /** Approval decisions / clarification answer captured when the input was resolved. */
-    private String decisionsJson;
+    /** Approval decisions captured when the input was resolved. */
+    @TableField(value = "decisions", typeHandler = JacksonTypeHandler.class)
+    private List<ApprovalDecisionDTO> decisions;
+    /** Clarification answer captured when the input was resolved. */
+    @TableField(value = "answer", typeHandler = JacksonTypeHandler.class)
+    private ClarificationAnswerDTO answer;
     /** PENDING / ANSWERED / CANCELLED */
     private String status;
     private Long cardOutboundId;

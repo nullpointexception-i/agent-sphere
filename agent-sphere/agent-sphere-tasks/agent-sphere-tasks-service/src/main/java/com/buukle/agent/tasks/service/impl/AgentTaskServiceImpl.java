@@ -39,6 +39,7 @@ import com.buukle.agent.tasks.domain.AgentTaskArtifact;
 import com.buukle.agent.tasks.dtvo.CreateTaskDTO;
 import com.buukle.agent.tasks.dtvo.TaskArtifactVO;
 import com.buukle.agent.tasks.dtvo.TaskExecutionLogVO;
+import com.buukle.agent.tasks.dtvo.TaskResultPayload;
 import com.buukle.agent.tasks.dtvo.TaskVO;
 import com.buukle.agent.tasks.dtvo.enums.TaskEnum;
 import com.buukle.agent.tasks.exception.TasksErrorCode;
@@ -696,7 +697,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         if (task.getStartedAt() != null
                 && Duration.between(task.getStartedAt(), LocalDateTime.now()).toMillis() > timeoutSeconds * 1000) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED,
-                    JsonUtils.toJson(Map.of("error", "task poll timeout")));
+                    JsonUtils.toJson(TaskResultPayload.error("task poll timeout")));
             return true;
         }
         String phase = task.getPollPhase() == null ? PHASE_EXECUTE : task.getPollPhase();
@@ -704,14 +705,14 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         AgentTask fresh = taskMapper.selectById(taskId);
         if (fresh == null || fresh.getRunId() == null) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED,
-                    JsonUtils.toJson(Map.of("error", "run not found")));
+                    JsonUtils.toJson(TaskResultPayload.error("run not found")));
             return true;
         }
         Long currentRunId = fresh.getRunId();
         RunVO run = runSpi.getRun(currentRunId);
         if (run == null) {
             markTerminal(taskId, TaskEnum.STATUS_FAILED,
-                    JsonUtils.toJson(Map.of("error", "run not found")));
+                    JsonUtils.toJson(TaskResultPayload.error("run not found")));
             return true;
         }
         String rs = run.getStatus();
@@ -782,7 +783,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                     return false;
                 }
                 log.warn("Task {} refine output still invalid ({}), falling back", task.getId(), errors.size());
-                markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, JsonUtils.toJson(Map.of("reply", content)));
+                markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, JsonUtils.toJson(TaskResultPayload.reply(content)));
                 return true;
             }
             default -> {
@@ -813,7 +814,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         Long refineRunId = fireFollowUpRun(task, message);
         if (refineRunId == null) {
             log.warn("Task {} refine run not created, falling back to invalid extract content", task.getId());
-            markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, JsonUtils.toJson(Map.of("reply", invalidContent)));
+            markTerminal(task.getId(), TaskEnum.STATUS_COMPLETED, JsonUtils.toJson(TaskResultPayload.reply(invalidContent)));
             return;
         }
         task.setPollPhase(PHASE_REFINE);
@@ -888,7 +889,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
             return;
         }
         transitionToTerminal(task, TaskEnum.STATUS_FAILED,
-                JsonUtils.toJson(Map.of("error", error == null ? "" : error)));
+                JsonUtils.toJson(TaskResultPayload.error(error)));
     }
 
     private void markTerminal(Long taskId, String status, String resultJson) {
@@ -960,7 +961,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
 
     private String replyJson(RunVO run) {
         String reply = run.getAssistantReply();
-        return JsonUtils.toJson(Map.of("reply", reply == null ? "" : reply));
+        return JsonUtils.toJson(TaskResultPayload.reply(reply));
     }
 
     private String titleOf(String goal) {

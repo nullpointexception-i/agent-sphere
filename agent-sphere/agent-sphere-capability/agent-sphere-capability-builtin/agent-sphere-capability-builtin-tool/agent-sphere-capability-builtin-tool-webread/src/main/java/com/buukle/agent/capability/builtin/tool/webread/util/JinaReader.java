@@ -82,7 +82,7 @@ public class JinaReader {
         String apiKey = systemConfigSpi.get(SystemConfigKeys.JINA_API_KEY, "");
 
         try {
-            String jsonBody = JsonUtils.toJson(Map.of(FIELD_URL, url));
+            String jsonBody = JsonUtils.toJson(new JinaRequest(url));
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(readerUrl))
@@ -116,5 +116,8 @@ public class JinaReader {
             log.warn("Jina API call failed for url: {}", url, e);
             return new WebReadResultVO(STATUS_ERROR, "", "", MSG_API_ERROR + e.getMessage());
         }
+    }
+
+    private record JinaRequest(String url) {
     }
 }

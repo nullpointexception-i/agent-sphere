@@ -1,5 +1,7 @@
 package com.buukle.agent.application.service.impl;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.application.domain.SysI18nText;
 import org.junit.jupiter.api.Test;
 
@@ -11,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Regression for the application-list NPE: a blank message key must return null instead of hitting
- * an immutable {@code Map.of().get(null)}.
+ * an immutable {@code TestMaps.map().get(null)}.
  */
 class ApplicationTextsTest {
 

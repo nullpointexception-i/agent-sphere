@@ -82,7 +82,7 @@ public class WorkerReportServiceImpl implements WorkerReportPort {
     private void applyReport(AgentWorkItem item, WorkerReport report) {
         String finishStatus = resolveFinishStatus(report.runId());
         String status = normalize(report.status(), finishStatus);
-        metrics.increment(AgentMetrics.WORKER_REPORT, "status", status);
+        metrics.increment(AgentMetrics.WORKER_REPORT, AgentMetrics.TAG_STATUS, status);
         item.setStatus(status);
         item.setSummary(summarize(report));
         item.setLastProgressAt(LocalDateTime.now());

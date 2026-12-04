@@ -9,7 +9,7 @@ import java.util.function.Function;
  *
  * <p>Created for the Map-return cleanup: service/SPI methods that used to return
  * {@code Map<K, V>} now return a typed keyed list. {@link #get(Object)} returns null for a null or
- * unknown key, so the old {@code Map.of().get(null)} crash cannot recur.
+ * unknown key, so the old immutable-map get(null) crash cannot recur.
  *
  * <p>A list keeps deterministic order and avoids the mutable-map/null-value pitfalls at the cost of
  * linear lookup; business collections here are small (a page of rows or a batch of ids).
@@ -106,3 +106,4 @@ public final class KeyedList<K, V> {
         return entries;
     }
 }
+

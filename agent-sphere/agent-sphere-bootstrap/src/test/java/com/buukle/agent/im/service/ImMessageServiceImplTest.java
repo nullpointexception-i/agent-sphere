@@ -1,5 +1,7 @@
 package com.buukle.agent.im.service;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.channel.spi.EventIngestPort;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.value.KeyedList;
@@ -143,7 +145,7 @@ class ImMessageServiceImplTest {
 
         SendMessageDTO dto = new SendMessageDTO();
         dto.setType(ImMessageType.TEXT);
-        dto.setContent(Map.of("text", "hello"));
+        dto.setContent(TestMaps.map("text", "hello"));
 
         MessageVO vo = service.send(10L, dto);
 
@@ -172,7 +174,7 @@ class ImMessageServiceImplTest {
 
         SendMessageDTO dto = new SendMessageDTO();
         dto.setClientMsgId("c-1");
-        dto.setContent(Map.of("text", "dup"));
+        dto.setContent(TestMaps.map("text", "dup"));
 
         MessageVO vo = service.send(10L, dto);
 
@@ -239,7 +241,7 @@ class ImMessageServiceImplTest {
         });
         when(participantMapper.selectList(any())).thenReturn(List.of());
 
-        MessageVO vo = service.sendAsAgent(10L, 3L, "CARD", Map.of("title", "task"), "card-1");
+        MessageVO vo = service.sendAsAgent(10L, 3L, "CARD", TestMaps.map("title", "task"), "card-1");
 
         assertEquals(ImMessageType.CARD, vo.getType());
         verify(conversationMapper).updateLastMessage(eq(10L), eq(102L), any());
@@ -330,7 +332,7 @@ class ImMessageServiceImplTest {
         when(participantMapper.selectList(any())).thenReturn(List.of());
 
         SendMessageDTO dto = new SendMessageDTO();
-        dto.setContent(Map.of("text", "Regular chat"));
+        dto.setContent(TestMaps.map("text", "Regular chat"));
         service.send(10L, dto);
 
         verify(sessionInputSpi, never())
@@ -353,7 +355,7 @@ class ImMessageServiceImplTest {
         when(participantMapper.selectList(any())).thenReturn(List.of());
 
         SendMessageDTO dto = new SendMessageDTO();
-        dto.setContent(Map.of("text", "Option A"));
+        dto.setContent(TestMaps.map("text", "Option A"));
         service.send(10L, dto);
 
         verify(sessionInputSpi, never())
@@ -375,7 +377,7 @@ class ImMessageServiceImplTest {
         mention.setType(ImParticipantType.AGENT);
         mention.setId(99L);
         SendMessageDTO dto = new SendMessageDTO();
-        dto.setContent(Map.of("text", "@unknown"));
+        dto.setContent(TestMaps.map("text", "@unknown"));
         dto.setMentions(List.of(mention));
 
         assertThrows(BizException.class, () -> service.send(10L, dto));
@@ -395,7 +397,7 @@ class ImMessageServiceImplTest {
         mention.setType(ImParticipantType.USER);
         mention.setId(77L);
         SendMessageDTO dto = new SendMessageDTO();
-        dto.setContent(Map.of("text", "@outsider"));
+        dto.setContent(TestMaps.map("text", "@outsider"));
         dto.setMentions(List.of(mention));
 
         assertThrows(BizException.class, () -> service.send(10L, dto));

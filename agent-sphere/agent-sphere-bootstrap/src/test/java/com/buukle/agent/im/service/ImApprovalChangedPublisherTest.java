@@ -1,5 +1,6 @@
 package com.buukle.agent.im.service;
 
+import com.buukle.agent.common.approval.ToolApprovalSource;
 import com.buukle.agent.im.dtvo.enums.ImStreamEventType;
 import com.buukle.agent.im.dtvo.vo.ImStreamEvent;
 import com.buukle.agent.im.service.impl.ImApprovalChangedPublisher;
@@ -28,7 +29,8 @@ class ImApprovalChangedPublisherTest {
         ImApprovalChangedPublisher publisher = new ImApprovalChangedPublisher(streamService, conversationService);
         when(conversationService.findConversationIdByThread(19L)).thenReturn(88L);
 
-        publisher.publishApprovalChanged(7L, "dev-1", "APPROVED", "DESKTOP", 11L, "ROUTER", 19L);
+        publisher.publishApprovalChanged(7L, "dev-1", "APPROVED",
+                ToolApprovalSource.DESKTOP.name(), 11L, "ROUTER", 19L);
 
         ArgumentCaptor<ImStreamEvent> captor = ArgumentCaptor.forClass(ImStreamEvent.class);
         verify(streamService).publish(eq(7L), captor.capture());
@@ -36,7 +38,7 @@ class ImApprovalChangedPublisherTest {
         assertEquals(ImStreamEventType.APPROVAL_CHANGED, event.getType());
         assertEquals("dev-1", event.getResourceId());
         assertEquals("APPROVED", event.getResourceStatus());
-        assertEquals("DESKTOP", event.getSource());
+        assertEquals(ToolApprovalSource.DESKTOP.name(), event.getSource());
         assertEquals("CONVERSATION", event.getTargetType());
         assertEquals(88L, event.getTargetId());
     }
@@ -45,7 +47,8 @@ class ImApprovalChangedPublisherTest {
     void ignoresMissingUser() {
         ImApprovalChangedPublisher publisher = new ImApprovalChangedPublisher(streamService, conversationService);
 
-        publisher.publishApprovalChanged(null, "dev-1", "PENDING", "CLOUD", 11L, "CONSOLE", null);
+        publisher.publishApprovalChanged(null, "dev-1", "PENDING",
+                ToolApprovalSource.CLOUD.name(), 11L, "CONSOLE", null);
 
         verifyNoInteractions(streamService);
     }

@@ -6,6 +6,7 @@ import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.annotation.RequirePermission;
 import com.buukle.agent.common.util.BaseController;
 import com.buukle.agent.infrastructure.service.PluginFileService;
+import com.buukle.agent.infrastructure.dto.ApiMessageVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -28,14 +29,14 @@ public class PluginFileController extends BaseController {
     @PostMapping("/upload")
     public ResponseEntity<?> upload(@RequestParam("file") MultipartFile file) {
         pluginFileService.upload(file);
-        return ok(java.util.Map.of("message", "Uploaded"));
+        return ok(new ApiMessageVO("Uploaded"));
     }
 
     @RequirePermission(PermissionCodes.ADMIN_SETTINGS_UPDATE)
     @DeleteMapping
     public ResponseEntity<?> delete() {
         pluginFileService.delete();
-        return ok(java.util.Map.of("message", "Deleted"));
+        return ok(new ApiMessageVO("Deleted"));
     }
 
     @GetMapping("/download")

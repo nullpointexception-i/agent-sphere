@@ -29,6 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Executor;
 
@@ -168,8 +169,8 @@ class SessionCleanupTaskTest {
         when(sessionCleanupMapper.selectTaskIdsBySessionIds(any())).thenReturn(List.of(10L));
         when(sessionCleanupMapper.selectTaskIdsByRunSessionIds(any())).thenReturn(List.of(11L));
         when(sessionCleanupMapper.countCascadeBySessionIds(any(), any())).thenReturn(List.of(
-                Map.of("table_name", "agent_timeline", "row_count", 5L),
-                Map.of("table_name", "agent_run", "row_count", 2L)));
+                statMap("agent_timeline", 5L),
+                statMap("agent_run", 2L)));
 
         SessionCleanupReportVO report = task.runCleanup(true, TRIGGER);
 
@@ -604,5 +605,12 @@ class SessionCleanupTaskTest {
         verify(sessionCleanupRunMapper).markFailed(eq(RECORD_ID),
                 eq(SessionCleanupRunStatusEnum.STATUS_FAILED), eq("db down"),
                 org.mockito.ArgumentMatchers.anyLong(), anyString());
+    }
+
+    private static Map<String, Object> statMap(String table, long rows) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("table_name", table);
+        map.put("row_count", rows);
+        return map;
     }
 }

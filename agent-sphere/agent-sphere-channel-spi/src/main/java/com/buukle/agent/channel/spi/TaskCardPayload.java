@@ -1,6 +1,7 @@
 package com.buukle.agent.channel.spi;
 
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ClarificationAnswerDTO;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -29,8 +30,8 @@ public class TaskCardPayload implements Serializable {
     private String options;
     /** Approval: pending tool calls JSON passthrough. */
     private String toolCallsJson;
-    /** Resolved clarification cards: submitted answer JSON. */
-    private String answerJson;
+    /** Resolved clarification cards: submitted answer. */
+    private ClarificationAnswerDTO answer;
     /** Approval cards only: structured decisions. */
     private List<ApprovalDecisionDTO> decisions;
     /** Resolved cards: username that answered/approved the input. */

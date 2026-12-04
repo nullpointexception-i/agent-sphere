@@ -11,6 +11,7 @@ import com.buukle.agent.project.dtvo.enums.CommentMentionType;
 import com.buukle.agent.project.repository.PmProjectMapper;
 import com.buukle.agent.project.repository.PmProjectMemberMapper;
 import com.buukle.agent.project.repository.PmRequirementCommentMentionMapper;
+import com.buukle.agent.superagent.dtvo.enums.AgentType;
 import com.buukle.agent.superagent.spi.AvatarInfo;
 import com.buukle.agent.superagent.spi.SuperAgentDirectorySpi;
 import org.junit.jupiter.api.AfterEach;
@@ -101,7 +102,7 @@ class RequirementCommentMentionServiceTest {
         when(projectMapper.selectById(PROJECT_ID)).thenReturn(project());
         when(memberMapper.selectList(any())).thenReturn(List.of());
         when(directorySpi.findAvatar(77L)).thenReturn(new AvatarInfo(
-                77L, "Analyst", OWNER_ID, "ACTIVE", true, 5L, 6L, "CLOUD", null));
+                77L, "Analyst", OWNER_ID, "ACTIVE", true, 5L, 6L, AgentType.CLOUD, null));
 
         List<PmRequirementCommentMention> rows = service.create(
                 PROJECT_ID, REQUIREMENT_ID, COMMENT_ID, OWNER_ID,

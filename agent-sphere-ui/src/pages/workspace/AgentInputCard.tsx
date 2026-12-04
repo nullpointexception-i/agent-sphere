@@ -24,10 +24,8 @@ export interface AgentInputCardView {
   multiple?: boolean;
   options?: string;
   toolCallsJson?: string;
-  /** Resolved clarification cards: submitted answer JSON. */
-  answerJson?: string;
-  /** Legacy card payloads only; new writes use answerJson / decisions. */
-  decisionsJson?: string;
+  /** Resolved clarification cards: submitted answer. */
+  answer?: { answer?: string };
   /** Approval cards: structured decisions. */
   decisions?: Array<{ callId: string; decision: string }>;
   /** Resolved cards: username that answered/approved. */
@@ -96,14 +94,10 @@ function toolCallArgsLabel(call: AgentInputToolCall) {
 
 /** Resolved approval cards: callId → submitted decision. */
 function parseDecisions(
-  json?: string,
   structured?: Array<{ callId?: string; decision?: string }>,
 ): Record<string, string> {
   const map: Record<string, string> = {};
-  const rows = structured?.length
-    ? structured
-    : parseList<{ callId?: string; decision?: string }>(json);
-  for (const row of rows) {
+  for (const row of structured ?? []) {
     if (row?.callId && row?.decision) {
       map[row.callId] = row.decision;
     }
@@ -112,14 +106,8 @@ function parseDecisions(
 }
 
 /** Resolved clarification cards: the answer captured on the card. */
-function parseAnswer(json?: string): string | null {
-  if (!json) return null;
-  try {
-    const value = JSON.parse(json) as { answer?: unknown };
-    return typeof value?.answer === 'string' ? value.answer : null;
-  } catch {
-    return null;
-  }
+function parseAnswer(answer?: { answer?: unknown }): string | null {
+  return typeof answer?.answer === 'string' ? answer.answer : null;
 }
 
 const DECISIONS = ['DENY', 'ALLOW_ONCE', 'ALLOW_RUN', 'ALLOW_SESSION'] as const;
@@ -205,8 +193,8 @@ export function AgentInputCard({
     const resolvedCalls = parseList<AgentInputToolCall>(
       card.toolCallsJson,
     ).slice(0, 20);
-    const resolvedDecisions = parseDecisions(card.decisionsJson, card.decisions);
-    const resolvedAnswer = parseAnswer(card.answerJson || card.decisionsJson);
+    const resolvedDecisions = parseDecisions(card.decisions);
+    const resolvedAnswer = parseAnswer(card.answer);
     return (
       <div className={styles.taskCard}>
         <div className={styles.taskCardTop}>

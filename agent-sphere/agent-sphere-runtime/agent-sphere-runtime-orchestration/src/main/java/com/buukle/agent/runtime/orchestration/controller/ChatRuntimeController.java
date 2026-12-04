@@ -50,8 +50,8 @@ public class ChatRuntimeController {
     @DeleteMapping("/{sessionId}/queue/{queueId}")
     public ResponseEntity<?> withdrawQueue(@PathVariable Long sessionId,
                                            @PathVariable String queueId) {
-        return ResponseEntity.ok(java.util.Map.of(
-                "result", chatRuntimeService.withdrawQueue(sessionId, queueId).name()));
+        return ResponseEntity.ok(new com.buukle.agent.runtime.orchestration.dtvo.vo.QueueWithdrawResultVO(
+                chatRuntimeService.withdrawQueue(sessionId, queueId).name()));
     }
 
     @GetMapping("/{sessionId}/tool-approvals/pending")

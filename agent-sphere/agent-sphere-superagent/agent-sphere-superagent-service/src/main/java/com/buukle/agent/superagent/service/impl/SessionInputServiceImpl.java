@@ -15,6 +15,8 @@ import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.metrics.AgentMetrics;
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ClarificationAnswerDTO;
+import com.buukle.agent.common.approval.ToolApprovalSource;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
 import com.buukle.agent.instance.spi.ToolApprovalSpi;
@@ -300,15 +302,15 @@ public class SessionInputServiceImpl implements SessionInputSpi {
             }
             // Persist the answer before resuming: the synchronous RESPONDED event
             // re-projects the card and must already see it.
-            String answerJson = JsonUtils.toJson(Map.of("answer", response));
+            ClarificationAnswerDTO answer = new ClarificationAnswerDTO(response, null, null);
             AgentSessionInput answerPatch = new AgentSessionInput();
             answerPatch.setId(input.getId());
-            answerPatch.setDecisionsJson(answerJson);
+            answerPatch.setAnswer(answer);
             if (responder != null && !responder.isBlank()) {
                 answerPatch.setRespondedBy(responder);
             }
             sessionInputMapper.updateById(answerPatch);
-            input.setDecisionsJson(answerJson);
+            input.setAnswer(answer);
             if (responder != null && !responder.isBlank()) {
                 input.setRespondedBy(responder);
             }
@@ -323,7 +325,7 @@ public class SessionInputServiceImpl implements SessionInputSpi {
             if (current == null
                     || !SessionInputStatus.PENDING.equals(current.getStatus())) {
                 metrics.increment(AgentMetrics.ROUTER_INPUT_ANSWERED,
-                        "inputType", SessionInputType.CLARIFICATION);
+                        AgentMetrics.TAG_INPUT_TYPE, SessionInputType.CLARIFICATION);
                 publishDeliveryReady(input, threadId);
                 return true;
             }
@@ -377,7 +379,6 @@ public class SessionInputServiceImpl implements SessionInputSpi {
                 || decisions == null || decisions.isEmpty()) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "inputId and decisions are required");
         }
-        String decisionsPayload = JsonUtils.toJson(decisions);
         TenantUtil.stop();
         TenantScopeHolder.clear();
         TenantContext.clear();
@@ -406,12 +407,13 @@ public class SessionInputServiceImpl implements SessionInputSpi {
             // re-projects the card and must already see which option was chosen.
             AgentSessionInput decisionPatch = new AgentSessionInput();
             decisionPatch.setId(input.getId());
-            decisionPatch.setDecisionsJson(decisionsPayload);
+            decisionPatch.setDecisions(decisions);
             sessionInputMapper.updateById(decisionPatch);
-            input.setDecisionsJson(decisionsPayload);
+            input.setDecisions(decisions);
 
             ToolApprovalVO approval = toolApprovalSpi.getByApprovalId(inputId);
-            if (approval != null && "DESKTOP".equals(approval.getSource())) {
+            if (approval != null
+                    && ToolApprovalSource.DESKTOP.name().equals(approval.getSource())) {
                 // Local desktop approval: notify the device and let it execute; the run is
                 // resumed by the local tool result, not by the router resume port.
                 String status = allDenied(decisions)
@@ -433,7 +435,7 @@ public class SessionInputServiceImpl implements SessionInputSpi {
             if (current == null
                     || !SessionInputStatus.PENDING.equals(current.getStatus())) {
                 metrics.increment(AgentMetrics.ROUTER_INPUT_ANSWERED,
-                        "inputType", SessionInputType.APPROVAL);
+                        AgentMetrics.TAG_INPUT_TYPE, SessionInputType.APPROVAL);
                 return;
             }
             markResolved(input, SessionInputStatus.ANSWERED, null);
@@ -587,11 +589,8 @@ public class SessionInputServiceImpl implements SessionInputSpi {
         card.setMultiple(input.getMultiple());
         card.setOptions(isClarification(input) ? input.getOptions() : null);
         card.setToolCallsJson(isApproval(input) ? input.getToolCallsJson() : null);
-        if (isApproval(input)) {
-      card.setDecisions(parseApprovalDecisions(input.getDecisionsJson()));
-    } else {
-      card.setAnswerJson(input.getDecisionsJson());
-    }
+        card.setDecisions(input.getDecisions());
+        card.setAnswer(input.getAnswer());
         card.setRespondedBy(input.getRespondedBy());
         card.setRespondedAt(input.getRespondedAt() == null
                 ? null : input.getRespondedAt().toString());
@@ -649,11 +648,8 @@ public class SessionInputServiceImpl implements SessionInputSpi {
         vo.setToolCallsJson(input.getToolCallsJson());
         vo.setStatus(input.getStatus());
         vo.setRequestedBy(input.getRequestedBy());
-        if (isApproval(input)) {
-            vo.setDecisions(parseApprovalDecisions(input.getDecisionsJson()));
-        } else {
-            vo.setAnswerJson(input.getDecisionsJson());
-        }
+        vo.setDecisions(input.getDecisions());
+        vo.setAnswer(input.getAnswer());
         vo.setRespondedBy(input.getRespondedBy());
         vo.setRespondedAt(input.getRespondedAt() == null
                 ? null : input.getRespondedAt().toString());
@@ -674,18 +670,6 @@ public class SessionInputServiceImpl implements SessionInputSpi {
         }
         return decisions.stream().allMatch(row -> row != null
                 && ToolApprovalDecision.from(row.decision()) == ToolApprovalDecision.DENY);
-    }
-
-    private static List<ApprovalDecisionDTO> parseApprovalDecisions(String json) {
-        if (json == null || json.isBlank()) {
-            return null;
-        }
-        try {
-            return JsonUtils.parse(json, new com.fasterxml.jackson.core.type.TypeReference<>() {
-            });
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     private static final String LIMIT_ONE = "LIMIT 1";

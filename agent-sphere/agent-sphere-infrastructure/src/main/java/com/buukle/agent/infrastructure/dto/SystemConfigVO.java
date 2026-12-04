@@ -1,6 +1,6 @@
 package com.buukle.agent.infrastructure.dto;
 
-/** Admin system-config row; typed replacement for the previous {@code Map.of(...)} payload. */
+/** Admin system-config row; typed replacement for the previous untyped map payload. */
 public record SystemConfigVO(
         String configGroup,
         String configKey,
@@ -8,3 +8,4 @@ public record SystemConfigVO(
         boolean secret,
         String description) {
 }
+

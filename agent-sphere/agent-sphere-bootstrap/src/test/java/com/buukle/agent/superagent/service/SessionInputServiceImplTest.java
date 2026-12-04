@@ -1,6 +1,7 @@
 package com.buukle.agent.superagent.service;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.buukle.agent.common.approval.ToolApprovalSource;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.metrics.AgentMetrics;
@@ -200,11 +201,7 @@ class SessionInputServiceImplTest {
         ArgumentCaptor<AgentSessionInput> patches = ArgumentCaptor.forClass(AgentSessionInput.class);
         verify(inputMapper, atLeastOnce()).updateById(patches.capture());
         assertTrue(patches.getAllValues().stream()
-                .anyMatch(row -> decisions.equals(
-                        com.buukle.agent.util.json.JsonUtils.parse(row.getDecisionsJson(),
-                                new com.fasterxml.jackson.core.type.TypeReference<
-                                        List<com.buukle.agent.common.approval.ApprovalDecisionDTO>>() {
-                                }))));
+                .anyMatch(row -> decisions.equals(row.getDecisions())));
     }
 
     @Test
@@ -215,7 +212,7 @@ class SessionInputServiceImplTest {
         com.buukle.agent.instance.dtvo.vo.ToolApprovalVO approval =
                 new com.buukle.agent.instance.dtvo.vo.ToolApprovalVO();
         approval.setApprovalId("dev-1");
-        approval.setSource("DESKTOP");
+        approval.setSource(ToolApprovalSource.DESKTOP.name());
         approval.setDeviceId(3L);
         when(toolApprovalSpi.getByApprovalId("dev-1")).thenReturn(approval);
         List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions =

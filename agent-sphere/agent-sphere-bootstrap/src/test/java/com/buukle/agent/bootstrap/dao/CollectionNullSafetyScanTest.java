@@ -20,15 +20,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Guard against null-unsafe collection factories.
  *
- * <p>{@code Map.of()} / {@code Map.copyOf()} are immutable and throw {@link NullPointerException}
+ * <p>{@code Map.copyOf()} are immutable and throw {@link NullPointerException}
  * when {@code get(null)} is called; {@code List.of(null)} / {@code Set.of(null)} throw at creation;
- * {@code Map.of(key, null)} also throws at creation. These regressions compile cleanly, so only a
+ * an immutable map with a null value also throws at creation. These regressions compile cleanly, so only a
  * source scan catches them.
  *
  * <p>Rules:
  * <ul>
- *   <li>R1: no-argument {@code Map.of()} (use a typed empty index or {@code Collections.emptyMap()});</li>
- *   <li>R2: {@code Map.of(...)} whose value comes from a known-nullable getter;</li>
+ *   <li>R1: no-argument a no-argument immutable map (use a typed empty index or {@code Collections.emptyMap()});</li>
+ *   <li>R2: an inline immutable map whose value comes from a known-nullable getter;</li>
  *   <li>R3: single-argument {@code List.of(x.getY())} / {@code Set.of(x.getY())} with a nullable getter;</li>
  *   <li>R4: {@code map.get(x.getY())} where the key getter is known to be nullable.</li>
  * </ul>
@@ -139,7 +139,7 @@ class CollectionNullSafetyScanTest {
 
     /**
      * Blanks out comments and string/char literals while preserving line breaks and offsets, so a
-     * Javadoc mentioning {@code Map.of()} or a message containing the same text is not flagged.
+     * Javadoc mentioning a no-argument immutable map or a message containing the same text is not flagged.
      */
     private String sanitize(String source) {
         char[] out = source.toCharArray();

@@ -5,6 +5,7 @@ import com.buukle.agent.common.constant.ApiPrefix;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.util.BaseController;
+import com.buukle.agent.instance.dtvo.dto.FeedbackValueDTO;
 import com.buukle.agent.instance.dtvo.dto.MessageFeedbackDTO;
 import com.buukle.agent.instance.service.MessageFeedbackService;
 import com.buukle.agent.instance.service.support.SessionAccessGuard;
@@ -32,6 +33,6 @@ public class MessageFeedbackController extends BaseController {
         sessionAccessGuard.requireWritable(sessionId);
         String value = feedbackService.setFeedback(
                 sessionId, runId, interactionId, AuthContext.getUserId(), dto.getValue());
-        return ok(Map.of("value", value == null ? "" : value));
+        return ok(new FeedbackValueDTO(value == null ? "" : value));
     }
 }

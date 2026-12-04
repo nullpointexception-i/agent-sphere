@@ -1,5 +1,7 @@
 package com.buukle.agent.util.markdown;
 
+import com.buukle.agent.util.support.TestMaps;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -64,7 +66,7 @@ class MarkdownRendererTest {
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("step1", "顺次打开 boss");
         config.put("hardGates", null);
-        config.put("nested", Map.of("inner", "值"));
+        config.put("nested", TestMaps.map("inner", "值"));
         config.put("items", List.of("a", "b"));
 
         String markdown = MarkdownRenderer.renderConfig(config);
@@ -83,7 +85,7 @@ class MarkdownRendererTest {
         // A missing title means this is not the section convention; fall back to generic rendering
         // rather than dropping the content.
         Map<String, Object> config = new LinkedHashMap<>();
-        config.put("sections", List.of(Map.of("body", "没有标题")));
+        config.put("sections", List.of(TestMaps.map("body", "没有标题")));
 
         String markdown = MarkdownRenderer.renderConfig(config);
 
@@ -94,6 +96,6 @@ class MarkdownRendererTest {
     @Test
     void emptyOrNullConfigRendersEmpty() {
         assertEquals("", MarkdownRenderer.renderConfig(null));
-        assertEquals("", MarkdownRenderer.renderConfig(Map.of()));
+        assertEquals("", MarkdownRenderer.renderConfig(TestMaps.map()));
     }
 }

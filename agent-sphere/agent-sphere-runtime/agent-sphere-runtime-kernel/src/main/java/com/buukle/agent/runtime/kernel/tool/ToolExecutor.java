@@ -24,6 +24,7 @@ import com.buukle.agent.runtime.kernel.port.SubRunExecutionContext;
 import com.buukle.agent.runtime.kernel.port.vo.ClarificationStatus;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
+import com.buukle.agent.runtime.kernel.port.vo.ToolProtocolResultVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
 import com.buukle.agent.runtime.kernel.service.CliExecutorService;
 import com.buukle.agent.runtime.kernel.service.ToolResultReadService;
@@ -202,10 +203,8 @@ public class ToolExecutor {
                                     .multiple(multiple)
                                     .argumentsJson(optionsJson)
                                     .clarificationId(clarificationId).build()));
-                    return JSON.writeValueAsString(Map.of(
-                            ChatClarification.CLARIFYING_JSON_STATUS, ChatClarification.CLARIFYING_STATUS_AWAITING_USER,
-                            ChatClarification.CLARIFYING_JSON_CLARIFICATION_ID, clarificationId
-                    ));
+                    return JSON.writeValueAsString(new ToolProtocolResultVO.Clarify(
+                            ChatClarification.CLARIFYING_STATUS_AWAITING_USER, clarificationId));
                 } catch (Exception e) {
                     log.warn("Failed to process ask_clarification", e);
                     return JSON_ERROR_CLARIFICATION;
@@ -220,10 +219,8 @@ public class ToolExecutor {
                     String finishStatus = argsNode.path(FinishConstants.JSON_STATUS)
                             .asText(FinishConstants.RESULT_SUCCESS);
                     String summary = argsNode.path(FinishConstants.JSON_SUMMARY).asText("");
-                    return JSON.writeValueAsString(Map.of(
-                            FinishConstants.JSON_STATUS, FinishConstants.STATUS_FINISHED,
-                            FinishConstants.JSON_FINISH_STATUS, finishStatus,
-                            FinishConstants.JSON_SUMMARY, summary));
+                    return JSON.writeValueAsString(new ToolProtocolResultVO.Finish(
+                            FinishConstants.STATUS_FINISHED, finishStatus, summary));
                 } catch (Exception e) {
                     log.warn("Failed to process finish", e);
                     return "{\"status\":\"" + FinishConstants.STATUS_FINISHED + "\"}";
@@ -243,9 +240,8 @@ public class ToolExecutor {
                             || nextAction.length() > ProgressConstants.MAX_NEXT_ACTION_CHARS || !validPercent) {
                         return "{\"error\":\"Invalid progress payload\"}";
                     }
-                    return JSON.writeValueAsString(Map.of(
-                            "status", ProgressConstants.STATUS_REPORTED,
-                            ProgressConstants.JSON_SUMMARY, summary));
+                    return JSON.writeValueAsString(new ToolProtocolResultVO.Progress(
+                            ProgressConstants.STATUS_REPORTED, summary));
                 } catch (Exception e) {
                     log.warn("Failed to process progress", e);
                     return "{\"error\":\"Invalid progress payload\"}";
@@ -266,9 +262,8 @@ public class ToolExecutor {
                     JsonNode argsNode = JSON.readTree(args);
                     int waitMs = argsNode.has("ms") ? argsNode.get("ms").asInt(WaitConstants.MIN_WAIT_MS) : 0;
                     pendingWaitSpi.createPending(sessionId, runId, tc.id(), waitMs);
-                    return JSON.writeValueAsString(Map.of(
-                            WaitConstants.JSON_STATUS, WaitConstants.STATUS_WAITING,
-                            WaitConstants.JSON_WAIT_MS, waitMs));
+                    return JSON.writeValueAsString(new ToolProtocolResultVO.Wait(
+                            WaitConstants.STATUS_WAITING, waitMs));
                 } catch (Exception e) {
                     log.warn("Failed to process wait", e);
                     return JSON_ERROR_WAIT;

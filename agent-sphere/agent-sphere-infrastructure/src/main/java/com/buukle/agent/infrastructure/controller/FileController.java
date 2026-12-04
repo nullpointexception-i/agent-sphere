@@ -2,7 +2,9 @@ package com.buukle.agent.infrastructure.controller;
 
 
 import com.buukle.agent.common.constant.ApiPrefix;
+import com.buukle.agent.common.constant.FileStoreBizKeys;
 import com.buukle.agent.common.util.BaseController;
+import com.buukle.agent.infrastructure.file.GenericFileService;
 import com.buukle.agent.infrastructure.file.StoredFile;
 import com.buukle.agent.infrastructure.service.AttachmentFileService;
 import com.buukle.agent.infrastructure.service.CommentAttachmentService;
@@ -35,6 +37,7 @@ public class FileController extends BaseController {
     private final AttachmentFileService attachmentFileService;
     private final ScreenshotFileService screenshotFileService;
     private final CommentAttachmentService commentAttachmentService;
+    private final GenericFileService genericFileService;
 
     @PostMapping("/upload")
     public ResponseEntity<?> upload(@RequestParam("file") MultipartFile file) {
@@ -56,6 +59,10 @@ public class FileController extends BaseController {
         }
         if (stored == null) {
             stored = commentAttachmentService.load(fileKey);
+        }
+        if (stored == null) {
+            stored = genericFileService.getByFileKeyPrefix(
+                    FileStoreBizKeys.LOCAL_TOOL_ARTIFACT + ":", fileKey);
         }
         if (stored == null || stored.content() == null || stored.content().length == 0) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();

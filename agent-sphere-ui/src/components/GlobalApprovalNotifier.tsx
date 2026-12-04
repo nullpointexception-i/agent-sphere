@@ -1,5 +1,5 @@
-import { App as AntApp, Button } from 'antd';
 import { history } from '@umijs/max';
+import { App as AntApp, Button } from 'antd';
 import { useEffect, useRef } from 'react';
 import type { ApprovalTarget } from '@/contexts/ApprovalViewContext';
 import { useApprovalView } from '@/contexts/ApprovalViewContext';
@@ -19,7 +19,9 @@ function targetOf(payload: any): ApprovalTarget | null {
 }
 
 function sameTarget(left: ApprovalTarget | null, right: ApprovalTarget | null) {
-  return Boolean(left && right && left.type === right.type && left.id === right.id);
+  return Boolean(
+    left && right && left.type === right.type && left.id === right.id,
+  );
 }
 
 /** App-wide approval toast: it only navigates; decisions stay inside the chat. */

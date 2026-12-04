@@ -1,5 +1,7 @@
 package com.buukle.agent.runtime.kernel.service;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.config.AgentRuntimeProperties.RunnerConfig.CompactionTier;
 import com.buukle.agent.instance.spi.AgentCompactRecordSpi;
@@ -79,7 +81,7 @@ class CompactionServiceTest {
                 .function(FunctionDefinitionDTO.builder()
                         .name("builtin_5")
                         .description("d".repeat(descriptionChars))
-                        .parameters(Map.of())
+                        .parameters(TestMaps.map())
                         .build())
                 .build());
     }

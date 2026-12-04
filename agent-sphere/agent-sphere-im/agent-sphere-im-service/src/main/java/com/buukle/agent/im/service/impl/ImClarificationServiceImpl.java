@@ -251,8 +251,8 @@ public class ImClarificationServiceImpl implements ImClarificationService {
                 continue;
             }
             card.setStatus(STATUS_ANSWERED);
-            card.setAnswerJson(JsonUtils.toJson(new ClarificationDecision(
-                    payload.answerText(), payload.mode(), payload.selectedOptions())));
+            card.setAnswer(new com.buukle.agent.common.approval.ClarificationAnswerDTO(
+                    payload.answerText(), payload.mode(), payload.selectedOptions()));
             card.setRespondedBy(responder);
             card.setRespondedAt(respondedAt);
             cardMessage.setContent(JsonUtils.toJson(card));
@@ -329,7 +329,5 @@ public class ImClarificationServiceImpl implements ImClarificationService {
     private record AnswerPayload(String mode, String answerText, List<String> selectedOptions) {
     }
 
-    /** Typed decisions_json body stored on the resolved clarification card. */
-    private record ClarificationDecision(String answer, String mode, List<String> selectedOptions) {
-    }
+    /** Typed answer stored on the resolved clarification card. */
 }

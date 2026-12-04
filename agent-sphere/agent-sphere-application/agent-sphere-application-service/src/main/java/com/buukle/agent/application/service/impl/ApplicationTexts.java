@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * Typed i18n text lookup for application/scene display names.
  *
- * <p>Replaces the previous {@code Map<String, String>} result: a {@code Map.of()} fallback throws
+ * <p>Replaces the previous {@code Map<String, String>} result: an immutable map fallback throws
  * {@link NullPointerException} on {@code get(null)}, which crashed the application list whenever an
  * app had an empty description and no {@code descriptionKey}. A null message key now simply yields
  * null.
@@ -52,3 +52,4 @@ public final class ApplicationTexts {
         return rows.isEmpty();
     }
 }
+

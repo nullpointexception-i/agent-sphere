@@ -1,6 +1,7 @@
 package com.buukle.agent.runtime.kernel.runner;
 
 import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
+import com.buukle.agent.bootstrap.support.TestMaps;
 import com.buukle.agent.runtime.kernel.runner.tool.LiveToolResultPolicy;
 import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO;
@@ -43,7 +44,7 @@ class LiveToolResultPolicyTest {
                 tool("call-new", "browser-new"));
 
         List<ChatMessageDTO> projected = LiveToolResultPolicy.project(
-                messages, 100, 1_000, 2, 20_000, Map.of(BROWSER, true));
+                messages, 100, 1_000, 2, 20_000, TestMaps.booleans(BROWSER, true));
 
         assertEquals("browser-old", projected.get(1).getContent());
         assertEquals("browser-new", projected.get(3).getContent());
@@ -62,7 +63,7 @@ class LiveToolResultPolicyTest {
                 tool("call-large", large));
 
         List<ChatMessageDTO> projected = LiveToolResultPolicy.project(
-                messages, 100, 1_000, 2, 20_000, Map.of(BROWSER, true));
+                messages, 100, 1_000, 2, 20_000, TestMaps.booleans(BROWSER, true));
 
         String small = String.valueOf(projected.get(1).getContent());
         String big = String.valueOf(projected.get(3).getContent());
@@ -83,7 +84,7 @@ class LiveToolResultPolicyTest {
                 tool("call-skills", raw));
 
         List<ChatMessageDTO> projected = LiveToolResultPolicy.project(
-                messages, 4_000, 50_000, 2, 20_000, Map.of(SKILL_LIBRARY, true));
+                messages, 4_000, 50_000, 2, 20_000, TestMaps.booleans(SKILL_LIBRARY, true));
 
         String content = String.valueOf(projected.get(1).getContent());
         assertTrue(content.contains("\"skillId\":150"), content);
@@ -98,7 +99,7 @@ class LiveToolResultPolicyTest {
                 tool("call-skill", longContent));
 
         List<ChatMessageDTO> projected = LiveToolResultPolicy.project(
-                messages, 100, 1_000, 1, 20_000, Map.of());
+                messages, 100, 1_000, 1, 20_000, TestMaps.booleans());
 
         assertEquals(longContent, projected.get(1).getContent());
     }
@@ -112,7 +113,7 @@ class LiveToolResultPolicyTest {
                 tool("call-new", "skill-new"));
 
         List<ChatMessageDTO> projected = LiveToolResultPolicy.project(
-                messages, 100, 10, 1, 20_000, Map.of(SKILL, true));
+                messages, 100, 10, 1, 20_000, TestMaps.booleans(SKILL, true));
 
         // The most recent 1 is kept; older ones exceeding the budget → abbreviated reference with callId
         assertEquals("skill-new", projected.get(3).getContent());

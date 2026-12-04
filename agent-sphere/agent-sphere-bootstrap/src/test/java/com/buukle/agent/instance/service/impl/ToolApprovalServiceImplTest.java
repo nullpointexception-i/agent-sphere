@@ -2,6 +2,7 @@ package com.buukle.agent.instance.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.buukle.agent.common.approval.ToolApprovalSource;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.notification.ApprovalChangedPort;
 import com.buukle.agent.instance.domain.AgentToolApproval;
@@ -64,7 +65,8 @@ class ToolApprovalServiceImplTest {
 
         service.createPending("a-1", 11L, 22L, "[]");
 
-        verify(changedPort).publishApprovalChanged(7L, "a-1", "PENDING", "CLOUD", 11L, null, null);
+        verify(changedPort).publishApprovalChanged(7L, "a-1", "PENDING",
+                ToolApprovalSource.CLOUD.name(), 11L, null, null);
     }
 
     @Test
@@ -74,7 +76,7 @@ class ToolApprovalServiceImplTest {
         approved.setApprovalId("dev-1");
         approved.setDeviceId(3L);
         approved.setStatus(ToolApprovalState.APPROVED);
-        approved.setSource("DESKTOP");
+        approved.setSource(ToolApprovalSource.DESKTOP.name());
         approved.setCreatedBy("alice");
         when(mapper.selectOne(any())).thenReturn(approved);
         when(changedPorts.getIfAvailable()).thenReturn(changedPort);
@@ -85,8 +87,10 @@ class ToolApprovalServiceImplTest {
                 List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("call-1", "ALLOW_ONCE")),
                 "APPROVED", "admin");
 
-        verify(changedPort).publishApprovalChanged(7L, "dev-1", "APPROVED", "DESKTOP", null, null, null);
-        verify(changedPort).publishApprovalChanged(9L, "dev-1", "APPROVED", "DESKTOP", null, null, null);
+        verify(changedPort).publishApprovalChanged(7L, "dev-1", "APPROVED",
+                ToolApprovalSource.DESKTOP.name(), null, null, null);
+        verify(changedPort).publishApprovalChanged(9L, "dev-1", "APPROVED",
+                ToolApprovalSource.DESKTOP.name(), null, null, null);
     }
 
     private ToolApprovalServiceImpl service() {

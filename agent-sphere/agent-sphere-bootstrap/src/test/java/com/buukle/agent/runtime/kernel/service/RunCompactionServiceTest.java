@@ -1,5 +1,7 @@
 package com.buukle.agent.runtime.kernel.service;
 
+import com.buukle.agent.bootstrap.support.TestMaps;
+
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.instance.dtvo.vo.AgentCompactRecordVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
@@ -214,7 +216,7 @@ class RunCompactionServiceTest {
             onEvent.accept(new LLMEvent.TextDelta(
                     calls.incrementAndGet() == 1 ? tooLong : "## Goal\nshort"));
             onEvent.accept(new LLMEvent.Finish(FinishReason.STOP,
-                    java.util.Map.of("completion_tokens", 100)));
+                    TestMaps.map("completion_tokens", 100)));
             return CompletableFuture.completedFuture(null);
         });
 
@@ -241,7 +243,7 @@ class RunCompactionServiceTest {
             calls.incrementAndGet();
             onEvent.accept(new LLMEvent.TextDelta(tooLong));
             onEvent.accept(new LLMEvent.Finish(FinishReason.LENGTH,
-                    java.util.Map.of("completion_tokens", 4096)));
+                    TestMaps.map("completion_tokens", 4096)));
             return CompletableFuture.completedFuture(null);
         });
 

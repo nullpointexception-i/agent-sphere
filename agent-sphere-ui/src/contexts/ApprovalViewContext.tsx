@@ -39,16 +39,18 @@ export function useApprovalView() {
 }
 
 export function useApprovalViewSync(target: ApprovalTarget | null) {
-  const context = useContext(ApprovalViewContext);
+  const setView = useContext(ApprovalViewContext)?.setView;
   const type = target?.type;
   const id = target?.id;
   useEffect(() => {
-    if (!context || !type || !id) return undefined;
-    context.setView({ type, id });
+    if (!setView || !type || !id) return undefined;
+    setView((current) =>
+      current?.type === type && current.id === id ? current : { type, id },
+    );
     return () => {
-      context.setView((current) =>
+      setView((current) =>
         current?.type === type && current.id === id ? null : current,
       );
     };
-  }, [context, type, id]);
+  }, [setView, type, id]);
 }

@@ -54,9 +54,7 @@ public class TenantModelTestController extends BaseController {
         String message = result.isSuccess()
                 ? "Connection succeeded"
                 : (result.getError() == null ? "Connection failed" : result.getError());
-        return ok(Map.of(
-                "ok", result.isSuccess(),
-                "latencyMs", latency,
-                "message", message));
+        return ok(new com.buukle.agent.runtime.orchestration.dtvo.vo.ModelTestResultVO(
+                result.isSuccess(), latency, message));
     }
 }

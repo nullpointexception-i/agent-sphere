@@ -12,10 +12,6 @@ public class DesktopApprovalDecisionDTO implements Serializable {
 
     private List<ApprovalDecisionDTO> decisions;
 
-    /** Legacy payload from pre-structured clients; prefer {@link #decisions}. */
-    @Deprecated
-    private String decisionsJson;
-
     /** APPROVED / DENIED / EXPIRED / CANCELLED. */
     private String status;
 }

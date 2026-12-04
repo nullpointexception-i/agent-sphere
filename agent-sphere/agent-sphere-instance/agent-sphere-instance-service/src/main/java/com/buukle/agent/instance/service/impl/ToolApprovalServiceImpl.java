@@ -3,6 +3,8 @@ package com.buukle.agent.instance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ToolApprovalExecutor;
+import com.buukle.agent.common.approval.ToolApprovalSource;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.notification.ApprovalChangedPort;
 import com.buukle.agent.instance.domain.AgentToolApproval;
@@ -17,8 +19,6 @@ import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
 import com.buukle.agent.runtime.kernel.port.vo.ToolApprovalEvent;
-import com.buukle.agent.util.json.JsonUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -34,10 +34,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ToolApprovalServiceImpl implements ToolApprovalSpi {
 
-    private static final String SOURCE_CLOUD = "CLOUD";
-    private static final String SOURCE_DESKTOP = "DESKTOP";
-    private static final String EXECUTOR_BACKEND = "BACKEND";
-    private static final String EXECUTOR_DESKTOP = "DESKTOP";
+    private static final String SOURCE_CLOUD = ToolApprovalSource.CLOUD.name();
+    private static final String SOURCE_DESKTOP = ToolApprovalSource.DESKTOP.name();
+    private static final String EXECUTOR_BACKEND = ToolApprovalExecutor.BACKEND.name();
+    private static final String EXECUTOR_DESKTOP = ToolApprovalExecutor.DESKTOP.name();
 
     private final AgentToolApprovalMapper mapper;
     private final ObjectProvider<ApprovalNotificationPort> approvalNotificationPort;
@@ -104,7 +104,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                         String approvedBy) {
         mapper.update(null, new LambdaUpdateWrapper<AgentToolApproval>()
                 .eq(AgentToolApproval::getApprovalId, approvalId)
-                .set(AgentToolApproval::getDecisionsJson, JsonUtils.toJson(decisions))
+                .set(AgentToolApproval::getDecisions, decisions)
                 .set(AgentToolApproval::getStatus, status)
                 .set(AgentToolApproval::getApprovedBy, approvedBy)
                 .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
@@ -141,7 +141,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                 .eq(AgentToolApproval::getApprovalId, approvalId)
                 .eq(AgentToolApproval::getDeviceId, deviceId)
                 .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING)
-                .set(AgentToolApproval::getDecisionsJson, JsonUtils.toJson(decisions))
+                .set(AgentToolApproval::getDecisions, decisions)
                 .set(AgentToolApproval::getStatus, status)
                 .set(AgentToolApproval::getApprovedBy, approvedBy)
                 .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
@@ -349,16 +349,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         vo.setSessionId(row.getSessionId());
         vo.setRunId(row.getRunId());
         vo.setToolCallsJson(row.getToolCallsJson());
-        if (row.getDecisionsJson() != null) {
-            try {
-                vo.setDecisions(JsonUtils.parse(row.getDecisionsJson(),
-                        new TypeReference<List<ApprovalDecisionDTO>>() {
-                        }));
-            } catch (Exception e) {
-                log.warn("Approval decisions parse failed: approval={}, error={}",
-                        row.getApprovalId(), e.getMessage());
-            }
-        }
+        vo.setDecisions(row.getDecisions());
         vo.setStatus(row.getStatus());
         vo.setSource(row.getSource());
         vo.setExecutor(row.getExecutor());
