@@ -39,7 +39,7 @@ public interface AgentEventDeliveryMapper extends BaseMapper<AgentEventDelivery>
             """)
     int release(@Param("id") Long id, @Param("nextRetryAt") LocalDateTime nextRetryAt);
 
-    /** Keeps an offline local runtime's delivery pending without a hot retry loop. */
+    /** Keeps an offline device connection's delivery pending without a hot retry loop. */
     @Update("""
             UPDATE agent_event_delivery
             SET next_retry_at = #{nextRetryAt}, remark = #{remark}, updated_at = now()

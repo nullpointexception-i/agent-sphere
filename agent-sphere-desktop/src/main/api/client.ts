@@ -7,7 +7,7 @@ import type {
   HeartbeatRequest,
   LocalTaskPayload,
   LocalTaskSummary,
-  RuntimeInfo,
+  DeviceConnectionInfo,
   StreamEvent,
   TaskAckResponse,
 } from './contracts';
@@ -31,15 +31,15 @@ export class LocalApiClient {
 
   private headers(json = false): Record<string, string> {
     const deviceToken = this.settings.getDeviceToken();
-    const runtimeId = this.settings.getRuntimeId();
+    const connectionId = this.settings.getConnectionId();
     const headers: Record<string, string> = {
       Accept: 'application/json',
     };
     if (deviceToken) {
       headers.Authorization = `Bearer ${deviceToken}`;
     }
-    if (runtimeId) {
-      headers['X-AgentSphere-Runtime'] = String(runtimeId);
+    if (connectionId) {
+      headers['X-AgentSphere-Connection'] = String(connectionId);
     }
     if (json) headers['Content-Type'] = 'application/json';
     return headers;
@@ -68,26 +68,26 @@ export class LocalApiClient {
     }
   }
 
-  getRuntime(): Promise<RuntimeInfo> {
-    return this.request<RuntimeInfo>('/local-runtimes/me', {}, 15_000);
+  getDeviceConnection(): Promise<DeviceConnectionInfo> {
+    return this.request<DeviceConnectionInfo>('/devices/me', {}, 15_000);
   }
 
   heartbeat(body: HeartbeatRequest): Promise<void> {
-    return this.request<void>('/local-runtimes/me/heartbeat', {
+    return this.request<void>('/devices/me/heartbeat', {
       method: 'POST',
       body: JSON.stringify(body),
     }, 10_000);
   }
 
   registerTools(tools: LocalToolManifest[]): Promise<LocalToolManifest[]> {
-    return this.request<LocalToolManifest[]>('/local-runtimes/me/tools', {
+    return this.request<LocalToolManifest[]>('/devices/me/tools', {
       method: 'PUT',
       body: JSON.stringify(tools),
     }, 15_000);
   }
 
   createApproval(body: CreateApprovalRequest): Promise<ApprovalRecord> {
-    return this.request<ApprovalRecord>('/local-runtimes/me/approvals', {
+    return this.request<ApprovalRecord>('/devices/me/approvals', {
       method: 'POST',
       body: JSON.stringify(body),
     }, 15_000);
@@ -99,7 +99,7 @@ export class LocalApiClient {
     status: string,
   ): Promise<ApprovalRecord> {
     return this.request<ApprovalRecord>(
-      `/local-runtimes/me/approvals/${encodeURIComponent(approvalId)}/decision`,
+      `/devices/me/approvals/${encodeURIComponent(approvalId)}/decision`,
       {
         method: 'POST',
         body: JSON.stringify({ decisions, status }),
@@ -110,14 +110,14 @@ export class LocalApiClient {
 
   approvalStatus(approvalId: string): Promise<ApprovalRecord> {
     return this.request<ApprovalRecord>(
-      `/local-runtimes/me/approvals/${encodeURIComponent(approvalId)}`,
+      `/devices/me/approvals/${encodeURIComponent(approvalId)}`,
       { method: 'GET' },
       10_000,
     );
   }
 
   toolCallback(result: LocalToolResult): Promise<void> {
-    return this.request<void>('/local-runtimes/me/tools/callback', {
+    return this.request<void>('/devices/me/tools/callback', {
       method: 'POST',
       body: JSON.stringify(result),
     }, 15_000);
@@ -128,7 +128,7 @@ export class LocalApiClient {
     contentType: string,
     fileName: string,
   ): Promise<ArtifactUploadResult> {
-    return this.request<ArtifactUploadResult>('/local-runtimes/me/artifacts', {
+    return this.request<ArtifactUploadResult>('/devices/me/artifacts', {
       method: 'POST',
       body: JSON.stringify({ base64, contentType, fileName }),
     }, 60_000);
@@ -139,7 +139,7 @@ export class LocalApiClient {
       .map((status) => `status=${encodeURIComponent(status)}`)
       .join('&');
     return this.request<LocalTaskSummary[]>(
-      `/local-runtimes/me/tasks${query ? `?${query}` : ''}`,
+      `/devices/me/tasks${query ? `?${query}` : ''}`,
       {},
       15_000,
     );
@@ -147,7 +147,7 @@ export class LocalApiClient {
 
   ack(taskId: number): Promise<TaskAckResponse> {
     return this.request<TaskAckResponse>(
-      `/local-runtimes/me/tasks/${taskId}/ack`,
+      `/devices/me/tasks/${taskId}/ack`,
       { method: 'POST', body: JSON.stringify({}) },
       20_000,
     );
@@ -160,7 +160,7 @@ export class LocalApiClient {
     phase: 'reply' | 'thinking',
     delta: string,
   ): Promise<void> {
-    return this.request<void>(`/local-runtimes/me/tasks/${taskId}/chunk`, {
+    return this.request<void>(`/devices/me/tasks/${taskId}/chunk`, {
       method: 'POST',
       body: JSON.stringify({ leaseToken, seq, phase, delta }),
     }, 15_000);
@@ -171,7 +171,7 @@ export class LocalApiClient {
     leaseToken: string,
     body: { text: string; sessionRef?: string },
   ): Promise<void> {
-    return this.request<void>(`/local-runtimes/me/tasks/${taskId}/complete`, {
+    return this.request<void>(`/devices/me/tasks/${taskId}/complete`, {
       method: 'POST',
       body: JSON.stringify({ ...body, leaseToken }),
     }, 30_000);
@@ -183,7 +183,7 @@ export class LocalApiClient {
     errorCode: string,
     errorMessage: string,
   ): Promise<void> {
-    return this.request<void>(`/local-runtimes/me/tasks/${taskId}/fail`, {
+    return this.request<void>(`/devices/me/tasks/${taskId}/fail`, {
       method: 'POST',
       body: JSON.stringify({ leaseToken, errorCode, errorMessage }),
     }, 15_000);
@@ -193,7 +193,7 @@ export class LocalApiClient {
     onEvent: (event: StreamEvent) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    const response = await fetch(`${this.baseUrl()}/api/v1/local-runtimes/me/stream`, {
+    const response = await fetch(`${this.baseUrl()}/api/v1/devices/me/stream`, {
       headers: {
         ...this.headers(),
         Accept: 'text/event-stream',

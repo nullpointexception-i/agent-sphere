@@ -31,7 +31,7 @@ public class SessionVO implements Serializable {
     private String createdAt;
     private String createdBy;
     /** Desktop device selected for local tools; null means resolve automatically. */
-    private Long desktopDeviceId;
+    private Long deviceConnectionId;
     private String updatedBy;
     private String updatedAt;
     /** True when the caller may only view this session (not send / stop / rename / delete). */

@@ -26,7 +26,7 @@ export interface DriverRunResult {
 export interface RuntimeDriver {
   readonly kind: DriverKind;
   detect(): Promise<DriverStatus>;
-  /** Models the local runtime can run; empty when the driver has no catalog. */
+  /** Models the device connection can run; empty when the driver has no catalog. */
   listModels?(): Promise<DriverModel[]>;
   run(context: DriverRunContext): Promise<DriverRunResult>;
   cancel(taskId: number): Promise<void>;

@@ -13,5 +13,5 @@ public class ProjectAssistantAvatarVO {
     private Boolean ownedByRequester;
     private String status;
     private String agentType;
-    private Long localRuntimeId;
+    private Long deviceConnectionId;
 }

@@ -199,7 +199,8 @@ export default function CapabilityEditDrawer({
     ) {
       setAddCaps((prev) =>
         prev.filter(
-          (c) => !(c.capabilityType === 'local_tool' && c.capabilityKey === key),
+          (c) =>
+            !(c.capabilityType === 'local_tool' && c.capabilityKey === key),
         ),
       );
       return;
@@ -460,33 +461,34 @@ export default function CapabilityEditDrawer({
       {addingType &&
         addingType !== 'builtin' &&
         addingType !== 'local_tool' && (
-        <Modal
-          title={`${intl.formatMessage({ id: 'pages.instances.addCapability', defaultMessage: 'Add' })} - ${capTypeLabel[addingType]}`}
-          open
-          onCancel={() => setAddingType(null)}
-          footer={null}
-          width={800}
-        >
-          <CapabilityPicker
-            fetchFn={fetchMap[addingType]}
-            boundIds={selectedCaps(addingType).boundIds}
-            addedIds={selectedCaps(addingType).ids}
-            onSelect={(item) =>
-              setAddCaps((prev) => [
-                ...prev,
-                { id: item.id, name: item.name, capabilityType: addingType },
-              ])
-            }
-            onDeselect={(item) =>
-              setAddCaps((prev) =>
-                prev.filter(
-                  (c) => !(c.capabilityType === addingType && c.id === item.id),
-                ),
-              )
-            }
-          />
-        </Modal>
-      )}
+          <Modal
+            title={`${intl.formatMessage({ id: 'pages.instances.addCapability', defaultMessage: 'Add' })} - ${capTypeLabel[addingType]}`}
+            open
+            onCancel={() => setAddingType(null)}
+            footer={null}
+            width={800}
+          >
+            <CapabilityPicker
+              fetchFn={fetchMap[addingType]}
+              boundIds={selectedCaps(addingType).boundIds}
+              addedIds={selectedCaps(addingType).ids}
+              onSelect={(item) =>
+                setAddCaps((prev) => [
+                  ...prev,
+                  { id: item.id, name: item.name, capabilityType: addingType },
+                ])
+              }
+              onDeselect={(item) =>
+                setAddCaps((prev) =>
+                  prev.filter(
+                    (c) =>
+                      !(c.capabilityType === addingType && c.id === item.id),
+                  ),
+                )
+              }
+            />
+          </Modal>
+        )}
       {addingType === 'builtin' &&
         (() => {
           const already = new Set(
@@ -619,7 +621,8 @@ export default function CapabilityEditDrawer({
                       (c) =>
                         c.capabilityType === 'local_tool' &&
                         (c.capabilityKey === tool.name ||
-                          (c.capabilityId != null && c.capabilityId === tool.id)),
+                          (c.capabilityId != null &&
+                            c.capabilityId === tool.id)),
                     );
                     const isAdded = addCaps.some(
                       (c) =>

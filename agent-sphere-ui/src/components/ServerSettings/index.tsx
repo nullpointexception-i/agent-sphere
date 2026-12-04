@@ -48,7 +48,7 @@ function t(
 
 /**
  * In-app backend switcher. Each server keeps its own login session and desktop
- * runtime binding, so switching does not force a re-login on the other side.
+ * connection binding, so switching does not force a re-login on the other side.
  */
 export function ServerSettingsModal({
   open,
@@ -93,8 +93,9 @@ export function ServerSettingsModal({
     settings?.recentServers ?? [],
   );
   const preset = presetIdOf(safeOrigin(serverUrl));
-  const boundRuntimeId =
-    settings?.environments?.[currentOrigin]?.runtimeId ?? settings?.runtimeId;
+  const boundConnectionId =
+    settings?.environments?.[currentOrigin]?.connectionId ??
+    settings?.connectionId;
 
   const test = async () => {
     let origin: string;
@@ -145,7 +146,7 @@ export function ServerSettingsModal({
       content: t(
         intl,
         'confirmContent',
-        'The saved login session and local runtime binding for that environment will be restored. You only need to sign in if it has never been used.',
+        'The saved login session and device connection binding for that environment will be restored. You only need to sign in if it has never been used.',
       ),
       okText: t(intl, 'save', 'Save & switch'),
       cancelText: t(intl, 'cancel', 'Cancel'),
@@ -188,7 +189,7 @@ export function ServerSettingsModal({
         {t(
           intl,
           'description',
-          'Choose which backend this desktop client connects to. Online and local environments keep separate login sessions and runtime bindings.',
+          'Choose which backend this desktop client connects to. Online and local environments keep separate login sessions and connection bindings.',
         )}
       </Typography.Paragraph>
 
@@ -209,9 +210,11 @@ export function ServerSettingsModal({
           </Tag>
           <Typography.Text code>{currentOrigin || '-'}</Typography.Text>
           <Typography.Text type="secondary">
-            {typeof boundRuntimeId === 'number'
-              ? t(intl, 'runtimeBound', 'Runtime #{id}', { id: boundRuntimeId })
-              : t(intl, 'runtimeUnbound', 'No local runtime')}
+            {typeof boundConnectionId === 'number'
+              ? t(intl, 'runtimeBound', 'Runtime #{id}', {
+                  id: boundConnectionId,
+                })
+              : t(intl, 'runtimeUnbound', 'No device connection')}
           </Typography.Text>
         </div>
       </div>

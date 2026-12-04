@@ -179,7 +179,7 @@ export default function AdminDictionaries() {
           <Select
             value={typeFilter}
             style={{ width: 160 }}
-            onChange={(value) => {
+            onChange={(value: string) => {
               setTypeFilter(value);
               load(keyword, value);
             }}

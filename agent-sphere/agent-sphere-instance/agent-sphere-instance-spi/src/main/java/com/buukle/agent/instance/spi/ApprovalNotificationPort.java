@@ -12,8 +12,8 @@ public interface ApprovalNotificationPort {
      * Notify the owning device that an approval reached a final status.
      *
      * @param approvalId approval identifier
-     * @param deviceId   local runtime id that owns the approval
+     * @param connectionId   device connection id that owns the approval
      * @param status     final status (APPROVED / DENIED / CANCELLED / EXPIRED)
      */
-    void notifyDecided(String approvalId, Long deviceId, String status);
+    void notifyDecided(String approvalId, Long connectionId, String status);
 }

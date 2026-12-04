@@ -202,7 +202,7 @@ export default function AdminAuditLogs() {
           })}
           style={{ width: 160 }}
           value={actionFilter}
-          onChange={(val) => setActionFilter(val)}
+          onChange={(val: string) => setActionFilter(val)}
           options={ACTION_OPTIONS.map((a) => ({
             label: actionLabel(a),
             value: a,

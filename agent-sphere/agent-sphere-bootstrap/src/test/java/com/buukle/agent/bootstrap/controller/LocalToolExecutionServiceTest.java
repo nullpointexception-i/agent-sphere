@@ -1,18 +1,18 @@
 package com.buukle.agent.bootstrap.controller;
 
-import com.buukle.agent.common.localtool.LocalToolCallbackDTO;
-import com.buukle.agent.common.localtool.LocalToolConstants;
-import com.buukle.agent.common.localtool.LocalToolExecutionRequest;
-import com.buukle.agent.common.localtool.LocalToolPendingStore;
-import com.buukle.agent.common.localtool.LocalToolVO;
-import com.buukle.agent.superagent.domain.AgentLocalRuntime;
-import com.buukle.agent.superagent.domain.AgentLocalToolRun;
-import com.buukle.agent.superagent.dtvo.enums.LocalRuntimeStatus;
-import com.buukle.agent.superagent.repository.AgentLocalRuntimeMapper;
-import com.buukle.agent.superagent.service.LocalRuntimeStreamService;
-import com.buukle.agent.superagent.service.LocalToolRunService;
-import com.buukle.agent.superagent.service.event.LocalRuntimeStreamEvent;
-import com.buukle.agent.superagent.service.impl.LocalToolExecutionServiceImpl;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolCallbackDTO;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolConstants;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolExecutionRequest;
+import com.buukle.agent.device.service.support.LocalToolPendingStore;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
+import com.buukle.agent.device.domain.AgentDeviceConnection;
+import com.buukle.agent.device.domain.AgentDeviceToolRun;
+import com.buukle.agent.device.dtvo.enums.DeviceConnectionStatus;
+import com.buukle.agent.device.repository.AgentDeviceConnectionMapper;
+import com.buukle.agent.device.service.DeviceConnectionStreamService;
+import com.buukle.agent.device.service.DeviceToolRunService;
+import com.buukle.agent.device.service.event.DeviceConnectionStreamEvent;
+import com.buukle.agent.device.service.impl.DeviceToolExecutionServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -28,26 +28,26 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class LocalToolExecutionServiceTest {
+class DeviceToolExecutionServiceTest {
 
     @Mock
-    private com.buukle.agent.common.localtool.LocalToolCatalogSpi catalogSpi;
+    private com.buukle.agent.capability.builtin.tool.device.spi.LocalToolCatalogSpi catalogSpi;
     @Mock
-    private LocalToolRunService runService;
+    private DeviceToolRunService runService;
     @Mock
-    private AgentLocalRuntimeMapper runtimeMapper;
+    private AgentDeviceConnectionMapper runtimeMapper;
     @Mock
-    private LocalRuntimeStreamService streamService;
+    private DeviceConnectionStreamService streamService;
 
     @Test
     void executeRoutesToDesktopAndReturnsCallbackResult() {
         when(catalogSpi.getTool(7L)).thenReturn(tool());
         when(runtimeMapper.selectById(82L)).thenReturn(runtime(LocalDateTime.now()));
-        AgentLocalToolRun run = new AgentLocalToolRun();
+        AgentDeviceToolRun run = new AgentDeviceToolRun();
         run.setId(42L);
-        when(runService.create(any(), any(), any(), any(), any(), any())).thenReturn(run);
+        when(runService.create(any(), any(), any(), any(), any(), any(), any())).thenReturn(run);
         doAnswer(invocation -> {
-            LocalRuntimeStreamEvent event = invocation.getArgument(1);
+            DeviceConnectionStreamEvent event = invocation.getArgument(1);
             LocalToolCallDTOHolder holder = new LocalToolCallDTOHolder(event);
             LocalToolCallbackDTO callback = new LocalToolCallbackDTO();
             callback.setCommandId(holder.commandId);
@@ -75,8 +75,8 @@ class LocalToolExecutionServiceTest {
         verify(streamService, never()).publish(any(), any());
     }
 
-    private LocalToolExecutionServiceImpl service() {
-        return new LocalToolExecutionServiceImpl(catalogSpi, runService, runtimeMapper, streamService);
+    private DeviceToolExecutionServiceImpl service() {
+        return new DeviceToolExecutionServiceImpl(catalogSpi, runService, runtimeMapper, streamService);
     }
 
     private static LocalToolExecutionRequest request() {
@@ -85,7 +85,7 @@ class LocalToolExecutionServiceTest {
                 .runId(2L)
                 .callId("call-1")
                 .toolId(7L)
-                .runtimeId(82L)
+                .connectionId(82L)
                 .toolName("shell")
                 .argumentsJson("{\"argv\":[\"python\",\"-V\"]}")
                 .runMode("DEFAULT")
@@ -95,7 +95,7 @@ class LocalToolExecutionServiceTest {
     private static LocalToolVO tool() {
         LocalToolVO tool = new LocalToolVO();
         tool.setId(7L);
-        tool.setRuntimeId(82L);
+        tool.setConnectionId(82L);
         tool.setName("shell");
         tool.setVersion("1.0.0");
         tool.setRisk(LocalToolConstants.RISK_CRITICAL);
@@ -104,10 +104,10 @@ class LocalToolExecutionServiceTest {
         return tool;
     }
 
-    private static AgentLocalRuntime runtime(LocalDateTime lastSeen) {
-        AgentLocalRuntime runtime = new AgentLocalRuntime();
+    private static AgentDeviceConnection runtime(LocalDateTime lastSeen) {
+        AgentDeviceConnection runtime = new AgentDeviceConnection();
         runtime.setId(82L);
-        runtime.setStatus(LocalRuntimeStatus.ACTIVE);
+        runtime.setStatus(DeviceConnectionStatus.ACTIVE);
         runtime.setLastSeenAt(lastSeen);
         return runtime;
     }
@@ -116,8 +116,8 @@ class LocalToolExecutionServiceTest {
     private static final class LocalToolCallDTOHolder {
         private final String commandId;
 
-        private LocalToolCallDTOHolder(LocalRuntimeStreamEvent event) {
-            this.commandId = ((com.buukle.agent.common.localtool.LocalToolCallDTO) event.getPayload())
+        private LocalToolCallDTOHolder(DeviceConnectionStreamEvent event) {
+            this.commandId = ((com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolCallDTO) event.getPayload())
                     .getCommandId();
         }
     }

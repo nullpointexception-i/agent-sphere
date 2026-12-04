@@ -25,7 +25,7 @@ public class AgentSession {
     /** Session-level agent_thread. */
     private Long threadId;
     /** Desktop device used for local tools in this session; null falls back to the run creator's device. */
-    private Long desktopDeviceId;
+    private Long deviceConnectionId;
     /** Parent Router session for a soft-forked Router run; null for canonical sessions. */
     private Long parentSessionId;
     private String forkKind;

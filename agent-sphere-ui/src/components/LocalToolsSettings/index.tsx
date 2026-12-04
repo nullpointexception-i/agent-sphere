@@ -121,7 +121,7 @@ export function LocalToolsSettingsModal({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [secrets, setSecrets] = useState<DesktopLocalToolSecrets | null>(null);
-  const [runtimeId, setRuntimeId] = useState<number | undefined>();
+  const [connectionId, setConnectionId] = useState<number | undefined>();
   const [keyValue, setKeyValue] = useState('');
   const [savingKey, setSavingKey] = useState(false);
   const shellEnabled = Form.useWatch('shellEnabled', form);
@@ -160,8 +160,9 @@ export function LocalToolsSettingsModal({
       .then(([next, secretStatus]) => {
         if (!active) return;
         setSecrets(secretStatus);
-        setRuntimeId(
-          next.environments?.[next.serverUrl]?.runtimeId ?? next.runtimeId,
+        setConnectionId(
+          next.environments?.[next.serverUrl]?.connectionId ??
+            next.connectionId,
         );
         form.setFieldsValue(toFormValues(next));
       })
@@ -582,7 +583,7 @@ export function LocalToolsSettingsModal({
         <Divider titlePlacement="left">
           {t(intl, 'runs.title', 'Recent runs')}
         </Divider>
-        <LocalToolRunsTable runtimeId={runtimeId} />
+        <LocalToolRunsTable connectionId={connectionId} />
       </Spin>
     </Modal>
   );

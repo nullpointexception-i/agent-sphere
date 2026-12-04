@@ -4,9 +4,10 @@ import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
 import com.buukle.agent.capability.builtin.spi.CapabilityBuiltinSpi;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
-import com.buukle.agent.common.localtool.LocalToolConstants;
-import com.buukle.agent.common.localtool.LocalToolExecutionRequest;
-import com.buukle.agent.common.localtool.LocalToolExecutionSpi;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolConstants;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolExecuteContext;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolExecuteResult;
+import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolCapabilitySpi;
 import com.buukle.agent.instance.dtvo.dto.TodowriteResultDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionTodoVO;
 import com.buukle.agent.instance.spi.ClarificationSpi;
@@ -76,7 +77,7 @@ public class ToolExecutor {
 
     /** Optional: desktop local tools are only present when a runtime is configured. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private LocalToolExecutionSpi localToolExecutionSpi;
+    private LocalToolCapabilitySpi localToolCapability;
 
     /** Main-loop tool entry point: executes with the root context (the main agent has no parent restriction). */
     public String execute(TurnToolCall tc, Long sessionId, Long runId, List<RuntimeTool> tools) {
@@ -145,27 +146,24 @@ public class ToolExecutor {
                 return mcpSpis.get(0).executeTool(serverUrl, nativeToolName, args,
                         taskMcpCredential, callerIdentity(ctx));
             }
-            if (CAPABILITY_TYPE_LOCAL_TOOL.equals(type) && localToolExecutionSpi != null) {
+            if (CAPABILITY_TYPE_LOCAL_TOOL.equals(type) && localToolCapability != null) {
                 Long preferredDeviceId = ctx == null || ctx.getKernelContext() == null
                         || ctx.getKernelContext().getSession() == null
-                        ? null : ctx.getKernelContext().getSession().getDesktopDeviceId();
+                        ? null : ctx.getKernelContext().getSession().getDeviceConnectionId();
                 String toolKey = binding == null ? null
                         : (String) binding.get(LocalToolConstants.BINDING_TOOL_KEY);
                 if (toolKey == null && binding != null) {
                     toolKey = (String) binding.get(LocalToolConstants.BINDING_TOOL_NAME);
                 }
-                return localToolExecutionSpi.execute(LocalToolExecutionRequest.builder()
-                        .sessionId(sessionId)
-                        .runId(runId)
-                        .callId(tc.id())
-                        .toolId(tool.getCapabilityId())
-                        .runtimeId(preferredDeviceId)
-                        .toolKey(toolKey)
-                        .toolName(toolKey)
-                        .username(callerIdentity(ctx).username())
-                        .argumentsJson(args)
-                        .runMode(runMode)
-                        .build());
+                LocalToolExecuteContext localCtx = new LocalToolExecuteContext();
+                localCtx.setSessionId(sessionId);
+                localCtx.setRunId(runId);
+                localCtx.setCallId(tc.id());
+                localCtx.setToolKey(toolKey);
+                localCtx.setConnectionId(preferredDeviceId);
+                localCtx.setArgumentsJson(args);
+                LocalToolExecuteResult localResult = localToolCapability.executeLocal(localCtx);
+                return localResult == null ? null : localResult.getText();
             }
             if (CAPABILITY_TYPE_BUILTIN.equals(type) && ChatClarification.CLARIFICATION_TOOL_NAME.equals(tc.name())) {
                 try {

@@ -9,7 +9,7 @@ import com.buukle.agent.common.annotation.RequirePermission;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.util.BaseController;
 import com.buukle.agent.superagent.dtvo.dto.CreateSuperAgentDTO;
-import com.buukle.agent.superagent.dtvo.dto.UpdateSuperAgentLocalRuntimeDTO;
+import com.buukle.agent.superagent.dtvo.dto.UpdateSuperAgentDeviceConnectionDTO;
 import com.buukle.agent.superagent.dtvo.dto.UpdateSuperAgentModelRouteDTO;
 import com.buukle.agent.superagent.dtvo.dto.UpdateVisibilityDTO;
 import com.buukle.agent.superagent.service.SuperAgentService;
@@ -86,10 +86,10 @@ public class SuperAgentController extends BaseController {
 
     @AuditLog(action = "UPDATE_LOCAL_RUNTIME", resourceType = "SuperAgent", resourceId = "#id")
     @RequirePermission(PermissionCodes.SUPER_AGENT_UPDATE)
-    @PatchMapping("/{id}/local-runtime")
-    public ResponseEntity<?> updateLocalRuntime(@PathVariable Long id,
-                                                @Valid @RequestBody UpdateSuperAgentLocalRuntimeDTO dto) {
-        return ok(superAgentService.updateLocalRuntime(id, dto.getLocalRuntimeId()));
+    @PatchMapping("/{id}/device-connection")
+    public ResponseEntity<?> updateDeviceConnection(@PathVariable Long id,
+                                                @Valid @RequestBody UpdateSuperAgentDeviceConnectionDTO dto) {
+        return ok(superAgentService.updateDeviceConnection(id, dto.getDeviceConnectionId()));
     }
 
     @AuditLog(action = "DELETE", resourceType = "SuperAgent", resourceId = "#id")

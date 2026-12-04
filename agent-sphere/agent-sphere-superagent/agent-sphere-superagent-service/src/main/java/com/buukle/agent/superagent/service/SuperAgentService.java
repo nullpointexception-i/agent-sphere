@@ -25,7 +25,7 @@ public interface SuperAgentService {
     SuperAgentVO updateModelRoute(Long id, Long modelRouteId);
 
     /** Rebind a LOCAL avatar to another desktop runtime owned by the caller. */
-    SuperAgentVO updateLocalRuntime(Long id, Long localRuntimeId);
+    SuperAgentVO updateDeviceConnection(Long id, Long deviceConnectionId);
 
     void delete(Long id);
 

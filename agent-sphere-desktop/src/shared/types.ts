@@ -13,7 +13,7 @@ export interface DesktopSettings {
   /** Stable per-install key; the backend allows one runtime per device key. */
   deviceKey: string;
   /** Legacy single-runtime id; new builds keep one binding per server origin. */
-  runtimeId?: number;
+  connectionId?: number;
   /** Runtime id per normalized server origin, so local and online keep their own binding. */
   environments?: Record<string, DesktopEnvironment>;
   /** Recently used server origins, newest first. */
@@ -69,7 +69,7 @@ export interface LocalToolSecretsStatus {
 }
 
 export interface DesktopEnvironment {
-  runtimeId?: number;
+  connectionId?: number;
 }
 
 export interface AgentProfile {
@@ -189,7 +189,7 @@ export interface DesktopInfo {
   platform: string;
   arch: string;
   serverUrl: string;
-  runtimeId?: number;
+  connectionId?: number;
   configured: boolean;
 }
 
@@ -205,7 +205,7 @@ export interface BootstrapConfig {
 export interface RuntimeConfigureInput {
   serverUrl: string;
   deviceToken: string;
-  runtimeId: number;
+  connectionId: number;
   runtimeName?: string;
 }
 

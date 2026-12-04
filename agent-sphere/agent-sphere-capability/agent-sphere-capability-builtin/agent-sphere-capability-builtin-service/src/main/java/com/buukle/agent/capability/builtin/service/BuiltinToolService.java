@@ -27,7 +27,7 @@ public class BuiltinToolService implements CapabilityBuiltinSpi {
 
     @Override
     public List<BuiltinToolVO> listBuiltinTools() {
-        return tools.stream().map(t -> {
+        return tools.stream().filter(t -> !t.local()).map(t -> {
             ToolInfoVO info = t.getInfo();
             BuiltinToolVO vo = new BuiltinToolVO();
             vo.setId((long) t.getToolType().getId());
@@ -46,6 +46,7 @@ public class BuiltinToolService implements CapabilityBuiltinSpi {
     @Override
     public List<BuiltinToolVO> listAutoIncludeBuiltinTools() {
         return tools.stream()
+                .filter(t -> !t.local())
                 .filter(t -> !t.needConfig())
                 .map(t -> {
                     ToolInfoVO info = t.getInfo();

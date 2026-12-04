@@ -10,6 +10,6 @@ public record AvatarInfo(
         Long routerInstanceId,
         Long workerInstanceId,
         String agentType,
-        Long localRuntimeId
+        Long deviceConnectionId
 ) {
 }

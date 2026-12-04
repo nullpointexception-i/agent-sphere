@@ -327,6 +327,41 @@ public interface SessionCleanupMapper {
             """)
     int deleteSessionByIds(@Param("sessionIds") Collection<Long> sessionIds);
 
+    // ==================== Device-local session data ====================
+
+    @Delete("""
+            <script>
+            DELETE FROM agent_device_task_delivery WHERE task_id IN
+            (SELECT id FROM agent_device_task WHERE session_id IN
+              <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>)
+            </script>
+            """)
+    int deleteDeviceTaskDeliveryBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
+    @Delete("""
+            <script>
+            DELETE FROM agent_device_tool_run WHERE session_id IN
+            <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
+            </script>
+            """)
+    int deleteDeviceToolRunBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
+    @Delete("""
+            <script>
+            DELETE FROM agent_device_task WHERE session_id IN
+            <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
+            </script>
+            """)
+    int deleteDeviceTaskBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
+    @Delete("""
+            <script>
+            DELETE FROM agent_device_session WHERE session_id IN
+            <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
+            </script>
+            """)
+    int deleteDeviceSessionBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
     // ==================== Standalone/orphan cleanup (not tied to a session, cleaned by time) ====================
 
     /**

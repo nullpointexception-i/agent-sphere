@@ -12,14 +12,15 @@ import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
 import com.buukle.agent.model.spi.RouteSpi;
-import com.buukle.agent.superagent.domain.AgentLocalRuntime;
+import com.buukle.agent.device.spi.DeviceConnectionRef;
+import com.buukle.agent.device.spi.DeviceRuntimePort;
 import com.buukle.agent.superagent.domain.AgentSuperAgent;
 import com.buukle.agent.superagent.dtvo.dto.CreateSuperAgentDTO;
 import com.buukle.agent.superagent.dtvo.enums.AgentType;
-import com.buukle.agent.superagent.dtvo.enums.LocalRuntimeStatus;
+import com.buukle.agent.device.dtvo.enums.DeviceConnectionStatus;
 import com.buukle.agent.superagent.dtvo.enums.SuperAgentStatus;
 import com.buukle.agent.superagent.dtvo.vo.SuperAgentVO;
-import com.buukle.agent.superagent.repository.AgentLocalRuntimeMapper;
+
 import com.buukle.agent.superagent.repository.AgentSuperAgentMapper;
 import com.buukle.agent.superagent.service.impl.SuperAgentServiceImpl;
 import org.junit.jupiter.api.AfterEach;
@@ -56,14 +57,14 @@ class SuperAgentServiceImplTest {
     @Mock
     SystemDicSpi systemDicSpi;
     @Mock
-    AgentLocalRuntimeMapper localRuntimeMapper;
+    DeviceRuntimePort deviceRuntimePort;
 
     SuperAgentServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new SuperAgentServiceImpl(superAgentMapper, instanceSpi,
-                agentRouterPromptService, routeSpi, systemDicSpi, localRuntimeMapper);
+                agentRouterPromptService, routeSpi, systemDicSpi, deviceRuntimePort);
         ReflectionTestUtils.setField(service, "routerMaxLoopCount", 64);
         ReflectionTestUtils.setField(service, "workerDefaultLoopLimit", 128);
         AuthContext.setUserId(1L);
@@ -243,50 +244,44 @@ class SuperAgentServiceImplTest {
     }
 
     @Test
-    void updateLocalRuntime_rebindsOwnedRuntime() {
+    void updateDeviceConnection_rebindsOwnedRuntime() {
         AgentSuperAgent agent = new AgentSuperAgent();
         agent.setId(7L);
         agent.setOwnerUserId(1L);
         agent.setAgentType(AgentType.LOCAL);
         when(superAgentMapper.selectById(7L)).thenReturn(agent);
-        AgentLocalRuntime runtime = new AgentLocalRuntime();
-        runtime.setId(3L);
-        runtime.setOwnerUserId(1L);
-        runtime.setStatus(LocalRuntimeStatus.ACTIVE);
-        when(localRuntimeMapper.selectById(3L)).thenReturn(runtime);
+        DeviceConnectionRef runtime = new DeviceConnectionRef(3L, 9L, 1L, "OPENCODE", DeviceConnectionStatus.ACTIVE);
+        when(deviceRuntimePort.findById(3L)).thenReturn(java.util.Optional.of(runtime));
         when(superAgentMapper.selectCount(any())).thenReturn(0L);
 
-        service.updateLocalRuntime(7L, 3L);
+        service.updateDeviceConnection(7L, 3L);
 
-        assertEquals(3L, agent.getLocalRuntimeId());
+        assertEquals(3L, agent.getDeviceConnectionId());
         verify(superAgentMapper).updateById(agent);
     }
 
     @Test
-    void updateLocalRuntime_rejectsCloudAgent() {
+    void updateDeviceConnection_rejectsCloudAgent() {
         AgentSuperAgent agent = new AgentSuperAgent();
         agent.setId(7L);
         agent.setOwnerUserId(1L);
         agent.setAgentType(AgentType.CLOUD);
         when(superAgentMapper.selectById(7L)).thenReturn(agent);
 
-        assertThrows(BizException.class, () -> service.updateLocalRuntime(7L, 3L));
+        assertThrows(BizException.class, () -> service.updateDeviceConnection(7L, 3L));
     }
 
     @Test
-    void updateLocalRuntime_rejectsForeignRuntime() {
+    void updateDeviceConnection_rejectsForeignRuntime() {
         AgentSuperAgent agent = new AgentSuperAgent();
         agent.setId(7L);
         agent.setOwnerUserId(1L);
         agent.setAgentType(AgentType.LOCAL);
         when(superAgentMapper.selectById(7L)).thenReturn(agent);
-        AgentLocalRuntime runtime = new AgentLocalRuntime();
-        runtime.setId(3L);
-        runtime.setOwnerUserId(2L);
-        runtime.setStatus(LocalRuntimeStatus.ACTIVE);
-        when(localRuntimeMapper.selectById(3L)).thenReturn(runtime);
+        DeviceConnectionRef runtime = new DeviceConnectionRef(3L, 9L, 2L, "OPENCODE", DeviceConnectionStatus.ACTIVE);
+        when(deviceRuntimePort.findById(3L)).thenReturn(java.util.Optional.of(runtime));
 
-        assertThrows(BizException.class, () -> service.updateLocalRuntime(7L, 3L));
+        assertThrows(BizException.class, () -> service.updateDeviceConnection(7L, 3L));
     }
 
     @Test
@@ -304,37 +299,31 @@ class SuperAgentServiceImplTest {
     void createLocal_rejectsRuntimeBoundToAnotherAvatar() {
         when(systemDicSpi.findActive(SystemDicConstants.TYPE_POSITION, "FINANCE"))
                 .thenReturn(new SystemDicEntry("FINANCE", "财务专家", "Finance Specialist"));
-        AgentLocalRuntime runtime = new AgentLocalRuntime();
-        runtime.setId(3L);
-        runtime.setOwnerUserId(1L);
-        runtime.setStatus(LocalRuntimeStatus.ACTIVE);
-        when(localRuntimeMapper.selectById(3L)).thenReturn(runtime);
+        DeviceConnectionRef runtime = new DeviceConnectionRef(3L, 9L, 1L, "OPENCODE", DeviceConnectionStatus.ACTIVE);
+        when(deviceRuntimePort.findById(3L)).thenReturn(java.util.Optional.of(runtime));
         when(superAgentMapper.selectCount(any())).thenReturn(1L);
 
         CreateSuperAgentDTO dto = new CreateSuperAgentDTO();
         dto.setName("Local");
         dto.setPositionCode("FINANCE");
         dto.setAgentType("LOCAL");
-        dto.setLocalRuntimeId(3L);
+        dto.setDeviceConnectionId(3L);
 
         assertThrows(BizException.class, () -> service.create(dto));
     }
 
     @Test
-    void updateLocalRuntime_rejectsRuntimeBoundToAnotherAvatar() {
+    void updateDeviceConnection_rejectsRuntimeBoundToAnotherAvatar() {
         AgentSuperAgent agent = new AgentSuperAgent();
         agent.setId(7L);
         agent.setOwnerUserId(1L);
         agent.setAgentType(AgentType.LOCAL);
         when(superAgentMapper.selectById(7L)).thenReturn(agent);
-        AgentLocalRuntime runtime = new AgentLocalRuntime();
-        runtime.setId(3L);
-        runtime.setOwnerUserId(1L);
-        runtime.setStatus(LocalRuntimeStatus.ACTIVE);
-        when(localRuntimeMapper.selectById(3L)).thenReturn(runtime);
+        DeviceConnectionRef runtime = new DeviceConnectionRef(3L, 9L, 1L, "OPENCODE", DeviceConnectionStatus.ACTIVE);
+        when(deviceRuntimePort.findById(3L)).thenReturn(java.util.Optional.of(runtime));
         when(superAgentMapper.selectCount(any())).thenReturn(1L);
 
-        assertThrows(BizException.class, () -> service.updateLocalRuntime(7L, 3L));
+        assertThrows(BizException.class, () -> service.updateDeviceConnection(7L, 3L));
     }
 
     private static InstanceVO instance(Long id) {

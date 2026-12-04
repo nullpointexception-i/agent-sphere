@@ -22,7 +22,7 @@ public class AgentSuperAgent {
     private String agentKey;
     /** CLOUD (server instances) or LOCAL (desktop runtime). */
     private String agentType;
-    private Long localRuntimeId;
+    private Long deviceConnectionId;
     private String name;
     private String description;
     /** Exposed to same-tenant members when they create a group chat. */

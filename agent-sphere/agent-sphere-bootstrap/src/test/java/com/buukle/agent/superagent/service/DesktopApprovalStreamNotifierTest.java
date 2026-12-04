@@ -1,8 +1,9 @@
 package com.buukle.agent.superagent.service;
 
-import com.buukle.agent.superagent.service.event.ApprovalDecidedPayload;
-import com.buukle.agent.superagent.service.event.LocalRuntimeStreamEvent;
-import com.buukle.agent.superagent.service.impl.DesktopApprovalStreamNotifier;
+import com.buukle.agent.device.service.DeviceConnectionStreamService;
+import com.buukle.agent.device.service.event.ApprovalDecidedPayload;
+import com.buukle.agent.device.service.event.DeviceConnectionStreamEvent;
+import com.buukle.agent.device.service.impl.DesktopApprovalStreamNotifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -18,7 +19,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class DesktopApprovalStreamNotifierTest {
 
     @Mock
-    private LocalRuntimeStreamService streamService;
+    private DeviceConnectionStreamService streamService;
 
     @Test
     void pushesDecisionToOwningDevice() {
@@ -26,10 +27,10 @@ class DesktopApprovalStreamNotifierTest {
 
         notifier.notifyDecided("dev-1", 42L, "APPROVED");
 
-        ArgumentCaptor<LocalRuntimeStreamEvent> captor =
-                ArgumentCaptor.forClass(LocalRuntimeStreamEvent.class);
+        ArgumentCaptor<DeviceConnectionStreamEvent> captor =
+                ArgumentCaptor.forClass(DeviceConnectionStreamEvent.class);
         verify(streamService).publish(eq(42L), captor.capture());
-        LocalRuntimeStreamEvent event = captor.getValue();
+        DeviceConnectionStreamEvent event = captor.getValue();
         assertEquals("approval_decided", event.getType());
         assertEquals("APPROVED", event.getStatus());
         assertEquals("dev-1",

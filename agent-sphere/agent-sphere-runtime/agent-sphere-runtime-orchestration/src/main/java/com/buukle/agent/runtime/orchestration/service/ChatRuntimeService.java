@@ -95,8 +95,8 @@ public class ChatRuntimeService {
         assertMessageOrAttachment(dto);
         assertWritable(sessionId);
         sessionSpi.assertSurfaceAllowed(sessionId);
-        if (dto.getDesktopDeviceId() != null) {
-            sessionSpi.updateDesktopDevice(sessionId, dto.getDesktopDeviceId());
+        if (dto.getDeviceConnectionId() != null) {
+            sessionSpi.updateDeviceConnection(sessionId, dto.getDeviceConnectionId());
         }
 
         RunVO active = runSpi.findActiveRun(sessionId);

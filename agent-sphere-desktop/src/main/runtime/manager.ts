@@ -154,8 +154,8 @@ export class RuntimeManager {
     if (!this.started) return;
     this.setStatus('CONNECTING', 'Connecting to AgentSphere');
     try {
-      const info = await this.deps.api.getRuntime();
-      logger.info(`local runtime online: ${info.name} (${info.id})`);
+      const info = await this.deps.api.getDeviceConnection();
+      logger.info(`device connection online: ${info.name} (${info.id})`);
       this.heartbeatFailures = 0;
       this.setStatus('ONLINE');
       this.startHeartbeat();

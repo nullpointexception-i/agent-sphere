@@ -122,7 +122,7 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({
             icon: <DesktopOutlined />,
             label: intl.formatMessage({
               id: 'desktop.status.title',
-              defaultMessage: 'Local runtime',
+              defaultMessage: 'Device connection',
             }),
           },
         ]

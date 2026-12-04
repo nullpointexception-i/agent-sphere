@@ -5,6 +5,7 @@ import com.buukle.agent.common.constant.ToolApprovalScope;
 import com.buukle.agent.common.constant.ToolSecurityLevel;
 
 public enum BuiltinToolEnum {
+    LOCAL(0, ToolAccessMode.WRITE, ToolSecurityLevel.L1, ToolApprovalScope.SESSION, true),
     WEB_SEARCH(2, ToolAccessMode.READ, ToolSecurityLevel.L1, ToolApprovalScope.SESSION, false),
     TODOWRITE(3, ToolAccessMode.WRITE, ToolSecurityLevel.L1, ToolApprovalScope.SESSION, false),
     WEB_READ(4, ToolAccessMode.READ, ToolSecurityLevel.L1, ToolApprovalScope.SESSION, false),

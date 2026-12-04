@@ -161,10 +161,10 @@ export class SettingsStore {
     let settingsChanged = false;
     let secretsChanged = false;
 
-    if (this.settings.runtimeId && !this.settings.environments?.[origin]?.runtimeId) {
+    if (this.settings.connectionId && !this.settings.environments?.[origin]?.connectionId) {
       this.settings.environments = {
         ...(this.settings.environments ?? {}),
-        [origin]: { runtimeId: this.settings.runtimeId },
+        [origin]: { connectionId: this.settings.connectionId },
       };
       settingsChanged = true;
     }
@@ -210,10 +210,10 @@ export class SettingsStore {
     }
   }
 
-  getRuntimeId(origin: string = this.activeOrigin()): number | undefined {
-    const scoped = this.settings.environments?.[origin]?.runtimeId;
+  getConnectionId(origin: string = this.activeOrigin()): number | undefined {
+    const scoped = this.settings.environments?.[origin]?.connectionId;
     if (scoped !== undefined) return scoped;
-    return origin === this.activeOrigin() ? this.settings.runtimeId : undefined;
+    return origin === this.activeOrigin() ? this.settings.connectionId : undefined;
   }
 
   getDeviceToken(origin: string = this.activeOrigin()): string | undefined {
@@ -229,7 +229,7 @@ export class SettingsStore {
 
   isConfigured(): boolean {
     return Boolean(
-      this.settings.serverUrl && this.getDeviceToken() && this.getRuntimeId(),
+      this.settings.serverUrl && this.getDeviceToken() && this.getConnectionId(),
     );
   }
 
@@ -255,7 +255,7 @@ export class SettingsStore {
         ? normalizeServerUrl(patch.webOrigin)
         : origin;
       next.recentServers = pushRecentServer(origin, next.recentServers);
-      next.runtimeId = next.environments?.[origin]?.runtimeId;
+      next.connectionId = next.environments?.[origin]?.connectionId;
     } else if (patch.webOrigin) {
       next.webOrigin = normalizeServerUrl(patch.webOrigin);
     }
@@ -270,17 +270,17 @@ export class SettingsStore {
    * switching servers does not clobber the other one.
    */
   async setRuntimeBinding(
-    runtimeId: number,
+    connectionId: number,
     deviceToken: string,
     origin: string = this.activeOrigin(),
   ): Promise<void> {
     const environments: Record<string, DesktopEnvironment> = {
       ...(this.settings.environments ?? {}),
-      [origin]: { runtimeId },
+      [origin]: { connectionId },
     };
     this.settings = {
       ...this.settings,
-      runtimeId,
+      connectionId,
       environments,
       recentServers: pushRecentServer(origin, this.settings.recentServers),
     };

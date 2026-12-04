@@ -69,7 +69,7 @@ const settingsPatchSchema = z.object({
 const configureSchema = z.object({
   serverUrl: z.string().min(1),
   deviceToken: z.string().min(1),
-  runtimeId: z.number().int().positive(),
+  connectionId: z.number().int().positive(),
   runtimeName: z.string().min(1).optional(),
 });
 
@@ -187,7 +187,7 @@ export function registerIpc(deps: IpcDependencies): void {
       webOrigin: serverUrl,
       ...(input.runtimeName ? { runtimeName: input.runtimeName } : {}),
     });
-    await deps.settings.setRuntimeBinding(input.runtimeId, input.deviceToken, serverUrl);
+    await deps.settings.setRuntimeBinding(input.connectionId, input.deviceToken, serverUrl);
     await deps.runtime.restart();
     return deps.runtime.getStatus();
   });

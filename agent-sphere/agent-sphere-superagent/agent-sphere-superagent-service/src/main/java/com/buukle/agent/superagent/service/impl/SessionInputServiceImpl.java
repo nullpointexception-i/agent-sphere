@@ -418,7 +418,7 @@ public class SessionInputServiceImpl implements SessionInputSpi {
                 // resumed by the local tool result, not by the router resume port.
                 String status = allDenied(decisions)
                         ? ToolApprovalState.DENIED : ToolApprovalState.APPROVED;
-                ToolApprovalVO resolved = toolApprovalSpi.resolveDesktop(inputId, approval.getDeviceId(),
+                ToolApprovalVO resolved = toolApprovalSpi.resolveDesktop(inputId, approval.getConnectionId(),
                         decisions, status, AuthContext.getUsername());
                 if (resolved == null) {
                     throw new BizException(CommonErrorCode.PARAM_INVALID,

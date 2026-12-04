@@ -9,7 +9,7 @@ export interface SuperAgent {
   ownerUserId?: number;
   agentKey?: string;
   agentType?: 'CLOUD' | 'LOCAL';
-  localRuntimeId?: number;
+  deviceConnectionId?: number;
   name: string;
   description?: string;
   publicVisible?: boolean;
@@ -135,7 +135,7 @@ export const superAgentApi = {
     positionCode: string;
     config?: string;
     agentType?: 'CLOUD' | 'LOCAL';
-    localRuntimeId?: number;
+    deviceConnectionId?: number;
   }) =>
     request<SuperAgent>(`${BASE}/super-agents`, {
       method: 'POST',
@@ -183,10 +183,10 @@ export const superAgentApi = {
       method: 'PATCH',
       data: { modelRouteId },
     }),
-  updateLocalRuntime: (id: number, localRuntimeId: number) =>
-    request<SuperAgent>(`${BASE}/super-agents/${id}/local-runtime`, {
+  updateDeviceConnection: (id: number, deviceConnectionId: number) =>
+    request<SuperAgent>(`${BASE}/super-agents/${id}/device-connection`, {
       method: 'PATCH',
-      data: { localRuntimeId },
+      data: { deviceConnectionId },
     }),
   usage: (agentId: number, days = 30) =>
     request<any[]>(`${BASE}/super-agents/${agentId}/usage`, {

@@ -65,7 +65,7 @@ public class AvatarConsultService implements AvatarConsultSpi {
         }
         if (AgentType.LOCAL.equals(avatar.agentType())) {
             return AvatarConsultResult.failed(
-                    "local avatar must be dispatched through the local runtime");
+                    "local avatar must be dispatched through the device connection");
         }
         Long instanceId = avatar.routerInstanceId();
         if (instanceId == null) {

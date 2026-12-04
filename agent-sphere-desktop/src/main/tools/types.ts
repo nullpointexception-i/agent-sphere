@@ -23,7 +23,7 @@ export interface LocalToolCall {
   agentRunId?: number;
   sessionId?: number;
   callId?: string;
-  runtimeId: number;
+  connectionId: number;
   toolName: string;
   argumentsJson: string;
   timeoutSec: number;
