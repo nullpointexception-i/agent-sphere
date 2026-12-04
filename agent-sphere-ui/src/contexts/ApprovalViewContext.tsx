@@ -42,6 +42,8 @@ export function useApprovalViewSync(target: ApprovalTarget | null) {
   const setView = useContext(ApprovalViewContext)?.setView;
   const type = target?.type;
   const id = target?.id;
+  // Depend on the primitive target and the stable setter only: depending on the
+  // context value re-ran this effect after every setView (React error #185).
   useEffect(() => {
     if (!setView || !type || !id) return undefined;
     setView((current) =>
