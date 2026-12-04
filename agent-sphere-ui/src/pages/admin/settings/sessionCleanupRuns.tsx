@@ -59,7 +59,7 @@ export default function SessionCleanupRunsDrawer({ open, onClose }: Props) {
             'Trigger',
           )}
           value={triggerType}
-          onChange={(v) => {
+          onChange={(v: string) => {
             setTriggerType(v);
             reload();
           }}
@@ -88,7 +88,7 @@ export default function SessionCleanupRunsDrawer({ open, onClose }: Props) {
             'Status',
           )}
           value={status}
-          onChange={(v) => {
+          onChange={(v: string) => {
             setStatus(v);
             reload();
           }}

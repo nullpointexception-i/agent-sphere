@@ -5,7 +5,7 @@ export interface DesktopBridgeStatus {
 }
 
 export interface DesktopEnvironmentBinding {
-  runtimeId?: number;
+  connectionId?: number;
 }
 
 export interface DesktopBridgeLocalTools {
@@ -33,7 +33,7 @@ export interface DesktopBridgeSettings {
   serverUrl: string;
   webOrigin: string;
   deviceKey: string;
-  runtimeId?: number;
+  connectionId?: number;
   environments?: Record<string, DesktopEnvironmentBinding>;
   recentServers?: string[];
   runtimeName: string;
@@ -135,13 +135,15 @@ export interface DesktopBridge {
   };
   localTools: {
     openWorkspace(): Promise<string>;
-    listApplications?(): Promise<Array<{
-      id: string;
-      name: string;
-      path: string;
-      executable: string;
-      platform: string;
-    }>>;
+    listApplications?(): Promise<
+      Array<{
+        id: string;
+        name: string;
+        path: string;
+        executable: string;
+        platform: string;
+      }>
+    >;
     secrets(): Promise<DesktopLocalToolSecrets>;
     setMinimaxApiKey(key: string | null): Promise<DesktopLocalToolSecrets>;
   };
@@ -150,7 +152,7 @@ export interface DesktopBridge {
     configure(input: {
       serverUrl: string;
       deviceToken: string;
-      runtimeId: number;
+      connectionId: number;
       runtimeName?: string;
     }): Promise<DesktopBridgeStatus>;
     pause(): Promise<void>;

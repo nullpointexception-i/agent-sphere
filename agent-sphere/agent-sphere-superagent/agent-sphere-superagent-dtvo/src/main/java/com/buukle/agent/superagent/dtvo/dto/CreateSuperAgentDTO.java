@@ -18,7 +18,7 @@ public class CreateSuperAgentDTO implements Serializable {
     @Size(max = 16)
     private String agentType;
     /** Required when agentType=LOCAL. */
-    private Long localRuntimeId;
+    private Long deviceConnectionId;
     /** Role dictionary code (system_dic.type=POSITION); required on creation. */
     @Size(max = 64)
     private String positionCode;

@@ -195,10 +195,10 @@ export function SessionChat(props: SessionChatProps = {}) {
   const [toolStats, setToolStats] = useState<any>(null);
   const [queuedMessages, setQueuedMessages] = useState<any[]>([]);
   const [runMode, setRunMode] = useState<'WRITE' | 'READ_ONLY'>('WRITE');
-  const [desktopDevices, setDesktopDevices] = useState<any[]>([]);
-  const [desktopDeviceId, setDesktopDeviceId] = useState<number | undefined>(
-    undefined,
-  );
+  const [deviceConnections, setDeviceConnections] = useState<any[]>([]);
+  const [deviceConnectionId, setDeviceConnectionId] = useState<
+    number | undefined
+  >(undefined);
   const [toolApprovalBatch, setToolApprovalBatch] =
     useState<ToolApprovalBatch | null>(null);
   const [toolApprovalSubmitting, setToolApprovalSubmitting] = useState(false);
@@ -2095,27 +2095,27 @@ export function SessionChat(props: SessionChatProps = {}) {
   );
 
   useEffect(() => {
-    agentApi.desktopDevices
+    agentApi.deviceConnections
       .list()
-      .then((rows) => setDesktopDevices(Array.isArray(rows) ? rows : []))
-      .catch(() => setDesktopDevices([]));
+      .then((rows) => setDeviceConnections(Array.isArray(rows) ? rows : []))
+      .catch(() => setDeviceConnections([]));
   }, []);
 
   useEffect(() => {
-    setDesktopDeviceId(currentSession?.desktopDeviceId ?? undefined);
+    setDeviceConnectionId(currentSession?.deviceConnectionId ?? undefined);
   }, [currentSession?.id]);
 
   useEffect(() => {
-    if (desktopDeviceId == null && desktopDevices.length === 1) {
-      changeDesktopDevice(desktopDevices[0].id);
+    if (deviceConnectionId == null && deviceConnections.length === 1) {
+      changeDeviceConnection(deviceConnections[0].id);
     }
-  }, [desktopDevices.length]);
+  }, [deviceConnections.length]);
 
-  const changeDesktopDevice = (value?: number) => {
-    setDesktopDeviceId(value);
+  const changeDeviceConnection = (value?: number) => {
+    setDeviceConnectionId(value);
     if (currentSession?.id) {
       agentApi.sessions
-        .updateDesktopDevice(currentSession.id, value ?? null)
+        .updateDeviceConnection(currentSession.id, value ?? null)
         .catch(() => undefined);
     }
   };
@@ -2163,7 +2163,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         attachmentKeys,
         runMode,
         reasoningEffort,
-        desktopDeviceId,
+        deviceConnectionId,
       );
       if (res?.status === STATUS.RUN.QUEUED) {
         setQueuedMessages((prev) => [
@@ -2372,9 +2372,9 @@ export function SessionChat(props: SessionChatProps = {}) {
               inputValue={inputValue}
               onInputValueChange={setInputValue}
               sending={sending}
-              desktopDevices={desktopDevices}
-              desktopDeviceId={desktopDeviceId}
-              onDesktopDeviceChange={changeDesktopDevice}
+              deviceConnections={deviceConnections}
+              deviceConnectionId={deviceConnectionId}
+              onDeviceConnectionChange={changeDeviceConnection}
               onSendMessage={sendMessage}
               onCancelSend={() => {
                 // Cancel any pending clarification first (source tables only: the batch awaiting clarification) and unlock locally right away

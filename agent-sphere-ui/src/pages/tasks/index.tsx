@@ -345,7 +345,7 @@ export default function TaskList() {
             )}
             style={{ width: 130 }}
             value={status}
-            onChange={(v) => setStatus(v)}
+            onChange={(v: string) => setStatus(v)}
             options={Object.keys(STATUS_TAG).map((s) => ({
               value: s,
               label: t(STATUS_TAG[s].labelKey, s),

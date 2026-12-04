@@ -79,7 +79,7 @@ class ToolApprovalServiceImplTest {
         AuthContext.setUserId(7L);
         AgentToolApproval approved = new AgentToolApproval();
         approved.setApprovalId("dev-1");
-        approved.setDeviceId(3L);
+        approved.setConnectionId(3L);
         approved.setStatus(ToolApprovalState.APPROVED);
         approved.setSource(ToolApprovalSource.DESKTOP.name());
         approved.setCreatedBy("alice");

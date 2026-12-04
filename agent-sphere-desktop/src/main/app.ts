@@ -182,7 +182,7 @@ export class AppController {
       platform: process.platform,
       arch: process.arch,
       serverUrl: settings.serverUrl,
-      runtimeId: this.settings.getRuntimeId(),
+      connectionId: this.settings.getConnectionId(),
       configured: this.settings.isConfigured(),
     };
   }

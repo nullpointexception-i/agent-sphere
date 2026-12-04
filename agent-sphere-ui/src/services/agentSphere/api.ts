@@ -203,10 +203,10 @@ export const agentApi = {
         method: 'POST',
         data,
       }),
-    updateDesktopDevice: (id: number, desktopDeviceId: number | null) =>
-      request<any>(`${BASE}/instance/sessions/${id}/desktop-device`, {
+    updateDeviceConnection: (id: number, deviceConnectionId: number | null) =>
+      request<any>(`${BASE}/instance/sessions/${id}/device-connection`, {
         method: 'PUT',
-        data: { desktopDeviceId },
+        data: { deviceConnectionId },
       }),
     get: (id: number) => request<any>(`${BASE}/instance/sessions/${id}`),
     list: (offset = 0, limit = 20, keyword?: string, scope?: string, role?: string) =>
@@ -248,13 +248,13 @@ export const agentApi = {
       attachmentKeys?: string[],
       runMode?: string,
       reasoningEffort?: string,
-      desktopDeviceId?: number,
+      deviceConnectionId?: number,
     ) =>
       request<{ runId: number; status: string; assistantReply?: string; queueId?: string }>(
         `${BASE}/runtime/${id}/chat`,
         {
           method: 'POST',
-          data: { message, modelRouteId, attachmentKeys, runMode, reasoningEffort, desktopDeviceId },
+          data: { message, modelRouteId, attachmentKeys, runMode, reasoningEffort, deviceConnectionId },
         },
       ),
     getTodos: (id: number) =>
@@ -931,21 +931,17 @@ export const agentApi = {
       }),
   },
 
-  localRuntimes: {
-    list: () => request<any[]>(`${BASE}/local-runtimes`),
-  },
-
-  desktopDevices: {
-    list: () => request<any[]>(`${BASE}/desktop/devices`),
+  deviceConnections: {
+    list: () => request<any[]>(`${BASE}/devices`),
   },
 
   localTools: {
-    list: (runtimeId: number) =>
-      request<any[]>(`${BASE}/local-tools`, { params: { runtimeId } }),
-    catalog: () => request<any[]>(`${BASE}/local-tools/catalog`),
-    runs: (params: { sessionId?: number; runtimeId?: number }) =>
-      request<any[]>(`${BASE}/local-tool-runs`, { params }),
+    list: (connectionId: number) =>
+      request<any[]>(`${BASE}/device-tools`, { params: { connectionId } }),
+    catalog: () => request<any[]>(`${BASE}/device-tools/catalog`),
+    runs: (params: { sessionId?: number; connectionId?: number }) =>
+      request<any[]>(`${BASE}/device-tool-runs`, { params }),
     cancelRun: (id: number) =>
-      request<void>(`${BASE}/local-tool-runs/${id}/cancel`, { method: 'POST' }),
+      request<void>(`${BASE}/device-tool-runs/${id}/cancel`, { method: 'POST' }),
   },
 };

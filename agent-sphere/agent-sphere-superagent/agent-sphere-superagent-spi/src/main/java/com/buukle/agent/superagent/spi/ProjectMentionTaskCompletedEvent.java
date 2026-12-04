@@ -1,6 +1,6 @@
 package com.buukle.agent.superagent.spi;
 
-/** Published after a local runtime completed a project mention task. */
+/** Published after a device connection completed a project mention task. */
 public record ProjectMentionTaskCompletedEvent(
         Long tenantId,
         Long taskId,

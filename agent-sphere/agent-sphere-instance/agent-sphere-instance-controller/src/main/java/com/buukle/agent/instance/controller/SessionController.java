@@ -72,11 +72,11 @@ public class SessionController extends BaseController {
         return ok(sessionService.updateRunMode(id, dto.getRunMode()));
     }
 
-    @PutMapping("/{id}/desktop-device")
-    public ResponseEntity<?> updateDesktopDevice(@PathVariable Long id,
+    @PutMapping("/{id}/device-connection")
+    public ResponseEntity<?> updateDeviceConnection(@PathVariable Long id,
                                                  @RequestBody UpdateSessionDeviceDTO dto) {
         sessionAccessGuard.requireWritable(id);
-        return ok(sessionService.updateDesktopDevice(id, dto.getDesktopDeviceId()));
+        return ok(sessionService.updateDeviceConnection(id, dto.getDeviceConnectionId()));
     }
 
     @PutMapping("/{id}/summary")

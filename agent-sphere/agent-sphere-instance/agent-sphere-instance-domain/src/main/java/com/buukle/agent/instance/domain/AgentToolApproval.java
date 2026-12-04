@@ -28,7 +28,7 @@ public class AgentToolApproval {
     private String source;
     /** BACKEND or DESKTOP. */
     private String executor;
-    private Long deviceId;
+    private Long connectionId;
     private String scope;
     private LocalDateTime expiresAt;
     private LocalDateTime decidedAt;

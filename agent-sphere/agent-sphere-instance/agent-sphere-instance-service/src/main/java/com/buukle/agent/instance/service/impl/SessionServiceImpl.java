@@ -133,10 +133,10 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     }
 
     @Override
-    public SessionVO updateDesktopDevice(Long id, Long desktopDeviceId) {
+    public SessionVO updateDeviceConnection(Long id, Long deviceConnectionId) {
         AgentSession session = getById(id);
         if (session == null) throw new BizException(InstanceErrorCode.SESSION_NOT_FOUND);
-        session.setDesktopDeviceId(desktopDeviceId);
+        session.setDeviceConnectionId(deviceConnectionId);
         updateById(session);
         return sessionConverter.toVO(session);
     }

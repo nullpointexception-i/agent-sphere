@@ -285,8 +285,8 @@ export default function UserAccessModal({
             options={options}
             optionFilterProp="label"
             maxTagCount="responsive"
-            onChange={(vals) =>
-              patch(row.tenantId, { roleIds: vals as number[] })
+            onChange={(vals: number[]) =>
+              patch(row.tenantId, { roleIds: vals })
             }
           />
         );

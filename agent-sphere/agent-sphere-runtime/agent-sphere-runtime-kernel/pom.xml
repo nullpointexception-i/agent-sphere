@@ -61,5 +61,9 @@
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-core</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.buukle.agent</groupId>
+            <artifactId>agent-sphere-capability-builtin-tool-device-spi</artifactId>
+        </dependency>
     </dependencies>
 </project>

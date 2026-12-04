@@ -10,7 +10,7 @@ public class SuperAgentVO implements Serializable {
     private Long ownerUserId;
     private String agentKey;
     private String agentType;
-    private Long localRuntimeId;
+    private Long deviceConnectionId;
     private String name;
     private String description;
     private Boolean publicVisible;

@@ -46,8 +46,8 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { LocalToolsSettingsModal } from '@/components/LocalToolsSettings';
 import { ServerSettingsModal } from '@/components/ServerSettings';
-import { API_PATHS } from '@/constants/endpoints';
 import { API_BASE } from '@/constants/api';
+import { API_PATHS } from '@/constants/endpoints';
 import { STATUS } from '@/constants/status';
 import type { ImStreamPayload } from '@/hooks/useReconnectingSse';
 import { agentApi } from '@/services/agentSphere/api';
@@ -110,7 +110,8 @@ export default function WorkspacePage() {
         const settings = await bridge.settings.get();
         const origin = settings.serverUrl;
         const bound =
-          settings.environments?.[origin]?.runtimeId ?? settings.runtimeId;
+          settings.environments?.[origin]?.connectionId ??
+          settings.connectionId;
         if (bound || !active) return;
         const response = await fetch(`${API_BASE}/desktop/devices/register`, {
           method: 'POST',
@@ -132,7 +133,7 @@ export default function WorkspacePage() {
         await bridge.runtime.configure({
           serverUrl: origin,
           deviceToken: device.token,
-          runtimeId: device.id,
+          connectionId: device.id,
           runtimeName: device.name,
         });
       } catch {
@@ -192,12 +193,7 @@ export default function WorkspacePage() {
         <div
           className={`${styles.app} ${desktopShell ? styles.appDesktop : ''}`}
         >
-          <SideRail
-            tab={tab}
-            onChange={setTab}
-            me={me}
-            styles={styles}
-          />
+          <SideRail tab={tab} onChange={setTab} me={me} styles={styles} />
           <div className={styles.main} id="workspace-main">
             {tab === 'chat' ? (
               <ChatTab

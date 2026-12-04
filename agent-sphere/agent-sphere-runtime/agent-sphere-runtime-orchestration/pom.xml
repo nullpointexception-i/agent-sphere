@@ -81,5 +81,9 @@
             <groupId>com.buukle.agent</groupId>
             <artifactId>agent-sphere-project-spi</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.buukle.agent</groupId>
+            <artifactId>agent-sphere-capability-builtin-tool-device-spi</artifactId>
+        </dependency>
     </dependencies>
 </project>

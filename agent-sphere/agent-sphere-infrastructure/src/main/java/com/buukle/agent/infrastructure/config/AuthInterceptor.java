@@ -52,7 +52,7 @@ public class AuthInterceptor implements HandlerInterceptor {
             ApiPaths.PUBLIC_SHARES,
             ApiPaths.SYSTEM_CONFIG_PUBLIC,
             ApiPaths.PLUGIN_DOWNLOAD,
-            ApiPaths.LOCAL_RUNTIME_DEVICE);
+            ApiPaths.DEVICE_CONNECTION_SELF);
     private static final String EXTERNAL_API_PREFIX = ApiPrefix.API;
     private final UserMapper userMapper;
     private final CacheService cacheService;

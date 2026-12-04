@@ -131,7 +131,7 @@ export interface ProjectAssistantAvatarVO {
   ownedByRequester?: boolean;
   status?: string;
   agentType?: string;
-  localRuntimeId?: number;
+  deviceConnectionId?: number;
 }
 
 export interface ProjectAssistantSettingsVO {

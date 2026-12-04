@@ -25,6 +25,11 @@ public interface CapabilityBuiltinToolSpi {
 
     boolean needConfig();
 
+    /** true = device execution, false = backend JVM execution. */
+    default boolean local() {
+        return false;
+    }
+
     default ParameterVerifyResultVO parameterVerify(String argumentsJson) {
         try {
             ObjectMapper mapper = new ObjectMapper();

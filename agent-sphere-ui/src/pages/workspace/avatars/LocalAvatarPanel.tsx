@@ -15,10 +15,10 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  type IssuedLocalRuntimeToken,
-  type LocalRuntime,
-  localRuntimeApi,
-} from '@/services/agentSphere/localRuntime';
+  type DeviceConnection,
+  deviceConnectionApi,
+  type IssuedDeviceConnectionToken,
+} from '@/services/agentSphere/deviceConnection';
 import {
   type SuperAgent,
   superAgentApi,
@@ -72,7 +72,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
   const { styles } = useStyles();
   const { message } = App.useApp();
   const bridge = getDesktopBridge();
-  const [runtimes, setRuntimes] = useState<LocalRuntime[]>([]);
+  const [connections, setConnections] = useState<DeviceConnection[]>([]);
   const [drivers, setDrivers] = useState<DesktopBridgeDriver[]>([]);
   const [connecting, setConnecting] = useState<DesktopDriverKind>();
   const [connectError, setConnectError] = useState<string>();
@@ -82,22 +82,22 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
   const [models, setModels] = useState<DesktopBridgeModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
 
-  const boundRuntime = useMemo(
-    () => runtimes.find((item) => item.id === agent.localRuntimeId),
-    [runtimes, agent.localRuntimeId],
+  const boundConnection = useMemo(
+    () => connections.find((item) => item.id === agent.deviceConnectionId),
+    [connections, agent.deviceConnectionId],
   );
 
-  const reloadRuntimes = async () => {
+  const reloadConnections = async () => {
     try {
-      setRuntimes((await localRuntimeApi.list()) ?? []);
+      setConnections((await deviceConnectionApi.list()) ?? []);
     } catch {
-      setRuntimes([]);
+      setConnections([]);
     }
   };
 
   useEffect(() => {
-    void reloadRuntimes();
-  }, [agent.localRuntimeId]);
+    void reloadConnections();
+  }, [agent.deviceConnectionId]);
 
   useEffect(() => {
     if (!bridge) return;
@@ -135,7 +135,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     };
   }, [agent.id, agent.name, bridge]);
 
-  const effectiveKind = (boundRuntime?.runtimeKind ??
+  const effectiveKind = (boundConnection?.connectionKind ??
     connecting ??
     profile?.driver ??
     'OPENCODE') as DesktopDriverKind;
@@ -173,9 +173,9 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     isUsableDriverState(driverOf(kind)?.state);
 
   const recordOf = (kind: DesktopDriverKind) =>
-    boundRuntime?.runtimeKind === kind
-      ? boundRuntime
-      : runtimes.find((item) => item.runtimeKind === kind);
+    boundConnection?.connectionKind === kind
+      ? boundConnection
+      : connections.find((item) => item.connectionKind === kind);
 
   const waitUntilOnline = async (): Promise<boolean> => {
     if (!bridge) return false;
@@ -187,35 +187,35 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     return false;
   };
 
-  const createRuntime = async (
+  const createConnection = async (
     kind: DesktopDriverKind,
     deviceKey: string,
-  ): Promise<IssuedLocalRuntimeToken> => {
+  ): Promise<IssuedDeviceConnectionToken> => {
     try {
-      return await localRuntimeApi.create({
+      return await deviceConnectionApi.create({
         name: agent.name,
-        runtimeKind: kind,
+        connectionKind: kind,
         deviceKey,
       });
     } catch (error) {
       // A previous attempt may have left an unbound record on this device.
       const [list, agents] = await Promise.all([
-        localRuntimeApi.list().catch(() => []),
+        deviceConnectionApi.list().catch(() => []),
         superAgentApi.list(100).catch(() => []),
       ]);
       const bound = new Set(
         (agents ?? [])
-          .map((item) => item.localRuntimeId)
+          .map((item) => item.deviceConnectionId)
           .filter((id): id is number => id != null),
       );
       const orphan = (list ?? []).find(
-        (item) => !bound.has(item.id) && item.runtimeKind === kind,
+        (item) => !bound.has(item.id) && item.connectionKind === kind,
       );
       if (!orphan) throw error;
-      await localRuntimeApi.delete(orphan.id).catch(() => undefined);
-      return localRuntimeApi.create({
+      await deviceConnectionApi.delete(orphan.id).catch(() => undefined);
+      return deviceConnectionApi.create({
         name: agent.name,
-        runtimeKind: kind,
+        connectionKind: kind,
         deviceKey,
       });
     }
@@ -228,21 +228,24 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     try {
       const settings = await bridge.settings.get();
 
-      // One runtime per device: drop the avatar's previous record first so the
+      // One connection per device: drop the avatar's previous record first so the
       // stable device key can be reused.
-      if (agent.localRuntimeId) {
-        await localRuntimeApi
-          .delete(agent.localRuntimeId)
+      if (agent.deviceConnectionId) {
+        await deviceConnectionApi
+          .delete(agent.deviceConnectionId)
           .catch(() => undefined);
       }
 
-      const issued = await createRuntime(kind, settings.deviceKey);
-      const bound = await superAgentApi.updateLocalRuntime(agent.id, issued.id);
+      const issued = await createConnection(kind, settings.deviceKey);
+      const bound = await superAgentApi.updateDeviceConnection(
+        agent.id,
+        issued.id,
+      );
       onUpdated(bound);
 
       await bridge.runtime.configure({
         serverUrl: settings.serverUrl,
-        runtimeId: issued.id,
+        connectionId: issued.id,
         deviceToken: issued.token,
       });
 
@@ -277,15 +280,13 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
         setProfile({ ...existing, driver: kind });
       }
 
-      await reloadRuntimes();
-      message.success(
-        tw('avatars.runtimeConnected', 'Local runtime connected'),
-      );
+      await reloadConnections();
+      message.success(tw('avatars.runtimeConnected', 'Device connected'));
     } catch (reason) {
       setConnectError(
         reason instanceof Error ? reason.message : String(reason),
       );
-      await reloadRuntimes();
+      await reloadConnections();
     } finally {
       setConnecting(undefined);
     }
@@ -311,12 +312,14 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     }
     setSavingProfile(true);
     try {
-      const list = boundRuntime
-        ? runtimes
-        : await localRuntimeApi.list().catch(() => runtimes);
-      const bound = list.find((item) => item.id === agent.localRuntimeId);
+      const list = boundConnection
+        ? connections
+        : await deviceConnectionApi.list().catch(() => connections);
+      const bound = list.find((item) => item.id === agent.deviceConnectionId);
       const driver =
-        bound?.runtimeKind ?? boundRuntime?.runtimeKind ?? profile.driver;
+        bound?.connectionKind ??
+        boundConnection?.connectionKind ??
+        profile.driver;
       const next = await bridge.profiles.save({
         ...profile,
         agentId: agent.id,
@@ -351,7 +354,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
   };
 
   const selectedKind =
-    (boundRuntime?.runtimeKind as DesktopDriverKind | undefined) ??
+    (boundConnection?.connectionKind as DesktopDriverKind | undefined) ??
     connecting ??
     undefined;
 
@@ -407,7 +410,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     <>
       <div className={styles.avatarDetailSection}>
         <div className={styles.avatarDetailLabel}>
-          {tw('avatars.localRuntime', 'Local runtime')}
+          {tw('avatars.deviceConnection', 'Device connection')}
         </div>
 
         {!bridge ? (
@@ -416,12 +419,12 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
             showIcon
             message={tw(
               'avatars.runtimeDesktopOnly',
-              'Connect the local runtime in AgentSphere Desktop.',
+              'Connect the device in AgentSphere Desktop.',
             )}
             description={
-              boundRuntime
-                ? `${boundRuntime.name} · ${boundRuntime.runtimeKind} · ${
-                    boundRuntime.online
+              boundConnection
+                ? `${boundConnection.name} · ${boundConnection.connectionKind} · ${
+                    boundConnection.online
                       ? tw('avatars.runtimeOnline', 'Online')
                       : tw('avatars.runtimeOffline', 'Offline')
                   }`
@@ -520,7 +523,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
                           {tw('avatars.runtimeMissing', 'Not detected')}
                         </Tag>
                       ) : null}
-                      {boundRuntime?.runtimeKind === kind &&
+                      {boundConnection?.connectionKind === kind &&
                       !online &&
                       !connecting ? (
                         <Button
@@ -549,11 +552,11 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
                   {tw('avatars.runtimeConnecting', 'Connecting...')}
                 </Space>
               </div>
-            ) : !boundRuntime ? (
+            ) : !boundConnection ? (
               <div className={styles.fieldHint}>
                 {tw(
                   'avatars.runtimeEmpty',
-                  'Choose a runtime to connect this device.',
+                  'Choose a device connection to connect this device.',
                 )}
               </div>
             ) : null}
@@ -568,7 +571,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
                     size="small"
                     onClick={() =>
                       void connect(
-                        (boundRuntime?.runtimeKind as DesktopDriverKind) ??
+                        (boundConnection?.connectionKind as DesktopDriverKind) ??
                           (drivers.find((item) =>
                             isUsableDriverState(item.state),
                           )?.kind as DesktopDriverKind) ??
@@ -614,7 +617,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
                 {tw('avatars.driver', 'Driver')}
               </span>
               <Tag color="blue">
-                {boundRuntime?.runtimeKind ?? profile.driver}
+                {boundConnection?.connectionKind ?? profile.driver}
               </Tag>
 
               {effectiveKind === 'OPENCODE' ? (

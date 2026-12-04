@@ -1,6 +1,6 @@
 package com.buukle.agent.superagent.spi;
 
-/** Result of queueing one project mention on a local runtime. */
+/** Result of queueing one project mention on a device connection. */
 public record LocalProjectMentionDispatchResult(
         boolean accepted,
         Long taskId,

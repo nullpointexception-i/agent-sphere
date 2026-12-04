@@ -14,6 +14,7 @@ import { Table } from '@tiptap/extension-table';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import { TableRow } from '@tiptap/extension-table-row';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { history, useIntl, useParams } from '@umijs/max';
@@ -94,10 +95,10 @@ export default function DocumentEdit() {
         class: 'tiptap-editor',
       },
     },
-    onUpdate: ({ editor: ed }) => {
+    onUpdate: ({ editor: ed }: { editor: any }) => {
       if (!ed) return;
       const items: TocItem[] = [];
-      ed.state.doc.descendants((node, pos) => {
+      ed.state.doc.descendants((node: ProseMirrorNode, pos: number) => {
         if (node.type.name === 'heading') {
           items.push({ level: node.attrs.level, text: node.textContent, pos });
         }
@@ -111,7 +112,7 @@ export default function DocumentEdit() {
   const updateToc = useCallback(() => {
     if (!editor) return;
     const items: TocItem[] = [];
-    editor.state.doc.descendants((node, pos) => {
+    editor.state.doc.descendants((node: ProseMirrorNode, pos: number) => {
       if (node.type.name === 'heading') {
         items.push({ level: node.attrs.level, text: node.textContent, pos });
       }

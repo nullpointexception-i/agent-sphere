@@ -6,7 +6,7 @@ acts as a local runtime connector for opencode and Codex.
 ## Prerequisites
 
 - Node.js 22+
-- AgentSphere backend with the local-runtime API
+- AgentSphere backend with the device connection API
 - opencode Desktop 2.2.x (for the opencode driver)
 - ChatGPT / Codex Desktop with Codex CLI `0.167.x` (for the Codex driver)
 

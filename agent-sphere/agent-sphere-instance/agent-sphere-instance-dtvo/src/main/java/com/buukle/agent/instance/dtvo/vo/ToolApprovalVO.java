@@ -19,7 +19,7 @@ public class ToolApprovalVO implements Serializable {
     private String status;
     private String source;
     private String executor;
-    private Long deviceId;
+    private Long connectionId;
     private String scope;
     private LocalDateTime expiresAt;
     private String approvedBy;

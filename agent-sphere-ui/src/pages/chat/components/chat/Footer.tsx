@@ -16,9 +16,9 @@ interface FooterProps {
   inputValue: string;
   onInputValueChange: (v: string) => void;
   sending: boolean;
-  desktopDevices?: any[];
-  desktopDeviceId?: number;
-  onDesktopDeviceChange?: (value?: number) => void;
+  deviceConnections?: any[];
+  deviceConnectionId?: number;
+  onDeviceConnectionChange?: (value?: number) => void;
   hasPendingClarifications?: boolean;
   hasPendingToolApproval?: boolean;
   onSendMessage: (attachmentKeys?: string[]) => void;
@@ -42,9 +42,9 @@ export default function Footer({
   inputValue,
   onInputValueChange,
   sending,
-  desktopDevices = [],
-  desktopDeviceId,
-  onDesktopDeviceChange,
+  deviceConnections = [],
+  deviceConnectionId,
+  onDeviceConnectionChange,
   hasPendingClarifications,
   hasPendingToolApproval,
   onSendMessage,
@@ -384,7 +384,7 @@ export default function Footer({
           ]}
         />
       </div>
-      {desktopDevices.length > 0 ? (
+      {deviceConnections.length > 0 ? (
         <div
           style={{
             display: 'flex',
@@ -395,21 +395,21 @@ export default function Footer({
         >
           <span style={{ color: '#8c8c8c', fontSize: 12 }}>
             {intl.formatMessage({
-              id: 'pages.chat.desktopDevice',
-              defaultMessage: 'Local device',
+              id: 'pages.chat.deviceConnection',
+              defaultMessage: 'Device connection',
             })}
           </span>
           <Select
             size="small"
             style={{ width: 260 }}
             allowClear
-            value={desktopDeviceId}
+            value={deviceConnectionId}
             placeholder={intl.formatMessage({
-              id: 'pages.chat.desktopDeviceAuto',
+              id: 'pages.chat.deviceConnectionAuto',
               defaultMessage: 'Auto select',
             })}
-            onChange={(value?: number) => onDesktopDeviceChange?.(value)}
-            options={desktopDevices.map((device: any) => ({
+            onChange={(value?: number) => onDeviceConnectionChange?.(value)}
+            options={deviceConnections.map((device: any) => ({
               value: device.id,
               label: `${device.name || `#${device.id}`}${
                 device.online ? ' · online' : ' · offline'

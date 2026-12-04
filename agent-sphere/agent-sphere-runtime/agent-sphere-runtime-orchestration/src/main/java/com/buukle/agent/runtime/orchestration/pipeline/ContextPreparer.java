@@ -24,9 +24,9 @@ import com.buukle.agent.common.constant.RunMode;
 import com.buukle.agent.common.constant.ToolAccessMode;
 import com.buukle.agent.common.constant.ToolApprovalScope;
 import com.buukle.agent.common.constant.ToolSecurityLevel;
-import com.buukle.agent.common.localtool.LocalToolCatalogSpi;
-import com.buukle.agent.common.localtool.LocalToolConstants;
-import com.buukle.agent.common.localtool.LocalToolVO;
+import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolCatalogSpi;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolConstants;
+import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
 import com.buukle.agent.common.sub.agent.ToolRefs;
 import com.buukle.agent.instance.dtvo.vo.CapabilityFullVO;
 import com.buukle.agent.instance.dtvo.vo.CapabilityVO;
@@ -592,6 +592,7 @@ public class ContextPreparer {
                 : tool.getDescription();
         result.add(RuntimeTool.builder()
                 .capabilityType(CAPABILITY_TYPE_LOCAL_TOOL)
+                .local(true)
                 .capabilityId(tool == null ? 0L : tool.getId())
                 .llmToolName(LLM_PREFIX_LOCAL + toolName)
                 .toolRef("local:" + toolName)

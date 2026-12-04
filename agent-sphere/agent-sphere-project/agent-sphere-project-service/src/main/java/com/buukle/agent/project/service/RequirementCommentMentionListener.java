@@ -146,7 +146,7 @@ public class RequirementCommentMentionListener {
         LocalProjectMentionDispatchPort port = localMentionPortProvider.getIfAvailable();
         if (port == null) {
             mentionService.markFailed(event.mentionId(),
-                    "local runtime dispatch is unavailable");
+                    "device connection dispatch is unavailable");
             return;
         }
         Long threadId = projectThreadSpi.ensureProjectThread(
@@ -158,7 +158,7 @@ public class RequirementCommentMentionListener {
                         event.requirementId(), event.commentId(), event.mentionId(),
                         threadId, project.getName(), question));
         if (result == null) {
-            retryOrFail(mention, "local runtime dispatch returned no result");
+            retryOrFail(mention, "device connection dispatch returned no result");
             return;
         }
         if (result.accepted()) {

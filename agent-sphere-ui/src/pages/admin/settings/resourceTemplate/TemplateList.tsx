@@ -257,7 +257,7 @@ export default function TemplateList({ items, issues, onChange }: Props) {
         >
           <Select
             value={draftType}
-            onChange={(v) => setDraftType(v)}
+            onChange={(v: TemplateItemType) => setDraftType(v)}
             options={TEMPLATE_TYPES.map((t) => ({
               value: t,
               label: intl.formatMessage({

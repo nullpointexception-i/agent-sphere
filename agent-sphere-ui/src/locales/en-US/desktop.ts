@@ -11,10 +11,10 @@ export default {
 
   'desktop.setup.title': 'Connect to AgentSphere',
   'desktop.setup.description':
-    'Create a local runtime in the AgentSphere console, then enter its runtime ID and one-time token here.',
+    'Create a device connection in the AgentSphere console, then enter its connection ID and one-time token here.',
   'desktop.setup.serverUrl': 'Server URL',
   'desktop.setup.serverUrlHint': 'For example https://as.example.com',
-  'desktop.setup.runtimeId': 'Runtime ID',
+  'desktop.setup.connectionId': 'Connection ID',
   'desktop.setup.deviceToken': 'Device token',
   'desktop.setup.deviceTokenHint':
     'The token is stored only in this device keychain',
@@ -26,27 +26,27 @@ export default {
   'desktop.setup.desktopOnly': 'Open this page in AgentSphere Desktop',
   'desktop.setup.desktopOnlyHint':
     'The setup page needs the desktop bridge to store the device token securely.',
-  'desktop.setup.runtimeIdHint':
-    'The numeric ID shown after creating a local runtime in the console.',
-  'desktop.setup.runtimeName': 'Runtime name',
+  'desktop.setup.connectionIdHint':
+    'The numeric ID shown after creating a device connection in the console.',
+  'desktop.setup.runtimeName': 'Connection name',
   'desktop.setup.manageInConsole': 'Manage in console',
   'desktop.setup.openWorkspace': 'Open workspace',
   'desktop.setup.alreadyConfigured': 'This device is connected.',
-  'desktop.setup.createRuntime': 'Create a runtime',
+  'desktop.setup.createRuntime': 'Create a connection',
   'desktop.setup.createHint':
-    'Sign in to AgentSphere, then create a runtime here. Its token is stored only on this device.',
+    'Sign in to AgentSphere, then create a device connection here. Its token is stored only on this device.',
   'desktop.setup.create': 'Create',
   'desktop.setup.signIn': 'Sign in',
-  'desktop.setup.manualBinding': 'Use an existing runtime',
-  'desktop.setup.runtimeNameRequired': 'Enter a runtime name',
+  'desktop.setup.manualBinding': 'Use an existing connection',
+  'desktop.setup.runtimeNameRequired': 'Enter a connection name',
   'desktop.setup.serverUrlRequired': 'Enter the server URL first',
   'desktop.setup.loginRequired':
-    'Sign in to AgentSphere before creating a runtime',
+    'Sign in to AgentSphere before creating a device connection',
 
   'desktop.server.open': 'Connection settings',
   'desktop.server.title': 'Server connection',
   'desktop.server.description':
-    'Choose which backend this desktop client connects to. Online and local environments keep separate login sessions and runtime bindings.',
+    'Choose which backend this desktop client connects to. Online and local environments keep separate login sessions and connection bindings.',
   'desktop.server.current': 'Current environment',
   'desktop.server.online': 'Online',
   'desktop.server.local': 'Local',
@@ -62,18 +62,18 @@ export default {
   'desktop.server.invalid': 'Enter a valid http:// or https:// address',
   'desktop.server.confirmTitle': 'Switch to {origin}?',
   'desktop.server.confirmContent':
-    'The saved login session and local runtime binding for that environment will be restored. You only need to sign in if it has never been used.',
-  'desktop.server.runtimeBound': 'Runtime #{id}',
-  'desktop.server.runtimeUnbound': 'No local runtime',
+    'The saved login session and device connection binding for that environment will be restored. You only need to sign in if it has never been used.',
+  'desktop.server.runtimeBound': 'Connection #{id}',
+  'desktop.server.runtimeUnbound': 'No device connection',
   'desktop.server.cancel': 'Cancel',
 
-  'desktop.status.title': 'Local runtime',
+  'desktop.status.title': 'Device connection',
   'desktop.status.refresh': 'Refresh',
   'desktop.status.none': 'Nothing detected yet',
   'desktop.tray.running': 'Running tasks: {count}',
   'desktop.approvals.responded': 'Approval submitted',
 
-  'desktop.runtime.title': 'Local runtimes',
+  'desktop.runtime.title': 'Device connections',
   'desktop.runtime.opencode': 'opencode Desktop',
   'desktop.runtime.codex': 'ChatGPT / Codex Desktop',
   'desktop.runtime.detect': 'Detect again',

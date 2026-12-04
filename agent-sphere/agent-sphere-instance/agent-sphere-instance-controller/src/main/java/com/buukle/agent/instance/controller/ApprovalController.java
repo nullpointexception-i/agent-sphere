@@ -60,7 +60,7 @@ public class ApprovalController extends BaseController {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "cloud approvals must be resolved through the chat approval endpoint");
         }
-        ToolApprovalVO resolved = toolApprovalSpi.resolveDesktop(approvalId, approval.getDeviceId(),
+        ToolApprovalVO resolved = toolApprovalSpi.resolveDesktop(approvalId, approval.getConnectionId(),
                 dto.getDecisions(), status, AuthContext.getUsername());
         if (resolved == null) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,

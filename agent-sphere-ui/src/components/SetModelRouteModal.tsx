@@ -90,7 +90,7 @@ export default function SetModelRouteModal({
           value={selectedRouteId}
           open={selectOpen}
           onOpenChange={setSelectOpen}
-          onChange={(v) => {
+          onChange={(v: number) => {
             setSelectedRouteId(v);
             setSelectOpen(false);
           }}

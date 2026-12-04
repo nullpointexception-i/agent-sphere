@@ -15,7 +15,7 @@ const STATUS_COLORS: Record<string, string> = {
 const ACTIVE_STATUSES = new Set(['QUEUED', 'RUNNING']);
 
 export interface LocalToolRunsTableProps {
-  runtimeId?: number;
+  connectionId?: number;
 }
 
 function formatTime(value?: string): string {
@@ -25,7 +25,7 @@ function formatTime(value?: string): string {
 }
 
 /** Recent local tool calls for this desktop; the server stores metadata only. */
-export function LocalToolRunsTable({ runtimeId }: LocalToolRunsTableProps) {
+export function LocalToolRunsTable({ connectionId }: LocalToolRunsTableProps) {
   const intl = useIntl();
   const { message } = App.useApp();
   const [runs, setRuns] = useState<any[]>([]);
@@ -35,13 +35,13 @@ export function LocalToolRunsTable({ runtimeId }: LocalToolRunsTableProps) {
     intl.formatMessage({ id: `desktop.localTools.${id}`, defaultMessage });
 
   const load = async () => {
-    if (!runtimeId) {
+    if (!connectionId) {
       setRuns([]);
       return;
     }
     setLoading(true);
     try {
-      const rows = await agentApi.localTools.runs({ runtimeId });
+      const rows = await agentApi.localTools.runs({ connectionId });
       setRuns(Array.isArray(rows) ? rows : []);
     } catch {
       setRuns([]);
@@ -52,7 +52,7 @@ export function LocalToolRunsTable({ runtimeId }: LocalToolRunsTableProps) {
 
   useEffect(() => {
     void load();
-  }, [runtimeId]);
+  }, [connectionId]);
 
   const cancel = async (id: number) => {
     try {

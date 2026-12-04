@@ -290,7 +290,7 @@ public class ProjectAssistantService {
             vo.setOwnedByRequester(Objects.equals(userId, identity.ownerUserId()));
             vo.setStatus(identity.status());
             vo.setAgentType(avatar == null ? null : avatar.agentType());
-            vo.setLocalRuntimeId(avatar == null ? null : avatar.localRuntimeId());
+            vo.setDeviceConnectionId(avatar == null ? null : avatar.deviceConnectionId());
             result.add(vo);
         }
         return result;

@@ -74,9 +74,9 @@ export default {
   'workspace.avatars.typeLocal': 'Local',
   'workspace.avatars.typeHint':
     'Local avatars run on this machine through the desktop client.',
-  'workspace.avatars.runtime': 'Local runtime',
-  'workspace.avatars.runtimePlaceholder': 'Select a local runtime',
-  'workspace.avatars.runtimeRequired': 'Select a local runtime',
+  'workspace.avatars.runtime': 'Device connection',
+  'workspace.avatars.runtimePlaceholder': 'Select a device connection',
+  'workspace.avatars.runtimeRequired': 'Select a device connection',
   'workspace.avatars.position': 'Role',
   'workspace.avatars.positionRequired': 'Select a role',
   'workspace.avatars.positionPlaceholder': 'Select a role',
@@ -106,24 +106,25 @@ export default {
   'workspace.avatars.goEdit': 'Edit →',
   'workspace.avatars.editHint': 'Changes take effect on the next run',
   'workspace.avatars.saveEdit': 'Save changes',
-  'workspace.avatars.localRuntime': 'Local runtime',
-  'workspace.avatars.localRuntimePlaceholder': 'Select a local runtime',
-  'workspace.avatars.localRuntimeSaved': 'Local runtime updated',
-  'workspace.avatars.localRuntimeHint':
-    'Tasks run on this machine through the selected runtime.',
+  'workspace.avatars.deviceConnection': 'Device connection',
+  'workspace.avatars.deviceConnectionPlaceholder': 'Select a device connection',
+  'workspace.avatars.deviceConnectionSaved': 'Device connection updated',
+  'workspace.avatars.deviceConnectionHint':
+    'Tasks run on this machine through the selected device connection.',
   'workspace.avatars.runtimeDesktopOnly':
-    'Connect the local runtime in AgentSphere Desktop.',
+    'Connect the device in AgentSphere Desktop.',
   'workspace.avatars.runtimeMissing': 'Not detected',
   'workspace.avatars.runtimeVersion': 'Version',
   'workspace.avatars.runtimePath': 'Path',
   'workspace.avatars.runtimeState': 'State',
   'workspace.avatars.runtimeVersionMismatch': 'Version mismatch (still usable)',
   'workspace.avatars.runtimeConnecting': 'Connecting...',
-  'workspace.avatars.runtimeEmpty': 'Choose a runtime to connect this device.',
+  'workspace.avatars.runtimeEmpty':
+    'Choose a device connection to connect this device.',
   'workspace.avatars.manualConnect': 'Manual connect',
   'workspace.avatars.connectTimeout':
     'Connection timed out. Retry or use manual connect.',
-  'workspace.avatars.runtimeConnected': 'Local runtime connected',
+  'workspace.avatars.runtimeConnected': 'Device connected',
   'workspace.avatars.reconnect': 'Connect',
   'workspace.avatars.runtimeNotConnected': 'Not connected',
   'workspace.avatars.probeFailed':

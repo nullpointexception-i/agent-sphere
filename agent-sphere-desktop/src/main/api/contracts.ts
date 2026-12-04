@@ -72,7 +72,7 @@ export interface ApprovalRecord {
   decisions?: ApprovalDecisionEntry[];
   source?: string;
   executor?: string;
-  deviceId?: number;
+  connectionId?: number;
 }
 
 export interface HeartbeatRequest {  version: string;
@@ -83,7 +83,7 @@ export interface HeartbeatRequest {  version: string;
   name?: string;
 }
 
-export interface RuntimeInfo {
+export interface DeviceConnectionInfo {
   id: number;
   name: string;
   status: string;

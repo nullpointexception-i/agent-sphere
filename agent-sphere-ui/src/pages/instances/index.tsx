@@ -550,7 +550,7 @@ export default function InstanceList() {
             <Select
               value={instanceRole}
               style={{ width: 140 }}
-              onChange={(value) => {
+              onChange={(value: string) => {
                 setInstanceRole(value);
                 setSelectMode(false);
                 setSelectedIds(new Set());

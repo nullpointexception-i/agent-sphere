@@ -16,16 +16,16 @@ import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
 import com.buukle.agent.model.spi.RouteSpi;
-import com.buukle.agent.superagent.domain.AgentLocalRuntime;
 import com.buukle.agent.superagent.domain.AgentSuperAgent;
 import com.buukle.agent.superagent.dtvo.dto.CreateSuperAgentDTO;
 import com.buukle.agent.superagent.dtvo.enums.AgentType;
-import com.buukle.agent.superagent.dtvo.enums.LocalRuntimeStatus;
+import com.buukle.agent.device.dtvo.enums.DeviceConnectionStatus;
+import com.buukle.agent.device.spi.DeviceConnectionRef;
+import com.buukle.agent.device.spi.DeviceRuntimePort;
 import com.buukle.agent.superagent.dtvo.enums.SuperAgentStatus;
 import com.buukle.agent.superagent.dtvo.vo.SuperAgentInstancesVO;
 import com.buukle.agent.superagent.dtvo.vo.SuperAgentPublicVO;
 import com.buukle.agent.superagent.dtvo.vo.SuperAgentVO;
-import com.buukle.agent.superagent.repository.AgentLocalRuntimeMapper;
 import com.buukle.agent.superagent.repository.AgentSuperAgentMapper;
 import com.buukle.agent.superagent.service.AgentRouterPromptService;
 import com.buukle.agent.superagent.service.SuperAgentService;
@@ -60,7 +60,7 @@ public class SuperAgentServiceImpl implements SuperAgentService {
     private final AgentRouterPromptService agentRouterPromptService;
     private final RouteSpi routeSpi;
     private final SystemDicSpi systemDicSpi;
-    private final AgentLocalRuntimeMapper localRuntimeMapper;
+    private final DeviceRuntimePort deviceRuntimePort;
 
     @Value("${buukle.agent.super-agent.agent-router.max-loop-count:64}")
     private Integer routerMaxLoopCount;
@@ -87,18 +87,18 @@ public class SuperAgentServiceImpl implements SuperAgentService {
         agent.setStatus(SuperAgentStatus.ACTIVE);
 
         if (AgentType.LOCAL.equals(agentType)) {
-            Long runtimeId = dto.getLocalRuntimeId();
-            if (runtimeId != null) {
-                AgentLocalRuntime runtime = localRuntimeMapper.selectById(runtimeId);
-                if (runtime == null || !LocalRuntimeStatus.ACTIVE.equals(runtime.getStatus())) {
+            Long connectionId = dto.getDeviceConnectionId();
+            if (connectionId != null) {
+                DeviceConnectionRef runtime = deviceRuntimePort.findById(connectionId).orElse(null);
+                if (runtime == null || !DeviceConnectionStatus.ACTIVE.equals(runtime.status())) {
                     throw new BizException(CommonErrorCode.PARAM_INVALID,
-                            "local runtime not found or disabled");
+                            "device connection not found or disabled");
                 }
-                if (!userId.equals(runtime.getOwnerUserId())) {
+                if (!userId.equals(runtime.ownerUserId())) {
                     throw new BizException(CommonErrorCode.FORBIDDEN);
                 }
-                requireRuntimeAvailable(runtimeId, null);
-                agent.setLocalRuntimeId(runtimeId);
+                requireRuntimeAvailable(connectionId, null);
+                agent.setDeviceConnectionId(connectionId);
             }
             superAgentMapper.insert(agent);
             return toVO(agent);
@@ -254,42 +254,42 @@ public class SuperAgentServiceImpl implements SuperAgentService {
 
     @Override
     @Transactional
-    public SuperAgentVO updateLocalRuntime(Long id, Long localRuntimeId) {
+    public SuperAgentVO updateDeviceConnection(Long id, Long deviceConnectionId) {
         AgentSuperAgent agent = requireOwned(id);
         if (!AgentType.LOCAL.equals(agent.getAgentType())) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "only local avatars bind a local runtime");
+                    "only local avatars bind a device connection");
         }
-        if (localRuntimeId == null) {
+        if (deviceConnectionId == null) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "localRuntimeId is required");
+                    "deviceConnectionId is required");
         }
-        AgentLocalRuntime runtime = localRuntimeMapper.selectById(localRuntimeId);
-        if (runtime == null || !LocalRuntimeStatus.ACTIVE.equals(runtime.getStatus())) {
+        DeviceConnectionRef runtime = deviceRuntimePort.findById(deviceConnectionId).orElse(null);
+        if (runtime == null || !DeviceConnectionStatus.ACTIVE.equals(runtime.status())) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "local runtime not found or disabled");
+                    "device connection not found or disabled");
         }
         if (!AuthContext.isSuperAdmin()
-                && !currentUserId().equals(runtime.getOwnerUserId())) {
+                && !currentUserId().equals(runtime.ownerUserId())) {
             throw new BizException(CommonErrorCode.FORBIDDEN);
         }
-        requireRuntimeAvailable(localRuntimeId, id);
-        agent.setLocalRuntimeId(localRuntimeId);
+        requireRuntimeAvailable(deviceConnectionId, id);
+        agent.setDeviceConnectionId(deviceConnectionId);
         superAgentMapper.updateById(agent);
         return toVO(agent);
     }
 
     /** One desktop runtime hosts one avatar; archived avatars no longer hold the runtime. */
-    private void requireRuntimeAvailable(Long runtimeId, Long selfId) {
+    private void requireRuntimeAvailable(Long connectionId, Long selfId) {
         var query = Wrappers.<AgentSuperAgent>lambdaQuery()
-                .eq(AgentSuperAgent::getLocalRuntimeId, runtimeId)
+                .eq(AgentSuperAgent::getDeviceConnectionId, connectionId)
                 .ne(AgentSuperAgent::getStatus, SuperAgentStatus.ARCHIVED);
         if (selfId != null) {
             query.ne(AgentSuperAgent::getId, selfId);
         }
         if (superAgentMapper.selectCount(query) > 0) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "local runtime is already bound to another avatar");
+                    "device connection is already bound to another avatar");
         }
     }
 
@@ -473,7 +473,7 @@ public class SuperAgentServiceImpl implements SuperAgentService {
         vo.setOwnerUserId(agent.getOwnerUserId());
         vo.setAgentKey(agent.getAgentKey());
         vo.setAgentType(agent.getAgentType());
-        vo.setLocalRuntimeId(agent.getLocalRuntimeId());
+        vo.setDeviceConnectionId(agent.getDeviceConnectionId());
         vo.setName(agent.getName());
         vo.setDescription(agent.getDescription());
         vo.setPublicVisible(Boolean.TRUE.equals(agent.getPublicVisible()));

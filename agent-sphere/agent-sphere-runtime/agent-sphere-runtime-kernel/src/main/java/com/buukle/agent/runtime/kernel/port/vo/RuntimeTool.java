@@ -26,6 +26,8 @@ public class RuntimeTool implements Serializable {
     private Map<String, Object> execBinding;
     /** Tool result may be compressed in live/history projection. */
     private boolean compressEnabled;
+    /** true = execute on a user device instead of this JVM. */
+    private boolean local;
     /** READ / WRITE / READ_WRITE. */
     private String accessMode;
     /** L1 / L2. */

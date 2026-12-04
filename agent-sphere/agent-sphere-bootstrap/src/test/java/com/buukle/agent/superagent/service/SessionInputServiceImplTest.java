@@ -213,7 +213,7 @@ class SessionInputServiceImplTest {
                 new com.buukle.agent.instance.dtvo.vo.ToolApprovalVO();
         approval.setApprovalId("dev-1");
         approval.setSource(ToolApprovalSource.DESKTOP.name());
-        approval.setDeviceId(3L);
+        approval.setConnectionId(3L);
         when(toolApprovalSpi.getByApprovalId("dev-1")).thenReturn(approval);
         List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions =
                 List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("call_1", "ALLOW_ONCE"));

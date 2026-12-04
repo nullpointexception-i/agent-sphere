@@ -123,7 +123,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
 
     @Override
     public ToolApprovalVO createDesktopPending(String approvalId, Long sessionId, Long runId,
-                                               Long deviceId, List<ApprovalToolCallDTO> toolCalls,
+                                               Long connectionId, List<ApprovalToolCallDTO> toolCalls,
                                                String scope, java.time.LocalDateTime expiresAt) {
         AgentToolApproval row = new AgentToolApproval();
         row.setApprovalId(approvalId);
@@ -133,7 +133,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         row.setStatus(ToolApprovalState.PENDING);
         row.setSource(SOURCE_DESKTOP);
         row.setExecutor(EXECUTOR_DESKTOP);
-        row.setDeviceId(deviceId);
+        row.setConnectionId(connectionId);
         row.setScope(scope);
         row.setExpiresAt(expiresAt);
         mapper.insert(row);
@@ -144,7 +144,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
     }
 
     @Override
-    public ToolApprovalVO resolveDesktop(String approvalId, Long deviceId,
+    public ToolApprovalVO resolveDesktop(String approvalId, Long connectionId,
                                          List<ApprovalDecisionDTO> decisions,
                                          String status, String approvedBy) {
         // Update through the entity so JacksonTypeHandler serializes decisions to JSON text.
@@ -156,13 +156,13 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         patch.setDecidedAt(java.time.LocalDateTime.now());
         int rows = mapper.update(patch, new LambdaUpdateWrapper<AgentToolApproval>()
                 .eq(AgentToolApproval::getApprovalId, approvalId)
-                .eq(AgentToolApproval::getDeviceId, deviceId)
+                .eq(AgentToolApproval::getConnectionId, connectionId)
                 .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING));
         if (rows == 0) {
             return null;
         }
         ToolApprovalVO updated = getByApprovalId(approvalId);
-        notifyDesktop(approvalId, deviceId, status, updated);
+        notifyDesktop(approvalId, connectionId, status, updated);
         publishRuntime(ToolApprovalState.APPROVED.equals(status) || ToolApprovalState.DENIED.equals(status)
                 ? ToolApprovalEvent.TOOL_APPROVAL_RESPONDED
                 : ToolApprovalEvent.TOOL_APPROVAL_DISMISSED, updated);
@@ -283,9 +283,9 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
     }
 
     /** Push the decision to the owning device so its SSE client resolves without polling. */
-    private void notifyDesktop(String approvalId, Long deviceId, String status,
+    private void notifyDesktop(String approvalId, Long connectionId, String status,
                                ToolApprovalVO updated) {
-        if (deviceId == null || updated == null
+        if (connectionId == null || updated == null
                 || !status.equals(updated.getStatus())) {
             return;
         }
@@ -294,10 +294,10 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
             return;
         }
         try {
-            port.notifyDecided(approvalId, deviceId, status);
+            port.notifyDecided(approvalId, connectionId, status);
         } catch (Exception e) {
             log.warn("Desktop approval notification failed: approval={}, device={}, error={}",
-                    approvalId, deviceId, e.getMessage());
+                    approvalId, connectionId, e.getMessage());
         }
     }
 
@@ -369,7 +369,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         vo.setStatus(row.getStatus());
         vo.setSource(row.getSource());
         vo.setExecutor(row.getExecutor());
-        vo.setDeviceId(row.getDeviceId());
+        vo.setConnectionId(row.getConnectionId());
         vo.setScope(row.getScope());
         vo.setExpiresAt(row.getExpiresAt());
         vo.setApprovedBy(row.getApprovedBy());
