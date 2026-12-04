@@ -119,7 +119,6 @@ class SuperAgentApprovalServiceImplTest {
         row.setRunId(22L);
         row.setStatus(status);
         row.setOwnerUserId(ownerUserId);
-        row.setToolCallsJson("[{\"callId\":\"c1\"}]");
         row.setCreatedAt(LocalDateTime.now());
         return row;
     }

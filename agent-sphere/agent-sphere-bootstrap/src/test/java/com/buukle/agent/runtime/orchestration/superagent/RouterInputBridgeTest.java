@@ -1,6 +1,7 @@
 package com.buukle.agent.runtime.orchestration.superagent;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import com.buukle.agent.common.metrics.AgentMetrics;
 import com.buukle.agent.instance.domain.AgentPendingClarification;
 import com.buukle.agent.instance.dtvo.enums.SessionType;
@@ -27,6 +28,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
+import java.util.List;
+
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,7 +38,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Router parked-input bridging: runtime clarification/approval events → DM card projection. */
+/** Router parked-input bridging: runtime clarification/approval events 鈫?DM card projection. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class RouterInputBridgeTest {
@@ -75,15 +78,15 @@ class RouterInputBridgeTest {
     @Test
     void clarificationPendingProjectsCardCommand() {
         AgentPendingClarification row = new AgentPendingClarification();
-        row.setTitle("缺少报销类型");
-        row.setDescription("请补充差旅还是办公");
-        row.setOptions("[\"差旅\",\"办公\"]");
+        row.setTitle("Missing reimbursement type");
+        row.setDescription("Please provide travel or office");
+        row.setOptions("[\"Travel\",\"Office\"]");
         row.setMultiple(false);
         when(clarificationMapper.selectOne(any(Wrapper.class))).thenReturn(row);
         RuntimeEventDataVO data = RuntimeEventDataVO.builder()
                 .sessionId(SESSION_ID).runId(RUN_ID)
-                .clarificationId("c1abc123").prompt("缺少报销类型").multiple(true)
-                .argumentsJson("[\"其他\"]").build();
+                .clarificationId("c1abc123").prompt("Missing reimbursement type").multiple(true)
+                .argumentsJson("[\"Other\"]").build();
 
         bridge.onEvent(new RuntimeEventVO(ClarificationStatus.PENDING, data));
 
@@ -95,8 +98,8 @@ class RouterInputBridgeTest {
         assertEquals(SessionInputType.CLARIFICATION, command.inputType());
         assertEquals("c1abc123", command.inputId());
         // Row data's title/options/description take precedence; fall back to event data when the row lacks them
-        assertEquals("请补充差旅还是办公", command.description());
-        assertEquals("[\"差旅\",\"办公\"]", command.optionsJson());
+        assertEquals("Please provide travel or office", command.description());
+        assertEquals("[\"Travel\",\"Office\"]", command.optionsJson());
         assertEquals(Boolean.FALSE, command.multiple());
     }
 
@@ -127,14 +130,16 @@ class RouterInputBridgeTest {
         bridge.onEvent(new RuntimeEventVO(ToolApprovalEvent.TOOL_APPROVAL_PENDING,
                 RuntimeEventDataVO.builder()
                         .sessionId(SESSION_ID).runId(RUN_ID)
-                        .approvalId("ap1abc456").prompt("需要确认工具调用")
-                        .toolCallsJson("[{\"callId\":\"call_1\"}]").build()));
+                        .approvalId("ap1abc456").prompt("Tool call requires confirmation")
+                        .toolCalls(List.of(new ApprovalToolCallDTO(
+                                "call_1", null, null, null, null, null, null, null, null, true)))
+                        .build()));
 
         ArgumentCaptor<SessionInputCommand> captor = ArgumentCaptor.forClass(SessionInputCommand.class);
         verify(sessionInputSpi).projectPending(captor.capture());
         assertEquals(SessionInputType.APPROVAL, captor.getValue().inputType());
         assertEquals("ap1abc456", captor.getValue().inputId());
-        assertEquals("[{\"callId\":\"call_1\"}]", captor.getValue().toolCallsJson());
+        assertEquals("call_1", captor.getValue().toolCalls().get(0).callId());
     }
 
     @Test
@@ -174,3 +179,4 @@ class RouterInputBridgeTest {
                 .sessionId(SESSION_ID).runId(RUN_ID).clarificationId("c1abc123").build();
     }
 }
+

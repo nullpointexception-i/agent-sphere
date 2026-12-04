@@ -30,6 +30,7 @@ import {
 import { superAgentApi } from '@/services/agentSphere/superAgent';
 import { getStoredUser } from '@/utils/auth';
 import { getDesktopBridge } from '@/utils/desktopBridge';
+import { localizeApiError } from '@/utils/errorMessage';
 import { userDisplayLabel } from '@/utils/userLabel';
 import { messageText } from '../../im/components/messageUtils';
 import type { AgentClarificationAnswer } from '../AgentInputCard';
@@ -671,13 +672,19 @@ export function ConversationPane({
       message.success(tw('chat.inputApproved', 'Approval submitted'));
       load(true);
       return true;
-    } catch {
+    } catch (error: any) {
+      const body = error?.data || error?.response?.data || error;
       message.error(
-        tw(
-          'chat.inputApproveFailed',
-          'Failed to submit the approval, please retry',
+        localizeApiError(
+          body,
+          tw(
+            'chat.inputApproveFailed',
+            'Failed to submit the approval, please retry',
+          ),
         ),
       );
+      // Another projection may have resolved the approval already; refresh the card.
+      load(true);
       return false;
     }
   };

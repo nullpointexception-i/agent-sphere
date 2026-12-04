@@ -63,7 +63,6 @@ export interface PendingApproval {
   agentName?: string;
   workItemId?: number;
   sessionTitle?: string;
-  toolCallsJson?: string;
   createdAt?: string;
 }
 

@@ -18,10 +18,6 @@ public interface ClarificationSpi {
                        boolean multiple, String optionsJson, String description, String clarificationId,
                        Long targetUserId, java.time.LocalDateTime expiresAt);
 
-    /** L2 tool approval: one pending clarification carrying the batch of tool calls. */
-    Long createToolApprovalPending(Long sessionId, Long runId, String title, String optionsJson,
-                                   String toolCallsJson, String clarificationId);
-
     KeyedList<Long, List<ClarificationVO>> mapByRunIdList(Collection<Long> runIds);
 
     /**

@@ -1,6 +1,7 @@
 import { useIntl } from '@umijs/max';
 import { Button, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { optionsForApprovalScope } from '@/constants/approval';
 import ChatBottomSheet from './ChatBottomSheet';
 
 export interface ToolApprovalCall {
@@ -26,14 +27,6 @@ interface Props {
   submitting?: boolean;
   bottomOffset?: number;
   onResolve: (decisions: Array<{ callId: string; decision: string }>) => void;
-}
-
-const DECISIONS = ['DENY', 'ALLOW_ONCE', 'ALLOW_RUN', 'ALLOW_SESSION'] as const;
-
-function optionsFor(scope?: string) {
-  if (scope === 'SESSION') return DECISIONS;
-  if (scope === 'RUN') return ['DENY', 'ALLOW_ONCE', 'ALLOW_RUN'] as const;
-  return ['DENY', 'ALLOW_ONCE'] as const;
 }
 
 function prettyArgs(raw?: string) {
@@ -163,7 +156,9 @@ export default function ToolApprovalDrawer({
                 </pre>
               </details>
               <Space wrap>
-                {optionsFor(call.approvalScope ?? batch?.scope).map((decision) => (
+                {optionsForApprovalScope(
+                  call.approvalScope ?? batch?.scope,
+                ).map((decision) => (
                   <Button
                     key={decision}
                     danger={decision === 'DENY'}

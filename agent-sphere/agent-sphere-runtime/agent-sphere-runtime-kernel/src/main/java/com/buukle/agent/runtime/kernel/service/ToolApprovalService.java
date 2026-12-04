@@ -1,5 +1,7 @@
 package com.buukle.agent.runtime.kernel.service;
 
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import com.buukle.agent.common.constant.ToolApprovalDecision;
 import com.buukle.agent.common.constant.ToolApprovalScope;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
@@ -12,7 +14,6 @@ import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
 import com.buukle.agent.runtime.kernel.port.vo.ToolApprovalEvent;
 import com.buukle.agent.util.json.JsonUtils;
-import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -20,7 +21,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.common.value.KeyedValue;
@@ -54,17 +54,34 @@ public class ToolApprovalService {
             return null;
         }
         String approvalId = UUID.randomUUID().toString().substring(0, 12);
-        String callsJson = callsJson(calls);
-        approvalSpi.createPending(approvalId, sessionId, runId, callsJson);
+        List<ApprovalToolCallDTO> toolCalls = calls.stream()
+                .map(ToolApprovalService::toToolCall)
+                .toList();
+        approvalSpi.createPending(approvalId, sessionId, runId, toolCalls);
         eventPublisher.publishEvent(new RuntimeEventVO(
                 ToolApprovalEvent.TOOL_APPROVAL_PENDING,
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(runId)
                         .approvalId(approvalId)
-                        .toolCallsJson(callsJson)
+                        .toolCalls(toolCalls)
                         .prompt("Tool call requires confirmation").build()));
         return approvalId;
+    }
+
+    private static ApprovalToolCallDTO toToolCall(ApprovalCall call) {
+        RuntimeTool tool = call.tool();
+        return new ApprovalToolCallDTO(
+                call.call().id(),
+                tool.getToolRef(),
+                tool.getLlmToolName(),
+                tool.getDisplayName(),
+                tool.getDisplayNameEn(),
+                tool.getSecurityLevel(),
+                action(call.call().arguments()),
+                call.call().arguments(),
+                ToolApprovalScope.from(tool.getApprovalScope()),
+                call.pending());
     }
 
     /** Resolve from the bottom drawer. */
@@ -82,26 +99,29 @@ public class ToolApprovalService {
         if (approval == null || !ToolApprovalState.PENDING.equals(approval.getStatus())) {
             return false;
         }
-        List<Map<String, Object>> rows = parseRows(approval.getToolCallsJson());
-        KeyedList<String, ToolApprovalDecision> resolved = parseDecisions(rows, decisions);
+        List<ApprovalToolCallDTO> toolCalls = approval.getToolCalls() == null
+                ? List.of() : approval.getToolCalls();
+        KeyedList<String, ToolApprovalDecision> resolved = parseDecisions(toolCalls, decisions);
         if (resolved == null) {
             return false;
         }
-        approvalSpi.resolve(approvalId, decisions, ToolApprovalState.APPROVED, approver);
-        for (Map<String, Object> row : rows) {
-            if (!pending(row)) {
+        if (!approvalSpi.resolve(approvalId, decisions, ToolApprovalState.APPROVED, approver)) {
+            return false;
+        }
+        for (ApprovalToolCallDTO call : toolCalls) {
+            if (!call.countsAsPending()) {
                 continue;
             }
-            String callId = String.valueOf(row.getOrDefault("callId", ""));
+            String callId = call.callId();
             ToolApprovalDecision d = resolved.get(callId);
             if (d == null) { d = ToolApprovalDecision.DENY; }
-            String toolRef = String.valueOf(row.getOrDefault("toolRef", ""));
-            String displayName = String.valueOf(row.getOrDefault("displayName", toolRef));
-            if ("null".equals(displayName) || displayName.isBlank()) {
+            String toolRef = call.toolRef();
+            String displayName = call.displayName();
+            if (displayName == null || displayName.isBlank()) {
                 displayName = toolRef;
             }
-            String securityLevel = String.valueOf(row.getOrDefault("securityLevel", "L2"));
-            if ("null".equals(securityLevel) || securityLevel.isBlank()) {
+            String securityLevel = call.securityLevel();
+            if (securityLevel == null || securityLevel.isBlank()) {
                 securityLevel = "L2";
             }
             if (d == ToolApprovalDecision.DENY) {
@@ -137,19 +157,20 @@ public class ToolApprovalService {
 
     public List<ApprovalCall> calls(ToolApprovalVO approval, List<RuntimeTool> tools) {
         List<ApprovalCall> out = new ArrayList<>();
-        for (Map<String, Object> row : parseRows(approval.getToolCallsJson())) {
-            String callId = String.valueOf(row.getOrDefault("callId", ""));
-            String toolName = String.valueOf(row.getOrDefault("toolName", ""));
+        List<ApprovalToolCallDTO> toolCalls = approval.getToolCalls() == null
+                ? List.of() : approval.getToolCalls();
+        for (ApprovalToolCallDTO call : toolCalls) {
             RuntimeTool tool = tools.stream()
-                    .filter(t -> toolName.equals(t.getLlmToolName()))
+                    .filter(t -> call.toolName() != null
+                            && call.toolName().equals(t.getLlmToolName()))
                     .findFirst().orElse(null);
             if (tool == null) {
                 continue;
             }
             out.add(new ApprovalCall(
-                    new TurnToolCall(callId, toolName,
-                            String.valueOf(row.getOrDefault("arguments", "{}"))),
-                    tool, pending(row)));
+                    new TurnToolCall(call.callId(), call.toolName(),
+                            call.arguments() == null ? "{}" : call.arguments()),
+                    tool, call.countsAsPending()));
         }
         return out;
     }
@@ -188,47 +209,39 @@ public class ToolApprovalService {
     }
 
     private static KeyedList<String, ToolApprovalDecision> parseDecisions(
-            List<Map<String, Object>> rows,
-            List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions) {
+            List<ApprovalToolCallDTO> calls,
+            List<ApprovalDecisionDTO> decisions) {
         if (decisions == null || decisions.isEmpty()) return null;
+        Map<String, ApprovalToolCallDTO> byId = new HashMap<>();
+        for (ApprovalToolCallDTO call : calls) {
+            if (call.callId() != null) {
+                byId.putIfAbsent(call.callId(), call);
+            }
+        }
         Map<String, ToolApprovalDecision> out = new HashMap<>();
-        for (var decision : decisions) {
+        for (ApprovalDecisionDTO decision : decisions) {
             String callId = decision.callId();
             if (callId == null || callId.isBlank()) return null;
-            ToolApprovalDecision d = decision.decisionEnum();
-            Map<String, Object> call = rows.stream()
-                    .filter(r -> pending(r)
-                            && callId.equals(String.valueOf(r.getOrDefault("callId", ""))))
-                    .findFirst().orElse(null);
+            ApprovalToolCallDTO call = byId.get(callId);
             if (call == null) return null;
-            if (!d.allowedFor(ToolApprovalScope.from(
-                    String.valueOf(call.getOrDefault("approvalScope", "ONCE"))))) {
+            // A decision for an already-allowed call is a harmless no-op; old clients may
+            // still echo it. Only pending calls participate in validation/granting.
+            if (!call.countsAsPending()) {
+                continue;
+            }
+            ToolApprovalScope scope = call.approvalScope() == null
+                    ? ToolApprovalScope.ONCE : call.approvalScope();
+            if (!decision.decisionEnum().allowedFor(scope)) {
                 return null;
             }
-            out.put(callId, d);
+            out.put(callId, decision.decisionEnum());
         }
-        for (Map<String, Object> row : rows) {
-            if (pending(row)
-                    && !out.containsKey(String.valueOf(row.getOrDefault("callId", "")))) {
+        for (ApprovalToolCallDTO call : calls) {
+            if (call.countsAsPending() && !out.containsKey(call.callId())) {
                 return null;
             }
         }
         return keyed(out);
-    }
-
-    private static List<Map<String, Object>> parseRows(String json) {
-        if (json == null || json.isBlank()) return List.of();
-        try {
-            return JsonUtils.parse(json, new TypeReference<List<Map<String, Object>>>() {
-            });
-        } catch (Exception e) {
-            return List.of();
-        }
-    }
-
-    private static boolean pending(Map<String, Object> row) {
-        Object value = row.get("pending");
-        return value == null || Boolean.parseBoolean(String.valueOf(value));
     }
 
     private void publishDismissed(Long sessionId, Long runId, String approvalId) {
@@ -240,25 +253,6 @@ public class ToolApprovalService {
                         .approvalId(approvalId).build()));
     }
 
-    private static String callsJson(List<ApprovalCall> calls) {
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (ApprovalCall c : calls) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("callId", c.call().id());
-            row.put("toolRef", c.tool().getToolRef());
-            row.put("toolName", c.tool().getLlmToolName());
-            row.put("displayName", c.tool().getDisplayName());
-            row.put("displayNameEn", c.tool().getDisplayNameEn());
-            row.put("securityLevel", c.tool().getSecurityLevel());
-            row.put("action", action(c.call().arguments()));
-            row.put("arguments", c.call().arguments());
-            row.put("approvalScope", ToolApprovalScope.from(c.tool().getApprovalScope()).name());
-            row.put("pending", c.pending());
-            rows.add(row);
-        }
-        return JsonUtils.toJson(rows);
-    }
-
     private static String action(String args) {
         try {
             return JsonUtils.getMapper().readTree(args == null ? "{}" : args).path("action").asText("");
@@ -267,3 +261,4 @@ public class ToolApprovalService {
         }
     }
 }
+

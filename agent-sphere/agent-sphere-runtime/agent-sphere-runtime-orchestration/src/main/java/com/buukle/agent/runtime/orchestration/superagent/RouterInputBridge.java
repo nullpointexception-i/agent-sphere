@@ -140,7 +140,7 @@ public class RouterInputBridge {
                     session.agentId(), session.threadId(), data.getSessionId(), data.getRunId(),
                     SessionInputType.APPROVAL, data.getApprovalId(),
                     approvalTitle(session, data.getPrompt()), null, null, null,
-                    data.getToolCallsJson()));
+                    data.getToolCalls()));
             case TOOL_APPROVAL_RESPONDED -> spi.projectResolved(resolveCommand(
                     SessionInputType.APPROVAL, data.getApprovalId(),
                     SessionInputStatus.ANSWERED));

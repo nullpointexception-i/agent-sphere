@@ -49,7 +49,6 @@ public class SuperAgentApprovalServiceImpl implements SuperAgentApprovalService 
             vo.setAgentName(row.getAgentName());
             vo.setWorkItemId(row.getWorkItemId());
             vo.setSessionTitle(row.getSessionTitle());
-            vo.setToolCallsJson(row.getToolCallsJson());
             vo.setCreatedAt(row.getCreatedAt() == null ? null
                     : row.getCreatedAt().format(DTF));
             result.add(vo);

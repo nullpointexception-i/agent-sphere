@@ -38,6 +38,8 @@ class UntypedPayloadScanTest {
             "metrics\\s*\\.\\s*increment\\s*\\([^;]*?,\\s*\"[^\"]+\"\\s*,");
     private static final Pattern DECISIONS_JSON = Pattern.compile(
             "decisionsJson|decisions_json");
+    private static final Pattern TOOL_CALLS_JSON = Pattern.compile(
+            "toolCallsJson|tool_calls_json");
 
     @Test
     @DisplayName("No Map.of, untyped state/source literals or legacy decisionsJson names")
@@ -102,6 +104,9 @@ class UntypedPayloadScanTest {
                 }
                 if (DECISIONS_JSON.matcher(text).find()) {
                     violations.add(relative + ":" + line + " -> DECISIONS_JSON");
+                }
+                if (TOOL_CALLS_JSON.matcher(text).find()) {
+                    violations.add(relative + ":" + line + " -> TOOL_CALLS_JSON");
                 }
             }
         } catch (IOException e) {

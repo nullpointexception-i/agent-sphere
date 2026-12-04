@@ -199,7 +199,8 @@ export type TaskCardView = {
   description?: string;
   multiple?: boolean;
   options?: string;
-  toolCallsJson?: string;
+  /** Approval cards: typed tool call batch. */
+  toolCalls?: any[];
   /** Resolved clarification cards: submitted answer. */
   answer?: { answer?: string };
   /** Approval cards: structured decisions. */

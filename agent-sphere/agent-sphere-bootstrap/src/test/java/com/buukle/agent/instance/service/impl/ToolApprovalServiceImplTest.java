@@ -2,6 +2,7 @@ package com.buukle.agent.instance.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.buukle.agent.common.approval.ApprovalDecisionDTO;
 import com.buukle.agent.common.approval.ToolApprovalSource;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.notification.ApprovalChangedPort;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
@@ -23,6 +25,9 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,7 +68,7 @@ class ToolApprovalServiceImplTest {
         ToolApprovalServiceImpl service = service();
         AuthContext.setUserId(7L);
 
-        service.createPending("a-1", 11L, 22L, "[]");
+        service.createPending("a-1", 11L, 22L, List.of());
 
         verify(changedPort).publishApprovalChanged(7L, "a-1", "PENDING",
                 ToolApprovalSource.CLOUD.name(), 11L, null, null);
@@ -79,6 +84,7 @@ class ToolApprovalServiceImplTest {
         approved.setSource(ToolApprovalSource.DESKTOP.name());
         approved.setCreatedBy("alice");
         when(mapper.selectOne(any())).thenReturn(approved);
+        when(mapper.update(any(AgentToolApproval.class), any())).thenReturn(1);
         when(changedPorts.getIfAvailable()).thenReturn(changedPort);
         when(userSpi.findUserIdByUsername("alice")).thenReturn(9L);
         ToolApprovalServiceImpl service = service();
@@ -91,6 +97,34 @@ class ToolApprovalServiceImplTest {
                 ToolApprovalSource.DESKTOP.name(), null, null, null);
         verify(changedPort).publishApprovalChanged(9L, "dev-1", "APPROVED",
                 ToolApprovalSource.DESKTOP.name(), null, null, null);
+    }
+
+    @Test
+    void resolveWritesDecisionsThroughEntityAndReturnsTrue() {
+        AgentToolApproval approved = new AgentToolApproval();
+        approved.setApprovalId("a-1");
+        approved.setStatus(ToolApprovalState.APPROVED);
+        approved.setSource(ToolApprovalSource.CLOUD.name());
+        when(mapper.update(any(AgentToolApproval.class), any())).thenReturn(1);
+        when(mapper.selectOne(any())).thenReturn(approved);
+        ToolApprovalServiceImpl service = service();
+
+        boolean resolved = service.resolve("a-1",
+                List.of(new ApprovalDecisionDTO("call-1", "ALLOW_ONCE")),
+                ToolApprovalState.APPROVED, "admin");
+
+        assertTrue(resolved);
+        ArgumentCaptor<AgentToolApproval> patch = ArgumentCaptor.forClass(AgentToolApproval.class);
+        verify(mapper).update(patch.capture(), any());
+        assertEquals("call-1", patch.getValue().getDecisions().get(0).callId());
+    }
+
+    @Test
+    void resolveReturnsFalseWhenRowIsNoLongerPending() {
+        when(mapper.update(any(AgentToolApproval.class), any())).thenReturn(0);
+        ToolApprovalServiceImpl service = service();
+
+        assertFalse(service.resolve("a-1", List.of(), ToolApprovalState.APPROVED, "admin"));
     }
 
     private ToolApprovalServiceImpl service() {

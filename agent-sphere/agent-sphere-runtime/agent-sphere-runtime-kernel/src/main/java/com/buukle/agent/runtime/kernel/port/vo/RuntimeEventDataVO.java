@@ -1,7 +1,10 @@
 package com.buukle.agent.runtime.kernel.port.vo;
 
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import lombok.Builder;
+
+import java.util.List;
 
 /**
  * Immutable runtime event payload.
@@ -66,8 +69,8 @@ public record RuntimeEventDataVO(
         Long compactRecordId,
         /** L2 tool approval id (drawer key). */
         String approvalId,
-        /** L2 tool approval calls JSON (toolCallId/toolName/displayName/action/arguments/scope). */
-        String toolCallsJson,
+        /** L2 tool approval calls (typed). */
+        List<ApprovalToolCallDTO> toolCalls,
         /** CLOUD or DESKTOP (L2 approvals). */
         String approvalSource,
         /** Session type carrying the approval (ROUTER / WORKER / CONSOLE ...). */
@@ -228,8 +231,8 @@ public record RuntimeEventDataVO(
         return approvalId;
     }
 
-    public String getToolCallsJson() {
-        return toolCallsJson;
+    public List<ApprovalToolCallDTO> getToolCalls() {
+        return toolCalls;
     }
 
     public String getApprovalSource() {

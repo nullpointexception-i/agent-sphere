@@ -11,7 +11,6 @@ public class PendingApprovalRow {
     private String approvalId;
     private Long sessionId;
     private Long runId;
-    private String toolCallsJson;
     private String status;
     private String sessionType;
     private Long superAgentId;

@@ -1,6 +1,9 @@
 package com.buukle.agent.superagent.spi;
 
 import java.io.Serializable;
+import java.util.List;
+
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 
 /**
  * A pending Router clarification / tool approval observed from the runtime event
@@ -18,6 +21,6 @@ public record SessionInputCommand(
         String description,
         String optionsJson,
         Boolean multiple,
-        String toolCallsJson
+        List<ApprovalToolCallDTO> toolCalls
 ) implements Serializable {
 }

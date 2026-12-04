@@ -284,11 +284,13 @@ export function sendMessage(
   });
 }
 
+import type { ToolApprovalCall } from './types';
+
 export interface ToolApprovalVO {
   approvalId: string;
   sessionId: number;
   runId: number;
-  toolCallsJson: string;
+  toolCalls: ToolApprovalCall[];
   status: string;
 }
 

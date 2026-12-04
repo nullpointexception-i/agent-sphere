@@ -41,9 +41,22 @@ export interface TaskAckResponse {
   leaseToken: string;
 }
 
+export interface ApprovalToolCall {
+  callId: string;
+  toolRef?: string;
+  toolName?: string;
+  displayName?: string;
+  displayNameEn?: string;
+  securityLevel?: string;
+  action?: string;
+  arguments?: string;
+  approvalScope?: string;
+  pending?: boolean;
+}
+
 export interface CreateApprovalRequest {
   runId: number;
-  toolCallsJson: string;
+  toolCalls: ApprovalToolCall[];
   scope?: string;
   expiresInSec?: number;
 }

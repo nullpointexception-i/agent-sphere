@@ -55,7 +55,7 @@ public class DesktopApprovalController extends BaseController {
                 : Math.max(10, Math.min(MAX_EXPIRES_SEC, dto.getExpiresInSec()));
         String approvalId = APPROVAL_PREFIX + UUID.randomUUID();
         return created(toolApprovalSpi.createDesktopPending(approvalId, run.getSessionId(),
-                run.getId(), runtimeId, dto.getToolCallsJson(), dto.getScope(),
+                run.getId(), runtimeId, dto.getToolCalls(), dto.getScope(),
                 LocalDateTime.now().plusSeconds(seconds)));
     }
 
@@ -77,8 +77,13 @@ public class DesktopApprovalController extends BaseController {
         if (!FINAL_STATUSES.contains(status)) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "invalid approval status");
         }
-        return ok(toolApprovalSpi.resolveDesktop(approvalId, runtimeId,
-                dto.getDecisions(), status, AuthContext.getUsername()));
+        ToolApprovalVO resolved = toolApprovalSpi.resolveDesktop(approvalId, runtimeId,
+                dto.getDecisions(), status, AuthContext.getUsername());
+        if (resolved == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Approval is no longer pending; refresh and try again");
+        }
+        return ok(resolved);
     }
 
     private ToolApprovalVO requireOwned(Long runtimeId, String approvalId) {

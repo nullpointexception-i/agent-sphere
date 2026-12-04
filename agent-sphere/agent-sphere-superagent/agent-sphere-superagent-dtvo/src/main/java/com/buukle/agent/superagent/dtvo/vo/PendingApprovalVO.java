@@ -15,6 +15,5 @@ public class PendingApprovalVO implements Serializable {
     private String agentName;
     private Long workItemId;
     private String sessionTitle;
-    private String toolCallsJson;
     private String createdAt;
 }

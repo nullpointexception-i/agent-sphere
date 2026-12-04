@@ -25,8 +25,6 @@ public class AgentPendingClarification {
     private String options;
     /** Additional context/instructions shown to the user before answering. */
     private String description;
-    /** L2 tool approval: JSON array of pending tool calls. */
-    private String toolCallsJson;
     private String userResponse;
     /** Targeted question: the project member expected to answer (null = the run's own user). */
     private Long targetUserId;

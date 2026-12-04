@@ -374,7 +374,8 @@ function TypographyStrong({ children }: { children: ReactNode }) {
   );
 }
 
-function parseJsonArray(raw?: string): any[] {
+function parseJsonArray(raw?: string | any[]): any[] {
+  if (Array.isArray(raw)) return raw;
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);

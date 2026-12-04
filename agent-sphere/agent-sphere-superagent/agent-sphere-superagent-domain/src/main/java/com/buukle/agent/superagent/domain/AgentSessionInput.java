@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import com.buukle.agent.common.approval.ClarificationAnswerDTO;
 import lombok.Data;
 
@@ -39,7 +40,8 @@ public class AgentSessionInput {
     private String description;
     private String options;
     private Boolean multiple;
-    private String toolCallsJson;
+    @TableField(value = "tool_calls", typeHandler = JacksonTypeHandler.class)
+    private List<ApprovalToolCallDTO> toolCalls;
     /** Approval decisions captured when the input was resolved. */
     @TableField(value = "decisions", typeHandler = JacksonTypeHandler.class)
     private List<ApprovalDecisionDTO> decisions;

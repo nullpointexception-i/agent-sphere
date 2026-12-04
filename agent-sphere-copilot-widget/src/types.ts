@@ -33,6 +33,7 @@ export interface ToolApprovalCall {
   action?: string;
   arguments?: string;
   approvalScope?: 'ONCE' | 'RUN' | 'SESSION';
+  pending?: boolean;
 }
 
 export interface ToolApprovalBatch {
@@ -146,7 +147,7 @@ export interface TimelineRow {
     clarificationId?: string;
     approvalId?: string;
     decisions?: string;
-    toolCalls?: string;
+    toolCalls?: ToolApprovalCall[];
     options?: string;
     response?: string;
     state?: string;

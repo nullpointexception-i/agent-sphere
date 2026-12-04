@@ -141,7 +141,8 @@ export function prettyJsonSafe(raw?: string) {
   }
 }
 
-export function parseJsonArray(raw?: string): any[] {
+export function parseJsonArray(raw?: string | any[]): any[] {
+  if (Array.isArray(raw)) return raw;
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);

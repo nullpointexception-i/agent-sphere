@@ -56,22 +56,6 @@ public class ClarificationService implements ClarificationSpi {
         return entity.getId();
     }
 
-    @Override
-    public Long createToolApprovalPending(Long sessionId, Long runId, String title, String optionsJson,
-                                          String toolCallsJson, String clarificationId) {
-        AgentPendingClarification entity = new AgentPendingClarification();
-        entity.setSessionId(sessionId);
-        entity.setRunId(runId);
-        entity.setMessageId(runId);
-        entity.setClarificationId(clarificationId);
-        entity.setTitle(title);
-        entity.setType(com.buukle.agent.runtime.kernel.constants.ChatClarification.TOOL_APPROVAL_TYPE);
-        entity.setOptions(optionsJson);
-        entity.setToolCallsJson(toolCallsJson);
-        clarificationMapper.insert(entity);
-        return entity.getId();
-    }
-
     public String respondToClarification(Long runId, String response) {
         AgentPendingClarification pending = clarificationMapper.selectOne(
                 new LambdaQueryWrapper<AgentPendingClarification>()
@@ -234,7 +218,6 @@ public class ClarificationService implements ClarificationSpi {
         vo.setMultiple(Boolean.TRUE.equals(p.getMultiple()));
         vo.setOptions(p.getOptions());
         vo.setDescription(p.getDescription());
-        vo.setToolCallsJson(p.getToolCallsJson());
         vo.setUserResponse(p.getUserResponse());
         vo.setTargetUserId(p.getTargetUserId());
         vo.setAnsweredBy(p.getAnsweredBy());

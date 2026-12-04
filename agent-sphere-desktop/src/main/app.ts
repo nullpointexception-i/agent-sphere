@@ -56,15 +56,15 @@ export class AppController {
         const record = await api.createApproval({
           runId: request.taskId,
           scope: request.allowPermanent ? 'SESSION' : 'ONCE',
-          toolCallsJson: JSON.stringify([{
+          toolCalls: [{
             callId: request.id,
             toolRef: request.kind,
             toolName: request.kind,
             displayName: request.title,
             arguments: JSON.stringify({ detail: request.detail, app: request.app }),
-            app: request.app,
+            approvalScope: request.allowPermanent ? 'SESSION' : 'ONCE',
             pending: true,
-          }]),
+          }],
         });
         return record?.approvalId ?? null;
       },

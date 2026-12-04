@@ -106,7 +106,7 @@ public class SessionInputServiceImpl implements SessionInputSpi {
             input.setDescription(command.description());
             input.setOptions(command.optionsJson());
             input.setMultiple(command.multiple() != null && command.multiple());
-            input.setToolCallsJson(command.toolCallsJson());
+            input.setToolCalls(command.toolCalls());
             input.setStatus(SessionInputStatus.PENDING);
             input.setRequestedBy(latestActorId(command.threadId()));
             input.setCreatedBy(owner);
@@ -418,8 +418,12 @@ public class SessionInputServiceImpl implements SessionInputSpi {
                 // resumed by the local tool result, not by the router resume port.
                 String status = allDenied(decisions)
                         ? ToolApprovalState.DENIED : ToolApprovalState.APPROVED;
-                toolApprovalSpi.resolveDesktop(inputId, approval.getDeviceId(),
+                ToolApprovalVO resolved = toolApprovalSpi.resolveDesktop(inputId, approval.getDeviceId(),
                         decisions, status, AuthContext.getUsername());
+                if (resolved == null) {
+                    throw new BizException(CommonErrorCode.PARAM_INVALID,
+                            "Approval is no longer pending; refresh and try again");
+                }
             } else {
                 RouterInputResumePort port = resumePortProvider.getIfAvailable();
                 if (port == null) {
@@ -588,7 +592,7 @@ public class SessionInputServiceImpl implements SessionInputSpi {
         card.setDescription(input.getDescription());
         card.setMultiple(input.getMultiple());
         card.setOptions(isClarification(input) ? input.getOptions() : null);
-        card.setToolCallsJson(isApproval(input) ? input.getToolCallsJson() : null);
+        card.setToolCalls(isApproval(input) ? input.getToolCalls() : null);
         card.setDecisions(input.getDecisions());
         card.setAnswer(input.getAnswer());
         card.setRespondedBy(input.getRespondedBy());
@@ -645,7 +649,7 @@ public class SessionInputServiceImpl implements SessionInputSpi {
         vo.setDescription(input.getDescription());
         vo.setOptions(input.getOptions());
         vo.setMultiple(input.getMultiple());
-        vo.setToolCallsJson(input.getToolCallsJson());
+        vo.setToolCalls(input.getToolCalls());
         vo.setStatus(input.getStatus());
         vo.setRequestedBy(input.getRequestedBy());
         vo.setDecisions(input.getDecisions());

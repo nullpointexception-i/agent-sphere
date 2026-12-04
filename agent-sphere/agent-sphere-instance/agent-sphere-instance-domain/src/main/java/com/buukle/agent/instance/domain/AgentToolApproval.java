@@ -3,6 +3,7 @@ package com.buukle.agent.instance.domain;
 import com.baomidou.mybatisplus.annotation.*;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -16,7 +17,8 @@ public class AgentToolApproval {
     private String approvalId;
     private Long sessionId;
     private Long runId;
-    private String toolCallsJson;
+    @TableField(value = "tool_calls", typeHandler = JacksonTypeHandler.class)
+    private List<ApprovalToolCallDTO> toolCalls;
     @TableField(value = "decisions", typeHandler = JacksonTypeHandler.class)
     private List<ApprovalDecisionDTO> decisions;
     private String status;

@@ -1071,20 +1071,17 @@ export function SessionChat(props: SessionChatProps = {}) {
 
   const parseToolApproval = useCallback(
     (payload: any): ToolApprovalBatch | null => {
-      if (!payload?.approvalId || !payload?.toolCallsJson) return null;
-      try {
-        const calls = JSON.parse(payload.toolCallsJson);
-        if (!Array.isArray(calls) || calls.length === 0) return null;
-        return {
-          approvalId: String(payload.approvalId),
-          runId: Number(payload.runId),
-          source: payload.approvalSource === 'DESKTOP' ? 'DESKTOP' : 'CLOUD',
-          scope: payload.scope || undefined,
-          calls,
-        };
-      } catch {
+      if (!payload?.approvalId || !Array.isArray(payload?.toolCalls))
         return null;
-      }
+      const calls = payload.toolCalls;
+      if (calls.length === 0) return null;
+      return {
+        approvalId: String(payload.approvalId),
+        runId: Number(payload.runId),
+        source: payload.approvalSource === 'DESKTOP' ? 'DESKTOP' : 'CLOUD',
+        scope: payload.scope || undefined,
+        calls,
+      };
     },
     [],
   );
@@ -1099,11 +1096,10 @@ export function SessionChat(props: SessionChatProps = {}) {
           .catch(() => []),
       ]);
       let batch: ToolApprovalBatch | null = null;
-      if (cloud?.approvalId && cloud?.toolCallsJson) {
-        const calls = JSON.parse(cloud.toolCallsJson);
-        const pendingCalls = Array.isArray(calls)
-          ? calls.filter((c: any) => c?.pending !== false)
-          : [];
+      if (cloud?.approvalId && Array.isArray(cloud?.toolCalls)) {
+        const pendingCalls = cloud.toolCalls.filter(
+          (c: any) => c?.pending !== false,
+        );
         if (pendingCalls.length > 0) {
           batch = {
             approvalId: String(cloud.approvalId),
@@ -1115,10 +1111,8 @@ export function SessionChat(props: SessionChatProps = {}) {
       }
       if (!batch && Array.isArray(desktopRows) && desktopRows.length > 0) {
         const row: any = desktopRows[0];
-        const calls = JSON.parse(row.toolCallsJson || '[]');
-        const pendingCalls = Array.isArray(calls)
-          ? calls.filter((c: any) => c?.pending !== false)
-          : [];
+        const calls = Array.isArray(row.toolCalls) ? row.toolCalls : [];
+        const pendingCalls = calls.filter((c: any) => c?.pending !== false);
         if (pendingCalls.length > 0) {
           batch = {
             approvalId: String(row.approvalId),
@@ -1169,16 +1163,10 @@ export function SessionChat(props: SessionChatProps = {}) {
   const openToolApprovalFromTimeline = (row: any) => {
     const content = row?.content || {};
     const approvalId = content.approvalId;
-    if (!approvalId || !content.toolCalls) return;
-    let calls: any[] = [];
-    try {
-      const parsed = JSON.parse(content.toolCalls);
-      calls = Array.isArray(parsed)
-        ? parsed.filter((call: any) => call?.pending !== false)
-        : [];
-    } catch {
-      return;
-    }
+    if (!approvalId || !Array.isArray(content.toolCalls)) return;
+    const calls: any[] = content.toolCalls.filter(
+      (call: any) => call?.pending !== false,
+    );
     if (calls.length === 0) return;
     setToolApprovalBatch({
       approvalId: String(approvalId),

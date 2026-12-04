@@ -1,5 +1,9 @@
 import { Input } from 'antd';
 import { useState } from 'react';
+import {
+  isPendingApprovalCall,
+  optionsForApprovalScope,
+} from '@/constants/approval';
 import { TIMELINE_STATE } from '@/constants/timeline';
 import type { SessionInputDecision } from '@/services/agentSphere/im';
 import { useChatStyles } from './chat/style';
@@ -12,6 +16,7 @@ export interface AgentInputToolCall {
   action?: string;
   arguments?: unknown;
   approvalScope?: string;
+  pending?: boolean | string;
 }
 
 /** Rendered ROUTER_CLARIFICATION / ROUTER_APPROVAL card view (from message content). */
@@ -23,7 +28,7 @@ export interface AgentInputCardView {
   inputId?: string;
   multiple?: boolean;
   options?: string;
-  toolCallsJson?: string;
+  toolCalls?: AgentInputToolCall[];
   /** Resolved clarification cards: submitted answer. */
   answer?: { answer?: string };
   /** Approval cards: structured decisions. */
@@ -110,8 +115,6 @@ function parseAnswer(answer?: { answer?: unknown }): string | null {
   return typeof answer?.answer === 'string' ? answer.answer : null;
 }
 
-const DECISIONS = ['DENY', 'ALLOW_ONCE', 'ALLOW_RUN', 'ALLOW_SESSION'] as const;
-
 function decisionLabel(decision: string) {
   switch (decision) {
     case 'DENY':
@@ -190,8 +193,8 @@ export function AgentInputCard({
   }
 
   if (!pending || !conversationId) {
-    const resolvedCalls = parseList<AgentInputToolCall>(
-      card.toolCallsJson,
+    const resolvedCalls = (
+      Array.isArray(card.toolCalls) ? card.toolCalls : []
     ).slice(0, 20);
     const resolvedDecisions = parseDecisions(card.decisions);
     const resolvedAnswer = parseAnswer(card.answer);
@@ -263,10 +266,9 @@ export function AgentInputCard({
         .filter((text): text is string => Boolean(text)),
     ),
   ).slice(0, 12);
-  const toolCalls = parseList<AgentInputToolCall>(card.toolCallsJson).slice(
-    0,
-    20,
-  );
+  const toolCalls = (Array.isArray(card.toolCalls) ? card.toolCalls : [])
+    .filter(isPendingApprovalCall)
+    .slice(0, 20);
   const disabled = busy || !canAnswer;
   const freeTextMode = options.length === 0;
   const multiple = Boolean(card.multiple);
@@ -426,32 +428,34 @@ export function AgentInputCard({
                   </div>
                 ) : null}
                 <div className={styles.agentInputDecisions}>
-                  {DECISIONS.map((decision) => {
-                    const active = decisions[call.callId] === decision;
-                    return (
-                      <button
-                        key={decision}
-                        type="button"
-                        disabled={disabled}
-                        className={`${styles.agentInputDecision} ${
-                          active ? styles.agentInputDecisionActive : ''
-                        } ${
-                          decision === 'DENY'
-                            ? styles.agentInputDecisionDeny
-                            : ''
-                        }`}
-                        onClick={() =>
-                          setDecisions((previous) => {
-                            const next = { ...previous };
-                            next[call.callId] = decision;
-                            return next;
-                          })
-                        }
-                      >
-                        {decisionLabel(decision)}
-                      </button>
-                    );
-                  })}
+                  {optionsForApprovalScope(call.approvalScope).map(
+                    (decision) => {
+                      const active = decisions[call.callId] === decision;
+                      return (
+                        <button
+                          key={decision}
+                          type="button"
+                          disabled={disabled}
+                          className={`${styles.agentInputDecision} ${
+                            active ? styles.agentInputDecisionActive : ''
+                          } ${
+                            decision === 'DENY'
+                              ? styles.agentInputDecisionDeny
+                              : ''
+                          }`}
+                          onClick={() =>
+                            setDecisions((previous) => {
+                              const next = { ...previous };
+                              next[call.callId] = decision;
+                              return next;
+                            })
+                          }
+                        >
+                          {decisionLabel(decision)}
+                        </button>
+                      );
+                    },
+                  )}
                 </div>
               </div>
             ))}

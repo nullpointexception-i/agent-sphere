@@ -3,6 +3,7 @@ package com.buukle.agent.instance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import com.buukle.agent.common.approval.ToolApprovalExecutor;
 import com.buukle.agent.common.approval.ToolApprovalSource;
 import com.buukle.agent.common.context.AuthContext;
@@ -47,12 +48,13 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
-    public void createPending(String approvalId, Long sessionId, Long runId, String toolCallsJson) {
+    public void createPending(String approvalId, Long sessionId, Long runId,
+                              List<ApprovalToolCallDTO> toolCalls) {
         AgentToolApproval row = new AgentToolApproval();
         row.setApprovalId(approvalId);
         row.setSessionId(sessionId);
         row.setRunId(runId);
-        row.setToolCallsJson(toolCallsJson);
+        row.setToolCalls(toolCalls);
         row.setStatus(ToolApprovalState.PENDING);
         row.setSource(SOURCE_CLOUD);
         row.setExecutor(EXECUTOR_BACKEND);
@@ -100,26 +102,34 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
     }
 
     @Override
-    public void resolve(String approvalId, List<ApprovalDecisionDTO> decisions, String status,
-                        String approvedBy) {
-        mapper.update(null, new LambdaUpdateWrapper<AgentToolApproval>()
+    public boolean resolve(String approvalId, List<ApprovalDecisionDTO> decisions, String status,
+                           String approvedBy) {
+        // Update through the entity so JacksonTypeHandler serializes decisions to JSON text.
+        // LambdaUpdateWrapper.set(column, List) binds the raw ArrayList and PostgreSQL rejects it.
+        AgentToolApproval patch = new AgentToolApproval();
+        patch.setDecisions(decisions);
+        patch.setStatus(status);
+        patch.setApprovedBy(approvedBy);
+        patch.setDecidedAt(java.time.LocalDateTime.now());
+        int rows = mapper.update(patch, new LambdaUpdateWrapper<AgentToolApproval>()
                 .eq(AgentToolApproval::getApprovalId, approvalId)
-                .set(AgentToolApproval::getDecisions, decisions)
-                .set(AgentToolApproval::getStatus, status)
-                .set(AgentToolApproval::getApprovedBy, approvedBy)
-                .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
+                .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING));
+        if (rows == 0) {
+            return false;
+        }
         publishDecisionChanged(getByApprovalId(approvalId));
+        return true;
     }
 
     @Override
     public ToolApprovalVO createDesktopPending(String approvalId, Long sessionId, Long runId,
-                                               Long deviceId, String toolCallsJson,
+                                               Long deviceId, List<ApprovalToolCallDTO> toolCalls,
                                                String scope, java.time.LocalDateTime expiresAt) {
         AgentToolApproval row = new AgentToolApproval();
         row.setApprovalId(approvalId);
         row.setSessionId(sessionId);
         row.setRunId(runId);
-        row.setToolCallsJson(toolCallsJson);
+        row.setToolCalls(toolCalls);
         row.setStatus(ToolApprovalState.PENDING);
         row.setSource(SOURCE_DESKTOP);
         row.setExecutor(EXECUTOR_DESKTOP);
@@ -137,14 +147,20 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
     public ToolApprovalVO resolveDesktop(String approvalId, Long deviceId,
                                          List<ApprovalDecisionDTO> decisions,
                                          String status, String approvedBy) {
-        mapper.update(null, new LambdaUpdateWrapper<AgentToolApproval>()
+        // Update through the entity so JacksonTypeHandler serializes decisions to JSON text.
+        // LambdaUpdateWrapper.set(column, List) binds the raw ArrayList and PostgreSQL rejects it.
+        AgentToolApproval patch = new AgentToolApproval();
+        patch.setDecisions(decisions);
+        patch.setStatus(status);
+        patch.setApprovedBy(approvedBy);
+        patch.setDecidedAt(java.time.LocalDateTime.now());
+        int rows = mapper.update(patch, new LambdaUpdateWrapper<AgentToolApproval>()
                 .eq(AgentToolApproval::getApprovalId, approvalId)
                 .eq(AgentToolApproval::getDeviceId, deviceId)
-                .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING)
-                .set(AgentToolApproval::getDecisions, decisions)
-                .set(AgentToolApproval::getStatus, status)
-                .set(AgentToolApproval::getApprovedBy, approvedBy)
-                .set(AgentToolApproval::getDecidedAt, java.time.LocalDateTime.now()));
+                .eq(AgentToolApproval::getStatus, ToolApprovalState.PENDING));
+        if (rows == 0) {
+            return null;
+        }
         ToolApprovalVO updated = getByApprovalId(approvalId);
         notifyDesktop(approvalId, deviceId, status, updated);
         publishRuntime(ToolApprovalState.APPROVED.equals(status) || ToolApprovalState.DENIED.equals(status)
@@ -231,7 +247,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
                 .sessionId(approval.getSessionId())
                 .runId(approval.getRunId())
                 .approvalId(approval.getApprovalId())
-                .toolCallsJson(approval.getToolCallsJson())
+                .toolCalls(approval.getToolCalls())
                 .approvalSource(approval.getSource())
                 .sessionType(session == null ? null : session.getSessionType())
                 .threadId(session == null ? null : session.getThreadId())
@@ -348,7 +364,7 @@ public class ToolApprovalServiceImpl implements ToolApprovalSpi {
         vo.setApprovalId(row.getApprovalId());
         vo.setSessionId(row.getSessionId());
         vo.setRunId(row.getRunId());
-        vo.setToolCallsJson(row.getToolCallsJson());
+        vo.setToolCalls(row.getToolCalls());
         vo.setDecisions(row.getDecisions());
         vo.setStatus(row.getStatus());
         vo.setSource(row.getSource());

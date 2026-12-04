@@ -136,21 +136,14 @@ function placeholderSeq(subAgentRunId: number): number {
 }
 
 function parseApproval(payload: any): ToolApprovalBatch | null {
-  if (!payload?.approvalId || !payload?.toolCallsJson) return null;
-  try {
-    const calls = JSON.parse(payload.toolCallsJson);
-    const pending = Array.isArray(calls)
-      ? calls.filter((c: any) => c?.pending !== false)
-      : [];
-    if (pending.length === 0) return null;
-    return {
-      approvalId: String(payload.approvalId),
-      runId: Number(payload.runId),
-      calls: pending,
-    };
-  } catch {
-    return null;
-  }
+  if (!payload?.approvalId || !Array.isArray(payload?.toolCalls)) return null;
+  const pending = payload.toolCalls.filter((c: any) => c?.pending !== false);
+  if (pending.length === 0) return null;
+  return {
+    approvalId: String(payload.approvalId),
+    runId: Number(payload.runId),
+    calls: pending,
+  };
 }
 
 export function useTimelineStream(api: ApiClient): TimelineStream {
@@ -454,7 +447,7 @@ export function useTimelineStream(api: ApiClient): TimelineStream {
     async (sid: number) => {
       try {
         const vo = await api.pendingToolApproval(sid);
-        if (!vo?.approvalId || !vo?.toolCallsJson) {
+        if (!vo?.approvalId || !Array.isArray(vo?.toolCalls)) {
           setToolApproval(null);
           return;
         }

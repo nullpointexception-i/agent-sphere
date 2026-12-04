@@ -1,12 +1,14 @@
 package com.buukle.agent.instance.spi;
 
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 
 import java.util.List;
 
 public interface ToolApprovalSpi {
-    void createPending(String approvalId, Long sessionId, Long runId, String toolCallsJson);
+    void createPending(String approvalId, Long sessionId, Long runId,
+                       List<ApprovalToolCallDTO> toolCalls);
 
     ToolApprovalVO getPending(Long sessionId);
 
@@ -16,7 +18,7 @@ public interface ToolApprovalSpi {
 
     ToolApprovalVO findResumableByRunId(Long runId);
 
-    void resolve(String approvalId, List<ApprovalDecisionDTO> decisions, String status, String approvedBy);
+    boolean resolve(String approvalId, List<ApprovalDecisionDTO> decisions, String status, String approvedBy);
 
     void consume(String approvalId);
 
@@ -24,7 +26,7 @@ public interface ToolApprovalSpi {
 
     /** Desktop-local approval persisted in the same table with source=DESKTOP. */
     ToolApprovalVO createDesktopPending(String approvalId, Long sessionId, Long runId,
-                                        Long deviceId, String toolCallsJson,
+                                        Long deviceId, List<ApprovalToolCallDTO> toolCalls,
                                         String scope, java.time.LocalDateTime expiresAt);
 
     ToolApprovalVO resolveDesktop(String approvalId, Long deviceId,

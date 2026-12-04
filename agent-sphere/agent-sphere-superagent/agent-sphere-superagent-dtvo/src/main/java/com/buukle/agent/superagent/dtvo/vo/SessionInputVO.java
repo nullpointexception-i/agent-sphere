@@ -1,6 +1,7 @@
 package com.buukle.agent.superagent.dtvo.vo;
 
 import com.buukle.agent.common.approval.ApprovalDecisionDTO;
+import com.buukle.agent.common.approval.ApprovalToolCallDTO;
 import com.buukle.agent.common.approval.ClarificationAnswerDTO;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -23,7 +24,7 @@ public class SessionInputVO implements Serializable {
     private String description;
     private String options;
     private Boolean multiple;
-    private String toolCallsJson;
+    private List<ApprovalToolCallDTO> toolCalls;
     private String status;
     /** User id that triggered the parked run; present only for inputs created after V173. */
     private Long requestedBy;

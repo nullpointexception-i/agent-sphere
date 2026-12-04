@@ -17,7 +17,7 @@ import java.util.List;
 public interface SuperAgentApprovalMapper {
 
     @Select("""
-            SELECT a.id, a.approval_id, a.session_id, a.run_id, a.tool_calls_json, a.status,
+            SELECT a.id, a.approval_id, a.session_id, a.run_id, a.status,
                    a.created_at,
                    s.session_type, s.super_agent_id, s.work_item_id, s.title AS session_title,
                    g.name AS agent_name, g.owner_user_id
@@ -34,7 +34,7 @@ public interface SuperAgentApprovalMapper {
                                                  @Param("username") String username);
 
     @Select("""
-            SELECT a.id, a.approval_id, a.session_id, a.run_id, a.tool_calls_json, a.status,
+            SELECT a.id, a.approval_id, a.session_id, a.run_id, a.status,
                    a.created_at,
                    s.session_type, s.super_agent_id, s.work_item_id, s.title AS session_title,
                    g.name AS agent_name, g.owner_user_id
@@ -48,7 +48,7 @@ public interface SuperAgentApprovalMapper {
     List<PendingApprovalRow> listPendingAll();
 
     @Select("""
-            SELECT a.id, a.approval_id, a.session_id, a.run_id, a.tool_calls_json, a.status,
+            SELECT a.id, a.approval_id, a.session_id, a.run_id, a.status,
                    a.created_at,
                    s.session_type, s.super_agent_id, s.work_item_id, s.title AS session_title,
                    g.name AS agent_name, g.owner_user_id

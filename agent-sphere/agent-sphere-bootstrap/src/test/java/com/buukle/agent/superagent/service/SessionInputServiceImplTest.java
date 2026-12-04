@@ -217,6 +217,8 @@ class SessionInputServiceImplTest {
         when(toolApprovalSpi.getByApprovalId("dev-1")).thenReturn(approval);
         List<com.buukle.agent.common.approval.ApprovalDecisionDTO> decisions =
                 List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("call_1", "ALLOW_ONCE"));
+        when(toolApprovalSpi.resolveDesktop("dev-1", 3L, decisions, "APPROVED", "owner"))
+                .thenReturn(approval);
 
         service.resolveRouterApproval(THREAD_ID, "dev-1", decisions);
 

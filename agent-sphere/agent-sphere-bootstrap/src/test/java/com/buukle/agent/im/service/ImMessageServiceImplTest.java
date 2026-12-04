@@ -268,7 +268,7 @@ class ImMessageServiceImplTest {
         ImMessage card = message(3L, 3L, "");
         card.setType(ImMessageType.CARD);
         card.setContent("{\"cardType\":\"ROUTER_APPROVAL\",\"inputId\":\"in1\","
-                + "\"superAgentId\":3,\"title\":\"Doc write\",\"toolCallsJson\":\"[]\"}");
+                + "\"superAgentId\":3,\"title\":\"Doc write\",\"toolCalls\":[]}");
         when(messageMapper.selectList(any())).thenReturn(List.of(card));
         ImConversation conversation = conversation(10L, 4L);
         conversation.setThreadId(77L);
