@@ -1,4 +1,4 @@
-import { history, useIntl } from '@umijs/max';
+import { getIntl, history } from '@umijs/max';
 import { App as AntApp, Button } from 'antd';
 import { useEffect, useRef } from 'react';
 import {
@@ -9,6 +9,19 @@ import {
 import type { ApprovalTarget } from '@/contexts/ApprovalViewContext';
 import { useApprovalView } from '@/contexts/ApprovalViewContext';
 import { useImStream } from '@/pages/workspace/chat/ImStreamProvider';
+
+/**
+ * This notifier mounts above the route tree, outside Umi's IntlProvider.
+ * `getIntl()` reads the locale singleton, so it works without React context
+ * (same pattern as the `tw` helper).
+ */
+function tr(
+  id: string,
+  defaultMessage: string,
+  values?: Record<string, string | number>,
+) {
+  return getIntl().formatMessage({ id, defaultMessage }, values);
+}
 
 function targetOf(payload: any): ApprovalTarget | null {
   if (
@@ -34,7 +47,6 @@ function sameTarget(left: ApprovalTarget | null, right: ApprovalTarget | null) {
 
 /** App-wide approval toast: it only navigates; decisions stay inside the chat. */
 export function GlobalApprovalNotifier() {
-  const intl = useIntl();
   const { notification } = AntApp.useApp();
   const { event } = useImStream();
   const { view } = useApprovalView() ?? { view: null };
@@ -66,32 +78,18 @@ export function GlobalApprovalNotifier() {
 
     const label =
       payload.source === APPROVAL_SOURCE.DESKTOP
-        ? intl.formatMessage({
-            id: 'pages.chat.toolApproval.desktopTitle',
-            defaultMessage: 'Desktop approval',
-          })
-        : intl.formatMessage({
-            id: 'pages.chat.toolApproval.title',
-            defaultMessage: 'Approval required',
-          });
+        ? tr('pages.chat.toolApproval.desktopTitle', 'Desktop approval')
+        : tr('pages.chat.toolApproval.title', 'Approval required');
     const targetLabel =
       target.type === APPROVAL_TARGET.CONVERSATION
-        ? intl.formatMessage({
-            id: 'pages.chat.toolApproval.targetConversation',
-            defaultMessage: 'conversation',
-          })
-        : intl.formatMessage({
-            id: 'pages.chat.toolApproval.targetSession',
-            defaultMessage: 'session',
-          });
+        ? tr('pages.chat.toolApproval.targetConversation', 'conversation')
+        : tr('pages.chat.toolApproval.targetSession', 'session');
     notification.info({
       key,
       message: label,
-      description: intl.formatMessage(
-        {
-          id: 'pages.chat.toolApproval.handleIn',
-          defaultMessage: 'Please handle it in the {target}.',
-        },
+      description: tr(
+        'pages.chat.toolApproval.handleIn',
+        'Please handle it in the {target}.',
         { target: targetLabel },
       ),
       duration: 0,
@@ -108,14 +106,11 @@ export function GlobalApprovalNotifier() {
             }
           }}
         >
-          {intl.formatMessage({
-            id: 'pages.chat.toolApproval.open',
-            defaultMessage: 'Open',
-          })}
+          {tr('pages.chat.toolApproval.open', 'Open')}
         </Button>
       ),
     });
-  }, [event, intl, notification]);
+  }, [event, notification]);
 
   return null;
 }
