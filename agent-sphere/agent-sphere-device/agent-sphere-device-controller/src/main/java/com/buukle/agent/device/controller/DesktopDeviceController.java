@@ -10,17 +10,15 @@ import com.buukle.agent.device.service.DeviceConnectionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Device-facing API for local tools.
+ * Device self-registration API.
  *
- * <p>The desktop registers itself on login; the console may also create the connection.
- * The legacy /devices endpoints remain for task/avatar compatibility.
+ * <p>The desktop registers itself on login; the console uses the device connection CRUD API.
  */
 @RestController
 @RequestMapping(ApiPrefix.V1 + "/devices")
@@ -44,10 +42,5 @@ public class DesktopDeviceController extends BaseController {
         create.setArch(dto.getArch());
         create.setAppVersion(dto.getAppVersion());
         return created(deviceConnectionService.create(create));
-    }
-
-    @GetMapping
-    public ResponseEntity<?> list() {
-        return ok(deviceConnectionService.list());
     }
 }
