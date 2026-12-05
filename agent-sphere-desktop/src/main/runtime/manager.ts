@@ -7,7 +7,7 @@ import type {
 } from '../../shared/types';
 import type { SettingsStore } from '../config/settings';
 import type { ProfileStore } from '../config/profiles';
-import type { LocalApiClient } from '../api/client';
+import { ApiError, type LocalApiClient } from '../api/client';
 import type { StreamEvent } from '../api/contracts';
 import type { DriverRegistry } from './drivers/registry';
 import type { ApprovalBroker } from './approval';
@@ -27,17 +27,25 @@ export class RuntimeManager {
     since: Date.now(),
     runningTasks: 0,
     driverStatus: [],
+    deviceOnline: false,
+    connectionOnline: false,
   };
   private readonly tasks = new Map<number, TaskView>();
   private readonly runner: TaskRunner;
   private readonly scheduler: TaskScheduler;
   private readonly localTools: LocalToolExecutor;
   private heartbeatTimer?: NodeJS.Timeout;
+  private deviceHeartbeatTimer?: NodeJS.Timeout;
   private pollTimer?: NodeJS.Timeout;
   private streamController?: AbortController;
   private reconnectTimer?: NodeJS.Timeout;
   private started = false;
   private heartbeatFailures = 0;
+  private lastDeviceHeartbeatAt?: number;
+  private lastConnectionHeartbeatAt?: number;
+  private deviceLastSeenAt?: string;
+  private connectionLastSeenAt?: string;
+  private lastHeartbeatError?: string;
 
   constructor(
     private readonly deps: {
@@ -71,8 +79,13 @@ export class RuntimeManager {
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
+    if (!this.deps.settings.isDeviceConfigured()) {
+      this.setStatus('UNCONFIGURED', 'Device is not configured');
+      return;
+    }
+    this.startDeviceHeartbeat();
     if (!this.deps.settings.isConfigured()) {
-      this.setStatus('UNCONFIGURED', 'Runtime is not configured');
+      this.setStatus('OFFLINE', 'No runtime connection');
       return;
     }
     await this.connect();
@@ -81,21 +94,55 @@ export class RuntimeManager {
   async restart(): Promise<void> {
     this.stop();
     this.started = true;
+    if (!this.deps.settings.isDeviceConfigured()) {
+      this.setStatus('UNCONFIGURED', 'Device is not configured');
+      return;
+    }
+    this.startDeviceHeartbeat();
     if (!this.deps.settings.isConfigured()) {
-      this.setStatus('UNCONFIGURED', 'Runtime is not configured');
+      this.setStatus('OFFLINE', 'No runtime connection');
       return;
     }
     await this.connect();
   }
 
-  stop(): void {
-    this.started = false;
+  /** Recover heartbeat/SSE without clearing tasks or rotating tokens. */
+  async reconnect(): Promise<void> {
+    if (!this.started) {
+      await this.start();
+      return;
+    }
+    if (!this.deps.settings.isDeviceConfigured()) {
+      this.setStatus('UNCONFIGURED', 'Device is not configured');
+      return;
+    }
+    this.clearTimers();
+    this.streamController?.abort();
+    this.streamController = undefined;
+    this.heartbeatFailures = 0;
+    this.startDeviceHeartbeat();
+    if (!this.deps.settings.isConfigured()) {
+      this.setStatus('OFFLINE', 'No runtime connection');
+      return;
+    }
+    this.setStatus('CONNECTING');
+    await this.connect();
+  }
+
+  private clearTimers(): void {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (this.deviceHeartbeatTimer) clearInterval(this.deviceHeartbeatTimer);
     if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.heartbeatTimer = undefined;
+    this.deviceHeartbeatTimer = undefined;
     this.pollTimer = undefined;
     this.reconnectTimer = undefined;
+  }
+
+  stop(): void {
+    this.started = false;
+    this.clearTimers();
     this.streamController?.abort();
     this.streamController = undefined;
     this.scheduler.clearPending();
@@ -105,6 +152,13 @@ export class RuntimeManager {
     return {
       ...this.status,
       runningTasks: this.scheduler.runningIds().length,
+      deviceOnline: this.status.deviceOnline,
+      connectionOnline: this.status.connectionOnline,
+      lastDeviceHeartbeatAt: this.lastDeviceHeartbeatAt,
+      deviceLastSeenAt: this.deviceLastSeenAt,
+      lastConnectionHeartbeatAt: this.lastConnectionHeartbeatAt,
+      connectionLastSeenAt: this.connectionLastSeenAt,
+      lastHeartbeatError: this.lastHeartbeatError,
     };
   }
 
@@ -157,7 +211,17 @@ export class RuntimeManager {
       const info = await this.deps.api.getDeviceConnection();
       logger.info(`device connection online: ${info.name} (${info.id})`);
       this.heartbeatFailures = 0;
+      this.status = {
+        ...this.status,
+        connectionId: info.id,
+        connectionName: info.name,
+        connectionKind: info.connectionKind,
+        connectionOnline: Boolean(info.online ?? true),
+        connectionLastSeenAt: info.lastSeenAt,
+        deviceId: info.deviceId ?? this.deps.settings.getDeviceId(),
+      };
       this.setStatus('ONLINE');
+      this.startDeviceHeartbeat();
       this.startHeartbeat();
       this.startStream();
       void this.registerLocalTools();
@@ -165,7 +229,7 @@ export class RuntimeManager {
       void this.detectDrivers();
     } catch (error) {
       logger.warn(`runtime connect failed: ${String(error)}`);
-      this.setStatus('OFFLINE', 'Unable to reach AgentSphere');
+      this.handleHeartbeatError(error);
       this.scheduleReconnect();
     }
   }
@@ -191,6 +255,48 @@ export class RuntimeManager {
     }, 20_000);
   }
 
+  private startDeviceHeartbeat(): void {
+    if (this.deviceHeartbeatTimer) clearInterval(this.deviceHeartbeatTimer);
+    void this.deviceHeartbeat();
+    this.deviceHeartbeatTimer = setInterval(() => {
+      void this.deviceHeartbeat();
+    }, 20_000);
+  }
+
+  /** Device heartbeat: independent of the runtime connection. */
+  private async deviceHeartbeat(): Promise<void> {
+    if (!this.started) return;
+    try {
+      const device = await this.deps.api.deviceHeartbeat({
+        appVersion: app.getVersion(),
+        os: process.platform,
+        arch: process.arch,
+        name: this.deps.settings.get().deviceName,
+      });
+      this.lastDeviceHeartbeatAt = Date.now();
+      this.deviceLastSeenAt = device.lastSeenAt;
+      const connection = device.connections?.find(
+        (item) => item.id === this.deps.settings.getConnectionId(),
+      );
+      this.status = {
+        ...this.status,
+        deviceId: device.id,
+        deviceOnline: device.online,
+        deviceLastSeenAt: device.lastSeenAt,
+        connectionOnline: Boolean(connection?.online),
+        connectionLastSeenAt: connection?.lastSeenAt,
+      };
+      if (!device.online && this.status.state === 'ONLINE') {
+        this.setStatus('DEGRADED', 'Device heartbeat is stale');
+      } else {
+        this.emitRuntime(this.getStatus());
+      }
+    } catch (error) {
+      logger.warn(`device heartbeat failed: ${String(error)}`);
+      this.handleHeartbeatError(error);
+    }
+  }
+
   /** SSE is notification-only: recover tasks created while the stream was down. */
   private async catchUp(): Promise<void> {
     if (!this.started || this.status.state === 'PAUSED') return;
@@ -207,24 +313,64 @@ export class RuntimeManager {
   private async heartbeat(): Promise<void> {
     if (!this.started) return;
     try {
-      await this.deps.api.heartbeat({
-        version: app.getVersion(),
+      const driver = this.currentDriver();
+      const info = await this.deps.api.heartbeat({
+        appVersion: app.getVersion(),
         os: process.platform,
         arch: process.arch,
         runningTaskIds: this.scheduler.runningIds(),
         name: this.deps.settings.get().deviceName,
+        driverState: driver?.state,
+        driverVersion: driver?.version,
+        driverMessage: driver?.message,
       });
       this.heartbeatFailures = 0;
-      if (this.status.state === 'OFFLINE' && this.status.message !== 'Task intake paused') {
+      this.lastHeartbeatError = undefined;
+      this.lastConnectionHeartbeatAt = Date.now();
+      this.connectionLastSeenAt = info.lastSeenAt;
+      this.status = {
+        ...this.status,
+        connectionId: info.id,
+        connectionName: info.name,
+        connectionKind: info.connectionKind ?? this.status.connectionKind,
+        connectionOnline: Boolean(info.online ?? true),
+        connectionLastSeenAt: info.lastSeenAt,
+      };
+      if (info.online === false) {
+        this.setStatus('DEGRADED', 'Connection heartbeat is stale');
+      } else if (
+        this.status.state === 'OFFLINE' ||
+        this.status.state === 'DEGRADED' ||
+        this.status.state === 'AUTH_FAILED'
+      ) {
         this.setStatus('ONLINE');
         this.startStream();
+      } else {
+        this.emitRuntime(this.getStatus());
       }
     } catch (error) {
-      this.heartbeatFailures += 1;
-      logger.warn(`heartbeat failed (${this.heartbeatFailures}): ${String(error)}`);
-      if (this.heartbeatFailures >= 3) {
-        this.setStatus('OFFLINE', 'Connection lost; retrying');
-      }
+      this.handleHeartbeatError(error);
+    }
+  }
+
+  private currentDriver(): DriverStatus | undefined {
+    const kind = this.status.connectionKind;
+    if (!kind) return undefined;
+    return this.status.driverStatus.find((driver) => driver.kind === kind);
+  }
+
+  private handleHeartbeatError(error: unknown): void {
+    this.lastHeartbeatError = error instanceof Error ? error.message : String(error);
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      this.setStatus('AUTH_FAILED', 'Device credentials are invalid');
+      return;
+    }
+    this.heartbeatFailures += 1;
+    logger.warn(`heartbeat failed (${this.heartbeatFailures}): ${String(error)}`);
+    if (this.heartbeatFailures >= 3) {
+      this.setStatus('OFFLINE', 'Connection lost; retrying');
+    } else {
+      this.setStatus('DEGRADED', 'Heartbeat is delayed');
     }
   }
 

@@ -6,9 +6,11 @@ import { paths } from './paths';
 import type { DesktopEnvironment, DesktopSettings } from '../../shared/types';
 
 export interface DesktopSecrets {
-  /** Legacy single-server token; migrated into {@link deviceTokens} on first load. */
-  deviceToken?: string;
-  /** Device token per normalized server origin. */
+  /** Legacy flat connection token; migrated into connectionTokens on load. */
+  connectionToken?: string;
+  /** Connection token per normalized server origin; authenticates task/tool/SSE APIs. */
+  connectionTokens?: Record<string, string>;
+  /** Device token per normalized server origin; authenticates device-level APIs. */
   deviceTokens?: Record<string, string>;
   /** Optional MiniMax API key used by local media tools. */
   minimaxApiKey?: string;
@@ -175,14 +177,12 @@ export class SettingsStore {
       );
       settingsChanged = true;
     }
-    if (this.secrets.deviceToken && !this.secrets.deviceTokens?.[origin]) {
-      this.secrets.deviceTokens = {
-        ...(this.secrets.deviceTokens ?? {}),
-        [origin]: this.secrets.deviceToken,
+    if (this.secrets.connectionToken && !this.secrets.connectionTokens?.[origin]) {
+      this.secrets.connectionTokens = {
+        ...(this.secrets.connectionTokens ?? {}),
+        [origin]: this.secrets.connectionToken,
       };
-      // Drop the flat token: with per-environment lookups it would otherwise leak
-      // into any environment that has no binding yet.
-      this.secrets.deviceToken = undefined;
+      this.secrets.connectionToken = undefined;
       secretsChanged = true;
     }
 
@@ -216,20 +216,37 @@ export class SettingsStore {
     return origin === this.activeOrigin() ? this.settings.connectionId : undefined;
   }
 
+  getDeviceId(origin: string = this.activeOrigin()): number | undefined {
+    const scoped = this.settings.environments?.[origin]?.deviceId;
+    if (scoped !== undefined) return scoped;
+    return origin === this.activeOrigin() ? this.settings.deviceId : undefined;
+  }
+
+  getConnectionToken(origin: string = this.activeOrigin()): string | undefined {
+    return this.secrets.connectionTokens?.[origin];
+  }
+
   getDeviceToken(origin: string = this.activeOrigin()): string | undefined {
-    return (
-      this.secrets.deviceTokens?.[origin] ??
-      (origin === this.activeOrigin() ? this.secrets.deviceToken : undefined)
-    );
+    return this.secrets.deviceTokens?.[origin];
   }
 
   recentServers(): string[] {
     return this.settings.recentServers ?? [];
   }
 
+  isDeviceConfigured(): boolean {
+    return Boolean(
+      this.settings.serverUrl && this.getDeviceId() && this.getDeviceToken(),
+    );
+  }
+
   isConfigured(): boolean {
     return Boolean(
-      this.settings.serverUrl && this.getDeviceToken() && this.getConnectionId(),
+      this.settings.serverUrl &&
+        this.getDeviceId() &&
+        this.getDeviceToken() &&
+        this.getConnectionId() &&
+        this.getConnectionToken(),
     );
   }
 
@@ -255,6 +272,7 @@ export class SettingsStore {
         ? normalizeServerUrl(patch.webOrigin)
         : origin;
       next.recentServers = pushRecentServer(origin, next.recentServers);
+      next.deviceId = next.environments?.[origin]?.deviceId;
       next.connectionId = next.environments?.[origin]?.connectionId;
     } else if (patch.webOrigin) {
       next.webOrigin = normalizeServerUrl(patch.webOrigin);
@@ -270,16 +288,19 @@ export class SettingsStore {
    * switching servers does not clobber the other one.
    */
   async setRuntimeBinding(
-    connectionId: number,
+    deviceId: number,
     deviceToken: string,
+    connectionId: number,
+    connectionToken: string,
     origin: string = this.activeOrigin(),
   ): Promise<void> {
     const environments: Record<string, DesktopEnvironment> = {
       ...(this.settings.environments ?? {}),
-      [origin]: { connectionId },
+      [origin]: { deviceId, connectionId },
     };
     this.settings = {
       ...this.settings,
+      deviceId,
       connectionId,
       environments,
       recentServers: pushRecentServer(origin, this.settings.recentServers),
@@ -289,6 +310,10 @@ export class SettingsStore {
       deviceTokens: {
         ...(this.secrets.deviceTokens ?? {}),
         [origin]: deviceToken,
+      },
+      connectionTokens: {
+        ...(this.secrets.connectionTokens ?? {}),
+        [origin]: connectionToken,
       },
     });
   }

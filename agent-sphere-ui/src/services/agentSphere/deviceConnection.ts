@@ -6,17 +6,32 @@ const BASE = API_BASE;
 export interface DeviceConnection {
   id: number;
   deviceId: number;
+  deviceName?: string;
   name: string;
   connectionKind: 'OPENCODE' | 'CODEX';
   status: string;
   online: boolean;
   appVersion?: string;
   runtimeVersion?: string;
+  driverState?: string;
+  driverVersion?: string;
+  driverMessage?: string;
   os?: string;
   arch?: string;
   tokenPrefix?: string;
   lastSeenAt?: string;
   createdAt?: string;
+}
+
+export interface DeviceSummary {
+  id: number;
+  name: string;
+  os?: string;
+  arch?: string;
+  status: string;
+  online: boolean;
+  lastSeenAt?: string;
+  connections: DeviceConnection[];
 }
 
 export interface IssuedDeviceConnectionToken {
@@ -29,10 +44,12 @@ export interface IssuedDeviceConnectionToken {
 }
 
 export const deviceConnectionApi = {
-  // These calls are used for device cleanup/recovery; their 404s are expected and
-  // must not raise the global error toast.
   list: () =>
     request<DeviceConnection[]>(`${BASE}/devices`, {
+      skipErrorHandler: true,
+    }),
+  summary: () =>
+    request<DeviceSummary[]>(`${BASE}/devices/summary`, {
       skipErrorHandler: true,
     }),
   create: (data: {

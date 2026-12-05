@@ -68,8 +68,10 @@ const settingsPatchSchema = z.object({
 
 const configureSchema = z.object({
   serverUrl: z.string().min(1),
-  deviceToken: z.string().min(1),
-  connectionId: z.number().int().positive(),
+  deviceId: z.number().int().positive().optional(),
+  deviceToken: z.string().min(1).optional(),
+  connectionId: z.number().int().positive().optional(),
+  connectionToken: z.string().min(1).optional(),
   runtimeName: z.string().min(1).optional(),
 });
 
@@ -187,8 +189,27 @@ export function registerIpc(deps: IpcDependencies): void {
       webOrigin: serverUrl,
       ...(input.runtimeName ? { runtimeName: input.runtimeName } : {}),
     });
-    await deps.settings.setRuntimeBinding(input.connectionId, input.deviceToken, serverUrl);
+    const deviceId = input.deviceId ?? deps.settings.getDeviceId(serverUrl);
+    const deviceToken = input.deviceToken ?? deps.settings.getDeviceToken(serverUrl);
+    const connectionId = input.connectionId ?? deps.settings.getConnectionId(serverUrl);
+    const connectionToken =
+      input.connectionToken ?? deps.settings.getConnectionToken(serverUrl);
+    if (!deviceId || !deviceToken || !connectionId || !connectionToken) {
+      throw new Error('device and connection credentials are required');
+    }
+    await deps.settings.setRuntimeBinding(
+      deviceId,
+      deviceToken,
+      connectionId,
+      connectionToken,
+      serverUrl,
+    );
     await deps.runtime.restart();
+    return deps.runtime.getStatus();
+  });
+
+  ipcMain.handle(IPC.runtimeReconnect, async () => {
+    await deps.runtime.reconnect();
     return deps.runtime.getStatus();
   });
 

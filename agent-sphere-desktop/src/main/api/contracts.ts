@@ -75,19 +75,49 @@ export interface ApprovalRecord {
   connectionId?: number;
 }
 
-export interface HeartbeatRequest {  version: string;
+export interface HeartbeatRequest {
+  appVersion: string;
   os: string;
   arch: string;
   runningTaskIds: number[];
-  /** Device display name; blank keeps the stored name (old clients omit it). */
+  /** Device display name; blank keeps the stored name. */
+  name?: string;
+  driverState?: string;
+  driverVersion?: string;
+  driverMessage?: string;
+}
+
+export interface DeviceHeartbeatRequest {
+  appVersion: string;
+  os: string;
+  arch: string;
   name?: string;
 }
 
 export interface DeviceConnectionInfo {
   id: number;
+  deviceId?: number;
+  deviceName?: string;
   name: string;
+  connectionKind?: string;
   status: string;
+  online?: boolean;
+  runtimeVersion?: string;
+  driverState?: string;
+  driverVersion?: string;
+  driverMessage?: string;
   lastSeenAt?: string;
+}
+
+export interface DeviceInfo {
+  id: number;
+  name: string;
+  os?: string;
+  arch?: string;
+  status: string;
+  online: boolean;
+  lastSeenAt?: string;
+  connections: DeviceConnectionInfo[];
 }
 
 export interface StreamEvent {

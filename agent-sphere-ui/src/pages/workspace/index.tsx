@@ -37,6 +37,7 @@ import {
   Form,
   Input,
   Modal,
+  Popover,
   Select,
   Spin,
   Tag,
@@ -58,7 +59,10 @@ import {
   superAgentApi,
 } from '@/services/agentSphere/superAgent';
 import { clearStoredUser, getStoredUser } from '@/utils/auth';
-import { getDesktopBridge } from '@/utils/desktopBridge';
+import {
+  type DesktopBridgeStatus,
+  getDesktopBridge,
+} from '@/utils/desktopBridge';
 import { getAppVersion, isDesktop } from '@/utils/runtimeEnv';
 import { applyAgentStreamEvent } from './agentStreamStore';
 import { AppCenter } from './apps/AppCenter';
@@ -109,11 +113,13 @@ export default function WorkspacePage() {
       try {
         const settings = await bridge.settings.get();
         const origin = settings.serverUrl;
-        const bound =
+        const boundDevice =
+          settings.environments?.[origin]?.deviceId ?? settings.deviceId;
+        const boundConnection =
           settings.environments?.[origin]?.connectionId ??
           settings.connectionId;
-        if (bound || !active) return;
-        const response = await fetch(`${API_BASE}/desktop/devices/register`, {
+        if ((boundDevice && boundConnection) || !active) return;
+        const response = await fetch(`${API_BASE}/devices/register`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -129,12 +135,21 @@ export default function WorkspacePage() {
         });
         if (!response.ok || !active) return;
         const device = await response.json();
-        if (!device?.id || !device?.token) return;
+        if (
+          !device?.deviceId ||
+          !device?.deviceToken ||
+          !device?.connectionId ||
+          !device?.connectionToken
+        ) {
+          return;
+        }
         await bridge.runtime.configure({
           serverUrl: origin,
-          deviceToken: device.token,
-          connectionId: device.id,
-          runtimeName: device.name,
+          deviceId: device.deviceId,
+          deviceToken: device.deviceToken,
+          connectionId: device.connectionId,
+          connectionToken: device.connectionToken,
+          runtimeName: device.deviceName,
         });
       } catch {
         // Silent: the server-connection/setup UI still offers manual binding.
@@ -258,6 +273,150 @@ export default function WorkspacePage() {
   );
 }
 
+function DeviceStatusBadge() {
+  const { styles } = useStyles();
+  const bridge = getDesktopBridge();
+  const [status, setStatus] = useState<DesktopBridgeStatus>();
+
+  useEffect(() => {
+    if (!bridge) return;
+    let active = true;
+    void bridge.runtime
+      .status()
+      .then((next) => active && setStatus(next))
+      .catch(() => undefined);
+    const off = bridge.events.onRuntime((next) => setStatus(next));
+    return () => {
+      active = false;
+      off();
+    };
+  }, [bridge]);
+
+  if (!bridge || !status) return null;
+
+  const deviceOnline = status.deviceOnline ?? status.state === 'ONLINE';
+  const connectionOnline = status.connectionOnline ?? status.state === 'ONLINE';
+
+  const tone = !deviceOnline
+    ? {
+        color: '#cf1322',
+        background: '#fff1f0',
+        dot: '#ff4d4f',
+        label: tw('deviceStatus.deviceOffline', 'Desktop offline'),
+      }
+    : !connectionOnline
+      ? {
+          color: '#8c8c8c',
+          background: '#f5f5f5',
+          dot: '#bfbfbf',
+          label: tw(
+            'deviceStatus.connectionOffline',
+            'Device online · connection offline',
+          ),
+        }
+      : status.state === 'ONLINE'
+        ? {
+            color: '#1f9d55',
+            background: '#eaf8ef',
+            dot: '#22c55e',
+            label: tw('deviceStatus.online', 'Online'),
+          }
+        : status.state === 'AUTH_FAILED'
+          ? {
+              color: '#cf1322',
+              background: '#fff1f0',
+              dot: '#ff4d4f',
+              label: tw('deviceStatus.authFailed', 'Credentials invalid'),
+            }
+          : status.state === 'PAUSED'
+            ? {
+                color: '#8c8c8c',
+                background: '#f5f5f5',
+                dot: '#bfbfbf',
+                label: tw('deviceStatus.paused', 'Paused'),
+              }
+            : status.state === 'UNCONFIGURED'
+              ? {
+                  color: '#8c8c8c',
+                  background: '#f5f5f5',
+                  dot: '#bfbfbf',
+                  label: tw('deviceStatus.unconfigured', 'Not configured'),
+                }
+              : status.state === 'CONNECTING'
+                ? {
+                    color: '#ad6800',
+                    background: '#fffbe6',
+                    dot: '#faad14',
+                    label: tw('deviceStatus.connecting', 'Connecting'),
+                  }
+                : {
+                    color: '#ad6800',
+                    background: '#fffbe6',
+                    dot: '#faad14',
+                    label: tw('deviceStatus.degraded', 'Connection unstable'),
+                  };
+
+  const driver = status.driverStatus?.find(
+    (item) => item.kind === status.connectionKind,
+  );
+  const content = (
+    <div style={{ minWidth: 240, fontSize: 12, lineHeight: 1.8 }}>
+      <div>
+        {tw('deviceStatus.deviceLabel', 'Device')}：
+        {deviceOnline
+          ? tw('deviceStatus.online', 'Online')
+          : tw('deviceStatus.offline', 'Offline')}
+      </div>
+      <div>
+        {tw('deviceStatus.connectionLabel', 'Connection')}：
+        {status.connectionName ?? '-'}
+        {status.connectionKind ? ` · ${status.connectionKind}` : ''}
+        {' · '}
+        {connectionOnline
+          ? tw('deviceStatus.online', 'Online')
+          : tw('deviceStatus.offline', 'Offline')}
+      </div>
+      {driver ? (
+        <div>
+          {tw('deviceStatus.driverLabel', 'Driver')}：{driver.state}
+          {driver.version ? ` · v${driver.version}` : ''}
+        </div>
+      ) : null}
+      {status.lastHeartbeatError ? (
+        <div style={{ color: '#cf1322' }}>
+          {tw('deviceStatus.errorLabel', 'Error')}：{status.lastHeartbeatError}
+        </div>
+      ) : null}
+      <div style={{ marginTop: 8 }}>
+        <Button
+          size="small"
+          type="primary"
+          disabled={!bridge.runtime.reconnect}
+          onClick={() => void bridge.runtime.reconnect?.()}
+        >
+          {tw('deviceStatus.reconnect', 'Reconnect')}
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Popover content={content} trigger="click" placement="bottomRight">
+      <span
+        className={styles.online}
+        style={{
+          color: tone.color,
+          background: tone.background,
+          cursor: 'pointer',
+        }}
+      >
+        <span className={styles.dot} style={{ background: tone.dot }} />
+        {tone.label}
+      </span>
+    </Popover>
+  );
+}
+
 function TopBar({ me }: { me: any }) {
   const { styles } = useStyles();
   const locale = getLocale();
@@ -295,9 +454,7 @@ function TopBar({ me }: { me: any }) {
               : tw('language.zhShort', 'Chinese')}
           </button>
         </Dropdown>
-        <span className={styles.online}>
-          <span className={styles.dot} /> {tw('app.online', 'Online')}
-        </span>
+        <DeviceStatusBadge />
         <Avatar size={30} src={me?.avatar} style={avatarStyle(displayName(me))}>
           {initials(displayName(me))}
         </Avatar>

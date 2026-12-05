@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, app, shell } from 'electron';
+import { BrowserWindow, Notification, app, powerMonitor, shell } from 'electron';
 import { cp, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type {
@@ -121,12 +121,16 @@ export class AppController {
     this.tray = createTray({
       onOpen: () => this.show(),
       onTogglePause: () => this.togglePause(),
+      onReconnect: () => void this.runtime.reconnect(),
       onOpenLogs: () => {
         void shell.openPath(paths.logsDir());
       },
       onCheckUpdates: () => void this.updater?.check(true),
       onQuit: () => app.quit(),
     });
+
+    powerMonitor.on('resume', () => void this.runtime.reconnect());
+    powerMonitor.on('unlock-screen', () => void this.runtime.reconnect());
 
     applyLoginItem(this.settings.get().startAtLogin);
     void this.runtime.start();

@@ -2,6 +2,7 @@ package com.buukle.agent.device.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.buukle.agent.device.domain.AgentDeviceConnection;
+import com.buukle.agent.device.dtvo.DevicePresence;
 import com.buukle.agent.device.dtvo.enums.DeviceConnectionStatus;
 import com.buukle.agent.device.repository.AgentDeviceConnectionMapper;
 import com.buukle.agent.device.service.DeviceConnectionStreamService;
@@ -18,7 +19,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class DeviceRuntimePortImpl implements DeviceRuntimePort {
 
-    private static final long ONLINE_TTL_SECONDS = 90;
+    private static final long ONLINE_TTL_SECONDS = DevicePresence.ONLINE_TTL_SECONDS;
 
     private final AgentDeviceConnectionMapper connectionMapper;
     private final DeviceConnectionStreamService streamService;
@@ -46,10 +47,8 @@ public class DeviceRuntimePortImpl implements DeviceRuntimePort {
     public boolean isOnline(Long connectionId) {
         AgentDeviceConnection connection = connectionMapper.selectById(connectionId);
         return connection != null
-                && DeviceConnectionStatus.ACTIVE.equals(connection.getStatus())
-                && connection.getLastSeenAt() != null
-                && connection.getLastSeenAt().isAfter(
-                        LocalDateTime.now().minusSeconds(ONLINE_TTL_SECONDS));
+                && DevicePresence.online(connection.getStatus(), connection.getLastSeenAt(),
+                        LocalDateTime.now());
     }
 
     @Override

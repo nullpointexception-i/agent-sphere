@@ -66,12 +66,11 @@ class DeviceToolExecutionServiceTest {
 
     @Test
     void executeFailsFastWhenRuntimeIsOffline() {
-        when(catalogSpi.getTool(7L)).thenReturn(tool());
         when(runtimeMapper.selectById(82L)).thenReturn(runtime(LocalDateTime.now().minusMinutes(5)));
 
         String result = service().execute(request());
 
-        assertTrue(result.contains("local_runtime_offline"));
+        assertTrue(result.contains("device_connection_offline"));
         verify(streamService, never()).publish(any(), any());
     }
 

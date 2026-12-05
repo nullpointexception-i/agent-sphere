@@ -12,6 +12,7 @@ export interface TrayController {
 export function createTray(options: {
   onOpen(): void;
   onTogglePause(): void;
+  onReconnect(): void;
   onOpenLogs(): void;
   onCheckUpdates(): void;
   onQuit(): void;
@@ -34,15 +35,24 @@ export function createTray(options: {
       UNCONFIGURED: 'Not configured',
       CONNECTING: 'Connecting',
       ONLINE: 'Online',
+      DEGRADED: 'Unstable',
       OFFLINE: 'Offline',
+      AUTH_FAILED: 'Credentials invalid',
       PAUSED: 'Paused',
     };
     const version = app.getVersion();
+    const deviceLine = current?.deviceOnline ? 'Device online' : 'Device offline';
+    const connectionLine = current?.connectionName
+      ? `${current.connectionKind ?? 'Connection'} ${current.connectionOnline ? 'online' : 'offline'}`
+      : 'No connection';
     const menu = Menu.buildFromTemplate([
       { label: `AgentSphere ${version} · ${status[state] ?? state}`, enabled: false },
+      { label: deviceLine, enabled: false },
+      { label: connectionLine, enabled: false },
       { label: `Running tasks: ${current?.runningTasks ?? 0}`, enabled: false },
       { type: 'separator' },
       { label: 'Open window', click: options.onOpen },
+      { label: 'Reconnect', click: options.onReconnect },
       {
         label: state === 'PAUSED' ? 'Resume task intake' : 'Pause task intake',
         click: options.onTogglePause,

@@ -5,6 +5,8 @@ import type {
   ApprovalRecord,
   CreateApprovalRequest,
   HeartbeatRequest,
+  DeviceHeartbeatRequest,
+  DeviceInfo,
   LocalTaskPayload,
   LocalTaskSummary,
   DeviceConnectionInfo,
@@ -29,16 +31,18 @@ export class LocalApiClient {
     return this.settings.get().serverUrl.replace(/\/+$/, '');
   }
 
-  private headers(json = false): Record<string, string> {
-    const deviceToken = this.settings.getDeviceToken();
+  private headers(json = false, deviceApi = false): Record<string, string> {
+    const token = deviceApi
+      ? this.settings.getDeviceToken()
+      : this.settings.getConnectionToken();
     const connectionId = this.settings.getConnectionId();
     const headers: Record<string, string> = {
       Accept: 'application/json',
     };
-    if (deviceToken) {
-      headers.Authorization = `Bearer ${deviceToken}`;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
-    if (connectionId) {
+    if (!deviceApi && connectionId) {
       headers['X-AgentSphere-Connection'] = String(connectionId);
     }
     if (json) headers['Content-Type'] = 'application/json';
@@ -49,10 +53,14 @@ export class LocalApiClient {
     path: string,
     init: RequestInit = {},
     timeoutMs = 30_000,
+    deviceApi = false,
   ): Promise<T> {
     const response = await fetch(`${this.baseUrl()}/api/v1${path}`, {
       ...init,
-      headers: { ...this.headers(Boolean(init.body)), ...(init.headers ?? {}) },
+      headers: {
+        ...this.headers(Boolean(init.body), deviceApi),
+        ...(init.headers ?? {}),
+      },
       signal: init.signal ?? AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
@@ -72,11 +80,18 @@ export class LocalApiClient {
     return this.request<DeviceConnectionInfo>('/devices/me', {}, 15_000);
   }
 
-  heartbeat(body: HeartbeatRequest): Promise<void> {
-    return this.request<void>('/devices/me/heartbeat', {
+  heartbeat(body: HeartbeatRequest): Promise<DeviceConnectionInfo> {
+    return this.request<DeviceConnectionInfo>('/devices/me/heartbeat', {
       method: 'POST',
       body: JSON.stringify(body),
     }, 10_000);
+  }
+
+  deviceHeartbeat(body: DeviceHeartbeatRequest): Promise<DeviceInfo> {
+    return this.request<DeviceInfo>('/device-api/heartbeat', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }, 10_000, true);
   }
 
   registerTools(tools: LocalToolManifest[]): Promise<LocalToolManifest[]> {

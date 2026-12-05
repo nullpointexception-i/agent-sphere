@@ -6,6 +6,7 @@ import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolManifest;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
 import com.buukle.agent.device.domain.AgentDeviceConnection;
 import com.buukle.agent.device.domain.AgentDeviceTool;
+import com.buukle.agent.device.dtvo.DevicePresence;
 import com.buukle.agent.device.repository.AgentDeviceConnectionMapper;
 import com.buukle.agent.device.repository.AgentDeviceToolMapper;
 import com.buukle.agent.device.service.DeviceToolRegistryService;
@@ -16,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -116,9 +118,19 @@ public class DeviceToolRegistryServiceImpl implements DeviceToolRegistryService 
         if (connectionIds.isEmpty() || toolName == null || toolName.isBlank()) {
             return null;
         }
-        if (preferredConnectionId != null && connectionIds.contains(preferredConnectionId)) {
-            AgentDeviceTool preferred = enabledTool(preferredConnectionId, toolName);
-            return preferred == null ? null : toVO(preferred);
+        if (preferredConnectionId != null) {
+            AgentDeviceConnection preferredConnection =
+                    connectionMapper.selectById(preferredConnectionId);
+            if (preferredConnection != null) {
+                if (!DevicePresence.online(preferredConnection.getStatus(),
+                        preferredConnection.getLastSeenAt(), LocalDateTime.now())) {
+                    log.debug("Preferred device connection is offline: {}", preferredConnectionId);
+                    return null;
+                }
+                AgentDeviceTool preferred = enabledTool(preferredConnectionId, toolName);
+                return preferred == null ? null : toVO(preferred);
+            }
+            // The preferred record no longer exists; legacy session fallback is allowed.
         }
         AgentDeviceTool row = toolMapper.selectOne(Wrappers.<AgentDeviceTool>lambdaQuery()
                 .in(AgentDeviceTool::getConnectionId, connectionIds)
@@ -164,6 +176,8 @@ public class DeviceToolRegistryServiceImpl implements DeviceToolRegistryService 
         return connectionMapper.selectList(Wrappers.<AgentDeviceConnection>lambdaQuery()
                         .eq(AgentDeviceConnection::getCreatedBy, username)
                         .eq(AgentDeviceConnection::getStatus, LocalToolConstants.STATUS_ACTIVE)
+                        .ge(AgentDeviceConnection::getLastSeenAt,
+                                LocalDateTime.now().minusSeconds(DevicePresence.ONLINE_TTL_SECONDS))
                         .orderByDesc(AgentDeviceConnection::getLastSeenAt))
                 .stream().map(AgentDeviceConnection::getId).toList();
     }

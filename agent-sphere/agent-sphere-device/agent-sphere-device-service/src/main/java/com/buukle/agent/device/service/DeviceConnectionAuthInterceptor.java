@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.Set;
 
 /**
@@ -82,6 +83,9 @@ public class DeviceConnectionAuthInterceptor implements HandlerInterceptor {
         }
         TenantUtil.start(user.getUsername());
         SessionSurfaceHolder.set(SessionSurface.INTERNAL);
+
+        LocalDateTime now = LocalDateTime.now();
+        connectionMapper.touch(connection.getId(), now, now.minusSeconds(15));
 
         request.setAttribute(CONNECTION_ATTR, connection.getId());
         request.setAttribute(OWNER_ATTR, connection.getOwnerUserId());

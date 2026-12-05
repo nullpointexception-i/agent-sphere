@@ -1,10 +1,30 @@
 export interface DesktopBridgeStatus {
-  state: 'UNCONFIGURED' | 'CONNECTING' | 'ONLINE' | 'OFFLINE' | 'PAUSED';
+  state:
+    | 'UNCONFIGURED'
+    | 'CONNECTING'
+    | 'ONLINE'
+    | 'DEGRADED'
+    | 'OFFLINE'
+    | 'AUTH_FAILED'
+    | 'PAUSED';
   message?: string;
   runningTasks: number;
+  deviceId?: number;
+  deviceOnline: boolean;
+  lastDeviceHeartbeatAt?: number;
+  deviceLastSeenAt?: string;
+  connectionId?: number;
+  connectionName?: string;
+  connectionKind?: string;
+  connectionOnline: boolean;
+  lastConnectionHeartbeatAt?: number;
+  connectionLastSeenAt?: string;
+  lastHeartbeatError?: string;
+  driverStatus?: DesktopBridgeDriver[];
 }
 
 export interface DesktopEnvironmentBinding {
+  deviceId?: number;
   connectionId?: number;
 }
 
@@ -33,6 +53,7 @@ export interface DesktopBridgeSettings {
   serverUrl: string;
   webOrigin: string;
   deviceKey: string;
+  deviceId?: number;
   connectionId?: number;
   environments?: Record<string, DesktopEnvironmentBinding>;
   recentServers?: string[];
@@ -151,10 +172,13 @@ export interface DesktopBridge {
     status(): Promise<DesktopBridgeStatus>;
     configure(input: {
       serverUrl: string;
-      deviceToken: string;
-      connectionId: number;
+      deviceId?: number;
+      deviceToken?: string;
+      connectionId?: number;
+      connectionToken?: string;
       runtimeName?: string;
     }): Promise<DesktopBridgeStatus>;
+    reconnect?(): Promise<DesktopBridgeStatus>;
     pause(): Promise<void>;
     resume(): Promise<void>;
   };

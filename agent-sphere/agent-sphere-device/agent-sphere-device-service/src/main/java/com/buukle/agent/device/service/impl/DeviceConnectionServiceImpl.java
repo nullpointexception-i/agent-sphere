@@ -8,6 +8,7 @@ import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.TokenHasher;
 import com.buukle.agent.device.domain.AgentDevice;
 import com.buukle.agent.device.domain.AgentDeviceConnection;
+import com.buukle.agent.device.dtvo.DevicePresence;
 import com.buukle.agent.device.dtvo.dto.CreateDeviceConnectionDTO;
 import com.buukle.agent.device.dtvo.dto.DeviceConnectionHeartbeatDTO;
 import com.buukle.agent.device.dtvo.dto.UpdateDeviceConnectionDTO;
@@ -33,8 +34,6 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class DeviceConnectionServiceImpl implements DeviceConnectionService {
-
-    private static final int ONLINE_TTL_SECONDS = 90;
 
     private final AgentDeviceConnectionMapper connectionMapper;
     private final AgentDeviceMapper deviceMapper;
@@ -177,6 +176,14 @@ public class DeviceConnectionServiceImpl implements DeviceConnectionService {
     }
 
     @Override
+    public List<DeviceConnectionVO> listByDevice(Long deviceId) {
+        return connectionMapper.selectList(Wrappers.<AgentDeviceConnection>lambdaQuery()
+                        .eq(AgentDeviceConnection::getDeviceId, deviceId)
+                        .orderByAsc(AgentDeviceConnection::getConnectionKind))
+                .stream().map(this::toVO).toList();
+    }
+
+    @Override
     @Transactional
     public DeviceConnectionVO update(Long id, UpdateDeviceConnectionDTO dto) {
         AgentDeviceConnection connection = requireOwned(id);
@@ -245,15 +252,16 @@ public class DeviceConnectionServiceImpl implements DeviceConnectionService {
         if (dto.getName() != null && !dto.getName().isBlank()) {
             connection.setName(dto.getName().trim());
         }
-        connectionMapper.updateById(connection);
-
-        AgentDevice device = deviceMapper.selectById(connection.getDeviceId());
-        if (device != null) {
-            device.setLastSeenAt(connection.getLastSeenAt());
-            device.setOs(connection.getOs());
-            device.setArch(connection.getArch());
-            deviceMapper.updateById(device);
+        if (dto.getDriverState() != null && !dto.getDriverState().isBlank()) {
+            connection.setDriverState(dto.getDriverState().trim().toUpperCase(Locale.ROOT));
         }
+        if (dto.getDriverVersion() != null) {
+            connection.setDriverVersion(dto.getDriverVersion());
+        }
+        if (dto.getDriverMessage() != null) {
+            connection.setDriverMessage(dto.getDriverMessage());
+        }
+        connectionMapper.updateById(connection);
 
         if (dto.getRunningTaskIds() != null && !dto.getRunningTaskIds().isEmpty()) {
             LocalDateTime leaseUntil = LocalDateTime.now().plusSeconds(Math.max(30, taskTimeoutSeconds));
@@ -282,14 +290,18 @@ public class DeviceConnectionServiceImpl implements DeviceConnectionService {
         DeviceConnectionVO vo = new DeviceConnectionVO();
         vo.setId(connection.getId());
         vo.setDeviceId(connection.getDeviceId());
+        AgentDevice device = deviceMapper.selectById(connection.getDeviceId());
+        vo.setDeviceName(device == null ? null : device.getName());
         vo.setName(connection.getName());
         vo.setConnectionKind(connection.getConnectionKind());
         vo.setStatus(connection.getStatus());
-        vo.setOnline(connection.getLastSeenAt() != null
-                && connection.getLastSeenAt().isAfter(
-                        LocalDateTime.now().minusSeconds(ONLINE_TTL_SECONDS)));
+        vo.setOnline(DevicePresence.online(connection.getStatus(), connection.getLastSeenAt(),
+                LocalDateTime.now()));
         vo.setAppVersion(connection.getAppVersion());
         vo.setRuntimeVersion(connection.getRuntimeVersion());
+        vo.setDriverState(connection.getDriverState());
+        vo.setDriverVersion(connection.getDriverVersion());
+        vo.setDriverMessage(connection.getDriverMessage());
         vo.setOs(connection.getOs());
         vo.setArch(connection.getArch());
         vo.setTokenPrefix(connection.getTokenPrefix());

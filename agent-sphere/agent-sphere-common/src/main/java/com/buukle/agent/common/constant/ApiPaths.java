@@ -24,6 +24,8 @@ public final class ApiPaths {
     public static final String IM_CONVERSATIONS = ApiPrefix.IM + "/conversations/";
     /** Device-token authenticated device connection endpoints. */
     public static final String DEVICE_CONNECTION_SELF = ApiPrefix.V1 + "/devices/me";
+    /** Device-token authenticated device-level endpoints. */
+    public static final String DEVICE_SELF = ApiPrefix.V1 + "/device-api";
 
     private ApiPaths() {
     }

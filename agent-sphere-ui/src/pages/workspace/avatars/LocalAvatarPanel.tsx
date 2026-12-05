@@ -16,6 +16,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import {
   type DeviceConnection,
+  type DeviceSummary,
   deviceConnectionApi,
   type IssuedDeviceConnectionToken,
 } from '@/services/agentSphere/deviceConnection';
@@ -73,6 +74,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
   const { message } = App.useApp();
   const bridge = getDesktopBridge();
   const [connections, setConnections] = useState<DeviceConnection[]>([]);
+  const [devices, setDevices] = useState<DeviceSummary[]>([]);
   const [drivers, setDrivers] = useState<DesktopBridgeDriver[]>([]);
   const [connecting, setConnecting] = useState<DesktopDriverKind>();
   const [connectError, setConnectError] = useState<string>();
@@ -87,11 +89,22 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     [connections, agent.deviceConnectionId],
   );
 
+  const boundDevice = useMemo(
+    () => devices.find((item) => item.id === boundConnection?.deviceId),
+    [devices, boundConnection],
+  );
+
   const reloadConnections = async () => {
     try {
-      setConnections((await deviceConnectionApi.list()) ?? []);
+      const [nextConnections, nextDevices] = await Promise.all([
+        deviceConnectionApi.list().catch(() => []),
+        deviceConnectionApi.summary().catch(() => []),
+      ]);
+      setConnections(nextConnections ?? []);
+      setDevices(nextDevices ?? []);
     } catch {
       setConnections([]);
+      setDevices([]);
     }
   };
 
@@ -228,14 +241,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
     try {
       const settings = await bridge.settings.get();
 
-      // One connection per device: drop the avatar's previous record first so the
-      // stable device key can be reused.
-      if (agent.deviceConnectionId) {
-        await deviceConnectionApi
-          .delete(agent.deviceConnectionId)
-          .catch(() => undefined);
-      }
-
+      // Reuse the stable device connection; the backend rotates the token.
       const issued = await createConnection(kind, settings.deviceKey);
       const bound = await superAgentApi.updateDeviceConnection(
         agent.id,
@@ -246,7 +252,7 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
       await bridge.runtime.configure({
         serverUrl: settings.serverUrl,
         connectionId: issued.id,
-        deviceToken: issued.token,
+        connectionToken: issued.token,
       });
 
       const online = await waitUntilOnline();
@@ -433,6 +439,16 @@ export function LocalAvatarPanel({ agent, onUpdated }: Props) {
           />
         ) : (
           <>
+            <div className={styles.fieldHint}>
+              {tw('avatars.deviceLabel', 'Device')}：{boundDevice?.name ?? '-'}{' '}
+              ·{' '}
+              {boundDevice?.online
+                ? tw('avatars.runtimeOnline', 'Online')
+                : tw('avatars.runtimeOffline', 'Offline')}
+              {boundDevice?.lastSeenAt
+                ? ` · ${tw('avatars.lastHeartbeat', 'Last heartbeat')} ${new Date(boundDevice.lastSeenAt).toLocaleString()}`
+                : ''}
+            </div>
             <Radio.Group
               value={selectedKind}
               disabled={Boolean(connecting)}

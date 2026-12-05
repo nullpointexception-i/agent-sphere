@@ -11,6 +11,7 @@ export const IPC = {
   localToolsSetMinimaxKey: 'local-tools:set-minimax-key',
   runtimeStatus: 'runtime:status',
   runtimeConfigure: 'runtime:configure',
+  runtimeReconnect: 'runtime:reconnect',
   runtimePause: 'runtime:pause',
   runtimeResume: 'runtime:resume',
   driversDetect: 'drivers:detect',

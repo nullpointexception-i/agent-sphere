@@ -10,12 +10,16 @@ import java.time.LocalDateTime;
 public class DeviceConnectionVO implements Serializable {
     private Long id;
     private Long deviceId;
+    private String deviceName;
     private String name;
     private String connectionKind;
     private String status;
     private boolean online;
     private String appVersion;
     private String runtimeVersion;
+    private String driverState;
+    private String driverVersion;
+    private String driverMessage;
     private String os;
     private String arch;
     private String tokenPrefix;

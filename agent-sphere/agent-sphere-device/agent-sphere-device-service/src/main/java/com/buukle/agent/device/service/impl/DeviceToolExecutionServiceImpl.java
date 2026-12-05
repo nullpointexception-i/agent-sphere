@@ -9,6 +9,7 @@ import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolExecutionSpi
 import com.buukle.agent.device.service.support.LocalToolPendingStore;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolResultPayload;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
+import com.buukle.agent.device.dtvo.DevicePresence;
 import com.buukle.agent.device.domain.AgentDeviceConnection;
 import com.buukle.agent.device.domain.AgentDeviceToolRun;
 import com.buukle.agent.device.dtvo.enums.DeviceConnectionStatus;
@@ -33,7 +34,6 @@ import java.util.concurrent.TimeoutException;
 public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final long ONLINE_TTL_SECONDS = 90;
 
     private final LocalToolCatalogSpi catalogSpi;
     private final DeviceToolRunService runService;
@@ -49,6 +49,14 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
         if (toolKey == null || toolKey.isBlank()) {
             toolKey = request.getToolName();
         }
+
+        if (request.getConnectionId() != null) {
+            String error = connectionError(request.getConnectionId());
+            if (error != null) {
+                return error;
+            }
+        }
+
         LocalToolVO tool = null;
         if (toolKey != null && !toolKey.isBlank()
                 && request.getUsername() != null && !request.getUsername().isBlank()) {
@@ -64,12 +72,12 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
                     "no online desktop has registered this local tool");
         }
         if (tool.getConnectionId() == null) {
-            return error("local_tool_invalid", "local tool has no device");
+            return error("device_connection_not_bound", "local tool has no device connection");
         }
         AgentDeviceConnection connection = connectionMapper.selectById(tool.getConnectionId());
-        if (!isRuntimeOnline(connection)) {
-            return error("local_runtime_offline",
-                    "device connection is offline; open AgentSphere Desktop and retry");
+        String connectionError = connectionError(connection);
+        if (connectionError != null) {
+            return connectionError;
         }
 
         String arguments = request.getArgumentsJson() == null || request.getArgumentsJson().isBlank()
@@ -125,12 +133,33 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
         }
     }
 
-    private boolean isRuntimeOnline(AgentDeviceConnection connection) {
-        if (connection == null || !DeviceConnectionStatus.ACTIVE.equals(connection.getStatus())) {
-            return false;
+    private String connectionError(Long connectionId) {
+        if (connectionId == null) {
+            return error("device_connection_not_bound", "local tool has no device connection");
         }
-        return connection.getLastSeenAt() != null
-                && connection.getLastSeenAt().isAfter(LocalDateTime.now().minusSeconds(ONLINE_TTL_SECONDS));
+        return connectionError(connectionMapper.selectById(connectionId));
+    }
+
+    private String connectionError(AgentDeviceConnection connection) {
+        if (connection == null) {
+            return error("device_connection_not_bound", "device connection does not exist");
+        }
+        if (!DeviceConnectionStatus.ACTIVE.equals(connection.getStatus())) {
+            return error("device_connection_disabled", "device connection is disabled");
+        }
+        if (!DevicePresence.online(connection.getStatus(), connection.getLastSeenAt(),
+                LocalDateTime.now())) {
+            return error("device_connection_offline",
+                    "device connection is offline; open AgentSphere Desktop and retry");
+        }
+        String driverState = connection.getDriverState();
+        if (driverState != null && !driverState.isBlank()
+                && !"READY".equals(driverState)
+                && !"VERSION_MISMATCH".equals(driverState)) {
+            return error("device_driver_unavailable",
+                    "desktop driver is not ready: " + driverState);
+        }
+        return null;
     }
 
     private static int timeoutSeconds(LocalToolVO tool) {

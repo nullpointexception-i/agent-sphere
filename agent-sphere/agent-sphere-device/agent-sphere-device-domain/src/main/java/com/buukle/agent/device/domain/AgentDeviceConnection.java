@@ -30,6 +30,9 @@ public class AgentDeviceConnection {
     private String arch;
     private String appVersion;
     private String runtimeVersion;
+    private String driverState;
+    private String driverVersion;
+    private String driverMessage;
     private String capabilities;
     private String config;
     private String status;

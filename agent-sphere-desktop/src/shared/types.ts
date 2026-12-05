@@ -4,7 +4,9 @@ export type RuntimeState =
   | 'UNCONFIGURED'
   | 'CONNECTING'
   | 'ONLINE'
+  | 'DEGRADED'
   | 'OFFLINE'
+  | 'AUTH_FAILED'
   | 'PAUSED';
 
 export interface DesktopSettings {
@@ -12,6 +14,8 @@ export interface DesktopSettings {
   webOrigin: string;
   /** Stable per-install key; the backend allows one runtime per device key. */
   deviceKey: string;
+  /** Device id issued by the backend at registration. */
+  deviceId?: number;
   /** Legacy single-runtime id; new builds keep one binding per server origin. */
   connectionId?: number;
   /** Runtime id per normalized server origin, so local and online keep their own binding. */
@@ -69,6 +73,7 @@ export interface LocalToolSecretsStatus {
 }
 
 export interface DesktopEnvironment {
+  deviceId?: number;
   connectionId?: number;
 }
 
@@ -120,6 +125,17 @@ export interface RuntimeStatus {
   message?: string;
   runningTasks: number;
   driverStatus: DriverStatus[];
+  deviceId?: number;
+  deviceOnline: boolean;
+  lastDeviceHeartbeatAt?: number;
+  deviceLastSeenAt?: string;
+  connectionId?: number;
+  connectionName?: string;
+  connectionKind?: string;
+  connectionOnline: boolean;
+  lastConnectionHeartbeatAt?: number;
+  connectionLastSeenAt?: string;
+  lastHeartbeatError?: string;
 }
 
 export type TaskState =
@@ -204,8 +220,10 @@ export interface BootstrapConfig {
 
 export interface RuntimeConfigureInput {
   serverUrl: string;
-  deviceToken: string;
-  connectionId: number;
+  deviceId?: number;
+  deviceToken?: string;
+  connectionId?: number;
+  connectionToken?: string;
   runtimeName?: string;
 }
 
@@ -240,6 +258,7 @@ export interface DesktopBridge {
   runtime: {
     status(): Promise<RuntimeStatus>;
     configure(input: RuntimeConfigureInput): Promise<RuntimeStatus>;
+    reconnect(): Promise<RuntimeStatus>;
     pause(): Promise<void>;
     resume(): Promise<void>;
   };

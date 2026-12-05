@@ -15,6 +15,8 @@ public interface DeviceConnectionService {
 
     List<DeviceConnectionVO> list();
 
+    List<DeviceConnectionVO> listByDevice(Long deviceId);
+
     DeviceConnectionVO update(Long id, UpdateDeviceConnectionDTO dto);
 
     IssuedDeviceConnectionTokenVO rotateToken(Long id);

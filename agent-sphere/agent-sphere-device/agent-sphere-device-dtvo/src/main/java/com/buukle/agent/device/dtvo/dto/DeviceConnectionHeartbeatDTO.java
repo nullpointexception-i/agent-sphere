@@ -23,5 +23,14 @@ public class DeviceConnectionHeartbeatDTO implements Serializable {
     @Size(max = 128)
     private String name;
 
+    @Size(max = 32)
+    private String driverState;
+
+    @Size(max = 64)
+    private String driverVersion;
+
+    @Size(max = 512)
+    private String driverMessage;
+
     private List<Long> runningTaskIds;
 }

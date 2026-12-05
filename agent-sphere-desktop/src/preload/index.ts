@@ -39,6 +39,7 @@ const bridge: DesktopBridge = {
   runtime: {
     status: () => ipcRenderer.invoke(IPC.runtimeStatus),
     configure: (input) => ipcRenderer.invoke(IPC.runtimeConfigure, input),
+    reconnect: () => ipcRenderer.invoke(IPC.runtimeReconnect),
     pause: () => ipcRenderer.invoke(IPC.runtimePause),
     resume: () => ipcRenderer.invoke(IPC.runtimeResume),
   },
