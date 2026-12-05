@@ -12,6 +12,9 @@ flowchart TD
         TPL["resource-template"]
         SUP["superagent"]
         IM["im"]
+        DEV["device"]
+        APP["application"]
+        PROJ["project"]
         CHSPI["channel-spi"]
     end
 
@@ -36,8 +39,19 @@ flowchart TD
     BOOT --> TPL
     BOOT --> SUP
     BOOT --> IM
+    BOOT --> DEV
+    BOOT --> APP
+    BOOT --> PROJ
     SUP --> CHSPI
     IM --> CHSPI
+    DEV --> CHSPI
+    DEV --> CAP
+    DEV --> INST
+    APP --> CAP
+    APP --> INST
+    APP --> SUP
+    PROJ --> INST
+    PROJ --> SUP
     ORCH --> KERN
     ORCH --> INST
     ORCH --> CAP
@@ -53,4 +67,7 @@ flowchart TD
     CAP --> COMMON
     KERN --> COMMON
     ORCH --> COMMON
+    DEV --> COMMON
+    APP --> COMMON
+    PROJ --> COMMON
     COMMON --> UTIL

@@ -8,6 +8,9 @@ erDiagram
     agent_run ||--o{ agent_pending_clarification : asks
     agent_run ||--o{ agent_compact_record : compacts
     agent_run ||--o{ agent_sub_agent_run : delegates
+    agent_run ||--o{ agent_tool_approval : gates
+    agent_session ||--o{ agent_tool_approval : owns
+    agent_session ||--o{ agent_chat_share : shares
     agent_task ||--o{ agent_task_artifact : produces
     agent_instance ||--o{ agent_instance_capability : binds
     agent_super_agent ||--o{ agent_channel_binding : binds

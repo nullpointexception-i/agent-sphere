@@ -1,0 +1,22 @@
+erDiagram
+    agent_device ||--o{ agent_device_connection : has
+    agent_device_connection ||--o{ agent_device_tool : registers
+    agent_device_connection ||--o{ agent_device_tool_run : runs
+    agent_device ||--o{ agent_device_task : dispatches
+    agent_device_task ||--o{ agent_device_task_delivery : delivers
+    agent_session ||--o{ agent_device_task : binds
+    agent_device_connection ||--o{ agent_device_session : hosts
+    agent_device_connection ||--o{ agent_tool_approval : approves
+    agent_completions ||--o{ agent_completions_call : executes
+    agent_completions ||--o{ agent_completions_prompt : versions
+    biz_application ||--o{ biz_application_scene : defines
+    biz_application ||--o{ biz_application_grant : grants
+    biz_application ||--o{ biz_application_member : members
+    biz_application_scene ||--o{ biz_application_run : runs
+    biz_application ||--o{ biz_application_instance : binds
+    agent_instance ||--o{ biz_application_instance : backs
+    pm_project ||--o{ pm_project_member : has
+    pm_project ||--o{ pm_requirement : tracks
+    pm_requirement ||--o{ pm_requirement_comment : discusses
+    pm_project ||--o{ pm_project_context_event : records
+    pm_project ||--o{ pm_project_assistant_session : assists

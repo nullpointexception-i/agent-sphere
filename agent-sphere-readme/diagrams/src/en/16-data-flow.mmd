@@ -31,3 +31,17 @@ flowchart LR
     IMC["im_conversation"] --> IMM["im_message"]
     IMM --> IMR["im_read_cursor"]
     IMM --> R
+
+    R --> DT["agent_device_task<br/>lease + dispatch"]
+    DT -->|"SSE"| DTOP["Desktop runtime"]
+    DTOP --> DTR["agent_device_tool_run<br/>result / artifact"]
+    DTR --> R
+    DTR --> TL
+    DTOP -->|"device / connection heartbeat"| DEV["agent_device / agent_device_connection"]
+    AUTH["agent_device.tool_authorization"] -->|"SSE change"| DTOP
+
+    COMP["agent_completions"] --> CCALL["agent_completions_call"]
+    CCALL --> LLM
+    APP["biz_application"] --> APSCENE["biz_application_scene"]
+    APP --> APRUN["biz_application_run"]
+    APRUN --> R

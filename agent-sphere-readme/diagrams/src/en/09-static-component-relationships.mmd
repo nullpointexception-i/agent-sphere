@@ -1,11 +1,16 @@
 graph LR
-    UI["Web / Widget / Workspace"] --> API["Controllers"]
+    UI["Web / Widget / Workspace / Desktop"] --> API["Controllers"]
     API --> SVC["Application services"]
     SVC --> ORCH["Runtime orchestrator"]
     ORCH --> KERNEL["SessionRunner"]
     KERNEL --> LLM["KernelLlmService"]
     KERNEL --> TOOLS["ToolExecutor"]
     TOOLS --> CAPS["MCP / Skill / CLI / Builtin"]
+    TOOLS --> LOCAL["DeviceLocalToolCapability"]
+    LOCAL --> DEVEXEC["DeviceToolExecutionService"]
+    DEVEXEC --> STREAM["DeviceConnectionStreamService"]
+    STREAM --> DESKTOP["Desktop runtime / LocalToolExecutor"]
+    DESKTOP -->|"heartbeat + tool result"| API
     LLM --> PROVIDERS["LLM providers"]
     ORCH --> SSE["SseManager"]
     SSE --> UI

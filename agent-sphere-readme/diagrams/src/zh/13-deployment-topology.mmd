@@ -9,4 +9,5 @@ flowchart TB
     BE -.->|"镜像"| ACR["阿里云 ACR"]
 
     FE -.->|"COMMIT_HASH"| VER["版本展示"]
+    DTOP["AgentSphere Desktop"] -->|"device-api + SSE"| IN
     EXT["Chrome 扩展"] -->|"HTTPS + Bearer"| IN

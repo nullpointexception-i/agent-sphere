@@ -9,4 +9,5 @@ flowchart TB
     BE -.->|"images"| ACR["Aliyun ACR"]
 
     FE -.->|"COMMIT_HASH"| VER["version display"]
+    DTOP["AgentSphere Desktop"] -->|"device-api + SSE"| IN
     EXT["Chrome extension"] -->|"HTTPS + Bearer"| IN

@@ -75,7 +75,7 @@ Screenshots from the Super Agent product at `/workspace`.
 |---|---|
 | Served parties | Platform admins / operator-developers / end users / external business systems / digital-employee users |
 | Core value | Let business teams get a working agent without writing code: it looks things up, calls APIs, drives web pages and returns structured results |
-| Delivery shapes | Conversational (console / widget) · Task-based (submit + callback) · Capability-based (one-shot completion) · Digital employee (`/workspace`) |
+| Delivery shapes | Conversational (console / widget) · Task-based (submit + callback) · Capability-based (one-shot completion) · Digital employee (`/workspace`) · Desktop (local tools) |
 | Differentiation | Instance-level configuration, real browser operation, installable skills, multi-provider failover, Super Agent routing and IM channels |
 
 #### Product surfaces
@@ -85,6 +85,7 @@ Screenshots from the Super Agent product at `/workspace`.
 | `http://127.0.0.1:8000/**` | Agent operations platform (excluding `/admin/**` and `/workspace`) | Agent instances, capability center, model routes, chat, tasks, artifacts, IM operations, Super Agent configuration |
 | `http://127.0.0.1:8000/admin/**` | System administration | Users, roles, permissions, identity providers, dictionaries, system config, audit logs |
 | `http://127.0.0.1:8000/workspace` | Super Agent product | Digital-employee list, conversations, contacts, task collaboration, replies |
+| `AgentSphere Desktop` | Desktop client | Device pairing, local shell / desktop / media tools, device-level tool authorization |
 
 - `/**` is the admin/operator view.
 - `/admin/**` is platform governance.
@@ -100,6 +101,7 @@ Screenshots from the Super Agent product at `/workspace`.
 | Digital-employee user | `/workspace` | Talk to Super Agents, follow work items, receive replies |
 | External business system | `/api/v1/api/*` | Submit tasks, fetch artifacts, run one-shot completions |
 | IM / channel user | IM, webhook, embedded channel | Send messages to a digital employee; receive routed replies |
+| Desktop user | AgentSphere Desktop | Run local shell / desktop / media tools; approve or globally trust a device |
 | Headless browser | Chrome extension | Operate real web pages under agent control |
 
 ### 1.3 Business Capability Map
@@ -147,6 +149,8 @@ IM is a channel for both human-to-human and human-to-agent collaboration. Conver
 | Worker work items are claimed with a CAS status transition; only the worker report writes terminal state | Two replicas must never dispatch the same item, and scheduler retries must not overwrite a finished result |
 | Outbound replies use persist-then-send with retry and an idempotency key | Channel delivery can fail; the outbox is the source of truth |
 | IM messages and Agent sessions are linked by conversation/session ids, not by a shared timeline table | IM history and Agent execution history have different retention and read patterns |
+| Local tools have two approval layers: server-side L2 and the desktop executor; `ALLOW_ALL` covers both for that device | A trusted device should not ask twice, but the trust must be scoped and auditable |
+| A device authorization never overrides tool enablement, command/app allowlist, workspace, timeout, rate or concurrency limits | Device trust removes prompts, not the execution guardrails |
 
 ### 1.6 Scope Boundaries (Non-Goals)
 
@@ -204,6 +208,7 @@ Dependency discipline:
 | Inbound | Web console / widget / workspace / extension | REST + SSE (`/stream`), Bearer token |
 | Inbound | External business systems | `code + subject + businessType`, no Bearer |
 | Inbound | Chrome extension | Long-lived `/runtime/user/task/stream` + `/api/v1/chrome` callbacks |
+| Inbound | AgentSphere Desktop | `/api/v1/device-api/*` + `/api/v1/devices/me/*`, device token, task SSE |
 | Inbound | IM / webhook channels | Normalized events through `EventIngestPort`; channel bindings |
 | Outbound | Channel adapter | IM / webhook replies from the outbound outbox |
 | Outbound | LLM providers | OpenAI-compatible streaming + vendor strategy |
@@ -220,7 +225,7 @@ Dependency discipline:
 | Layer | Choice |
 |---|---|
 | Language / runtime | Java 21, Spring Boot 3.4.3, virtual threads |
-| Persistence | PostgreSQL 16, MyBatis-Plus 3.5.9, Flyway (149 migrations) |
+| Persistence | PostgreSQL 16, MyBatis-Plus 3.5.9, Flyway (210 versions) |
 | Coordination | Redis 7 + Redisson 3.40.2; Spring Data Redis forbidden |
 | Resilience / cache | Resilience4j, Caffeine |
 | Tools / schema | MCP, victools, swagger-core, Hutool |
@@ -229,6 +234,7 @@ Dependency discipline:
 | Frontend | React 19, UmiJS Max, Ant Design 6, Biome |
 | Widget | Vite library mode, IIFE, shadow DOM |
 | Extension | Manifest V3, native ESM, `chrome.debugger` only in `cdp-client.js` |
+| Desktop | Electron 45, device token, local tool runtime (shell / computer / media) |
 | Deployment | k3s, Ingress, Fleet GitOps |
 
 ### 3.2 Deployment Topology
@@ -258,6 +264,8 @@ Key points:
 | Channel event pipeline | Persist thread/event/delivery first; group router + agent router + worker scheduler | Webhook retries are idempotent; routing and execution are separately scalable |
 | Outbound outbox | Persist-then-send, retry with backoff, idempotency key | Channel failures do not lose replies |
 | IM streaming | Dedicated IM SSE stream and per-conversation read cursors | Message delivery is independent from Agent timelines |
+| Device tool dispatch | Device token + device/connection heartbeats + SSE task stream + lease/CAS completion | Local tools run on the user's machine; the server never dials the device |
+| Device authorization | `PROMPT` / `ALLOW_ALL` on `agent_device`, pushed over SSE and applied to the runtime security level | No per-call prompts on a trusted device, still auditable |
 
 ### 3.4 Key Technical Decisions
 
@@ -273,6 +281,8 @@ Key points:
 | Digital employee needs routing + execution | One Router instance + one Worker instance per Super Agent | Two prompts and two runtimes to maintain |
 | Channel events can retry | Persist-before-route + delivery idempotency + CAS work-item claim | More scheduler tables and states |
 | IM and Agent history differ | Separate IM tables and Agent timeline; link by ids | Two retention models |
+| Local tools must execute on the user's machine | Desktop pulls tasks over an authenticated device stream; the server never opens a port | Device must stay online; lease/retry bookkeeping |
+| Global device trust vs per-call approval | Device policy feeds both the runtime security level and the desktop executor | A wider blast radius; changes are audited and limits still apply |
 
 ### 3.5 Observability
 
@@ -284,6 +294,7 @@ Key points:
 | Audit | `sys_audit_log` + `*_run` tables | Admin actions and background job trails |
 | Super Agent | `agent_work_item`, `agent_outbound_message`, `agent_watchdog_run` | Routing, dispatch and delivery visibility |
 | IM | `im_message`, `im_read_cursor` | Conversation delivery and read state |
+| Device | `agent_device`, `agent_device_connection`, `agent_device_task`, `agent_device_tool_run` | Presence, dispatch and local tool execution |
 
 Log levels: `com.buukle` DEBUG; `*.repository` and `com.buukle.agent.capability` WARN.
 
@@ -329,17 +340,24 @@ Local equivalent: `.local-workflow/deploy.sh` (`--dry-run` / `--skip-existing` /
 | Capability supply | `capability_mcp`, `capability_skill`, `capability_skill_sync_run`, `capability_cli` |
 | Tasks & completions | `agent_task`, `agent_task_artifact`, `agent_completions`, `agent_completions_call`, `agent_completions_prompt` |
 | Super Agent / channels | `agent_super_agent`, `agent_channel_binding`, `agent_thread`, `agent_event`, `agent_event_delivery`, `agent_thread_subscription`, `agent_work_item`, `agent_outbound_message`, `agent_watchdog_run` |
+| Desktop devices | `agent_device`, `agent_device_connection`, `agent_device_tool`, `agent_device_tool_run`, `agent_device_task`, `agent_device_task_delivery`, `agent_device_session` |
+| Business applications | `biz_application`, `biz_application_scene`, `biz_application_run`, `biz_application_grant`, `biz_application_member`, `biz_application_instance` |
+| Projects | `pm_project`, `pm_project_member`, `pm_requirement`, `pm_project_context_event`, `pm_project_assistant_session`, `pm_project_analysis_batch` |
 | IM | `im_conversation`, `im_conversation_setting`, `im_message`, `im_participant`, `im_read_cursor` |
 | Platform governance | `agent_user`, `agent_sso_identity`, `agent_identity_provider`, `sys_role`, `sys_permission`, `sys_role_permission`, `sys_user_role`, `sys_audit_log`, `agent_system_config`, `agent_session_cleanup_run` |
-| Content | `agent_file_store`, `agent_document` |
+| Content | `agent_file_store`, `agent_document`, `agent_document_folder`, `agent_document_comment`, `agent_chat_share` |
 
 ### 4.3 ER Model
 
-> The schema has only **two physical foreign keys**: `agent_run.session_id → agent_session` and `agent_task_artifact.task_id → agent_task`. Other relations are logical `*_id` associations enforced by application code.
+> Physical foreign keys are limited to structural edges: `agent_run.session_id → agent_session`, `agent_task_artifact.task_id → agent_task`, `agent_instance_capability.instance_id → agent_instance`, `agent_api_key` / `agent_model_route → agent_model_provider`, `agent_completions_prompt → agent_completions`, and the RBAC tables. Other relations — device tasks, approvals, applications, projects, channel and IM — are logical `*_id` associations enforced by application code.
 
 ![ER model](agent-sphere-readme/diagrams/en/15-er-model.png)
 
 `capability_mcp` / `capability_cli` are polymorphically bound through `agent_instance_capability(capability_type, capability_id)` and have no foreign key.
+
+![Device and business data model](agent-sphere-readme/diagrams/en/17-device-business-model.png)
+
+Device, completion, application and project tables are split into a second diagram to keep the core model readable.
 
 ### 4.4 Data Flow
 
@@ -352,6 +370,8 @@ Key characteristics:
 3. Compaction chain: history over threshold → compact record → session summary → later runs rebuild context.
 4. Cleanup records every round, including dry runs.
 5. Channel events flow through delivery → work item → run → outbound; IM messages are separate but can trigger a run.
+6. Device tasks are leased and pushed over the device SSE stream; results land in `agent_device_tool_run` and merge into the timeline.
+7. Business applications, projects and completions own their run/context tables and link to agent runs by ids.
 
 ### 4.5 Data Governance
 
@@ -360,7 +380,7 @@ Key characteristics:
 | Logical delete | Every table has `delete_flag`; session cleanup is the only hard delete |
 | Common columns | `status`, `remark`, `created_by`, `updated_by`, `created_at`, `updated_at` |
 | Multi-tenancy | `tenant_id` + `created_by`; row-level interceptor appends `created_by` to SELECTs |
-| Migrations | 149 Flyway versions; applied ones immutable, additive only |
+| Migrations | 210 Flyway versions (V1–V210); applied ones immutable, additive only |
 | Large tables | `agent_llm_interaction_record` and `agent_timeline` drive growth |
 | Disk reclaim | Hard delete only frees space inside PG; filesystem shrinks after `VACUUM FULL` |
 | Indexes | Cleanup relies on `agent_session(delete_flag, created_at)`, `agent_task(session_id)` |
@@ -403,7 +423,7 @@ Key characteristics:
 | Keep a long conversation within context | `CompactionService`, `CompactionTracker` | `agent_compact_record`, `agent_memory` | Token estimate + summary + history rebuild |
 | Clean up expired sessions | `SessionCleanupTask`, `SessionCleanupController` | `agent_session_cleanup_run` + hard deletes | Redisson lock + dry run |
 | Inspect model calls and token usage | `LlmInteractionController`, `RunActivityController` | `agent_llm_interaction_record` | Raw request/response capture + token aggregation |
-| Track project context | `ProjectController`, `ProjectAssistantController` | `pm_project`, `pm_project_insight`, `pm_project_context_event`, `pm_project_assistant_session` | Context events + assistant sessions |
+| Track project context | `ProjectController`, `ProjectAssistantController` | `pm_project`, `pm_requirement`, `pm_project_context_event`, `pm_project_assistant_session` | Context events + assistant sessions |
 
 ---
 

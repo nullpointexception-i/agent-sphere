@@ -1,5 +1,5 @@
 sequenceDiagram
-    participant U as Web UI / Widget
+    participant U as Web UI / Widget / Desktop
     participant A as AuthInterceptor
     participant C as ChatRuntimeController
     participant S as ChatRuntimeService
@@ -8,6 +8,7 @@ sequenceDiagram
     participant R as SessionRunner
     participant L as KernelLlmService
     participant T as ToolExecutor
+    participant D as Desktop runtime
     participant Q as SseManager
     participant DB as PostgreSQL
 
@@ -23,7 +24,7 @@ sequenceDiagram
 
     S->>O: submit (virtual thread)
     O->>P: prepare()
-    P->>DB: history / memory / capabilities
+    P->>DB: history / memory / capabilities / device policy
     P-->>O: KernelContext with tool schemas
 
     O->>R: run(context)
@@ -33,7 +34,15 @@ sequenceDiagram
         R->>Q: event deltas
         Q-->>U: SSE token
         alt tool calls
-            R->>T: execute(toolCalls)
+            opt L2 tool not yet granted
+                R->>Q: tool_approval_pending
+                Q-->>U: approval drawer
+                U->>R: ONCE / RUN / SESSION
+            end
+            opt local tool on an authorized device
+                T->>D: dispatch local tool (SSE)
+                D-->>T: local tool result
+            end
             T->>T: FiberSet concurrency + timeout
             T-->>R: compressed results
         else finish

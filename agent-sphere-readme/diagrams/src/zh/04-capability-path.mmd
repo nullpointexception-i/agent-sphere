@@ -3,6 +3,13 @@ flowchart LR
     p2["创建 / 安装技能"] --> bind
     p3["注册 CLI"] --> bind
     p4["内置工具（SPI）"] --> bind
+    p5["桌面端注册本地工具"] --> bind
     bind --> prep["ContextPreparer<br/>聚合 JSON Schema"]
     prep --> model["模型可见的工具列表"]
     model --> exec["ToolExecutor 分发"]
+    exec --> gate{"是否关键工具"}
+    gate -->|"否"| run["执行"]
+    gate -->|"是"| approval{"L2 审批<br/>或设备 ALLOW_ALL"}
+    approval -->|"已授权"| run
+    run --> server["服务端执行"]
+    run --> local["桌面端 LocalToolExecutor"]

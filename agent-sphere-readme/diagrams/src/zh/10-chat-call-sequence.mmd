@@ -1,5 +1,5 @@
 sequenceDiagram
-    participant U as Web UI / Widget
+    participant U as Web UI / Widget / 桌面端
     participant A as AuthInterceptor
     participant C as ChatRuntimeController
     participant S as ChatRuntimeService
@@ -8,6 +8,7 @@ sequenceDiagram
     participant R as SessionRunner
     participant L as KernelLlmService
     participant T as ToolExecutor
+    participant D as 桌面端运行时
     participant Q as SseManager
     participant DB as PostgreSQL
 
@@ -23,9 +24,8 @@ sequenceDiagram
 
     S->>O: 提交（虚拟线程）
     O->>P: prepare()
-    P->>DB: 历史 / 记忆 / 能力绑定
+    P->>DB: 历史 / 记忆 / 能力绑定 / 设备授权
     P-->>O: KernelContext（含工具 Schema）
-
     O->>R: run(context)
     loop ReAct 循环，受 loop_limit 约束
         R->>L: 流式请求
@@ -33,7 +33,15 @@ sequenceDiagram
         R->>Q: 事件增量
         Q-->>U: SSE token
         alt 有工具调用
-            R->>T: execute(toolCalls)
+            opt L2 工具尚未授权
+                R->>Q: tool_approval_pending
+                Q-->>U: 审批抽屉
+                U->>R: ONCE / RUN / SESSION
+            end
+            opt 设备已授权时调用本地工具
+                T->>D: 通过 SSE 下发本地工具
+                D-->>T: 本地工具结果
+            end
             T->>T: FiberSet 并发 + 超时
             T-->>R: 压缩后的结果
         else 命中 finish

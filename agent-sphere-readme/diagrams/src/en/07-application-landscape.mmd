@@ -3,6 +3,7 @@ flowchart TB
         UI["Web console<br/>Umi Max + React 19"]
         WS["Workspace<br/>Super Agent product"]
         WG["Embedded widget<br/>IIFE + shadow DOM"]
+        DTOP["AgentSphere Desktop<br/>Electron + local tool runtime"]
         EXT["Chrome extension<br/>MV3, no server"]
         BIZ["External business systems"]
         CH["IM / webhook channels"]
@@ -23,6 +24,7 @@ flowchart TB
     CH -->|"webhook / IM events"| BE
     WGS --> WG
     WG -->|"/api/v1 + SSE"| BE
+    DTOP -->|"device-api + heartbeat + SSE"| BE
     EXT -->|"Bearer + SSE"| BE
     BE --> PG
     BE --> RD

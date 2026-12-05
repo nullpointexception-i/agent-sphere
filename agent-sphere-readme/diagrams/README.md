@@ -34,6 +34,7 @@ diagrams/
 | 14 | `14-delivery-pipeline` | 3.6 Delivery pipeline |
 | 15 | `15-er-model` | 4.3 ER model |
 | 16 | `16-data-flow` | 4.4 Data flow |
+| 17 | `17-device-business-model` | 4.3 ER model (device / application / project) |
 
 ## Re-render
 

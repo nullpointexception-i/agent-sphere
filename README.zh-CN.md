@@ -75,7 +75,7 @@ AgentSphere 不是单个 Agent，而是 **Agent 托管平台**。实例是配置
 |---|---|
 | 服务对象 | 平台管理员 / 运营开发者 / 终端用户 / 外部业务系统 / 数字员工使用者 |
 | 核心价值 | 业务团队不写代码就能得到一个可用的 Agent：查资料、调 API、操作网页、返回结构化结果 |
-| 交付形态 | 对话式（控制台 / widget）· 任务式（提交 + 回调）· 能力式（单次补全）· 数字员工（`/workspace`） |
+| 交付形态 | 对话式（控制台 / widget）· 任务式（提交 + 回调）· 能力式（单次补全）· 数字员工（`/workspace`）· 桌面端（本地工具） |
 | 差异化 | 实例级配置、真实浏览器操作、可安装技能、多供应商故障切换、Super Agent 路由与 IM 渠道 |
 
 #### 产品形态
@@ -85,6 +85,7 @@ AgentSphere 不是单个 Agent，而是 **Agent 托管平台**。实例是配置
 | `http://127.0.0.1:8000/**` | Agent 运营管理平台（不含 `/admin/**` 与 `/workspace`） | Agent 实例、能力中心、模型路由、聊天、任务、产物、IM 运营、Super Agent 配置 |
 | `http://127.0.0.1:8000/admin/**` | 系统管理 | 用户、角色、权限、身份源、字典、系统配置、审计日志 |
 | `http://127.0.0.1:8000/workspace` | Super Agent 产品 | 数字员工列表、会话、联系人、任务协作、回复 |
+| `AgentSphere Desktop` | 桌面客户端 | 设备配对、本地 shell / 桌面 / 媒体工具、设备级工具授权 |
 
 - `/**` 是管理员 / 运营者视角。
 - `/admin/**` 是平台治理视角。
@@ -100,6 +101,7 @@ AgentSphere 不是单个 Agent，而是 **Agent 托管平台**。实例是配置
 | 数字员工使用者 | `/workspace` | 与 Super Agent 对话、跟进工作项、接收回复 |
 | 外部业务系统 | `/api/v1/api/*` | 提交任务、获取产物、单次补全 |
 | IM / 渠道用户 | IM、webhook、嵌入渠道 | 向数字员工发消息并接收路由后的回复 |
+| 桌面端用户 | AgentSphere Desktop | 在本机执行 shell / 桌面 / 媒体工具；按设备审批或全局信任 |
 | 无头浏览器 | Chrome 扩展 | 在 Agent 控制下操作真实网页 |
 
 ### 1.3 业务能力地图
@@ -147,6 +149,8 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 工作项通过 CAS 状态迁移领取；终态只由 Worker 报告写入 | 两个副本不能重复派发，调度重试不能覆盖已完成结果 |
 | 外发回复采用 persist-then-send + 重试 + 幂等键 | 渠道投递可能失败，outbox 才是事实来源 |
 | IM 消息与 Agent 会话通过 conversation/session id 关联，不共用时间线表 | IM 历史与 Agent 执行历史的保留期和读取模式不同 |
+| 本地工具有两层审批：服务端 L2 与桌面端执行器；设备 `ALLOW_ALL` 对该设备同时放行这两层 | 受信任设备不应重复确认，但信任必须可限定、可审计 |
+| 设备授权不会绕过工具开关、命令/应用白名单、workspace、超时、限流与并发限制 | 设备信任只减少弹窗，不放宽执行护栏 |
 
 ### 1.6 范围边界（非目标）
 
@@ -204,6 +208,7 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 入站 | Web 控制台 / widget / workspace / 扩展 | REST + SSE（`/stream`），Bearer Token |
 | 入站 | 外部业务系统 | `code + subject + businessType`，无 Bearer |
 | 入站 | Chrome 扩展 | 长连接 `/runtime/user/task/stream` + `/api/v1/chrome` 回调 |
+| 入站 | AgentSphere Desktop | `/api/v1/device-api/*` + `/api/v1/devices/me/*`，设备令牌 + 任务 SSE |
 | 入站 | IM / webhook 渠道 | 通过 `EventIngestPort` 归一化事件；渠道绑定 |
 | 出站 | 渠道适配器 | IM / webhook 回复，来自 outbound outbox |
 | 出站 | LLM 供应商 | OpenAI 兼容流式 + 厂商策略 |
@@ -220,7 +225,7 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 层 | 选择 |
 |---|---|
 | 语言 / 运行时 | Java 21、Spring Boot 3.4.3、虚拟线程 |
-| 持久化 | PostgreSQL 16、MyBatis-Plus 3.5.9、Flyway（149 个迁移） |
+| 持久化 | PostgreSQL 16、MyBatis-Plus 3.5.9、Flyway（210 个版本） |
 | 协调 | Redis 7 + Redisson 3.40.2；禁止 Spring Data Redis |
 | 韧性 / 缓存 | Resilience4j、Caffeine |
 | 工具 / Schema | MCP、victools、swagger-core、Hutool |
@@ -229,6 +234,7 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 前端 | React 19、UmiJS Max、Ant Design 6、Biome |
 | Widget | Vite library mode、IIFE、Shadow DOM |
 | 扩展 | Manifest V3、原生 ESM、`chrome.debugger` 仅限 `cdp-client.js` |
+| 桌面端 | Electron 45、设备令牌、本地工具运行时（shell / 桌面 / 媒体） |
 | 部署 | k3s、Ingress、Fleet GitOps |
 
 ### 3.2 部署拓扑
@@ -258,6 +264,8 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 渠道事件管线 | 先落 thread/event/delivery；Group Router + Agent Router + Worker 调度 | Webhook 重试幂等；路由与执行可分别扩展 |
 | 外发 outbox | persist-then-send + 退避重试 + 幂等键 | 渠道失败不丢回复 |
 | IM 流 | 独立 IM SSE + 按会话读游标 | 消息投递独立于 Agent 时间线 |
+| 设备工具下发 | 设备令牌 + 设备/连接心跳 + SSE 任务流 + 租约/CAS 完成 | 本地工具跑在用户机器上，服务端不主动连设备 |
+| 设备授权 | `agent_device` 上的 `PROMPT` / `ALLOW_ALL`，通过 SSE 下发并影响运行时安全级别 | 受信设备免逐次确认，同时保留审计 |
 
 ### 3.4 关键技术决策
 
@@ -273,6 +281,8 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 数字员工需要路由 + 执行 | 每个 Super Agent 一个 Router 实例 + 一个 Worker 实例 | 两套 Prompt 与运行时 |
 | 渠道事件可能重试 | 先落库 + delivery 幂等 + 工作项 CAS | 更多调度表与状态 |
 | IM 与 Agent 历史不同 | IM 表与 Agent 时间线分离，通过 id 关联 | 两套保留策略 |
+| 本地工具必须跑在用户机器上 | 桌面端通过带设备令牌的流拉取任务，服务端不主动开端口 | 设备必须在线；需要租约/重试记录 |
+| 设备全局信任 vs 逐次确认 | 设备策略同时影响运行时安全级别与桌面端执行器 | 影响面更大；变更写审计，执行护栏仍生效 |
 
 ### 3.5 可观测性
 
@@ -284,6 +294,7 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 审计 | `sys_audit_log` + `*_run` 表 | 管理动作与后台任务轨迹 |
 | Super Agent | `agent_work_item`, `agent_outbound_message`, `agent_watchdog_run` | 路由、派发与投递可见性 |
 | IM | `im_message`, `im_read_cursor` | 会话投递与已读状态 |
+| 设备 | `agent_device`, `agent_device_connection`, `agent_device_task`, `agent_device_tool_run` | 在线状态、任务下发与本地工具执行 |
 
 日志级别：`com.buukle` DEBUG；`*.repository` 与 `com.buukle.agent.capability` WARN。
 
@@ -330,17 +341,24 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 能力供给 | `capability_mcp`, `capability_skill`, `capability_skill_sync_run`, `capability_cli` |
 | 任务与补全 | `agent_task`, `agent_task_artifact`, `agent_completions`, `agent_completions_call`, `agent_completions_prompt` |
 | Super Agent / 渠道 | `agent_super_agent`, `agent_channel_binding`, `agent_thread`, `agent_event`, `agent_event_delivery`, `agent_thread_subscription`, `agent_work_item`, `agent_outbound_message`, `agent_watchdog_run` |
+| 桌面设备 | `agent_device`, `agent_device_connection`, `agent_device_tool`, `agent_device_tool_run`, `agent_device_task`, `agent_device_task_delivery`, `agent_device_session` |
+| 业务应用 | `biz_application`, `biz_application_scene`, `biz_application_run`, `biz_application_grant`, `biz_application_member`, `biz_application_instance` |
+| 项目 | `pm_project`, `pm_project_member`, `pm_requirement`, `pm_project_context_event`, `pm_project_assistant_session`, `pm_project_analysis_batch` |
 | IM | `im_conversation`, `im_conversation_setting`, `im_message`, `im_participant`, `im_read_cursor` |
 | 平台治理 | `agent_user`, `agent_sso_identity`, `agent_identity_provider`, `sys_role`, `sys_permission`, `sys_role_permission`, `sys_user_role`, `sys_audit_log`, `agent_system_config`, `agent_session_cleanup_run` |
-| 内容 | `agent_file_store`, `agent_document` |
+| 内容 | `agent_file_store`, `agent_document`, `agent_document_folder`, `agent_document_comment`, `agent_chat_share` |
 
 ### 4.3 ER 模型
 
-> Schema 只有 **两个物理外键**：`agent_run.session_id → agent_session`、`agent_task_artifact.task_id → agent_task`。其他关系都是应用层维护的逻辑 `*_id` 关联。
+> 物理外键只覆盖结构性边：`agent_run.session_id → agent_session`、`agent_task_artifact.task_id → agent_task`、`agent_instance_capability.instance_id → agent_instance`、`agent_api_key` / `agent_model_route → agent_model_provider`、`agent_completions_prompt → agent_completions`，以及 RBAC 表。其余关系——设备任务、审批、业务应用、项目、渠道与 IM——都是应用层维护的逻辑 `*_id` 关联。
 
 ![ER 模型](agent-sphere-readme/diagrams/zh/15-er-model.png)
 
 `capability_mcp` / `capability_cli` 通过 `agent_instance_capability(capability_type, capability_id)` 多态绑定，没有外键。
+
+![设备与业务数据模型](agent-sphere-readme/diagrams/zh/17-device-business-model.png)
+
+设备、补全、业务应用与项目相关表拆到第二张图，避免核心 ER 图过宽。
 
 ### 4.4 数据流
 
@@ -353,6 +371,8 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 3. 压缩链路：历史超阈值 → 压缩记录 → 会话摘要 → 后续 run 重建上下文。
 4. 清理任务每轮都记录，包括 dry run。
 5. 渠道事件走 delivery → work item → run → outbound；IM 消息独立但可触发 run。
+6. 设备任务领取后通过设备 SSE 下发；结果写入 `agent_device_tool_run` 并合并进时间线。
+7. 业务应用、项目和补全各自写运行/上下文表，通过 id 关联到 agent run。
 
 ### 4.5 数据治理
 
@@ -361,7 +381,7 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 逻辑删除 | 所有表带 `delete_flag`；会话清理是唯一硬删除 |
 | 通用列 | `status`、`remark`、`created_by`、`updated_by`、`created_at`、`updated_at` |
 | 多租户 | `tenant_id` + `created_by`；行级拦截器给 SELECT 追加 `created_by` |
-| 迁移 | 149 个 Flyway 版本；已应用不可改，只追加 |
+| 迁移 | 210 个 Flyway 版本（V1–V210）；已应用不可改，只追加 |
 | 大表 | `agent_llm_interaction_record` 与 `agent_timeline` 是增长主力 |
 | 磁盘回收 | 硬删除只释放 PG 内部空间；文件系统需 `VACUUM FULL` |
 | 索引 | 清理依赖 `agent_session(delete_flag, created_at)`、`agent_task(session_id)` |
@@ -404,7 +424,7 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 让长会话不超上下文 | `CompactionService`, `CompactionTracker` | `agent_compact_record`, `agent_memory` | Token 估算 + 摘要压缩 + 历史重建 |
 | 清理过期会话 | `SessionCleanupTask`, `SessionCleanupController` | `agent_session_cleanup_run` + 硬删除 | Redisson 锁 + dry run |
 | 查看模型调用与用量 | `LlmInteractionController`, `RunActivityController` | `agent_llm_interaction_record` | 原始请求/响应留存 + Token 聚合 |
-| 跟踪项目上下文 | `ProjectController`, `ProjectAssistantController` | `pm_project`, `pm_project_insight`, `pm_project_context_event`, `pm_project_assistant_session` | 上下文事件 + 助手会话 |
+| 跟踪项目上下文 | `ProjectController`, `ProjectAssistantController` | `pm_project`, `pm_requirement`, `pm_project_context_event`, `pm_project_assistant_session` | 上下文事件 + 助手会话 |
 
 ---
 

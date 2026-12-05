@@ -3,6 +3,13 @@ flowchart LR
     p2["Create / install skill"] --> bind
     p3["Register CLI"] --> bind
     p4["Builtin tools (SPI)"] --> bind
+    p5["Desktop registers local tools"] --> bind
     bind --> prep["ContextPreparer<br/>aggregate JSON Schema"]
     prep --> model["Tool list visible to model"]
     model --> exec["ToolExecutor dispatch"]
+    exec --> gate{"Critical tool?"}
+    gate -->|"No"| run["Execute"]
+    gate -->|"Yes"| approval{"L2 approval<br/>or device ALLOW_ALL"}
+    approval -->|"Granted"| run
+    run --> server["Server-side execution"]
+    run --> local["Desktop LocalToolExecutor"]
