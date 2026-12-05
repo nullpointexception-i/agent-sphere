@@ -390,6 +390,21 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 接入渠道消息 | `ChannelWebhookController → EventIngestService` | `agent_thread`, `agent_event`, `agent_event_delivery` | 幂等 ingest + Channel SPI |
 | 路由并执行工作项 | `GroupRouterScheduler → AgentRouterScheduler` | `agent_work_item` | 相关性路由 + CAS |
 | 回复渠道 / IM | `OutboundDispatchScheduler` / `ImMessageService` | `agent_outbound_message`, `im_message` | Outbox + SSE |
+| 从桌面客户端使用 Agent | `agent-sphere-desktop` ↔ `DesktopDeviceController`, `DeviceConnectionController` | `agent_device`, `agent_device_connection` | 设备令牌 + 设备/连接双心跳 + SSE |
+| 在用户电脑上执行本地工具 | `DeviceLocalToolCapability → DeviceToolExecutionServiceImpl`；桌面端 `LocalToolExecutor` | `agent_device_tool`, `agent_device_tool_run`, `agent_device_task`, `agent_device_task_delivery` | SSE 任务下发 + 产物回传 |
+| 按设备信任无人值守工具 | `DeviceConsoleController.updateToolAuthorization`, `ContextPreparer.resolveLocalTool` | `agent_device.tool_authorization`, `sys_audit_log` | `PROMPT` / `ALLOW_ALL` + `tool_authorization_changed` |
+| 审批敏感工具调用 | `SessionRunner` L2 拦截 → `ToolApprovalService`；`DesktopApprovalController` | `agent_tool_approval` | ONCE / RUN / SESSION 授权 + 桌面来源审批 |
+| 把助手嵌入其他站点 | `agent-sphere-copilot-widget` + `SessionSurfacePolicy` | `agent_session`, `agent_file_store` | IIFE + Shadow DOM + SSE |
+| 以一次性 API 调用 Agent | `CompletionsController → CompletionsService` | `agent_completions`, `agent_completions_call`, `agent_completions_prompt` | `code + subject + businessType`，免 Bearer |
+| 把 Agent 打包为业务应用 | `ApplicationController`, `ApplicationManageController` | `biz_application*`, `biz_application_instance` | 场景配置 + 授权 + 成员 |
+| 接入 MCP Server | `CapabilityMcpSpi`, `McpHubSpi` | `capability_mcp`, `agent_instance_capability` | Streamable HTTP + 工具命名空间 |
+| 把 CLI 命令封装为能力 | `CapabilityCliSpi` | `capability_cli` | 命令模板 + 工作目录 + 安全级别 |
+| 编写并同步 Skill | `CapabilitySkillSpi`, `SkillHubSpi`, `SkillSyncRunner` | `capability_skill`, `capability_skill_sync_run` | 步骤锚点 + 技能市场同步 + 运行留痕 |
+| 分享会话或文档 | `ChatShareController`, `PublicChatShareController`, `DocumentController` | `agent_chat_share`, `agent_document.share_token` | 分享令牌 + 公开只读 |
+| 让长会话不超上下文 | `CompactionService`, `CompactionTracker` | `agent_compact_record`, `agent_memory` | Token 估算 + 摘要压缩 + 历史重建 |
+| 清理过期会话 | `SessionCleanupTask`, `SessionCleanupController` | `agent_session_cleanup_run` + 硬删除 | Redisson 锁 + dry run |
+| 查看模型调用与用量 | `LlmInteractionController`, `RunActivityController` | `agent_llm_interaction_record` | 原始请求/响应留存 + Token 聚合 |
+| 跟踪项目上下文 | `ProjectController`, `ProjectAssistantController` | `pm_project`, `pm_project_insight`, `pm_project_context_event`, `pm_project_assistant_session` | 上下文事件 + 助手会话 |
 
 ---
 

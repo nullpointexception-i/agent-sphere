@@ -389,6 +389,21 @@ Key characteristics:
 | Ingest a channel message | `ChannelWebhookController → EventIngestService` | `agent_thread`, `agent_event`, `agent_event_delivery` | Idempotent ingest + channel SPI |
 | Route work to a worker | `GroupRouterScheduler → AgentRouterScheduler` | `agent_work_item` | Relevance routing + CAS dispatch |
 | Reply to a channel / IM | `OutboundDispatchScheduler` / `ImMessageService` | `agent_outbound_message`, `im_message` | Outbox + SSE |
+| Use the agent from a desktop app | `agent-sphere-desktop` ↔ `DesktopDeviceController`, `DeviceConnectionController` | `agent_device`, `agent_device_connection` | Device token + two-level heartbeat + SSE |
+| Run local tools on the user's computer | `DeviceLocalToolCapability → DeviceToolExecutionServiceImpl`; desktop `LocalToolExecutor` | `agent_device_tool`, `agent_device_tool_run`, `agent_device_task`, `agent_device_task_delivery` | SSE task dispatch + artifact upload |
+| Trust a device for unattended tools | `DeviceConsoleController.updateToolAuthorization`, `ContextPreparer.resolveLocalTool` | `agent_device.tool_authorization`, `sys_audit_log` | `PROMPT` / `ALLOW_ALL` + `tool_authorization_changed` |
+| Approve a sensitive tool call | `SessionRunner` L2 gate → `ToolApprovalService`; `DesktopApprovalController` | `agent_tool_approval` | ONCE / RUN / SESSION grants + desktop-source approval |
+| Embed the assistant into another site | `agent-sphere-copilot-widget` + `SessionSurfacePolicy` | `agent_session`, `agent_file_store` | IIFE + shadow DOM + SSE |
+| Call an agent as a one-shot API | `CompletionsController → CompletionsService` | `agent_completions`, `agent_completions_call`, `agent_completions_prompt` | `code + subject + businessType`, no Bearer |
+| Ship an agent as a business application | `ApplicationController`, `ApplicationManageController` | `biz_application*`, `biz_application_instance` | Scene config + grants + members |
+| Connect an MCP server | `CapabilityMcpSpi`, `McpHubSpi` | `capability_mcp`, `agent_instance_capability` | Streamable HTTP + namespaced tools |
+| Wrap a CLI command as a capability | `CapabilityCliSpi` | `capability_cli` | Command template + workspace + security level |
+| Author and sync skills | `CapabilitySkillSpi`, `SkillHubSpi`, `SkillSyncRunner` | `capability_skill`, `capability_skill_sync_run` | Step anchors + hub sync + recorded runs |
+| Share a conversation or document | `ChatShareController`, `PublicChatShareController`, `DocumentController` | `agent_chat_share`, `agent_document.share_token` | Share token + public read |
+| Keep a long conversation within context | `CompactionService`, `CompactionTracker` | `agent_compact_record`, `agent_memory` | Token estimate + summary + history rebuild |
+| Clean up expired sessions | `SessionCleanupTask`, `SessionCleanupController` | `agent_session_cleanup_run` + hard deletes | Redisson lock + dry run |
+| Inspect model calls and token usage | `LlmInteractionController`, `RunActivityController` | `agent_llm_interaction_record` | Raw request/response capture + token aggregation |
+| Track project context | `ProjectController`, `ProjectAssistantController` | `pm_project`, `pm_project_insight`, `pm_project_context_event`, `pm_project_assistant_session` | Context events + assistant sessions |
 
 ---
 
