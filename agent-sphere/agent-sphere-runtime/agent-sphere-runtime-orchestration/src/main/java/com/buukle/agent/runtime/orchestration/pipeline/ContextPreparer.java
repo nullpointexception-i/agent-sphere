@@ -310,7 +310,9 @@ public class ContextPreparer {
                                            boolean noClarification, RunVO run,
                                            McpCallerIdentity identity) {
         List<RuntimeTool> result = new ArrayList<>();
-        resolveCapabilityTools(capabilities, result, identity);
+        Long deviceConnectionId = validated.getSession() == null
+                ? null : validated.getSession().getDeviceConnectionId();
+        resolveCapabilityTools(capabilities, result, identity, deviceConnectionId);
         addAutoIncludeBuiltinTools(result);
         addProjectAssistantTools(validated, result);
         addDelegateTool(result);
@@ -325,7 +327,7 @@ public class ContextPreparer {
 
     /** Resolves tools bound to the instance capabilities (MCP / CLI / builtin). */
     private void resolveCapabilityTools(List<CapabilityVO> capabilities, List<RuntimeTool> result,
-                                        McpCallerIdentity identity) {
+                                        McpCallerIdentity identity, Long deviceConnectionId) {
         for (CapabilityVO cap : capabilities) {
             if (!STATUS_ENABLED.equals(cap.getStatus())) continue;
             try {
@@ -343,7 +345,8 @@ public class ContextPreparer {
                         if (cli != null) resolveCliTool(cli, cap, result);
                     }
                     case CAPABILITY_TYPE_BUILTIN -> resolveBuiltinTool(cap, result);
-                    case CAPABILITY_TYPE_LOCAL_TOOL -> resolveLocalTool(cap, result, identity.username());
+                    case CAPABILITY_TYPE_LOCAL_TOOL ->
+                            resolveLocalTool(cap, result, identity.username(), deviceConnectionId);
                 }
             } catch (Exception e) {
                 log.warn("Failed to resolve RuntimeTool id={} type={}", cap.getId(), cap.getCapabilityType(), e);
@@ -551,7 +554,8 @@ public class ContextPreparer {
         }
     }
 
-    private void resolveLocalTool(CapabilityVO cap, List<RuntimeTool> result, String username) {
+    private void resolveLocalTool(CapabilityVO cap, List<RuntimeTool> result, String username,
+                                  Long deviceConnectionId) {
         if (localToolCatalogSpi == null) {
             return;
         }
@@ -575,8 +579,14 @@ public class ContextPreparer {
         String risk = tool == null ? LocalToolConstants.RISK_CRITICAL : tool.getRisk();
         String accessMode = LocalToolConstants.RISK_READ.equals(risk)
                 ? ToolAccessMode.READ.name() : ToolAccessMode.WRITE.name();
-        String securityLevel = LocalToolConstants.RISK_CRITICAL.equals(risk)
-                ? ToolSecurityLevel.L2.name() : ToolSecurityLevel.L1.name();
+        Long effectiveConnectionId = deviceConnectionId != null
+                ? deviceConnectionId : (tool == null ? null : tool.getConnectionId());
+        boolean deviceAuthorized = isDeviceToolAuthorized(effectiveConnectionId);
+        String securityLevel = localToolSecurityLevel(risk, deviceAuthorized);
+        if (deviceAuthorized && LocalToolConstants.RISK_CRITICAL.equals(risk)) {
+            log.info("device authorization allows local tool without L2 approval: connection={}, tool={}",
+                    effectiveConnectionId, toolName);
+        }
         Map<String, Object> binding = new HashMap<>();
         binding.put(LocalToolConstants.BINDING_TOOL_KEY, toolName);
         binding.put(LocalToolConstants.BINDING_TOOL_NAME, toolName);
@@ -607,6 +617,22 @@ public class ContextPreparer {
                 .securityLevel(securityLevel)
                 .approvalScope(ToolApprovalScope.SESSION.name())
                 .build());
+    }
+
+    /**
+     * A critical local tool still needs the server-side L2 approval unless the
+     * run's device is explicitly authorized to run local tools unattended.
+     */
+    static String localToolSecurityLevel(String risk, boolean deviceAuthorized) {
+        if (LocalToolConstants.RISK_CRITICAL.equals(risk) && !deviceAuthorized) {
+            return ToolSecurityLevel.L2.name();
+        }
+        return ToolSecurityLevel.L1.name();
+    }
+
+    private boolean isDeviceToolAuthorized(Long deviceConnectionId) {
+        return deviceConnectionId != null && localToolCatalogSpi != null
+                && localToolCatalogSpi.isDeviceToolAuthorized(deviceConnectionId);
     }
 
     private void resolveCliTool(CliVO cli, CapabilityVO cap, List<RuntimeTool> result) {

@@ -89,7 +89,7 @@ export default {
   'desktop.status.toolAuthorizationPrompt': 'Prompt each time',
   'desktop.status.toolAuthorizationSaved': 'Tool authorization updated',
   'desktop.status.toolAuthorizationDescription':
-    'When enabled, all local tools on this device run without per-call approval, including shell and desktop control.',
+    'When enabled, local tools on this device run without per-step approval, including the agent-side L2 check (shell, desktop control). Other tools still follow L2 approval.',
   'desktop.status.refresh': 'Refresh',
   'desktop.status.none': 'Nothing detected yet',
   'desktop.tray.running': 'Running tasks: {count}',

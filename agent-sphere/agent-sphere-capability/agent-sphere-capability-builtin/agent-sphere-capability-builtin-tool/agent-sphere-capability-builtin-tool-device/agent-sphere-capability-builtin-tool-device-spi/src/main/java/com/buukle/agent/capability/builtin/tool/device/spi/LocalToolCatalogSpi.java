@@ -16,4 +16,16 @@ public interface LocalToolCatalogSpi {
 
     /** One enabled tool per name across the owner's devices. */
     List<LocalToolVO> listByOwner(String username);
+
+    /**
+     * Whether the device behind this connection allows local tools without
+     * per-call approval.
+     *
+     * <p>When true the runtime treats the device's local tools as pre-approved
+     * and skips the server-side L2 approval drawer. Implementations without a
+     * device policy keep the default (approval required).
+     */
+    default boolean isDeviceToolAuthorized(Long connectionId) {
+        return false;
+    }
 }

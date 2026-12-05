@@ -84,7 +84,7 @@ export default {
   'desktop.status.toolAuthorizationPrompt': '每次确认',
   'desktop.status.toolAuthorizationSaved': '工具授权已更新',
   'desktop.status.toolAuthorizationDescription':
-    '开启后，此设备上的所有本地工具将不再逐次确认，包括 shell 和桌面操作。',
+    '开启后，此设备上的本地工具将不再逐次确认（含智能体侧 L2 审批），包括 shell 和桌面操作；其他工具仍按 L2 审批。',
   'desktop.status.refresh': '刷新',
   'desktop.status.none': '尚未检测到任何连接',
   'desktop.tray.running': '运行中任务：{count}',
