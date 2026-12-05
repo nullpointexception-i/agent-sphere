@@ -261,6 +261,12 @@ export default [
     hideInMenu: true,
   },
   {
+    path: '/account/desktop-status',
+    name: 'desktop-status',
+    component: './account/desktop-status',
+    hideInMenu: true,
+  },
+  {
     path: '/admin',
     layout: false,
     access: 'canAdmin',
@@ -269,16 +275,37 @@ export default [
         path: '/admin',
         component: './admin/layout',
         routes: [
-          { path: 'users', component: './admin/users' },
-          { path: 'tenants', component: './admin/tenants' },
-          { path: 'roles', component: './admin/roles' },
-          { path: 'permissions', component: './admin/permissions' },
-          { path: 'settings', component: './admin/settings' },
-          { path: 'dictionaries', component: './admin/dictionaries' },
-          { path: 'audit-logs', component: './admin/audit-logs' },
+          { path: 'users', component: './admin/users', access: 'canReadUsers' },
+          {
+            path: 'tenants',
+            component: './admin/tenants',
+            access: 'canReadTenants',
+          },
+          { path: 'roles', component: './admin/roles', access: 'canReadRoles' },
+          {
+            path: 'permissions',
+            component: './admin/permissions',
+            access: 'canReadPermissions',
+          },
+          {
+            path: 'settings',
+            component: './admin/settings',
+            access: 'canReadAdminSettings',
+          },
+          {
+            path: 'dictionaries',
+            component: './admin/dictionaries',
+            access: 'canReadDictionaries',
+          },
+          {
+            path: 'audit-logs',
+            component: './admin/audit-logs',
+            access: 'canReadAuditLogs',
+          },
           {
             path: 'identity-providers',
             component: './admin/identity-providers',
+            access: 'canReadIdentityProviders',
           },
           { path: '', redirect: '/admin/users' },
         ],

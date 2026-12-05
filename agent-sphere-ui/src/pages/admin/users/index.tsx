@@ -1,5 +1,5 @@
-import { useIntl } from '@umijs/max';
-import { Button, Space, Table, Tag } from 'antd';
+import { useAccess, useIntl } from '@umijs/max';
+import { Button, Result, Space, Table, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination';
 import { PERM } from '@/constants/permissions';
@@ -30,6 +30,7 @@ interface UserItem {
 
 export default function AdminUsers() {
   const intl = useIntl();
+  const access = useAccess();
   const [users, setUsers] = useState<UserItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -53,8 +54,22 @@ export default function AdminUsers() {
   };
 
   useEffect(() => {
-    loadUsers();
-  }, []);
+    if (access.canReadUsers) {
+      loadUsers();
+    }
+  }, [access.canReadUsers]);
+
+  if (!access.canReadUsers) {
+    return (
+      <Result
+        status="403"
+        title={intl.formatMessage({
+          id: 'pages.admin.noPermission',
+          defaultMessage: 'You do not have permission to view this page',
+        })}
+      />
+    );
+  }
 
   const columns = [
     {

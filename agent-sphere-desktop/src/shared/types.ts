@@ -9,6 +9,20 @@ export type RuntimeState =
   | 'AUTH_FAILED'
   | 'PAUSED';
 
+export const TOOL_AUTHORIZATION = {
+  PROMPT: 'PROMPT',
+  ALLOW_ALL: 'ALLOW_ALL',
+} as const;
+
+export type ToolAuthorization =
+  (typeof TOOL_AUTHORIZATION)[keyof typeof TOOL_AUTHORIZATION];
+
+export const STREAM_EVENT_TYPE = {
+  TOOL_AUTHORIZATION_CHANGED: 'tool_authorization_changed',
+} as const;
+
+export const TOOL_AUTHORIZATION_PAYLOAD_KEY = 'toolAuthorization';
+
 export interface DesktopSettings {
   serverUrl: string;
   webOrigin: string;
@@ -136,6 +150,7 @@ export interface RuntimeStatus {
   lastConnectionHeartbeatAt?: number;
   connectionLastSeenAt?: string;
   lastHeartbeatError?: string;
+  toolAuthorization: ToolAuthorization;
 }
 
 export type TaskState =

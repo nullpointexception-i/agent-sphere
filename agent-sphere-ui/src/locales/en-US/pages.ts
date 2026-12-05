@@ -1018,6 +1018,9 @@ export default {
   'pages.admin.settings.title': 'System Settings',
   'pages.admin.backToMain': 'Back to console',
   'pages.admin.users.title': 'Users',
+  'pages.admin.noPermission': 'You do not have permission to view this page',
+  'pages.admin.permissionRequired':
+    'This account is missing the required permission',
   'pages.admin.roles.title': 'Roles',
   'pages.admin.permissions.title': 'Permissions',
   'pages.admin.users.assignRole': 'Assign Roles',

@@ -29,6 +29,7 @@ import { startTransition } from 'react';
 import { LangDropdown } from '@/components/RightContent';
 import TenantSwitcher from '@/components/TenantSwitcher';
 import { API_PATHS } from '@/constants/endpoints';
+import { PERM } from '@/constants/permissions';
 import { useCan } from '@/hooks/usePermission';
 import { clearStoredUser, ssoDisplayName } from '@/utils/auth';
 
@@ -67,56 +68,56 @@ const SIDEBAR_ITEMS = [
     key: '/admin/users',
     icon: <UserOutlined />,
     locale: 'pages.admin.users.title',
-    perm: 'admin:user:read',
+    perm: PERM.adminUserRead,
   },
   {
     group: 'access',
     key: '/admin/tenants',
     icon: <BankOutlined />,
     locale: 'menu.admin.tenants',
-    perm: 'admin:tenant:read',
+    perm: PERM.adminTenantRead,
   },
   {
     group: 'access',
     key: '/admin/roles',
     icon: <TeamOutlined />,
     locale: 'pages.admin.roles.title',
-    perm: 'admin:role:read',
+    perm: PERM.adminRoleRead,
   },
   {
     group: 'access',
     key: '/admin/permissions',
     icon: <SafetyOutlined />,
     locale: 'pages.admin.permissions.title',
-    perm: 'admin:permission:read',
+    perm: PERM.adminPermissionRead,
   },
   {
     group: 'system',
     key: '/admin/settings',
     icon: <SettingOutlined />,
     locale: 'pages.admin.settings.title',
-    perm: 'admin:settings:read',
+    perm: PERM.adminSettingsRead,
   },
   {
     group: 'system',
     key: '/admin/dictionaries',
     icon: <TagsOutlined />,
     locale: 'pages.admin.dictionaries.title',
-    perm: 'admin:dictionary:read',
+    perm: PERM.adminDictionaryRead,
   },
   {
     group: 'system',
     key: '/admin/audit-logs',
     icon: <EyeOutlined />,
     locale: 'pages.admin.auditLogs.title',
-    perm: 'admin:audit-log:read',
+    perm: PERM.adminAuditLogRead,
   },
   {
     group: 'third-party',
     key: '/admin/identity-providers',
     icon: <IdcardOutlined />,
     locale: 'pages.admin.identityProviders.title',
-    perm: 'admin:identity-provider:read',
+    perm: PERM.adminIdentityProviderRead,
   },
 ];
 
@@ -148,24 +149,27 @@ export default function AdminLayout() {
   const { initialState, setInitialState } = useModel('@@initialState');
   const currentUser = initialState?.currentUser;
 
-  const canTenant = useCan('admin:tenant:read');
-  const canRole = useCan('admin:role:read');
-  const canPermission = useCan('admin:permission:read');
-  const canSettings = useCan('admin:settings:read');
-  const canDictionary = useCan('admin:dictionary:read');
-  const canAuditLog = useCan('admin:audit-log:read');
-  const canIdentityProvider = useCan('admin:identity-provider:read');
-  const visibleItems = SIDEBAR_ITEMS.filter((item) => {
-    if (item.perm === 'admin:tenant:read') return canTenant;
-    if (item.perm === 'admin:role:read') return canRole;
-    if (item.perm === 'admin:permission:read') return canPermission;
-    if (item.perm === 'admin:settings:read') return canSettings;
-    if (item.perm === 'admin:dictionary:read') return canDictionary;
-    if (item.perm === 'admin:audit-log:read') return canAuditLog;
-    if (item.perm === 'admin:identity-provider:read')
-      return canIdentityProvider;
-    return true;
-  });
+  const canUser = useCan(PERM.adminUserRead);
+  const canTenant = useCan(PERM.adminTenantRead);
+  const canRole = useCan(PERM.adminRoleRead);
+  const canPermission = useCan(PERM.adminPermissionRead);
+  const canSettings = useCan(PERM.adminSettingsRead);
+  const canDictionary = useCan(PERM.adminDictionaryRead);
+  const canAuditLog = useCan(PERM.adminAuditLogRead);
+  const canIdentityProvider = useCan(PERM.adminIdentityProviderRead);
+  const permissionChecks: Record<string, boolean> = {
+    [PERM.adminUserRead]: canUser,
+    [PERM.adminTenantRead]: canTenant,
+    [PERM.adminRoleRead]: canRole,
+    [PERM.adminPermissionRead]: canPermission,
+    [PERM.adminSettingsRead]: canSettings,
+    [PERM.adminDictionaryRead]: canDictionary,
+    [PERM.adminAuditLogRead]: canAuditLog,
+    [PERM.adminIdentityProviderRead]: canIdentityProvider,
+  };
+  const visibleItems = SIDEBAR_ITEMS.filter(
+    (item) => permissionChecks[item.perm] === true,
+  );
 
   const sidebarMenuItems: MenuProps['items'] = SIDEBAR_GROUPS.map((group) => ({
     type: 'group' as const,

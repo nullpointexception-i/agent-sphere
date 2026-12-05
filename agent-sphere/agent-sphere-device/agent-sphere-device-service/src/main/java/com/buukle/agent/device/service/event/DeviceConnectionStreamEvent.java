@@ -10,7 +10,9 @@ import java.io.Serializable;
 @NoArgsConstructor
 public class DeviceConnectionStreamEvent implements Serializable {
 
-    /** task_ready / local_tool_call / local_tool_cancel. */
+    public static final String TOOL_AUTHORIZATION_CHANGED = "tool_authorization_changed";
+
+    /** task_ready / local_tool_call / local_tool_cancel / tool_authorization_changed. */
     private String type;
     private Long taskId;
     private String status;

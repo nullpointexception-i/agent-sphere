@@ -3,6 +3,14 @@ import { API_BASE } from '@/constants/api';
 
 const BASE = API_BASE;
 
+export const DEVICE_TOOL_AUTHORIZATION = {
+  PROMPT: 'PROMPT',
+  ALLOW_ALL: 'ALLOW_ALL',
+} as const;
+
+export type DeviceToolAuthorization =
+  (typeof DEVICE_TOOL_AUTHORIZATION)[keyof typeof DEVICE_TOOL_AUTHORIZATION];
+
 export interface DeviceConnection {
   id: number;
   deviceId: number;
@@ -30,6 +38,7 @@ export interface DeviceSummary {
   arch?: string;
   status: string;
   online: boolean;
+  toolAuthorization: DeviceToolAuthorization;
   lastSeenAt?: string;
   connections: DeviceConnection[];
 }
@@ -51,6 +60,14 @@ export const deviceConnectionApi = {
   summary: () =>
     request<DeviceSummary[]>(`${BASE}/devices/summary`, {
       skipErrorHandler: true,
+    }),
+  updateToolAuthorization: (
+    deviceId: number,
+    toolAuthorization: DeviceToolAuthorization,
+  ) =>
+    request<DeviceSummary>(`${BASE}/devices/${deviceId}/tool-authorization`, {
+      method: 'PATCH',
+      data: { toolAuthorization },
     }),
   create: (data: {
     name: string;

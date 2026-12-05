@@ -61,6 +61,7 @@ export class LocalToolExecutor {
     private readonly deps: {
       settings: SettingsStore;
       approvals: ApprovalBroker;
+      isToolAuthorized: () => boolean;
       uploadArtifact: (
         base64: string,
         contentType: string,
@@ -169,6 +170,10 @@ export class LocalToolExecutor {
     command?: string,
     cwd?: string,
   ): Promise<boolean> {
+    if (this.deps.isToolAuthorized()) {
+      logger.info(`local tool authorized by device policy: ${kind}`);
+      return true;
+    }
     if (this.sessionApprovals.has(kind)) {
       return true;
     }

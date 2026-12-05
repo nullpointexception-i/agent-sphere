@@ -9,6 +9,7 @@ import com.buukle.agent.common.util.TokenHasher;
 import com.buukle.agent.device.domain.AgentDevice;
 import com.buukle.agent.device.domain.AgentDeviceConnection;
 import com.buukle.agent.device.dtvo.DevicePresence;
+import com.buukle.agent.device.dtvo.enums.DeviceDriverState;
 import com.buukle.agent.device.dtvo.dto.CreateDeviceConnectionDTO;
 import com.buukle.agent.device.dtvo.dto.DeviceConnectionHeartbeatDTO;
 import com.buukle.agent.device.dtvo.dto.UpdateDeviceConnectionDTO;
@@ -253,7 +254,7 @@ public class DeviceConnectionServiceImpl implements DeviceConnectionService {
             connection.setName(dto.getName().trim());
         }
         if (dto.getDriverState() != null && !dto.getDriverState().isBlank()) {
-            connection.setDriverState(dto.getDriverState().trim().toUpperCase(Locale.ROOT));
+            connection.setDriverState(DeviceDriverState.from(dto.getDriverState()).name());
         }
         if (dto.getDriverVersion() != null) {
             connection.setDriverVersion(dto.getDriverVersion());

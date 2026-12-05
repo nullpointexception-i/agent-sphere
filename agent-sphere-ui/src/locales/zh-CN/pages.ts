@@ -977,6 +977,8 @@ export default {
   'pages.admin.settings.title': '系统配置',
   'pages.admin.backToMain': '返回 console',
   'pages.admin.users.title': '用户',
+  'pages.admin.noPermission': '没有权限访问该页面',
+  'pages.admin.permissionRequired': '当前账号缺少所需权限',
   'pages.admin.roles.title': '角色',
   'pages.admin.permissions.title': '权限',
   'pages.admin.users.assignRole': '分配角色',

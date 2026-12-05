@@ -6,7 +6,13 @@ import {
   SettingOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { history, request as umiRequest, useIntl, useModel } from '@umijs/max';
+import {
+  history,
+  request as umiRequest,
+  useAccess,
+  useIntl,
+  useModel,
+} from '@umijs/max';
 import type { MenuProps } from 'antd';
 import { Spin } from 'antd';
 import React, { startTransition } from 'react';
@@ -41,6 +47,7 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({
     }
   };
   const { initialState, setInitialState } = useModel('@@initialState');
+  const access = useAccess();
   const intl = useIntl();
 
   const onMenuClick: MenuProps['onClick'] = (event) => {
@@ -64,6 +71,10 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({
       history.push('/admin/users');
       return;
     }
+    if (key === 'desktop-status') {
+      history.push('/account/desktop-status');
+      return;
+    }
     history.push(`/account/${key}`);
   };
 
@@ -71,10 +82,8 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({
     return <Spin size="small" />;
   }
 
-  const { currentUser, permissions } = initialState;
-  const canAdmin =
-    currentUser?.access === 'admin' ||
-    (permissions ?? []).some((permission) => permission.startsWith('admin:'));
+  const { currentUser } = initialState;
+  const canAdmin = access.canAdmin;
 
   if (!currentUser) {
     return <Spin size="small" />;

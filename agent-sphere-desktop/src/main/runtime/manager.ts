@@ -1,9 +1,13 @@
 import { app } from 'electron';
-import type {
-  DriverStatus,
-  RuntimeStatus,
-  TaskChunk,
-  TaskView,
+import {
+  STREAM_EVENT_TYPE,
+  TOOL_AUTHORIZATION,
+  TOOL_AUTHORIZATION_PAYLOAD_KEY,
+  type DriverStatus,
+  type RuntimeStatus,
+  type TaskChunk,
+  type TaskView,
+  type ToolAuthorization,
 } from '../../shared/types';
 import type { SettingsStore } from '../config/settings';
 import type { ProfileStore } from '../config/profiles';
@@ -29,6 +33,7 @@ export class RuntimeManager {
     driverStatus: [],
     deviceOnline: false,
     connectionOnline: false,
+    toolAuthorization: TOOL_AUTHORIZATION.PROMPT,
   };
   private readonly tasks = new Map<number, TaskView>();
   private readonly runner: TaskRunner;
@@ -46,6 +51,7 @@ export class RuntimeManager {
   private deviceLastSeenAt?: string;
   private connectionLastSeenAt?: string;
   private lastHeartbeatError?: string;
+  private toolAuthorization: ToolAuthorization = TOOL_AUTHORIZATION.PROMPT;
 
   constructor(
     private readonly deps: {
@@ -73,6 +79,7 @@ export class RuntimeManager {
       approvals: deps.approvals,
       uploadArtifact: (base64, contentType, fileName) =>
         this.deps.api.uploadArtifact(base64, contentType, fileName),
+      isToolAuthorized: () => this.toolAuthorization === TOOL_AUTHORIZATION.ALLOW_ALL,
     });
   }
 
@@ -159,6 +166,7 @@ export class RuntimeManager {
       lastConnectionHeartbeatAt: this.lastConnectionHeartbeatAt,
       connectionLastSeenAt: this.connectionLastSeenAt,
       lastHeartbeatError: this.lastHeartbeatError,
+      toolAuthorization: this.toolAuthorization,
     };
   }
 
@@ -275,6 +283,8 @@ export class RuntimeManager {
       });
       this.lastDeviceHeartbeatAt = Date.now();
       this.deviceLastSeenAt = device.lastSeenAt;
+      this.toolAuthorization = device.toolAuthorization === TOOL_AUTHORIZATION.ALLOW_ALL
+        ? TOOL_AUTHORIZATION.ALLOW_ALL : TOOL_AUTHORIZATION.PROMPT;
       const connection = device.connections?.find(
         (item) => item.id === this.deps.settings.getConnectionId(),
       );
@@ -283,6 +293,7 @@ export class RuntimeManager {
         deviceId: device.id,
         deviceOnline: device.online,
         deviceLastSeenAt: device.lastSeenAt,
+        toolAuthorization: this.toolAuthorization,
         connectionOnline: Boolean(connection?.online),
         connectionLastSeenAt: connection?.lastSeenAt,
       };
@@ -398,6 +409,16 @@ export class RuntimeManager {
   }
 
   private onStreamEvent(event: StreamEvent): void {
+    if (event.type === STREAM_EVENT_TYPE.TOOL_AUTHORIZATION_CHANGED) {
+      const payload = event.payload as Record<string, unknown> | undefined;
+      const value = payload?.[TOOL_AUTHORIZATION_PAYLOAD_KEY];
+      if (value === TOOL_AUTHORIZATION.ALLOW_ALL || value === TOOL_AUTHORIZATION.PROMPT) {
+        this.toolAuthorization = value;
+        this.status = { ...this.status, toolAuthorization: value };
+        this.emitRuntime(this.getStatus());
+      }
+      return;
+    }
     if (event.type === 'approval_decided') {
       const payload = event.payload as { approvalId?: unknown } | undefined;
       const approvalId = typeof payload?.approvalId === 'string' ? payload.approvalId : '';

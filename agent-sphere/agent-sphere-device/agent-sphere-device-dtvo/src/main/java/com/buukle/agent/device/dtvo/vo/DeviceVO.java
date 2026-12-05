@@ -1,5 +1,6 @@
 package com.buukle.agent.device.dtvo.vo;
 
+import com.buukle.agent.device.dtvo.enums.DeviceToolAuthorization;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -17,6 +18,7 @@ public class DeviceVO implements Serializable {
     private String arch;
     private String status;
     private boolean online;
+    private DeviceToolAuthorization toolAuthorization;
     private LocalDateTime lastSeenAt;
     private LocalDateTime createdAt;
     private List<DeviceConnectionVO> connections = new ArrayList<>();

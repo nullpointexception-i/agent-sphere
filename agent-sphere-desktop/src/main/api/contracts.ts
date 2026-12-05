@@ -1,3 +1,5 @@
+import type { ToolAuthorization } from '../../shared/types';
+
 export interface LocalTaskMessage {
   seq: number;
   speaker: string;
@@ -116,6 +118,7 @@ export interface DeviceInfo {
   arch?: string;
   status: string;
   online: boolean;
+  toolAuthorization?: ToolAuthorization;
   lastSeenAt?: string;
   connections: DeviceConnectionInfo[];
 }

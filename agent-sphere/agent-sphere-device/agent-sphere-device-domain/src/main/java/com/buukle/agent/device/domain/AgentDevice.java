@@ -26,6 +26,7 @@ public class AgentDevice {
     private String arch;
     private String status;
     private LocalDateTime lastSeenAt;
+    private String toolAuthorization;
     private String tokenHash;
     private String tokenPrefix;
     private String remark;

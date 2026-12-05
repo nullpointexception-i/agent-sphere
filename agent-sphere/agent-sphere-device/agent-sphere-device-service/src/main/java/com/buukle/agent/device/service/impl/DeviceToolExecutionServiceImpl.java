@@ -10,6 +10,7 @@ import com.buukle.agent.device.service.support.LocalToolPendingStore;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolResultPayload;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
 import com.buukle.agent.device.dtvo.DevicePresence;
+import com.buukle.agent.device.dtvo.enums.DeviceDriverState;
 import com.buukle.agent.device.domain.AgentDeviceConnection;
 import com.buukle.agent.device.domain.AgentDeviceToolRun;
 import com.buukle.agent.device.dtvo.enums.DeviceConnectionStatus;
@@ -72,7 +73,8 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
                     "no online desktop has registered this local tool");
         }
         if (tool.getConnectionId() == null) {
-            return error("device_connection_not_bound", "local tool has no device connection");
+            return error(LocalToolConstants.ERROR_CONNECTION_NOT_BOUND,
+                    "local tool has no device connection");
         }
         AgentDeviceConnection connection = connectionMapper.selectById(tool.getConnectionId());
         String connectionError = connectionError(connection);
@@ -135,28 +137,30 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
 
     private String connectionError(Long connectionId) {
         if (connectionId == null) {
-            return error("device_connection_not_bound", "local tool has no device connection");
+            return error(LocalToolConstants.ERROR_CONNECTION_NOT_BOUND,
+                    "local tool has no device connection");
         }
         return connectionError(connectionMapper.selectById(connectionId));
     }
 
     private String connectionError(AgentDeviceConnection connection) {
         if (connection == null) {
-            return error("device_connection_not_bound", "device connection does not exist");
+            return error(LocalToolConstants.ERROR_CONNECTION_NOT_BOUND,
+                    "device connection does not exist");
         }
         if (!DeviceConnectionStatus.ACTIVE.equals(connection.getStatus())) {
-            return error("device_connection_disabled", "device connection is disabled");
+            return error(LocalToolConstants.ERROR_CONNECTION_DISABLED,
+                    "device connection is disabled");
         }
         if (!DevicePresence.online(connection.getStatus(), connection.getLastSeenAt(),
                 LocalDateTime.now())) {
-            return error("device_connection_offline",
+            return error(LocalToolConstants.ERROR_CONNECTION_OFFLINE,
                     "device connection is offline; open AgentSphere Desktop and retry");
         }
         String driverState = connection.getDriverState();
         if (driverState != null && !driverState.isBlank()
-                && !"READY".equals(driverState)
-                && !"VERSION_MISMATCH".equals(driverState)) {
-            return error("device_driver_unavailable",
+                && !DeviceDriverState.usable(driverState)) {
+            return error(LocalToolConstants.ERROR_DRIVER_UNAVAILABLE,
                     "desktop driver is not ready: " + driverState);
         }
         return null;

@@ -7,10 +7,35 @@ export default function access(
 ) {
   const { currentUser, permissions } = initialState ?? {};
   const perms = permissions ?? [];
+  const canReadUsers = perms.includes(PERM.adminUserRead);
+  const canReadTenants = perms.includes(PERM.adminTenantRead);
+  const canReadRoles = perms.includes(PERM.adminRoleRead);
+  const canReadPermissions = perms.includes(PERM.adminPermissionRead);
+  const canReadAdminSettings = perms.includes(PERM.adminSettingsRead);
+  const canReadDictionaries = perms.includes(PERM.adminDictionaryRead);
+  const canReadAuditLogs = perms.includes(PERM.adminAuditLogRead);
+  const canReadIdentityProviders = perms.includes(
+    PERM.adminIdentityProviderRead,
+  );
   return {
     canAdmin:
       (currentUser && currentUser.access === 'admin') ||
-      perms.some((p) => p.startsWith('admin:')),
+      canReadUsers ||
+      canReadTenants ||
+      canReadRoles ||
+      canReadPermissions ||
+      canReadAdminSettings ||
+      canReadDictionaries ||
+      canReadAuditLogs ||
+      canReadIdentityProviders,
+    canReadUsers,
+    canReadTenants,
+    canReadRoles,
+    canReadPermissions,
+    canReadAdminSettings,
+    canReadDictionaries,
+    canReadAuditLogs,
+    canReadIdentityProviders,
     canManageModels: perms.includes(PERM.modelProviderRead),
     canManageInstances: perms.includes(PERM.instanceRead),
     canManageSuperAgent: perms.includes(PERM.superAgentRead),

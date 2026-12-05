@@ -17,6 +17,11 @@ public final class LocalToolConstants {
     public static final String STATUS_CANCELLED = "CANCELLED";
     public static final String STATUS_ACTIVE = "ACTIVE";
 
+    public static final String ERROR_CONNECTION_NOT_BOUND = "device_connection_not_bound";
+    public static final String ERROR_CONNECTION_DISABLED = "device_connection_disabled";
+    public static final String ERROR_CONNECTION_OFFLINE = "device_connection_offline";
+    public static final String ERROR_DRIVER_UNAVAILABLE = "device_driver_unavailable";
+
     public static final String EVENT_CALL = "local_tool_call";
     public static final String EVENT_CANCEL = "local_tool_cancel";
 

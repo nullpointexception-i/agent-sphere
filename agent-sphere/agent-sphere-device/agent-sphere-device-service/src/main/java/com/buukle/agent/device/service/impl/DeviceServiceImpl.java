@@ -7,17 +7,24 @@ import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.TokenHasher;
 import com.buukle.agent.device.domain.AgentDevice;
+import com.buukle.agent.device.domain.AgentDeviceConnection;
 import com.buukle.agent.device.dtvo.DevicePresence;
 import com.buukle.agent.device.dtvo.dto.CreateDeviceConnectionDTO;
 import com.buukle.agent.device.dtvo.dto.DeviceHeartbeatDTO;
 import com.buukle.agent.device.dtvo.dto.RegisterDesktopDeviceDTO;
 import com.buukle.agent.device.dtvo.enums.DeviceConnectionKind;
+import com.buukle.agent.device.dtvo.enums.DeviceConnectionStatus;
+import com.buukle.agent.device.dtvo.enums.DeviceToolAuthorization;
 import com.buukle.agent.device.dtvo.vo.DeviceVO;
 import com.buukle.agent.device.dtvo.vo.IssuedDeviceConnectionTokenVO;
 import com.buukle.agent.device.dtvo.vo.RegisteredDeviceVO;
+import com.buukle.agent.device.repository.AgentDeviceConnectionMapper;
 import com.buukle.agent.device.repository.AgentDeviceMapper;
 import com.buukle.agent.device.service.DeviceConnectionService;
+import com.buukle.agent.device.service.DeviceConnectionStreamService;
 import com.buukle.agent.device.service.DeviceService;
+import com.buukle.agent.device.service.event.DeviceConnectionStreamEvent;
+import com.buukle.agent.device.service.event.ToolAuthorizationChangedPayload;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +40,9 @@ public class DeviceServiceImpl implements DeviceService {
     private static final String DEFAULT_KIND = DeviceConnectionKind.OPENCODE;
 
     private final AgentDeviceMapper deviceMapper;
+    private final AgentDeviceConnectionMapper connectionMapper;
     private final DeviceConnectionService connectionService;
+    private final DeviceConnectionStreamService streamService;
 
     @Override
     @Transactional
@@ -105,6 +114,24 @@ public class DeviceServiceImpl implements DeviceService {
         return toVO(requireDevice(deviceId));
     }
 
+    @Override
+    @Transactional
+    public DeviceVO updateToolAuthorization(Long deviceId, DeviceToolAuthorization authorization) {
+        AgentDevice device = requireDevice(deviceId);
+        device.setToolAuthorization(authorization.name());
+        deviceMapper.updateById(device);
+        List<AgentDeviceConnection> connections = connectionMapper.selectList(
+                Wrappers.<AgentDeviceConnection>lambdaQuery()
+                        .eq(AgentDeviceConnection::getDeviceId, deviceId)
+                        .eq(AgentDeviceConnection::getStatus, DeviceConnectionStatus.ACTIVE));
+        for (AgentDeviceConnection connection : connections) {
+            streamService.publish(connection.getId(), new DeviceConnectionStreamEvent(
+                    DeviceConnectionStreamEvent.TOOL_AUTHORIZATION_CHANGED, null, null,
+                    new ToolAuthorizationChangedPayload(authorization)));
+        }
+        return toVO(device);
+    }
+
     private AgentDevice requireDevice(Long deviceId) {
         AgentDevice device = deviceMapper.selectById(deviceId);
         if (device == null) {
@@ -126,6 +153,7 @@ public class DeviceServiceImpl implements DeviceService {
         vo.setStatus(device.getStatus());
         vo.setOnline(DevicePresence.online(device.getStatus(), device.getLastSeenAt(),
                 LocalDateTime.now()));
+        vo.setToolAuthorization(DeviceToolAuthorization.from(device.getToolAuthorization()));
         vo.setLastSeenAt(device.getLastSeenAt());
         vo.setCreatedAt(device.getCreatedAt());
         vo.setConnections(connectionService.listByDevice(device.getId()));
