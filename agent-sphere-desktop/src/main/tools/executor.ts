@@ -284,6 +284,13 @@ export class LocalToolExecutor {
     let allowed = findAllowedApp(config.allowedApps, requested);
     const alreadyAllowed = Boolean(allowed);
 
+    // A device-wide authorization covers launching applications too; the
+    // allowlist still applies when the device is back to per-call approval.
+    if (!allowed && this.deps.isToolAuthorized()) {
+      logger.info(`launchApp authorized by device policy: requested=${requested}`);
+      allowed = requested;
+    }
+
     if (!allowed && !this.sessionApprovals.has(sessionKey)) {
       const decision = await this.deps.approvals.request({
         taskId: call.agentRunId ?? call.runId,
