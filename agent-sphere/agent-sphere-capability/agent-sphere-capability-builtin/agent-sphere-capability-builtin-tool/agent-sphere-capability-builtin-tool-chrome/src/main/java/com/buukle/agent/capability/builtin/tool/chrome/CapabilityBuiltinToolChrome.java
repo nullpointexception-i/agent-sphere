@@ -2,7 +2,9 @@ package com.buukle.agent.capability.builtin.tool.chrome;
 
 import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.dto.ChromeExecuteContext;
+import com.buukle.agent.capability.builtin.tool.chrome.dtvo.dto.ChromeJobRecoveryDTO;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeResultVO;
+import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeRunningResultVO;
 import com.buukle.agent.capability.builtin.tool.spi.CapabilityBuiltinToolSpi;
 import com.buukle.agent.capability.builtin.tool.spi.constant.BuiltinToolConstants;
 import com.buukle.agent.capability.builtin.tool.spi.dtvo.ExecuteContext;
@@ -10,24 +12,29 @@ import com.buukle.agent.capability.builtin.tool.spi.dtvo.ExecuteResult;
 import com.buukle.agent.capability.builtin.tool.spi.dtvo.ToolInfoVO;
 import com.buukle.agent.capability.builtin.tool.spi.util.ToolSchemaUtil;
 import com.buukle.agent.common.chrome.ChromeCallbackDTO;
+import com.buukle.agent.common.chrome.ChromeCallbackResultSpi;
 import com.buukle.agent.common.chrome.ChromeCommandDTO;
-import com.buukle.agent.common.chrome.ChromePendingStore;
+import com.buukle.agent.common.constant.BackgroundJobConstants;
+import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobChannel;
+import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
+import com.buukle.agent.instance.spi.BackgroundJobSpi;
+import com.buukle.agent.util.json.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 @Slf4j
 @Component
-public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi {
+public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, ChromeCallbackResultSpi {
 
     private static final String DESCRIPTION = """
             Chrome browser automation (one command at a time). Actions:
@@ -132,7 +139,15 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi {
     @Autowired
     private ApplicationEventPublisher eventPublisher;
 
+    /** Instance-scoped state: the Chrome tool singleton also renders callbacks. */
     private final Map<String, FailEntry> consecutiveFailures = new ConcurrentHashMap<>();
+
+    @Autowired
+    public void setBackgroundJobSpi(BackgroundJobSpi backgroundJobSpi) {
+        this.backgroundJobSpi = backgroundJobSpi;
+    }
+
+    private BackgroundJobSpi backgroundJobSpi;
 
     private static final class FailEntry {
         int count;
@@ -233,46 +248,42 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi {
         if (cec.getTimeout() != null && cec.getTimeout() > 0) {
             timeoutSeconds = Math.max(2, Math.min(MAX_COMMAND_TIMEOUT_SECONDS, cec.getTimeout()));
         }
+        String jobId = UUID.randomUUID().toString();
+        ChromeCommandDTO cmd = buildCommand(cec, jobId);
+        ChromeJobRecoveryDTO recovery = new ChromeJobRecoveryDTO(failKey);
         try {
-            Thread.sleep(600);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            return cancelled(cec.getFrameId());
-        }
-
-        // Single execution: no automatic resend on inject_failed. Navigation/re-injection races are
-        // reported to the model as-is, and the model follows the hint to wait/getContent before
-        // acting (channel self-healing inside the extension is still in place, see tab-manager).
-        ChromeCallbackDTO cb;
-        String commandId = UUID.randomUUID().toString();
-        ChromeCommandDTO cmd = buildCommand(cec, commandId);
-        CompletableFuture<ChromeCallbackDTO> future = new CompletableFuture<>();
-        // Register pending before publishing the event, so an extension callback arriving during publishing is not lost.
-        ChromePendingStore.put(commandId, future);
-        try {
+            backgroundJobSpi.start(BackgroundJobStartCommand.builder()
+                    .jobId(jobId)
+                    .sessionId(cec.getSessionId())
+                    .runId(cec.getRunId())
+                    .callId(cec.getCallId())
+                    .toolName(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.CHROME.getId())
+                    .displayNameCn("浏览器")
+                    .displayNameEn("Chrome")
+                    .channel(BackgroundJobChannel.CHROME.name())
+                    .argumentsJson(JsonUtils.toJson(cec))
+                    .recoveryJson(JsonUtils.toJson(recovery))
+                    .timeoutSeconds(timeoutSeconds)
+                    .build());
             eventPublisher.publishEvent(cmd);
-            ChromeCallbackDTO r = future.get(timeoutSeconds, TimeUnit.SECONDS);
-            if (r == null) {
-                cb = ChromeCallbackDTO.fail(commandId, "Chrome callback was empty");
-                cb.setErrorCategory(ERROR_CATEGORY_UNKNOWN);
-            } else {
-                cb = r;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.warn("Chrome command interrupted: {} (commandId={})", action, commandId);
-            return cancelled(cec.getFrameId());
-        } catch (java.util.concurrent.TimeoutException e) {
-            log.warn("Chrome command timed out: {} (commandId={})", action, commandId);
-            return timedOut(timeoutSeconds, cec.getFrameId());
         } catch (Exception e) {
-            log.warn("Chrome command failed: {}", action, e);
+            log.warn("Chrome background job dispatch failed: {} (jobId={})", action, jobId, e);
             return failed(e.getMessage(), ERROR_CATEGORY_UNKNOWN, cec.getFrameId());
-        } finally {
-            // No-op here when complete() already removed it; exceptions, timeouts and late callbacks do not leak either.
-            ChromePendingStore.remove(commandId);
         }
 
+        ChromeRunningResultVO running = new ChromeRunningResultVO();
+        running.setStatus(BackgroundJobConstants.STATUS_RUNNING);
+        running.setJobId(jobId);
+        running.setMessage("Browser action accepted as a background task; the result will be delivered asynchronously.");
+        return running;
+    }
+
+    @Override
+    public String renderCallbackResult(ChromeCallbackDTO cb, String recoveryJson) {
+        if (cb == null) {
+            cb = ChromeCallbackDTO.fail(null, "Chrome callback was empty");
+            cb.setErrorCategory(ERROR_CATEGORY_UNKNOWN);
+        }
         ChromeResultVO vo = cb.isSuccess()
                 ? ChromeResultVO.ok(cb.getData())
                 : ChromeResultVO.fail(cb.getError());
@@ -281,14 +292,23 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi {
         vo.setMethod(cb.getMethod());
         vo.setResultType(cb.getResultType());
         vo.setWarning(cb.getWarning());
-        vo.setAttemptedFrameId(cec.getFrameId());
-
-        if (cb.isSuccess()) {
-            consecutiveFailures.remove(failKey);
-        } else {
-            recordFailure(failKey);
+        String failKey = null;
+        if (recoveryJson != null && !recoveryJson.isBlank()) {
+            try {
+                ChromeJobRecoveryDTO recovery = JsonUtils.getMapper().readValue(recoveryJson, ChromeJobRecoveryDTO.class);
+                failKey = recovery != null ? recovery.getFailKey() : null;
+            } catch (Exception ignored) {
+                // Older/foreign recovery metadata: still render the callback result.
+            }
         }
-        return vo;
+        if (failKey != null) {
+            if (cb.isSuccess()) {
+                consecutiveFailures.remove(failKey);
+            } else {
+                recordFailure(failKey);
+            }
+        }
+        return JsonUtils.toJson(vo);
     }
 
     private ChromeCommandDTO buildCommand(ChromeExecuteContext cec, String commandId) {

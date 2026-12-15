@@ -21,6 +21,7 @@ export const KIND_LABEL_KEY: Record<string, string> = {
   compaction: 'pages.chat.timeline.kind.compaction',
   run_status: 'pages.chat.timeline.kind.runStatus',
   error: 'pages.chat.timeline.kind.error',
+  background_job: 'pages.chat.timeline.kind.backgroundJob',
 };
 
 // DOM cap for long sessions: beyond this only the latest N rows are rendered, with a

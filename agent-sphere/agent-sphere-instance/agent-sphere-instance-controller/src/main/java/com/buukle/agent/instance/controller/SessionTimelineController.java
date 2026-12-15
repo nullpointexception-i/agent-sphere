@@ -6,6 +6,7 @@ import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.util.BaseController;
 import com.buukle.agent.instance.spi.AgentLlmInteractionRecordSpi;
 import com.buukle.agent.instance.spi.AgentTimelineSpi;
+import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.service.support.SessionAccessGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +25,7 @@ public class SessionTimelineController extends BaseController {
     private final AgentTimelineSpi agentTimelineSpi;
     private final AgentLlmInteractionRecordSpi interactionRecordSpi;
     private final SessionAccessGuard sessionAccessGuard;
+    private final BackgroundJobSpi backgroundJobSpi;
 
     /** Unified flattened Timeline list: keyset pagination (beforeSeq scrolls back / afterSeq catches up after disconnects / empty = latest page). */
     @GetMapping("/{sessionId}/timeline")
@@ -33,6 +35,8 @@ public class SessionTimelineController extends BaseController {
             @RequestParam(required = false) Long afterSeq,
             @RequestParam(defaultValue = "5") int limit) {
         sessionAccessGuard.requireReadable(sessionId);
+        // Lazy, per-session interruption: old RUNNING jobs owned by a dead replica become INTERRUPTED here.
+        backgroundJobSpi.reconcileSession(sessionId);
         return ok(agentTimelineSpi.page(sessionId, beforeSeq, afterSeq, limit));
     }
 

@@ -2,10 +2,12 @@ package com.buukle.agent.runtime.orchestration.sse;
 
 import com.buukle.agent.common.chrome.ChromeCallbackDTO;
 import com.buukle.agent.common.chrome.ChromeCommandDTO;
-import com.buukle.agent.common.chrome.ChromePendingStore;
 import com.buukle.agent.common.chrome.UserConnectionRegistry;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
 import com.buukle.agent.infrastructure.eventbus.RedisEventBus;
+import com.buukle.agent.instance.dtvo.dto.BackgroundJobResult;
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
+import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
 import com.buukle.agent.runtime.orchestration.chrome.ChromeCommandEnvelope;
 import jakarta.annotation.PostConstruct;
@@ -31,6 +33,7 @@ public class SseEventRelay {
     private final RedisEventBus eventBus;
     private final SseManager sseManager;
     private final UserConnectionRegistry userConnectionRegistry;
+    private final BackgroundJobSpi backgroundJobSpi;
 
     @PostConstruct
     public void init() {
@@ -65,14 +68,11 @@ public class SseEventRelay {
         }
         UserConnectionRegistry.Selection selection = userConnectionRegistry.pick(envelope.getUsername());
         switch (selection.state()) {
-            case EMPTY -> ChromePendingStore.complete(command.getCommandId(),
-                    fail(command.getCommandId(),
-                            "Browser extension is not connected: no online extension. Open the browser, log in to the extension, and retry.",
-                            ERROR_BROWSER_NOT_CONNECTED));
-            case NEEDS_SELECTION -> ChromePendingStore.complete(command.getCommandId(),
-                    fail(command.getCommandId(),
-                            selectionRequiredMessage(selection),
-                            ERROR_DEVICE_SELECTION_REQUIRED));
+            case EMPTY -> settleFailed(command.getCommandId(),
+                    "Browser extension is not connected: no online extension. Open the browser, log in to the extension, and retry.",
+                    ERROR_BROWSER_NOT_CONNECTED);
+            case NEEDS_SELECTION -> settleFailed(command.getCommandId(),
+                    selectionRequiredMessage(selection), ERROR_DEVICE_SELECTION_REQUIRED);
             case OK, DEGRADED -> {
                 command.setTargetConnectionId(selection.target().connectionId());
                 if (selection.state() == UserConnectionRegistry.SelectionState.DEGRADED) {
@@ -101,6 +101,18 @@ public class SseEventRelay {
             }
         }
         return sb.toString();
+    }
+
+    private void settleFailed(String commandId, String message, String errorCategory) {
+        ChromeCallbackDTO callback = fail(commandId, message, errorCategory);
+        backgroundJobSpi.settle(BackgroundJobResult.builder()
+                .jobId(commandId)
+                .status(BackgroundJobStatus.FAILED.name())
+                .resultJson(com.buukle.agent.util.json.JsonUtils.toJson(callback))
+                .resultSummary(message)
+                .errorCode(errorCategory)
+                .errorMessage(message)
+                .build());
     }
 
     private static ChromeCallbackDTO fail(String commandId, String message, String errorCategory) {

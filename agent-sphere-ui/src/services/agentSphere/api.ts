@@ -308,6 +308,13 @@ export const agentApi = {
     },
     usage: (id: number) =>
       request<any>(`${BASE}/instance/sessions/${id}/usage`),
+    stopBackgroundJob: (sessionId: number, jobId: string) =>
+      request<any>(
+        `${BASE}/instance/sessions/${sessionId}/background-jobs/${encodeURIComponent(jobId)}/stop`,
+        { method: 'POST' },
+      ),
+    backgroundJobs: (sessionId: number) =>
+      request<any[]>(`${BASE}/instance/sessions/${sessionId}/background-jobs`),
     getDocuments: (id: number, page = 1, size = 20) =>
       request<any>(`${BASE}/artifacts/documents?sessionId=${id}&page=${page}&size=${size}`),
     clarify: (sessionId: number, runId: number, response: string, clarificationId?: string) =>

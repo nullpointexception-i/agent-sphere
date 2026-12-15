@@ -75,7 +75,8 @@ class ChatRuntimeServiceStopTest {
                 mock(com.buukle.agent.runtime.kernel.service.ReasoningEffortResolver.class),
                 mock(com.buukle.agent.runtime.kernel.config.LlmRequestConfigurer.class),
                 mock(com.buukle.agent.runtime.kernel.service.CompactionService.class),
-                mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
+                mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class),
+                mock(com.buukle.agent.instance.spi.BackgroundJobSpi.class));
         AuthContext.setSuperAdmin(true); // Skip the session ownership check (this test only cares about stop logic)
         SessionVO session = new SessionVO();
         session.setId(1L);

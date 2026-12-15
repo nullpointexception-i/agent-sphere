@@ -29,6 +29,7 @@ import com.buukle.agent.instance.dtvo.vo.SessionRuntimeStateVO;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.repository.AgentPendingClarificationMapper;
+import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
@@ -89,6 +90,7 @@ public class ChatRuntimeService {
     private final CompactionService compactionService;
     /** Captures the caller token on the request thread so background MCP calls can forward it. */
     private final SessionUserTokenStore sessionUserTokenStore;
+    private final BackgroundJobSpi backgroundJobSpi;
 
     public ChatMessageResponseVO chat(Long sessionId, SendMessageDTO dto) {
         log.info("Chat request: sessionId={}, message={}", sessionId, dto.getMessage());
@@ -778,6 +780,15 @@ public class ChatRuntimeService {
     public void stopSession(Long sessionId) {
         assertWritable(sessionId);
         sessionRunner.cancelSession(sessionId);
+        // Stopping a session also stops its callback-driven background tasks (best-effort remote cancel;
+        // late callbacks are ignored by the job CAS).
+        try {
+            for (com.buukle.agent.instance.dtvo.vo.BackgroundJobVO job : backgroundJobSpi.listRunningBySession(sessionId)) {
+                backgroundJobSpi.cancel(job.getJobId(), AuthContext.getUsername());
+            }
+        } catch (Exception e) {
+            log.warn("Cancel running background jobs failed for session {}: {}", sessionId, e.getMessage());
+        }
         RunVO active = runSpi.findActiveRun(sessionId);
         if (active == null) {
             // No active run: clear the flag so a newly started run is not killed by mistake;

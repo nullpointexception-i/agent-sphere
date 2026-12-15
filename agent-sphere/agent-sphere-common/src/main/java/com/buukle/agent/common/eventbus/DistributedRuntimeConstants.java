@@ -15,6 +15,11 @@ public final class DistributedRuntimeConstants {
     public static final String TOPIC_AGUI = "runtime.agui";
     public static final String TOPIC_CHROME_COMMAND = "runtime.chrome.command";
     public static final String TOPIC_CHROME_CALLBACK = "runtime.chrome.callback";
+    /** Cross-replica notification wake for settled background jobs. */
+    public static final String TOPIC_BACKGROUND_JOB_SETTLED = "runtime.background-job.settled";
+
+    /** Per-replica liveness key (short TTL) used to classify orphaned background jobs after restart. */
+    public static final String KEY_INSTANCE_ALIVE_PREFIX = KEY_PREFIX + "instance:alive:";
 
     // ---- key prefixes ----
     public static final String KEY_LOCK_PREFIX = KEY_PREFIX + "lock:";
@@ -99,5 +104,9 @@ public final class DistributedRuntimeConstants {
 
     public static String timelineSeqKey(Long sessionId) {
         return KEY_TIMELINE_SEQ_PREFIX + sessionId;
+    }
+
+    public static String instanceAliveKey(String instanceId) {
+        return KEY_INSTANCE_ALIVE_PREFIX + instanceId;
     }
 }

@@ -2465,6 +2465,86 @@ function ToolApprovalCard({ row, onOpen }: any) {
   );
 }
 
+function BackgroundJobCard({ row, sessionId }: any) {
+  const intl = useIntl();
+  const [current, setCurrent] = useState<any>(() => row?.content || {});
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    setCurrent(row?.content || {});
+  }, [row?.content, row?.state]);
+  const jobId = String(current.jobId || row?.refJobId || '');
+  const status = String(current.status || row?.state || 'RUNNING').toUpperCase();
+  const running = status === 'RUNNING';
+  const stateLabel =
+    status === 'RUNNING'
+      ? intl.formatMessage({ id: 'pages.chat.backgroundJob.running', defaultMessage: 'Running' })
+      : status === 'SUCCEEDED'
+        ? intl.formatMessage({ id: 'pages.chat.backgroundJob.completed', defaultMessage: 'Completed' })
+        : status === 'CANCELLED'
+          ? intl.formatMessage({ id: 'pages.chat.backgroundJob.stopped', defaultMessage: 'Stopped' })
+          : status === 'TIMED_OUT'
+            ? intl.formatMessage({ id: 'pages.chat.backgroundJob.timedOut', defaultMessage: 'Timed out' })
+            : status === 'INTERRUPTED'
+              ? intl.formatMessage({ id: 'pages.chat.backgroundJob.interrupted', defaultMessage: 'Interrupted by restart' })
+              : intl.formatMessage({ id: 'pages.chat.backgroundJob.failed', defaultMessage: 'Failed' });
+  const stop = async () => {
+    if (!sessionId || !jobId || stopping || !running) return;
+    setStopping(true);
+    try {
+      const updated = await agentApi.sessions.stopBackgroundJob(sessionId, jobId);
+      setCurrent((prev: any) => ({
+        ...prev,
+        status: updated?.status || 'CANCELLED',
+        state: updated?.status === 'SUCCEEDED' ? 'SUCCEEDED' : updated?.status === 'CANCELLED' ? 'CANCELLED' : 'FAILED',
+        canStop: false,
+        errorMessage: updated?.errorMessage || prev?.errorMessage,
+      }));
+    } finally {
+      setStopping(false);
+    }
+  };
+  return (
+    <div
+      style={{
+        border: '1px solid #e8e8e8',
+        borderRadius: 8,
+        padding: '8px 12px',
+        background: '#fafafa',
+        maxWidth: 720,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {running ? (
+          <LoadingOutlined spin style={{ color: '#1677ff' }} />
+        ) : status === 'SUCCEEDED' ? (
+          <CheckCircleOutlined style={{ color: '#52c41a' }} />
+        ) : status === 'CANCELLED' ? (
+          <StopOutlined style={{ color: '#8c8c8c' }} />
+        ) : (
+          <CloseCircleOutlined style={{ color: '#ff4d4f' }} />
+        )}
+        <Typography.Text strong>
+          {current.displayName || row?.title || intl.formatMessage({ id: 'pages.chat.backgroundJob.title', defaultMessage: 'Background task' })}
+        </Typography.Text>
+        <Tag color={running ? 'processing' : status === 'SUCCEEDED' ? 'success' : status === 'CANCELLED' ? 'default' : 'error'}>
+          {stateLabel}
+        </Tag>
+        {running && current.canStop !== false && (
+          <Button size="small" danger loading={stopping} onClick={() => void stop()}>
+            {intl.formatMessage({ id: 'pages.chat.backgroundJob.stop', defaultMessage: 'Stop' })}
+          </Button>
+        )}
+      </div>
+      {current.errorMessage && (
+        <div style={{ marginTop: 6, color: '#cf1322', fontSize: 12 }}>{current.errorMessage}</div>
+      )}
+      {current.text && status !== 'RUNNING' && (
+        <div style={{ marginTop: 6, fontSize: 12, color: '#595959', whiteSpace: 'pre-wrap' }}>{current.text}</div>
+      )}
+    </div>
+  );
+}
+
 function ClarificationCard({ row }: any) {
   const intl = useIntl();
   const content = row.content || {};
@@ -3298,6 +3378,8 @@ function RowCardImpl({
             preparingTool={isLatestAssistant ? preparingTool : null}
           />
         );
+      case 'background_job':
+        return <BackgroundJobCard row={row} sessionId={sessionId} />;
       case 'tool':
         return <ToolCard row={row} />;
       case 'tool_approval':

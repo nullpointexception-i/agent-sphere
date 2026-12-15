@@ -23,6 +23,8 @@ public class AgentTimelineVO implements Serializable {
     private Long refClarificationId;
     /** Compaction record id (COMPACTION row). */
     private Long refCompactId;
-    /** Kind-specific body (user/assistant/tool/clarification/subagent/compaction/run_status), resolved from ref on load. */
+    /** Background job id (BACKGROUND_JOB row). */
+    private String refJobId;
+    /** Kind-specific body (user/assistant/tool/clarification/subagent/compaction/run_status/background_job), resolved from ref on load. */
     private Map<String, Object> content;
 }

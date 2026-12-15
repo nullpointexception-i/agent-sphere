@@ -62,6 +62,16 @@ public interface AgentTimelineSpi {
     Long findSeqByInteraction(Long runId, Long interactionId);
 
     /**
+     * Record a background job card row (kind=background_job) and return its seq.
+     * A job owns exactly one timeline row, updated in place by {@link #updateBackgroundJob}.
+     */
+    long recordBackgroundJob(Long sessionId, Long runId, String state, String subtype, String title,
+                             Long refToolCallId, String refJobId);
+
+    /** Update the existing background job card row for a job id (idempotent). */
+    void updateBackgroundJob(Long sessionId, String refJobId, String state, String subtype, String title);
+
+    /**
      * Keyset paging read: beforeSeq=scroll back (older), afterSeq=reconnect catch-up (newer), both empty=latest page;
      * returns the page (with bodies already resolved from ref).
      */

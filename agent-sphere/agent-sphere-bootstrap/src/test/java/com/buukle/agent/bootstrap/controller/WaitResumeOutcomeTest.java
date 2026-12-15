@@ -94,7 +94,8 @@ class WaitResumeOutcomeTest {
                 mock(com.buukle.agent.runtime.kernel.service.ReasoningEffortResolver.class),
                 mock(com.buukle.agent.runtime.kernel.config.LlmRequestConfigurer.class),
                 mock(com.buukle.agent.runtime.kernel.service.CompactionService.class),
-                mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
+                mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class),
+                mock(com.buukle.agent.instance.spi.BackgroundJobSpi.class));
     }
 
     @AfterEach
@@ -185,7 +186,7 @@ class WaitResumeOutcomeTest {
 
     /** @Value does not apply in unit tests without @Spring, so the threshold must be set explicitly. */
     private WaitingRunReconciler reconciler() {
-        WaitingRunReconciler reconciler = new WaitingRunReconciler(runSpi, pendingWaitSpi, service, redissonClient);
+        WaitingRunReconciler reconciler = new WaitingRunReconciler(runSpi, pendingWaitSpi, service, redissonClient, true);
         ReflectionTestUtils.setField(reconciler, "staleMinutes", 15L);
         return reconciler;
     }

@@ -169,7 +169,7 @@ class AgentTimelineServiceTest {
     private com.buukle.agent.instance.dtvo.vo.TimelineContentVO invokeResolveContent(AgentTimeline row) throws Exception {
         AgentTimelineServiceImpl svc = new AgentTimelineServiceImpl(
                 null, null, toolCallMapper, clarificationMapper, null, interactionMapper,
-                compactRecordMapper, null, messageFeedbackService, null);
+                compactRecordMapper, null, null, messageFeedbackService, null);
         Method m = AgentTimelineServiceImpl.class.getDeclaredMethod(
                 "resolveContent", AgentTimeline.class,
                 com.buukle.agent.common.value.KeyedList.class,

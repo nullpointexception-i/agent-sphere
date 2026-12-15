@@ -13,7 +13,8 @@ public enum TimelineKind {
     /** Context compaction: divider + streaming output of the compaction model. */
     COMPACTION("compaction"),
     RUN_STATUS("run_status"),
-    ERROR("error");
+    ERROR("error"),
+    BACKGROUND_JOB("background_job");
 
     private final String code;
 
@@ -45,6 +46,8 @@ public enum TimelineKind {
                     TimelineState.RESUMED, TimelineState.AWAITING_USER, TimelineState.COMPLETED,
                     TimelineState.FAILED, TimelineState.CANCELLED);
             case ERROR -> Set.of(TimelineState.FAILED);
+            case BACKGROUND_JOB -> Set.of(TimelineState.RUNNING, TimelineState.SUCCEEDED,
+                    TimelineState.FAILED, TimelineState.CANCELLED);
         };
     }
 

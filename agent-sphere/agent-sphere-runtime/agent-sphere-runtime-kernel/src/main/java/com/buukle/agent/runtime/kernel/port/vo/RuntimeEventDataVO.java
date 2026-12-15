@@ -87,7 +87,18 @@ public record RuntimeEventDataVO(
         /** Error classification code (provider_busy / connect_timeout / rate_limited / unknown_transient). */
         String retryHint,
         /** Upstream HTTP status code that triggered the retry. */
-        Integer retryHttpStatus) {
+        Integer retryHttpStatus,
+        /** Background job id (BACKGROUND_JOB timeline card). */
+        String jobId,
+        /** Background job status: RUNNING/SUCCEEDED/FAILED/TIMED_OUT/CANCELLED/INTERRUPTED. */
+        String jobStatus,
+        /** Background job tool name / call id / error details for card rendering. */
+        String callId,
+        String errorCode,
+        /** Epoch millis of job start/finish and whether the stop button is available. */
+        Long jobStartedAt,
+        Long jobFinishedAt,
+        Boolean jobCanStop) {
 
     // ---- Bean-style read accessors kept for existing call sites (serialization ignores them). ----
 
@@ -269,5 +280,33 @@ public record RuntimeEventDataVO(
 
     public Integer getRetryHttpStatus() {
         return retryHttpStatus;
+    }
+
+    public String getJobId() {
+        return jobId;
+    }
+
+    public String getJobStatus() {
+        return jobStatus;
+    }
+
+    public String getCallId() {
+        return callId;
+    }
+
+    public String getErrorCode() {
+        return errorCode;
+    }
+
+    public Long getJobStartedAt() {
+        return jobStartedAt;
+    }
+
+    public Long getJobFinishedAt() {
+        return jobFinishedAt;
+    }
+
+    public Boolean getJobCanStop() {
+        return jobCanStop;
     }
 }

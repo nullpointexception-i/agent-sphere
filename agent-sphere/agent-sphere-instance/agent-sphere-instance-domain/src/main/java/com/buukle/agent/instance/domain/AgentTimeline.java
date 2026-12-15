@@ -41,6 +41,8 @@ public class AgentTimeline {
     private Long refApprovalId;
     /** Compaction record id (COMPACTION row: body resolved from agent_compact_record.summary_after). */
     private Long refCompactId;
+    /** Background job id (BACKGROUND_JOB row). */
+    private String refJobId;
     private String status;
     private String remark;
     @TableLogic

@@ -1336,6 +1336,55 @@ export function SessionChat(props: SessionChatProps = {}) {
             // Session guard: ignore events from other sessions, preventing a still-streaming old session from polluting the current messages/timeline (cross-talk/duplicates)
             if (currentSessionIdRef.current !== sid) return;
 
+            if (evtType === 'background_job_updated') {
+              const jobId = String(d?.jobId || '');
+              const jobStatus = String(d?.jobStatus || 'RUNNING').toUpperCase();
+              if (!jobId) return;
+              const tlState =
+                jobStatus === 'RUNNING'
+                  ? TIMELINE_STATE.RUNNING
+                  : jobStatus === 'SUCCEEDED'
+                    ? TIMELINE_STATE.TOOL_SUCCEEDED
+                    : jobStatus === 'CANCELLED'
+                      ? TIMELINE_STATE.CANCELLED
+                      : TIMELINE_STATE.FAILED;
+              setTimeline((prev) =>
+                prev.map((r) => {
+                  if (
+                    r.kind !== 'background_job' ||
+                    String(r.refJobId ?? r.content?.jobId ?? '') !== jobId
+                  ) {
+                    return r;
+                  }
+                  return {
+                    ...r,
+                    state: tlState,
+                    title: d?.displayNameCn || r.title,
+                    content: {
+                      ...(r.content || {}),
+                      jobId,
+                      status: jobStatus,
+                      state: tlState,
+                      canStop: jobStatus === 'RUNNING',
+                      displayName: d?.displayNameCn || r.content?.displayName,
+                      errorCode: d?.errorCode ?? r.content?.errorCode,
+                      errorMessage: d?.errorMessage ?? r.content?.errorMessage,
+                      text: d?.artifact ?? r.content?.text,
+                      startedAt:
+                        d?.jobStartedAt != null
+                          ? new Date(Number(d.jobStartedAt)).toISOString()
+                          : r.content?.startedAt,
+                      finishedAt:
+                        d?.jobFinishedAt != null
+                          ? new Date(Number(d.jobFinishedAt)).toISOString()
+                          : r.content?.finishedAt,
+                    },
+                  };
+                }),
+              );
+              return;
+            }
+
             if (evtType === 'TOOL_APPROVAL_PENDING') {
               const batch = parseToolApproval(d);
               if (batch) setToolApprovalBatch(batch);

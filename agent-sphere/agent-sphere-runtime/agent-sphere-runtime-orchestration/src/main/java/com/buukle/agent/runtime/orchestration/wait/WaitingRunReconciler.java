@@ -37,17 +37,21 @@ public class WaitingRunReconciler {
     private final PendingWaitSpi pendingWaitSpi;
     private final ChatRuntimeService chatRuntimeService;
     private final RedissonClient redissonClient;
+    private final boolean autoRecoverOnRestart;
 
     /** "Stuck" threshold: greater than MAX_WAIT_MS (10min), so a legitimately long wait is not rescued prematurely. */
     @Value("${buukle.agent.wait.reconcile-stale-minutes:11}")
     private long staleMinutes;
 
     public WaitingRunReconciler(RunSpi runSpi, PendingWaitSpi pendingWaitSpi,
-                                ChatRuntimeService chatRuntimeService, RedissonClient redissonClient) {
+                                ChatRuntimeService chatRuntimeService, RedissonClient redissonClient,
+                                @Value("${buukle.agent.background-job.auto-recover-on-restart:false}")
+                                boolean autoRecoverOnRestart) {
         this.runSpi = runSpi;
         this.pendingWaitSpi = pendingWaitSpi;
         this.chatRuntimeService = chatRuntimeService;
         this.redissonClient = redissonClient;
+        this.autoRecoverOnRestart = autoRecoverOnRestart;
     }
 
     @Scheduled(fixedDelayString = "${buukle.agent.wait.reconcile-interval:PT30S}")
@@ -94,8 +98,13 @@ public class WaitingRunReconciler {
         }
     }
 
-    /** The record was consumed but the run did not resume → push it once more (without relying on a PENDING record); on failure mark it terminal. */
+    /** The record was consumed but the run did not resume → default settle FAILED; opt-in resume only. */
     private void rescue(RunVO run) {
+        if (!autoRecoverOnRestart) {
+            chatRuntimeService.failStuckWait(run.getSessionId(), run.getId(),
+                    "service restarted; automatic recovery is disabled");
+            return;
+        }
         PendingWaitVO synthetic = new PendingWaitVO();
         synthetic.setSessionId(run.getSessionId());
         synthetic.setRunId(run.getId());

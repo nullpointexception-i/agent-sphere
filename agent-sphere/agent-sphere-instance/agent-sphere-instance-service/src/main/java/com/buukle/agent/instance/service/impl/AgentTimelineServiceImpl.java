@@ -9,6 +9,7 @@ import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
 import com.buukle.agent.instance.domain.AgentLlmInteractionRecord;
+import com.buukle.agent.instance.domain.AgentBackgroundJob;
 import com.buukle.agent.instance.domain.AgentPendingClarification;
 import com.buukle.agent.instance.domain.AgentRun;
 import com.buukle.agent.instance.domain.AgentSubAgentRun;
@@ -24,6 +25,7 @@ import com.buukle.agent.instance.dtvo.vo.RunAttachment;
 import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
 import com.buukle.agent.instance.domain.AgentCompactRecord;
 import com.buukle.agent.instance.repository.AgentCompactRecordMapper;
+import com.buukle.agent.instance.repository.AgentBackgroundJobMapper;
 import com.buukle.agent.instance.repository.AgentLlmInteractionRecordMapper;
 import com.buukle.agent.instance.repository.AgentPendingClarificationMapper;
 import com.buukle.agent.instance.repository.AgentSubAgentRunMapper;
@@ -84,6 +86,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
     private final AgentSubAgentRunMapper subAgentRunMapper;
     private final AgentLlmInteractionRecordMapper interactionMapper;
     private final AgentCompactRecordMapper compactRecordMapper;
+    private final AgentBackgroundJobMapper backgroundJobMapper;
     private final AgentToolApprovalMapper toolApprovalMapper;
     private final MessageFeedbackService messageFeedbackService;
     private final CapabilityMcpSpi mcpSpi;
@@ -122,6 +125,49 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
             log.warn("Timeline record failed (session={} seq={} kind={}): {}", sessionId, seq, kind, e.getMessage());
         }
         return seq;
+    }
+
+    @Override
+    public long recordBackgroundJob(Long sessionId, Long runId, String state, String subtype, String title,
+                                    Long refToolCallId, String refJobId) {
+        long seq = nextSeq(sessionId);
+        AgentTimeline row = new AgentTimeline();
+        row.setSessionId(sessionId);
+        row.setRunId(runId);
+        row.setSeq(seq);
+        row.setKind(TimelineKind.BACKGROUND_JOB.getCode());
+        row.setSubtype(subtype);
+        row.setState(state != null && !state.isBlank() ? state : TimelineState.RUNNING.getCode());
+        warnIfInvalidState(row.getKind(), row.getState());
+        row.setTitle(cap(title, TITLE_CAP));
+        row.setRefToolCallId(refToolCallId);
+        row.setRefJobId(refJobId);
+        row.setStatus(STATUS_ACTIVE);
+        try {
+            save(row);
+        } catch (Exception e) {
+            log.warn("Timeline background job record failed (session={} seq={} jobId={}): {}",
+                    sessionId, seq, refJobId, e.getMessage());
+        }
+        return seq;
+    }
+
+    @Override
+    public void updateBackgroundJob(Long sessionId, String refJobId, String state, String subtype, String title) {
+        if (sessionId == null || refJobId == null || refJobId.isBlank() || state == null || state.isBlank()) {
+            return;
+        }
+        try {
+            update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<AgentTimeline>()
+                    .eq(AgentTimeline::getSessionId, sessionId)
+                    .eq(AgentTimeline::getRefJobId, refJobId)
+                    .eq(AgentTimeline::getKind, TimelineKind.BACKGROUND_JOB.getCode())
+                    .set(AgentTimeline::getState, state)
+                    .set(subtype != null, AgentTimeline::getSubtype, subtype)
+                    .set(title != null && !title.isBlank(), AgentTimeline::getTitle, cap(title, TITLE_CAP)));
+        } catch (Exception e) {
+            log.warn("Timeline background job update failed (session={} jobId={}): {}", sessionId, refJobId, e.getMessage());
+        }
     }
 
     @Override
@@ -392,6 +438,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
         vo.setRefSubAgentRunId(row.getRefSubAgentRunId());
         vo.setRefClarificationId(row.getRefClarificationId());
         vo.setRefCompactId(row.getRefCompactId());
+        vo.setRefJobId(row.getRefJobId());
         TimelineContentVO content = resolveContent(row, runs, usageByRun);
         Map<String, Object> contentMap = new LinkedHashMap<>();
         for (KeyedValue<String, Object> entry : content.entries()) {
@@ -552,6 +599,51 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                         }
                     }
                 }
+                case BACKGROUND_JOB -> {
+                    if (row.getRefJobId() != null) {
+                        AgentBackgroundJob job = backgroundJobMapper.selectOne(
+                                new LambdaQueryWrapper<AgentBackgroundJob>()
+                                        .eq(AgentBackgroundJob::getJobId, row.getRefJobId())
+                                        .last("LIMIT 1"));
+                        if (job != null) {
+                            content.put(TimelineContentKey.STATE.getCode(), mapBackgroundJobState(job.getStatus()));
+                            content.put(TimelineContentKey.JOB_ID.getCode(), job.getJobId());
+                            content.put(TimelineContentKey.STATUS.getCode(), job.getStatus());
+                            content.put(TimelineContentKey.CALL_ID.getCode(), job.getCallId());
+                            content.put(TimelineContentKey.TOOL_NAME.getCode(), job.getToolName());
+                            content.put(TimelineContentKey.DISPLAY_NAME.getCode(),
+                                    job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName());
+                            content.put(TimelineContentKey.DISPLAY_NAME_EN.getCode(),
+                                    job.getDisplayNameEn() != null ? job.getDisplayNameEn() : job.getToolName());
+                            content.put(TimelineContentKey.CAN_STOP.getCode(),
+                                    !com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus.isTerminalCode(job.getStatus()));
+                            content.put(TimelineContentKey.STARTED_AT.getCode(),
+                                    job.getStartedAt() != null ? job.getStartedAt().toString() : null);
+                            if (job.getFinishedAt() != null) {
+                                content.put(TimelineContentKey.FINISHED_AT.getCode(), job.getFinishedAt().toString());
+                            }
+                            if (job.getStartedAt() != null && job.getFinishedAt() != null) {
+                                content.put(TimelineContentKey.DURATION_MS.getCode(),
+                                        java.time.Duration.between(job.getStartedAt(), job.getFinishedAt()).toMillis());
+                            }
+                            if (job.getResultSummary() != null && !job.getResultSummary().isBlank()) {
+                                content.put(TimelineContentKey.TEXT.getCode(), cap(job.getResultSummary(), CONTENT_CAP));
+                            }
+                            if (job.getResultJson() != null && !job.getResultJson().isBlank()) {
+                                content.put(TimelineContentKey.ARTIFACT.getCode(), cap(job.getResultJson(), CONTENT_CAP));
+                            }
+                            if (job.getErrorCode() != null) {
+                                content.put(TimelineContentKey.ERROR_CODE.getCode(), job.getErrorCode());
+                            }
+                            if (job.getErrorMessage() != null) {
+                                content.put(TimelineContentKey.ERROR_MESSAGE.getCode(), cap(job.getErrorMessage(), CONTENT_CAP));
+                            }
+                        }
+                    }
+                    content.putIfAbsent(TimelineContentKey.DISPLAY_NAME.getCode(), row.getTitle());
+                    content.putIfAbsent(TimelineContentKey.TITLE.getCode(), row.getTitle());
+                    content.putIfAbsent(TimelineContentKey.JOB_ID.getCode(), row.getRefJobId());
+                }
                 case RUN_STATUS, ERROR -> {
                     AgentRun r = runs.get(row.getRefRunId() != null ? row.getRefRunId() : row.getRunId());
                     content.put(TimelineContentKey.TEXT.getCode(), row.getTitle());
@@ -634,6 +726,20 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
     }
 
     /** Tool execution status → display vocabulary. */
+    /** Background job status to display vocabulary. */
+    private static String mapBackgroundJobState(String status) {
+        if (status == null) {
+            return TimelineState.RUNNING.getCode();
+        }
+        return switch (status.toUpperCase(Locale.ROOT)) {
+            case "RUNNING" -> TimelineState.RUNNING.getCode();
+            case "SUCCEEDED" -> TimelineState.SUCCEEDED.getCode();
+            case "CANCELLED" -> TimelineState.CANCELLED.getCode();
+            case "FAILED", "TIMED_OUT", "INTERRUPTED" -> TimelineState.FAILED.getCode();
+            default -> TimelineState.RUNNING.getCode();
+        };
+    }
+
     private static String mapToolState(String status) {        if (status == null) {
             return null;
         }

@@ -40,7 +40,14 @@ public enum TimelineContentKey {
     /** Tool name (TOOL row; lets the frontend recognize internal protocol tools such as finish/builtin_12). */
     TOOL_NAME("toolName"),
     /** Standardized tool metadata (durationMs / statusCode / chars / exitCode / server …). */
-    META("meta");
+    META("meta"),
+    /** Background job fields (BACKGROUND_JOB row). */
+    JOB_ID("jobId"),
+    CALL_ID("callId"),
+    ERROR_CODE("errorCode"),
+    ERROR_MESSAGE("errorMessage"),
+    CAN_STOP("canStop"),
+    FINISHED_AT("finishedAt");
 
     private final String code;
 
