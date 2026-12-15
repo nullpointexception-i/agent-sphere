@@ -1,5 +1,7 @@
 package com.buukle.agent.tasks.service.impl;
 
+import com.buukle.agent.common.util.TimeUtils;
+
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -15,7 +17,7 @@ public class TaskAutomationTimeWheel {
 
     public static final int TICKS_PER_WHEEL = 60;
     private static final long SECOND_MILLIS = 1000L;
-    private static final ZoneId SERVER_ZONE = ZoneId.systemDefault();
+    private static final ZoneId SERVER_ZONE = TimeUtils.ZONE;
 
     private final List<Queue<Fire>> buckets;
 

@@ -2,6 +2,7 @@ package com.buukle.agent.tasks.service.impl;
 
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.util.TimeUtils;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Component;
@@ -19,7 +20,7 @@ import java.util.List;
 @Component
 public class TaskAutomationNextFire {
 
-    private static final ZoneId SERVER_ZONE = ZoneId.systemDefault();
+    private static final ZoneId SERVER_ZONE = TimeUtils.ZONE;
 
     public String normalizeTimezone(String timezone) {
         if (!StringUtils.hasText(timezone)) {

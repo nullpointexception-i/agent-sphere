@@ -1,9 +1,9 @@
 package com.buukle.agent.tasks.service.impl;
 
+import com.buukle.agent.common.util.TimeUtils;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,6 +50,6 @@ class TaskAutomationTimeWheelTest {
     }
 
     private static long toMillis(LocalDateTime value) {
-        return value.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        return value.atZone(TimeUtils.ZONE).toInstant().toEpochMilli();
     }
 }

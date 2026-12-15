@@ -1,6 +1,7 @@
 package com.buukle.agent.tasks.service.impl;
 
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.util.TimeUtils;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -29,7 +30,7 @@ class TaskAutomationNextFireTest {
     void timezoneIsAppliedToCron() {
         LocalDateTime from = LocalDateTime.of(2026, 12, 15, 8, 0);
         LocalDateTime next = nextFire.next("0 0 9 * * *", "UTC", from);
-        int utcHour = next.atZone(ZoneId.systemDefault())
+        int utcHour = next.atZone(TimeUtils.ZONE)
                 .withZoneSameInstant(ZoneId.of("UTC")).getHour();
         assertEquals(9, utcHour);
     }
