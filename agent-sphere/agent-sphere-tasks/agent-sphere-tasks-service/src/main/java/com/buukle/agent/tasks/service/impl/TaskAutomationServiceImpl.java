@@ -41,7 +41,7 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
     private final SessionSpi sessionSpi;
     private final TaskAutomationSettings settings;
     private final TaskAutomationNextFire nextFire;
-    private final TaskAutomationTriggerHandler triggerHandler;
+    private final TaskAutomationTerminalLogWriter terminalLogWriter;
 
     @Override
     @Transactional
@@ -250,7 +250,7 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
                         .orderByDesc(AgentTaskAutomationLog::getCreatedAt)
                         .last("LIMIT " + safeLimit));
         for (AgentTaskAutomationLog log : logs) {
-            triggerHandler.reconcileTerminal(automation, log);
+            terminalLogWriter.reconcile(automation, log);
         }
         return logs.stream().map(this::toLogVO).toList();
     }

@@ -61,6 +61,11 @@ class TaskAutomationTriggerHandlerTest {
     @Mock
     private TaskAutomationDeferredQueue deferredQueue;
 
+    private TaskAutomationTerminalLogWriter terminalLogWriter() {
+        return new TaskAutomationTerminalLogWriter(
+                automationMapper, logMapper, runSpi, settings);
+    }
+
     @BeforeAll
     static void initTableInfo() {
         TableInfoHelper.initTableInfo(
@@ -77,7 +82,7 @@ class TaskAutomationTriggerHandlerTest {
         lenient().when(settings.getQueueDelayMs()).thenReturn(30000L);
         lenient().when(settings.getAutoPauseFailures()).thenReturn(5);
         return new TaskAutomationTriggerHandler(automationMapper, logMapper, sessionSpi,
-                runSpi, chatRuntimeService, settings, deferredQueue);
+                runSpi, chatRuntimeService, settings, deferredQueue, terminalLogWriter());
     }
 
     @Test
@@ -244,7 +249,7 @@ class TaskAutomationTriggerHandlerTest {
         run.setAssistantReply("reconciled reply");
         when(runSpi.getRunMeta(99L)).thenReturn(run);
 
-        handler().reconcileTerminal(automation, log);
+        terminalLogWriter().reconcile(automation, log);
 
         assertEquals(TaskAutomationConstants.LOG_SUCCEEDED, log.getStatus());
         assertEquals("reconciled reply", log.getResultText());

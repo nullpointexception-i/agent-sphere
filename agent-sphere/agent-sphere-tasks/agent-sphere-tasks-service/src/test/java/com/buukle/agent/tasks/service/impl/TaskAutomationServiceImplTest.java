@@ -56,7 +56,7 @@ class TaskAutomationServiceImplTest {
     @Mock
     private TaskAutomationNextFire nextFire;
     @Mock
-    private TaskAutomationTriggerHandler triggerHandler;
+    private TaskAutomationTerminalLogWriter terminalLogWriter;
 
     private TaskAutomationServiceImpl service;
 
@@ -87,7 +87,7 @@ class TaskAutomationServiceImplTest {
         lenient().when(nextFire.previewFrom(anyString(), anyString(), any(), eq(3)))
                 .thenReturn(List.of(FIRST_FIRE));
         service = new TaskAutomationServiceImpl(automationMapper, logMapper, sessionSpi,
-                settings, nextFire, triggerHandler);
+                settings, nextFire, terminalLogWriter);
     }
 
     @AfterEach
@@ -198,7 +198,7 @@ class TaskAutomationServiceImplTest {
         assertEquals(Boolean.TRUE, vo.getInput().getNoClarification());
         assertEquals(88L, vo.getInput().getDeviceConnectionId());
         assertEquals("final reply", vo.getResultText());
-        verify(triggerHandler).reconcileTerminal(active, log);
+        verify(terminalLogWriter).reconcile(active, log);
     }
 
     @Test
