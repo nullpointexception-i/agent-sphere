@@ -42,6 +42,19 @@ public class RunContextStore {
                 DistributedRuntimeConstants.sessionPendingRunKey(sessionId)).getAndDelete();
     }
 
+    /**
+     * Whether a wake already registered the run this session must continue.
+     *
+     * <p>Only a real wake (orchestrator resume, wait timer, approval/retry) writes this pointer. Queued
+     * input on its own must never restart the loop: the loop would create a new run without a
+     * {@link KernelContext}, so the model would run with an empty tool list.
+     */
+    public boolean hasPendingRun(Long sessionId) {
+        org.redisson.api.RBucket<Long> bucket = redissonClient.getBucket(
+                DistributedRuntimeConstants.sessionPendingRunKey(sessionId));
+        return bucket != null && bucket.isExists();
+    }
+
     /** Evicts the run context when the loop exits. */
     public void evictContext(Long sessionId) {
         ctxCache().remove(sessionId);

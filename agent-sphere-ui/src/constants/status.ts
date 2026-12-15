@@ -184,6 +184,15 @@ export const STATUS = {
     FAILED: 'FAILED',
     SKIPPED: 'SKIPPED',
   },
+  /** agent_background_job.status (callback-driven tools); distinct from run/tool lifecycles. */
+  BACKGROUND_JOB: {
+    RUNNING: 'RUNNING',
+    SUCCEEDED: 'SUCCEEDED',
+    FAILED: 'FAILED',
+    CANCELLED: 'CANCELLED',
+    TIMED_OUT: 'TIMED_OUT',
+    INTERRUPTED: 'INTERRUPTED',
+  },
   ACTIVE: 'ACTIVE',
   DISABLED: 'DISABLED',
   ENABLED: 'ENABLED',
@@ -202,6 +211,15 @@ export const RUN_TERMINAL_STATUSES = new Set<string>([
   STATUS.RUN.COMPLETED,
   STATUS.RUN.FAILED,
   STATUS.RUN.CANCELLED,
+]);
+
+/** Background job states whose persisted result (artifact) will not change again. */
+export const BACKGROUND_JOB_TERMINAL_STATUSES = new Set<string>([
+  STATUS.BACKGROUND_JOB.SUCCEEDED,
+  STATUS.BACKGROUND_JOB.FAILED,
+  STATUS.BACKGROUND_JOB.CANCELLED,
+  STATUS.BACKGROUND_JOB.TIMED_OUT,
+  STATUS.BACKGROUND_JOB.INTERRUPTED,
 ]);
 
 /** Background task records shared by session cleanup and skill sync. */

@@ -1,6 +1,7 @@
 package com.buukle.agent.runtime.kernel.runner;
 
 import com.buukle.agent.common.config.AgentRuntimeProperties;
+import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
 import com.buukle.agent.runtime.kernel.runner.support.SessionInputManager;
 import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.common.constant.CompletionProtocol;
@@ -23,6 +24,7 @@ import com.buukle.agent.runtime.kernel.model.invoke.KernelLlmService;
 import com.buukle.agent.runtime.kernel.port.ChatAttachmentResolver;
 import com.buukle.agent.runtime.kernel.port.KernelContext;
 import com.buukle.agent.runtime.kernel.prompt.RunPromptBuilder;
+import com.buukle.agent.runtime.kernel.runner.loop.LoopIteration;
 import com.buukle.agent.runtime.kernel.service.CompactionService;
 import com.buukle.agent.runtime.kernel.service.ReasoningEffortResolver;
 import com.buukle.agent.runtime.kernel.service.TitleService;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.redisson.api.RMapCache;
 import org.redisson.api.RSet;
 import org.redisson.api.RedissonClient;
 import org.springframework.context.ApplicationEventPublisher;
@@ -43,6 +46,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -104,6 +108,10 @@ class SessionRunnerRunLoopTest {
         cancelSet = mock(RSet.class);
         lenient().when(cancelSet.contains(any())).thenReturn(false);
         lenient().when(redissonClient.getSet(anyString())).thenReturn(cancelSet);
+        @SuppressWarnings("unchecked")
+        RMapCache<Long, KernelContext> ctxCache = mock(RMapCache.class);
+        lenient().when(redissonClient.<Long, KernelContext>getMapCache(DistributedRuntimeConstants.KEY_CTX))
+                .thenReturn(ctxCache);
         runner = new SessionRunner(properties, runSpi, sessionSpi, kernelLlmService, apiKeySpi,
                 eventPublisher, routeListBuilder, fallbackRouteExecutor, historyLoader,
                 compactionService, inputManager, runPromptBuilder, toolExecutor, titleService,
@@ -111,6 +119,32 @@ class SessionRunnerRunLoopTest {
                 new LlmRequestConfigurer(mock(SystemConfigSpi.class)),
                 mock(ToolApprovalGrantSpi.class), mock(ToolApprovalService.class),
                 new ReasoningEffortResolver(new AgentRuntimeProperties()));
+    }
+
+    // ---------- beginLoopIteration ----------
+
+    @Test
+    void beginLoopIteration_requeuesPendingInputWhenContextIsMissing() throws Exception {
+        SessionInputManager.InputMessage input = new SessionInputManager.InputMessage(
+                "background-result", null, 0L, false, List.of());
+        when(inputManager.promoteInput(7L)).thenReturn(input);
+
+        LoopIteration iteration = invokeBeginLoop(11L, 0, 5);
+
+        assertTrue(iteration.stop());
+        assertNull(iteration.currentRun());
+        verify(runSpi, never()).createRun(any());
+        verify(inputManager).requeue(7L, input);
+    }
+
+    private LoopIteration invokeBeginLoop(Long currentRunId, int loopCount, int maxLoopCount)
+            throws Exception {
+        Method method = SessionRunner.class.getDeclaredMethod("beginLoopIteration",
+                Long.class, Long.class, RunVO.class, int.class, int.class, boolean.class,
+                List.class, int.class, int.class);
+        method.setAccessible(true);
+        return (LoopIteration) method.invoke(runner, 7L, currentRunId, null, loopCount,
+                maxLoopCount, false, new ArrayList<ChatMessageDTO>(), -1, 0);
     }
 
     // ---------- CompactionTracker ----------

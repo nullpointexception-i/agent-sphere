@@ -89,8 +89,12 @@ public class SessionRunCoordinator {
                 RLock lock = lock(sessionId);
                 lock.lock();
                 try {
-                    // Already cancelled: drop queued messages and go to IDLE; do not restart the main loop for pending input
-                    if (inputManager.hasPending(sessionId) && !sessionRunner.isSessionCancelled(sessionId)) {
+                    // Continue only when a real wake is waiting (the orchestrator registered a fresh
+                    // KernelContext and the run pointer during/after this loop). Queued input alone must
+                    // not restart the loop: background-result notifications are queued while a run is
+                    // parked on wait/clarification, and a restart would create a new run with no tools,
+                    // failing immediately with "Run context lost".
+                    if (shouldResumeAfterExit(sessionId)) {
                         stateBucket(sessionId).set(State.RUNNING.name());
                         setOwner(sessionId);
                         submitRun(sessionId);
@@ -98,12 +102,29 @@ public class SessionRunCoordinator {
                         stateBucket(sessionId).set(State.IDLE.name());
                         activeSessions().remove(sessionId);
                         clearOwner(sessionId);
+                        if (inputManager.hasPending(sessionId)) {
+                            log.warn("Session {} exited with queued input but no pending wake; "
+                                    + "leaving it for the next wake instead of starting a context-less run",
+                                    sessionId);
+                        }
                     }
                 } finally {
                     lock.unlock();
                 }
             }
         });
+    }
+
+    /**
+     * Whether the session loop must be restarted right after it exits.
+     *
+     * <p>Only a real wake counts: it writes the pending-run pointer (and a fresh kernel context).
+     * A non-empty input queue is not enough — background-result notifications are queued while a run
+     * is parked, and restarting for them would create a run without tools.
+     */
+    boolean shouldResumeAfterExit(Long sessionId) {
+        return !sessionRunner.isSessionCancelled(sessionId)
+                && sessionRunner.hasPendingRun(sessionId);
     }
 
     private void setOwner(Long sessionId) {

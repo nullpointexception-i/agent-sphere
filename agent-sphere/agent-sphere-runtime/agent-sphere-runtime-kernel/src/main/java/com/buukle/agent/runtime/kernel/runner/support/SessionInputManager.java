@@ -74,6 +74,30 @@ public class SessionInputManager {
         }
     }
 
+    /**
+     * Puts an already promoted message back at the head of the queue.
+     *
+     * <p>Used when the loop cannot continue the message (for example a missing {@code KernelContext}):
+     * re-adding it keeps the input available for the next real wake instead of dropping it or creating
+     * a run that cannot call any tool.
+     */
+    public void requeue(Long sessionId, InputMessage msg) {
+        if (msg == null) {
+            return;
+        }
+        RLock lock = queueLock(sessionId);
+        lock.lock();
+        try {
+            if (msg.queueId() != null && !msg.queueId().isBlank()) {
+                consumedMap(sessionId).remove(msg.queueId());
+            }
+            queueList(sessionId).add(0, msg);
+            log.warn("Requeued input for session {} queueId={}", sessionId, msg.queueId());
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public WithdrawResult withdraw(Long sessionId, String queueId) {
         if (queueId == null || queueId.isBlank()) return WithdrawResult.NOT_FOUND;
         RLock lock = queueLock(sessionId);

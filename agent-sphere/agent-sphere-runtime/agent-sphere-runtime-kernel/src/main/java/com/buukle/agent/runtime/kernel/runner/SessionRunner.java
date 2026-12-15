@@ -291,6 +291,11 @@ public class SessionRunner {
         contexts().setPendingRun(sessionId, runId);
     }
 
+    /** Whether a wake is waiting for the loop to continue this session (see {@link RunContextStore#hasPendingRun}). */
+    public boolean hasPendingRun(Long sessionId) {
+        return contexts().hasPendingRun(sessionId);
+    }
+
     private KernelContext getContext(Long sessionId) {
         return contexts().getContext(sessionId);
     }
@@ -305,7 +310,13 @@ public class SessionRunner {
             if (!parked) {
                 inputManager.clear(sessionId);
             }
-            contexts().evictContext(sessionId);
+            // A wake can land while this loop is unwinding: it registers a fresh KernelContext plus the
+            // pending-run pointer. Evicting that context would make the coordinator's restart run with
+            // tools=[], which fails the run with "Run context lost". Keep it for that restart; otherwise
+            // release the session cache as usual.
+            if (!contexts().hasPendingRun(sessionId)) {
+                contexts().evictContext(sessionId);
+            }
         }
     }
 
@@ -794,6 +805,24 @@ public class SessionRunner {
         }
 
         KernelContext ctx = getContext(sessionId);
+        if (ctx == null) {
+            // Normally the coordinator has already registered the context before start/resume; an empty value here means the cache expired
+            // or the recovery path did not carry the context. Continuing would make tools=[], and the model could not call finish.
+            if (currentRun != null) {
+                log.error("KernelContext missing for session {} (run {}); failing run instead of running without tools",
+                        sessionId, currentRunId);
+                failRun(sessionId, currentRun, RunnerConstants.RUN_CONTEXT_LOST_MSG);
+            } else if (input != null) {
+                // Never create a run here without a context: it would start with an empty tool list and
+                // immediately fail. Keep the input for the next real wake instead.
+                inputManager.requeue(sessionId, input);
+                log.error("KernelContext missing for session {}; requeued pending input instead of creating a run without tools",
+                        sessionId);
+            } else {
+                log.error("KernelContext missing for session {} and no run is active; skipping execution", sessionId);
+            }
+            return LoopIteration.stopped();
+        }
         if (currentRun == null && input != null) {
             CreateRunDTO dto = new CreateRunDTO();
             dto.setSessionId(sessionId);
@@ -802,18 +831,6 @@ public class SessionRunner {
             dto.setReasoningEffort(input.reasoningEffort());
             currentRun = runSpi.createRun(dto);
             currentRunId = currentRun.getId();
-        }
-        if (ctx == null) {
-            // Normally the coordinator has already registered the context before start/resume; an empty value here means the cache expired
-            // or the recovery path did not carry the context. Continuing would make tools=[], and the model could not call finish.
-            if (currentRun != null) {
-                log.error("KernelContext missing for session {} (run {}); failing run instead of running without tools",
-                        sessionId, currentRunId);
-                failRun(sessionId, currentRun, RunnerConstants.RUN_CONTEXT_LOST_MSG);
-            } else {
-                log.error("KernelContext missing for session {} and no run is active; skipping execution", sessionId);
-            }
-            return LoopIteration.stopped();
         }
 
         // Conditional state update: an already-cancelled/terminal run must not be dragged back to RUNNING by a late wake.

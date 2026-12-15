@@ -13,7 +13,7 @@ import SetModelRouteModal from '@/components/SetModelRouteModal';
 import { API_PATHS } from '@/constants/endpoints';
 import { PERM } from '@/constants/permissions';
 import { SESSION_TYPE } from '@/constants/session';
-import { STATUS } from '@/constants/status';
+import { BACKGROUND_JOB_TERMINAL_STATUSES, STATUS } from '@/constants/status';
 import { TIMELINE_STATE } from '@/constants/timeline';
 import { TIMING } from '@/constants/timing';
 import {
@@ -1382,6 +1382,11 @@ export function SessionChat(props: SessionChatProps = {}) {
                   };
                 }),
               );
+              if (BACKGROUND_JOB_TERMINAL_STATUSES.has(jobStatus)) {
+                // The live event only carries the summary; reload the persisted card so the result
+                // artifact (for example a screenshot fileKey) renders without waiting for a manual refresh.
+                refreshTailCoalesced(sid);
+              }
               return;
             }
 
