@@ -13,11 +13,11 @@ public interface AgentTaskAutomationLogMapper extends BaseMapper<AgentTaskAutoma
     @Insert("""
             INSERT INTO agent_task_automation_log
                 (tenant_id, automation_id, session_id, scheduled_fire_at, actual_fire_at,
-                 status, run_id, error_message, duration_ms, created_at)
+                 status, run_id, error_message, duration_ms, input_json, created_at)
             VALUES
                 (#{log.tenantId}, #{log.automationId}, #{log.sessionId}, #{log.scheduledFireAt},
                  #{log.actualFireAt}, #{log.status}, #{log.runId}, #{log.errorMessage},
-                 #{log.durationMs}, #{log.createdAt})
+                 #{log.durationMs}, #{log.inputJson}, #{log.createdAt})
             ON CONFLICT (automation_id, scheduled_fire_at) DO NOTHING
             """)
     int insertIgnore(@Param("log") AgentTaskAutomationLog log);

@@ -8,6 +8,7 @@ import com.buukle.agent.tasks.domain.AgentTaskAutomation;
 import com.buukle.agent.tasks.domain.AgentTaskAutomationLog;
 import com.buukle.agent.tasks.dtvo.automation.CreateTaskAutomationDTO;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
+import com.buukle.agent.tasks.dtvo.automation.TaskAutomationLogVO;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationVO;
 import com.buukle.agent.tasks.dtvo.automation.UpdateTaskAutomationDTO;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
@@ -54,6 +55,8 @@ class TaskAutomationServiceImplTest {
     private TaskAutomationSettings settings;
     @Mock
     private TaskAutomationNextFire nextFire;
+    @Mock
+    private TaskAutomationTriggerHandler triggerHandler;
 
     private TaskAutomationServiceImpl service;
 
@@ -72,6 +75,7 @@ class TaskAutomationServiceImplTest {
         AuthContext.setUsername(USERNAME);
         lenient().when(settings.getMinIntervalSeconds()).thenReturn(60L);
         lenient().when(settings.getMaxPromptLength()).thenReturn(4000);
+        lenient().when(settings.getLogLimit()).thenReturn(50);
         lenient().when(settings.getMaxPerSession()).thenReturn(10);
         lenient().when(settings.getMaxPerUser()).thenReturn(50);
         lenient().when(nextFire.normalizeTimezone(any())).thenAnswer(inv -> {
@@ -83,7 +87,7 @@ class TaskAutomationServiceImplTest {
         lenient().when(nextFire.previewFrom(anyString(), anyString(), any(), eq(3)))
                 .thenReturn(List.of(FIRST_FIRE));
         service = new TaskAutomationServiceImpl(automationMapper, logMapper, sessionSpi,
-                settings, nextFire);
+                settings, nextFire, triggerHandler);
     }
 
     @AfterEach
@@ -165,6 +169,36 @@ class TaskAutomationServiceImplTest {
         assertThrows(BizException.class,
                 () -> service.update(null, 11L, new UpdateTaskAutomationDTO()));
         assertThrows(BizException.class, () -> service.cancel(null, 11L));
+    }
+
+    @Test
+    void listLogsReturnsInputSnapshotAndResultText() {
+        AgentTaskAutomation active = automation(13L, TaskAutomationConstants.STATUS_ACTIVE);
+        when(automationMapper.selectById(13L)).thenReturn(active);
+        AgentTaskAutomationLog log = new AgentTaskAutomationLog();
+        log.setId(5L);
+        log.setAutomationId(13L);
+        log.setSessionId(3L);
+        log.setScheduledFireAt(FIRST_FIRE);
+        log.setActualFireAt(FIRST_FIRE);
+        log.setStatus(TaskAutomationConstants.LOG_SUCCEEDED);
+        log.setRunId(99L);
+        log.setInputJson("{\"message\":\"daily report\",\"noClarification\":true,"
+                + "\"deviceConnectionId\":88}");
+        log.setResultText("final reply");
+        log.setDurationMs(1200);
+        log.setCreatedAt(FIRST_FIRE);
+        when(logMapper.selectList(any())).thenReturn(List.of(log));
+
+        List<TaskAutomationLogVO> logs = service.listLogs(13L, 20);
+
+        assertEquals(1, logs.size());
+        TaskAutomationLogVO vo = logs.get(0);
+        assertEquals("daily report", vo.getInput().getMessage());
+        assertEquals(Boolean.TRUE, vo.getInput().getNoClarification());
+        assertEquals(88L, vo.getInput().getDeviceConnectionId());
+        assertEquals("final reply", vo.getResultText());
+        verify(triggerHandler).reconcileTerminal(active, log);
     }
 
     @Test

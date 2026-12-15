@@ -18,5 +18,9 @@ public class TaskAutomationLogVO implements Serializable {
     private Long runId;
     private String errorMessage;
     private Integer durationMs;
+    /** Effective trigger input; null only for legacy rows without a snapshot. */
+    private TaskAutomationInputVO input;
+    /** Final assistant reply of the triggered run. */
+    private String resultText;
     private LocalDateTime createdAt;
 }

@@ -75,6 +75,14 @@ export const TASK_AUTOMATION_STATUS: Record<string, StatusMeta> = {
   COMPLETED: { color: 'blue', labelKey: 'pages.periodicTasks.statusCompleted' },
 };
 
+export const TASK_AUTOMATION_LOG_STATUS_CODE = {
+  TRIGGERED: 'TRIGGERED',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  SKIPPED: 'SKIPPED',
+  BLOCKED: 'BLOCKED',
+} as const;
+
 export const TASK_AUTOMATION_LOG_STATUS: Record<string, StatusMeta> = {
   TRIGGERED: {
     color: 'processing',

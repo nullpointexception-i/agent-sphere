@@ -34,6 +34,12 @@ export interface TaskAutomation {
   nextFireTimes?: string[];
 }
 
+export interface TaskAutomationInput {
+  message?: string | null;
+  noClarification?: boolean | null;
+  deviceConnectionId?: number | null;
+}
+
 export interface TaskAutomationLog {
   id: number;
   automationId: number;
@@ -44,6 +50,8 @@ export interface TaskAutomationLog {
   runId?: number | null;
   errorMessage?: string | null;
   durationMs?: number | null;
+  input?: TaskAutomationInput | null;
+  resultText?: string | null;
   createdAt?: string;
 }
 

@@ -11,8 +11,10 @@ import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import com.buukle.agent.tasks.domain.AgentTaskAutomation;
 import com.buukle.agent.tasks.domain.AgentTaskAutomationLog;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
+import com.buukle.agent.tasks.dtvo.automation.TaskAutomationInputVO;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
+import com.buukle.agent.util.json.JsonUtils;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -27,6 +29,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -135,6 +138,14 @@ class TaskAutomationTriggerHandlerTest {
         assertEquals("daily report", messageCaptor.getValue().getMessage());
         assertEquals(Boolean.TRUE, messageCaptor.getValue().getNoClarification());
         assertEquals(88L, messageCaptor.getValue().getDeviceConnectionId());
+        ArgumentCaptor<AgentTaskAutomationLog> logCaptor =
+                ArgumentCaptor.forClass(AgentTaskAutomationLog.class);
+        verify(logMapper).insertIgnore(logCaptor.capture());
+        TaskAutomationInputVO input = JsonUtils.parse(
+                logCaptor.getValue().getInputJson(), TaskAutomationInputVO.class);
+        assertEquals("daily report", input.getMessage());
+        assertEquals(Boolean.TRUE, input.getNoClarification());
+        assertEquals(88L, input.getDeviceConnectionId());
         verify(logMapper).update(isNull(), any());
         verify(automationMapper).update(isNull(), any());
     }
@@ -171,27 +182,85 @@ class TaskAutomationTriggerHandlerTest {
                 ArgumentCaptor.forClass(AgentTaskAutomationLog.class);
         verify(logMapper).insertIgnore(captor.capture());
         assertEquals(TaskAutomationConstants.LOG_FAILED, captor.getValue().getStatus());
+        TaskAutomationInputVO input = JsonUtils.parse(
+                captor.getValue().getInputJson(), TaskAutomationInputVO.class);
+        assertEquals("daily report", input.getMessage());
+        assertEquals(Boolean.TRUE, input.getNoClarification());
+        assertNull(input.getDeviceConnectionId());
         verify(automationMapper).update(isNull(), any());
         verify(chatRuntimeService, never()).chat(anyLong(), any());
     }
 
     @Test
-    void terminalRunFinalizesTriggerLog() {
+    void terminalRunFinalizesTriggerLogWithReply() {
         AgentTaskAutomation automation = automation();
         automation.setStatus(TaskAutomationConstants.STATUS_ACTIVE);
+        AgentTaskAutomationLog log = triggeredLog();
+        when(logMapper.selectList(any())).thenReturn(List.of(log));
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        RunVO run = new RunVO();
+        run.setId(99L);
+        run.setAssistantReply("final answer");
+        when(runSpi.getRunMeta(99L)).thenReturn(run);
+
+        handler().onRunTerminal(99L, RunStatus.COMPLETED);
+
+        assertEquals(TaskAutomationConstants.LOG_SUCCEEDED, log.getStatus());
+        assertEquals("final answer", log.getResultText());
+        assertNull(log.getErrorMessage());
+        verify(logMapper).update(isNull(), any());
+        verify(automationMapper).update(isNull(), any());
+    }
+
+    @Test
+    void terminalRunFailureKeepsPartialReplyAndRunError() {
+        AgentTaskAutomation automation = automation();
+        automation.setStatus(TaskAutomationConstants.STATUS_ACTIVE);
+        AgentTaskAutomationLog log = triggeredLog();
+        when(logMapper.selectList(any())).thenReturn(List.of(log));
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        RunVO run = new RunVO();
+        run.setId(99L);
+        run.setAssistantReply("partial answer");
+        run.setErrorMessage("upstream timeout");
+        when(runSpi.getRunMeta(99L)).thenReturn(run);
+
+        handler().onRunTerminal(99L, RunStatus.FAILED);
+
+        assertEquals(TaskAutomationConstants.LOG_FAILED, log.getStatus());
+        assertEquals("partial answer", log.getResultText());
+        assertEquals("upstream timeout", log.getErrorMessage());
+        verify(logMapper).update(isNull(), any());
+        verify(automationMapper).update(isNull(), any());
+    }
+
+    @Test
+    void reconcileTerminalRepairsMissedRunEvent() {
+        AgentTaskAutomation automation = automation();
+        AgentTaskAutomationLog log = triggeredLog();
+        RunVO run = new RunVO();
+        run.setId(99L);
+        run.setStatus(RunStatus.COMPLETED.name());
+        run.setAssistantReply("reconciled reply");
+        when(runSpi.getRunMeta(99L)).thenReturn(run);
+
+        handler().reconcileTerminal(automation, log);
+
+        assertEquals(TaskAutomationConstants.LOG_SUCCEEDED, log.getStatus());
+        assertEquals("reconciled reply", log.getResultText());
+        verify(logMapper).update(isNull(), any());
+        verify(automationMapper).update(isNull(), any());
+    }
+
+    private static AgentTaskAutomationLog triggeredLog() {
         AgentTaskAutomationLog log = new AgentTaskAutomationLog();
         log.setId(5L);
         log.setAutomationId(AUTOMATION_ID);
         log.setRunId(99L);
         log.setStatus(TaskAutomationConstants.LOG_TRIGGERED);
         log.setActualFireAt(LocalDateTime.now().minusSeconds(1));
-        when(logMapper.selectList(any())).thenReturn(List.of(log));
-        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
-
-        handler().onRunTerminal(99L, RunStatus.COMPLETED);
-
-        verify(logMapper).update(isNull(), any());
-        verify(automationMapper).update(isNull(), any());
+        log.setDurationMs(500);
+        return log;
     }
 
     private static AgentTaskAutomation automation() {

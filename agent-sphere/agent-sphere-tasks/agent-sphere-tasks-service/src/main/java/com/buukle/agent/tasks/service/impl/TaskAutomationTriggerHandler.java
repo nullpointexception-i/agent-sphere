@@ -17,8 +17,10 @@ import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import com.buukle.agent.tasks.domain.AgentTaskAutomation;
 import com.buukle.agent.tasks.domain.AgentTaskAutomationLog;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
+import com.buukle.agent.tasks.dtvo.automation.TaskAutomationInputVO;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
+import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -100,8 +102,11 @@ public class TaskAutomationTriggerHandler {
                 cancelAutomation(automation, message, now);
                 return;
             }
+            TaskAutomationInputVO input = inputSnapshot(automation, session);
+            SendMessageDTO payload = buildMessage(input);
             if (!insertTriggerLog(automation, fire.scheduledFireAt(), now,
-                    TaskAutomationConstants.LOG_TRIGGERED, null, null)) {
+                    TaskAutomationConstants.LOG_TRIGGERED, null, null,
+                    JsonUtils.toJson(input))) {
                 return;
             }
             Exception lastError = null;
@@ -109,8 +114,7 @@ public class TaskAutomationTriggerHandler {
             int attempts = Math.max(1, settings.getRetryMax() + 1);
             for (int attempt = 0; attempt < attempts; attempt++) {
                 try {
-                    response = chatRuntimeService.chat(session.getId(),
-                            buildMessage(automation, session));
+                    response = chatRuntimeService.chat(session.getId(), payload);
                     lastError = null;
                     break;
                 } catch (Exception e) {
@@ -143,12 +147,21 @@ public class TaskAutomationTriggerHandler {
         }
     }
 
-    private SendMessageDTO buildMessage(AgentTaskAutomation automation, SessionVO session) {
+    private SendMessageDTO buildMessage(TaskAutomationInputVO input) {
         SendMessageDTO message = new SendMessageDTO();
-        message.setMessage(automation.getPrompt());
-        message.setNoClarification(true);
-        message.setDeviceConnectionId(session.getDeviceConnectionId());
+        message.setMessage(input.getMessage());
+        message.setNoClarification(input.getNoClarification());
+        message.setDeviceConnectionId(input.getDeviceConnectionId());
         return message;
+    }
+
+    private TaskAutomationInputVO inputSnapshot(AgentTaskAutomation automation,
+                                                SessionVO session) {
+        TaskAutomationInputVO input = new TaskAutomationInputVO();
+        input.setMessage(automation.getPrompt());
+        input.setNoClarification(Boolean.TRUE);
+        input.setDeviceConnectionId(session == null ? null : session.getDeviceConnectionId());
+        return input;
     }
 
     private void markTriggerSuccess(AgentTaskAutomation automation, LocalDateTime now, long runId) {
@@ -201,7 +214,7 @@ public class TaskAutomationTriggerHandler {
 
     /** Terminal run callback: finalizes the linked trigger log and consecutive failure state. */
     public void onRunTerminal(Long runId, RunStatus status) {
-        if (runId == null) {
+        if (runId == null || status == null || !isTerminal(status)) {
             return;
         }
         List<AgentTaskAutomationLog> logs = logMapper.selectList(
@@ -211,54 +224,125 @@ public class TaskAutomationTriggerHandler {
                                 TaskAutomationConstants.LOG_TRIGGERED)
                         .last("LIMIT 5"));
         for (AgentTaskAutomationLog triggerLog : logs) {
-            LocalDateTime now = LocalDateTime.now();
-            boolean success = status == RunStatus.COMPLETED;
-            String error = success ? null : truncate("run ended with status " + status);
-            int durationMs = triggerLog.getActualFireAt() == null ? 0
-                    : (int) Math.min(Integer.MAX_VALUE,
-                    java.time.Duration.between(triggerLog.getActualFireAt(), now).toMillis());
-            logMapper.update(null, new LambdaUpdateWrapper<AgentTaskAutomationLog>()
-                    .eq(AgentTaskAutomationLog::getId, triggerLog.getId())
-                    .set(AgentTaskAutomationLog::getStatus,
-                            success ? TaskAutomationConstants.LOG_SUCCEEDED
-                                    : TaskAutomationConstants.LOG_FAILED)
-                    .set(AgentTaskAutomationLog::getErrorMessage, error)
-                    .set(AgentTaskAutomationLog::getDurationMs,
-                            triggerLog.getDurationMs() == null
-                                    ? durationMs : triggerLog.getDurationMs()));
             AgentTaskAutomation automation =
                     automationMapper.selectById(triggerLog.getAutomationId());
             if (automation == null) {
                 continue;
             }
-            if (success) {
-                automationMapper.update(null, new LambdaUpdateWrapper<AgentTaskAutomation>()
+            runAsOwner(automation, () -> {
+                RunVO run = runSpi.getRunMeta(runId);
+                finalizeTerminalLog(automation, triggerLog, status, run, LocalDateTime.now());
+            });
+        }
+    }
+
+    /** Repairs a TRIGGERED log whose terminal event was missed (for example during a restart). */
+    public void reconcileTerminal(AgentTaskAutomation automation,
+                                  AgentTaskAutomationLog triggerLog) {
+        if (automation == null || triggerLog == null || triggerLog.getRunId() == null
+                || !TaskAutomationConstants.LOG_TRIGGERED.equals(triggerLog.getStatus())) {
+            return;
+        }
+        try {
+            RunVO run = runSpi.getRunMeta(triggerLog.getRunId());
+            if (run == null) {
+                return;
+            }
+            RunStatus status = parseRunStatus(run.getStatus());
+            if (status == null || !isTerminal(status)) {
+                return;
+            }
+            finalizeTerminalLog(automation, triggerLog, status, run, LocalDateTime.now());
+        } catch (Exception e) {
+            log.warn("Automation terminal log reconcile failed: logId={}, runId={}, error={}",
+                    triggerLog.getId(), triggerLog.getRunId(), e.getMessage());
+        }
+    }
+
+    private void finalizeTerminalLog(AgentTaskAutomation automation,
+                                     AgentTaskAutomationLog triggerLog,
+                                     RunStatus status, RunVO run, LocalDateTime now) {
+        boolean success = status == RunStatus.COMPLETED;
+        String reply = run == null ? null : run.getAssistantReply();
+        String error = success ? null : truncate(runFailureMessage(run, status));
+        int durationMs = triggerLog.getActualFireAt() == null ? 0
+                : (int) Math.min(Integer.MAX_VALUE,
+                java.time.Duration.between(triggerLog.getActualFireAt(), now).toMillis());
+        int storedDuration = triggerLog.getDurationMs() == null
+                ? durationMs : triggerLog.getDurationMs();
+        String logStatus = success
+                ? TaskAutomationConstants.LOG_SUCCEEDED
+                : TaskAutomationConstants.LOG_FAILED;
+        logMapper.update(null, new LambdaUpdateWrapper<AgentTaskAutomationLog>()
+                .eq(AgentTaskAutomationLog::getId, triggerLog.getId())
+                .set(AgentTaskAutomationLog::getStatus, logStatus)
+                .set(AgentTaskAutomationLog::getErrorMessage, error)
+                .set(AgentTaskAutomationLog::getResultText, reply)
+                .set(AgentTaskAutomationLog::getDurationMs, storedDuration));
+        triggerLog.setStatus(logStatus);
+        triggerLog.setErrorMessage(error);
+        triggerLog.setResultText(reply);
+        triggerLog.setDurationMs(storedDuration);
+        if (success) {
+            automationMapper.update(null, new LambdaUpdateWrapper<AgentTaskAutomation>()
+                    .eq(AgentTaskAutomation::getId, automation.getId())
+                    .set(AgentTaskAutomation::getConsecutiveFailures, 0)
+                    .set(AgentTaskAutomation::getLastError, null)
+                    .set(AgentTaskAutomation::getUpdatedAt, now));
+            return;
+        }
+        int failures = (automation.getConsecutiveFailures() == null
+                ? 0 : automation.getConsecutiveFailures()) + 1;
+        LambdaUpdateWrapper<AgentTaskAutomation> update =
+                new LambdaUpdateWrapper<AgentTaskAutomation>()
                         .eq(AgentTaskAutomation::getId, automation.getId())
-                        .set(AgentTaskAutomation::getConsecutiveFailures, 0)
-                        .set(AgentTaskAutomation::getLastError, null)
-                        .set(AgentTaskAutomation::getUpdatedAt, now));
-            } else {
-                int failures = (automation.getConsecutiveFailures() == null
-                        ? 0 : automation.getConsecutiveFailures()) + 1;
-                LambdaUpdateWrapper<AgentTaskAutomation> update =
-                        new LambdaUpdateWrapper<AgentTaskAutomation>()
-                                .eq(AgentTaskAutomation::getId, automation.getId())
-                                .set(AgentTaskAutomation::getLastError, error)
-                                .set(AgentTaskAutomation::getConsecutiveFailures, failures)
-                                .set(AgentTaskAutomation::getUpdatedAt, now);
-                if (failures >= settings.getAutoPauseFailures()
-                        && TaskAutomationConstants.STATUS_ACTIVE.equals(automation.getStatus())) {
-                    update.set(AgentTaskAutomation::getStatus, TaskAutomationConstants.STATUS_PAUSED)
-                            .set(AgentTaskAutomation::getNextFireAt, null);
-                }
-                automationMapper.update(null, update);
+                        .set(AgentTaskAutomation::getLastError, error)
+                        .set(AgentTaskAutomation::getConsecutiveFailures, failures)
+                        .set(AgentTaskAutomation::getUpdatedAt, now);
+        if (failures >= settings.getAutoPauseFailures()
+                && TaskAutomationConstants.STATUS_ACTIVE.equals(automation.getStatus())) {
+            update.set(AgentTaskAutomation::getStatus, TaskAutomationConstants.STATUS_PAUSED)
+                    .set(AgentTaskAutomation::getNextFireAt, null);
+        }
+        automationMapper.update(null, update);
+    }
+
+    private static String runFailureMessage(RunVO run, RunStatus status) {
+        if (run != null && run.getErrorMessage() != null
+                && !run.getErrorMessage().isBlank()) {
+            return run.getErrorMessage();
+        }
+        return "run ended with status " + status;
+    }
+
+    private static RunStatus parseRunStatus(String value) {
+        if (value == null) {
+            return null;
+        }
+        for (RunStatus status : RunStatus.values()) {
+            if (status.name().equals(value)) {
+                return status;
             }
         }
+        return null;
+    }
+
+    private static boolean isTerminal(RunStatus status) {
+        return status == RunStatus.COMPLETED
+                || status == RunStatus.FAILED
+                || status == RunStatus.CANCELLED;
     }
 
     private boolean insertTriggerLog(AgentTaskAutomation automation, LocalDateTime scheduled,
                                      LocalDateTime actual, String status, Long runId,
                                      String message) {
+        return insertTriggerLog(automation, scheduled, actual, status, runId, message,
+                JsonUtils.toJson(inputSnapshot(automation, null)));
+    }
+
+    private boolean insertTriggerLog(AgentTaskAutomation automation, LocalDateTime scheduled,
+                                     LocalDateTime actual, String status, Long runId,
+                                     String message, String inputJson) {
         AgentTaskAutomationLog log = new AgentTaskAutomationLog();
         log.setTenantId(automation.getTenantId() == null ? 0L : automation.getTenantId());
         log.setAutomationId(automation.getId());
@@ -268,6 +352,7 @@ public class TaskAutomationTriggerHandler {
         log.setStatus(status);
         log.setRunId(runId);
         log.setErrorMessage(truncate(message));
+        log.setInputJson(inputJson);
         log.setCreatedAt(actual);
         return logMapper.insertIgnore(log) > 0;
     }

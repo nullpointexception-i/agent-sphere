@@ -13,12 +13,14 @@ import com.buukle.agent.tasks.domain.AgentTaskAutomation;
 import com.buukle.agent.tasks.domain.AgentTaskAutomationLog;
 import com.buukle.agent.tasks.dtvo.automation.CreateTaskAutomationDTO;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
+import com.buukle.agent.tasks.dtvo.automation.TaskAutomationInputVO;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationLogVO;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationVO;
 import com.buukle.agent.tasks.dtvo.automation.UpdateTaskAutomationDTO;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
 import com.buukle.agent.tasks.service.TaskAutomationService;
+import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,7 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
     private final SessionSpi sessionSpi;
     private final TaskAutomationSettings settings;
     private final TaskAutomationNextFire nextFire;
+    private final TaskAutomationTriggerHandler triggerHandler;
 
     @Override
     @Transactional
@@ -238,7 +241,7 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
 
     @Override
     public List<TaskAutomationLogVO> listLogs(Long automationId, int limit) {
-        requireOwnedAutomation(automationId, null);
+        AgentTaskAutomation automation = requireOwnedAutomation(automationId, null);
         int safeLimit = limit <= 0 ? settings.getLogLimit()
                 : Math.min(limit, settings.getLogLimit());
         List<AgentTaskAutomationLog> logs = logMapper.selectList(
@@ -246,6 +249,9 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
                         .eq(AgentTaskAutomationLog::getAutomationId, automationId)
                         .orderByDesc(AgentTaskAutomationLog::getCreatedAt)
                         .last("LIMIT " + safeLimit));
+        for (AgentTaskAutomationLog log : logs) {
+            triggerHandler.reconcileTerminal(automation, log);
+        }
         return logs.stream().map(this::toLogVO).toList();
     }
 
@@ -433,7 +439,16 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
         vo.setRunId(log.getRunId());
         vo.setErrorMessage(log.getErrorMessage());
         vo.setDurationMs(log.getDurationMs());
+        vo.setInput(parseLogInput(log.getInputJson()));
+        vo.setResultText(log.getResultText());
         vo.setCreatedAt(log.getCreatedAt());
         return vo;
+    }
+
+    private static TaskAutomationInputVO parseLogInput(String inputJson) {
+        if (!StringUtils.hasText(inputJson)) {
+            return null;
+        }
+        return JsonUtils.parse(inputJson, TaskAutomationInputVO.class);
     }
 }

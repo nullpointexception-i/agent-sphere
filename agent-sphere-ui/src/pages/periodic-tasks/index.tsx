@@ -12,8 +12,6 @@ import {
   App,
   Button,
   DatePicker,
-  Descriptions,
-  Drawer,
   Form,
   Input,
   InputNumber,
@@ -28,7 +26,6 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import {
-  TASK_AUTOMATION_LOG_STATUS,
   TASK_AUTOMATION_STATUS,
   TASK_AUTOMATION_STATUS_CODE,
 } from '@/constants/status';
@@ -38,6 +35,7 @@ import {
   taskAutomationApi,
 } from '@/services/agentSphere/taskAutomation';
 import { formatParamDate, formatTime } from '@/utils/format';
+import AutomationLogsDrawer from './components/AutomationLogsDrawer';
 
 interface EditFormValues {
   name: string;
@@ -186,15 +184,6 @@ export default function PeriodicTasks() {
 
   const statusTag = (status: string) => {
     const meta = TASK_AUTOMATION_STATUS[status];
-    return meta ? (
-      <Tag color={meta.color}>{t(meta.labelKey, status)}</Tag>
-    ) : (
-      <Tag>{status}</Tag>
-    );
-  };
-
-  const logStatusTag = (status: string) => {
-    const meta = TASK_AUTOMATION_LOG_STATUS[status];
     return meta ? (
       <Tag color={meta.color}>{t(meta.labelKey, status)}</Tag>
     ) : (
@@ -373,64 +362,6 @@ export default function PeriodicTasks() {
     },
   ];
 
-  const logColumns: ColumnsType<TaskAutomationLog> = [
-    {
-      title: t('pages.periodicTasks.scheduledFire', 'Scheduled'),
-      dataIndex: 'scheduledFireAt',
-      key: 'scheduledFireAt',
-      width: 160,
-      render: (value: string) => formatTime(value),
-    },
-    {
-      title: t('pages.periodicTasks.actualFire', 'Actual'),
-      dataIndex: 'actualFireAt',
-      key: 'actualFireAt',
-      width: 160,
-      render: (value: string | null | undefined) => formatTime(value),
-    },
-    {
-      title: t('pages.periodicTasks.status', 'Status'),
-      dataIndex: 'status',
-      key: 'status',
-      width: 100,
-      render: (value: string) => logStatusTag(value),
-    },
-    {
-      title: 'Run',
-      dataIndex: 'runId',
-      key: 'runId',
-      width: 90,
-      render: (value: number | null | undefined, record) =>
-        value ? (
-          <Button
-            type="link"
-            size="small"
-            style={{ padding: 0 }}
-            onClick={() => history.push(`/chat/${record.sessionId}`)}
-          >
-            #{value}
-          </Button>
-        ) : (
-          '-'
-        ),
-    },
-    {
-      title: t('pages.periodicTasks.duration', 'Duration'),
-      dataIndex: 'durationMs',
-      key: 'durationMs',
-      width: 100,
-      render: (value: number | null | undefined) =>
-        value == null ? '-' : `${value} ms`,
-    },
-    {
-      title: t('pages.periodicTasks.lastError', 'Last error'),
-      dataIndex: 'errorMessage',
-      key: 'errorMessage',
-      ellipsis: true,
-      render: (value: string | null | undefined) => value ?? '-',
-    },
-  ];
-
   return (
     <PageContainer title={false} breadcrumbRender={false}>
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -543,42 +474,13 @@ export default function PeriodicTasks() {
         </Form>
       </Modal>
 
-      <Drawer
+      <AutomationLogsDrawer
         open={logsOpen}
+        record={logRecord}
+        logs={logs}
+        loading={logsLoading}
         onClose={() => setLogsOpen(false)}
-        width={900}
-        title={
-          logRecord
-            ? `${t('pages.periodicTasks.logsTitle', 'Trigger logs')} · ${logRecord.name}`
-            : t('pages.periodicTasks.logsTitle', 'Trigger logs')
-        }
-      >
-        {logRecord ? (
-          <Descriptions size="small" column={3} style={{ marginBottom: 16 }}>
-            <Descriptions.Item label={t('pages.periodicTasks.cron', 'Cron')}>
-              <Typography.Text code>{logRecord.cron}</Typography.Text>
-            </Descriptions.Item>
-            <Descriptions.Item
-              label={t('pages.periodicTasks.timezone', 'Timezone')}
-            >
-              {logRecord.timezone}
-            </Descriptions.Item>
-            <Descriptions.Item
-              label={t('pages.periodicTasks.status', 'Status')}
-            >
-              {statusTag(logRecord.status)}
-            </Descriptions.Item>
-          </Descriptions>
-        ) : null}
-        <Table<TaskAutomationLog>
-          rowKey="id"
-          size="small"
-          loading={logsLoading}
-          columns={logColumns}
-          dataSource={logs}
-          pagination={{ pageSize: 10, hideOnSinglePage: true }}
-        />
-      </Drawer>
+      />
     </PageContainer>
   );
 }

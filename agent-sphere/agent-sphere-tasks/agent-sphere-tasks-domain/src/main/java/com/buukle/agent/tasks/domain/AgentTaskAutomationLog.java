@@ -23,5 +23,9 @@ public class AgentTaskAutomationLog {
     private Long runId;
     private String errorMessage;
     private Integer durationMs;
+    /** Snapshot of the SendMessageDTO fields actually used by the trigger (JSON). */
+    private String inputJson;
+    /** Final assistant reply of the triggered run. */
+    private String resultText;
     private LocalDateTime createdAt;
 }
