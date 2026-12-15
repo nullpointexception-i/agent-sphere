@@ -1,0 +1,216 @@
+package com.buukle.agent.tasks.service.impl;
+
+import com.buukle.agent.instance.dtvo.dto.SendMessageDTO;
+import com.buukle.agent.instance.dtvo.enums.RunStatus;
+import com.buukle.agent.instance.dtvo.vo.RunVO;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
+import com.buukle.agent.instance.spi.RunSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.runtime.orchestration.dtvo.vo.ChatMessageResponseVO;
+import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
+import com.buukle.agent.tasks.domain.AgentTaskAutomation;
+import com.buukle.agent.tasks.domain.AgentTaskAutomationLog;
+import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
+import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
+import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TaskAutomationTriggerHandlerTest {
+
+    private static final long AUTOMATION_ID = 1L;
+    private static final long SESSION_ID = 2L;
+    private static final LocalDateTime SCHEDULED = LocalDateTime.of(2026, 12, 16, 9, 0);
+
+    @Mock
+    private AgentTaskAutomationMapper automationMapper;
+    @Mock
+    private AgentTaskAutomationLogMapper logMapper;
+    @Mock
+    private SessionSpi sessionSpi;
+    @Mock
+    private RunSpi runSpi;
+    @Mock
+    private ChatRuntimeService chatRuntimeService;
+    @Mock
+    private TaskAutomationSettings settings;
+    @Mock
+    private TaskAutomationDeferredQueue deferredQueue;
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+                AgentTaskAutomation.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+                AgentTaskAutomationLog.class);
+    }
+
+    private TaskAutomationTriggerHandler handler() {
+        lenient().when(settings.getRetryMax()).thenReturn(0);
+        lenient().when(settings.getRetryDelayMs()).thenReturn(0L);
+        lenient().when(settings.getQueueDelayMs()).thenReturn(30000L);
+        lenient().when(settings.getAutoPauseFailures()).thenReturn(5);
+        return new TaskAutomationTriggerHandler(automationMapper, logMapper, sessionSpi,
+                runSpi, chatRuntimeService, settings, deferredQueue);
+    }
+
+    @Test
+    void activeSessionRunBlocksTrigger() {
+        AgentTaskAutomation automation = automation();
+        automation.setBlockPolicy(TaskAutomationConstants.BLOCK_SKIP);
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        RunVO active = new RunVO();
+        active.setId(77L);
+        when(runSpi.findActiveRun(SESSION_ID)).thenReturn(active);
+        when(logMapper.insertIgnore(any())).thenReturn(1);
+
+        handler().trigger(new TaskAutomationTimeWheel.Fire(AUTOMATION_ID, SCHEDULED));
+
+        ArgumentCaptor<AgentTaskAutomationLog> captor =
+                ArgumentCaptor.forClass(AgentTaskAutomationLog.class);
+        verify(logMapper).insertIgnore(captor.capture());
+        assertEquals(TaskAutomationConstants.LOG_BLOCKED, captor.getValue().getStatus());
+        verify(chatRuntimeService, never()).chat(anyLong(), any());
+    }
+
+    @Test
+    void queuePolicyDefersBlockedTrigger() {
+        AgentTaskAutomation automation = automation();
+        automation.setBlockPolicy(TaskAutomationConstants.BLOCK_QUEUE);
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        RunVO active = new RunVO();
+        active.setId(77L);
+        when(runSpi.findActiveRun(SESSION_ID)).thenReturn(active);
+
+        TaskAutomationTimeWheel.Fire fire =
+                new TaskAutomationTimeWheel.Fire(AUTOMATION_ID, SCHEDULED);
+        handler().trigger(fire);
+
+        verify(deferredQueue).offer(fire, 30000L);
+        verify(logMapper, never()).insertIgnore(any());
+    }
+
+    @Test
+    void successfulTriggerSendsPromptAndRecordsRun() {
+        AgentTaskAutomation automation = automation();
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        when(runSpi.findActiveRun(SESSION_ID)).thenReturn(null);
+        SessionVO session = new SessionVO();
+        session.setId(SESSION_ID);
+        session.setDeviceConnectionId(88L);
+        when(sessionSpi.getSession(SESSION_ID)).thenReturn(session);
+        when(logMapper.insertIgnore(any())).thenReturn(1);
+        ChatMessageResponseVO response = new ChatMessageResponseVO();
+        response.setRunId(99L);
+        when(chatRuntimeService.chat(eq(SESSION_ID), any(SendMessageDTO.class)))
+                .thenReturn(response);
+
+        handler().trigger(new TaskAutomationTimeWheel.Fire(AUTOMATION_ID, SCHEDULED));
+
+        ArgumentCaptor<SendMessageDTO> messageCaptor = ArgumentCaptor.forClass(SendMessageDTO.class);
+        verify(chatRuntimeService).chat(eq(SESSION_ID), messageCaptor.capture());
+        assertEquals("daily report", messageCaptor.getValue().getMessage());
+        assertEquals(Boolean.TRUE, messageCaptor.getValue().getNoClarification());
+        assertEquals(88L, messageCaptor.getValue().getDeviceConnectionId());
+        verify(logMapper).update(isNull(), any());
+        verify(automationMapper).update(isNull(), any());
+    }
+
+    @Test
+    void chatFailureRecordsFailure() {
+        AgentTaskAutomation automation = automation();
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        when(runSpi.findActiveRun(SESSION_ID)).thenReturn(null);
+        SessionVO session = new SessionVO();
+        session.setId(SESSION_ID);
+        when(sessionSpi.getSession(SESSION_ID)).thenReturn(session);
+        when(logMapper.insertIgnore(any())).thenReturn(1);
+        when(chatRuntimeService.chat(eq(SESSION_ID), any(SendMessageDTO.class)))
+                .thenThrow(new IllegalStateException("boom"));
+
+        handler().trigger(new TaskAutomationTimeWheel.Fire(AUTOMATION_ID, SCHEDULED));
+
+        verify(logMapper).update(isNull(), any());
+        verify(automationMapper).update(isNull(), any());
+    }
+
+    @Test
+    void missingSessionCancelsAutomation() {
+        AgentTaskAutomation automation = automation();
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        when(runSpi.findActiveRun(SESSION_ID)).thenReturn(null);
+        when(sessionSpi.getSession(SESSION_ID)).thenThrow(new IllegalStateException("closed"));
+        when(logMapper.insertIgnore(any())).thenReturn(1);
+
+        handler().trigger(new TaskAutomationTimeWheel.Fire(AUTOMATION_ID, SCHEDULED));
+
+        ArgumentCaptor<AgentTaskAutomationLog> captor =
+                ArgumentCaptor.forClass(AgentTaskAutomationLog.class);
+        verify(logMapper).insertIgnore(captor.capture());
+        assertEquals(TaskAutomationConstants.LOG_FAILED, captor.getValue().getStatus());
+        verify(automationMapper).update(isNull(), any());
+        verify(chatRuntimeService, never()).chat(anyLong(), any());
+    }
+
+    @Test
+    void terminalRunFinalizesTriggerLog() {
+        AgentTaskAutomation automation = automation();
+        automation.setStatus(TaskAutomationConstants.STATUS_ACTIVE);
+        AgentTaskAutomationLog log = new AgentTaskAutomationLog();
+        log.setId(5L);
+        log.setAutomationId(AUTOMATION_ID);
+        log.setRunId(99L);
+        log.setStatus(TaskAutomationConstants.LOG_TRIGGERED);
+        log.setActualFireAt(LocalDateTime.now().minusSeconds(1));
+        when(logMapper.selectList(any())).thenReturn(List.of(log));
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+
+        handler().onRunTerminal(99L, RunStatus.COMPLETED);
+
+        verify(logMapper).update(isNull(), any());
+        verify(automationMapper).update(isNull(), any());
+    }
+
+    private static AgentTaskAutomation automation() {
+        AgentTaskAutomation automation = new AgentTaskAutomation();
+        automation.setId(AUTOMATION_ID);
+        automation.setTenantId(1L);
+        automation.setSessionId(SESSION_ID);
+        automation.setInstanceId(3L);
+        automation.setName("daily report");
+        automation.setPrompt("daily report");
+        automation.setCron("0 0 9 * * *");
+        automation.setTimezone("Asia/Shanghai");
+        automation.setStatus(TaskAutomationConstants.STATUS_ACTIVE);
+        automation.setMisfirePolicy(TaskAutomationConstants.MISFIRE_SKIP);
+        automation.setBlockPolicy(TaskAutomationConstants.BLOCK_SKIP);
+        automation.setFireCount(1);
+        automation.setConsecutiveFailures(0);
+        automation.setNextFireAt(SCHEDULED.plusDays(1));
+        automation.setCreatedBy("u1");
+        return automation;
+    }
+}

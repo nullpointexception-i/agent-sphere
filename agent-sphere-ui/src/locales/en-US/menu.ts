@@ -18,7 +18,7 @@ export default {
   'menu.agents': 'Agents',
   'menu.modelsGroup': 'Models',
   'menu.tasksGroup': 'Tasks',
-  'menu.periodicTasks': 'Periodic Tasks',
+  'menu.periodicTasks': 'Periodic Automations',
   'menu.capabilities.mcp': 'MCP',
   'menu.capabilities.skill': 'Skills',
   'menu.capabilities.cli': 'CLI Tools',

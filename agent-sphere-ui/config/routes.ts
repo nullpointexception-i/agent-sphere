@@ -205,7 +205,6 @@ export default [
         name: 'periodicTasks',
         icon: 'schedule',
         locale: 'menu.periodicTasks',
-        access: 'canManageTasks',
         component: './periodic-tasks',
       },
     ],

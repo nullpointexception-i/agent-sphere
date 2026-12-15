@@ -303,6 +303,11 @@
             </dependency>
             <dependency>
                 <groupId>com.buukle.agent</groupId>
+                <artifactId>agent-sphere-capability-builtin-tool-automation</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.buukle.agent</groupId>
                 <artifactId>agent-sphere-runtime-kernel</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -484,6 +489,11 @@
             <dependency>
                 <groupId>com.buukle.agent</groupId>
                 <artifactId>agent-sphere-tasks-dtvo</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.buukle.agent</groupId>
+                <artifactId>agent-sphere-tasks-spi</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

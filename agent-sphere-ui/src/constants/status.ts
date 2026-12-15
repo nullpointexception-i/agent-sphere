@@ -58,6 +58,34 @@ export const TASK_STATUS: Record<string, StatusMeta> = {
   },
 };
 
+export const TASK_AUTOMATION_STATUS_CODE = {
+  ACTIVE: 'ACTIVE',
+  PAUSED: 'PAUSED',
+  CANCELLED: 'CANCELLED',
+  COMPLETED: 'COMPLETED',
+} as const;
+
+export const TASK_AUTOMATION_STATUS: Record<string, StatusMeta> = {
+  ACTIVE: { color: 'green', labelKey: 'pages.periodicTasks.statusActive' },
+  PAUSED: { color: 'orange', labelKey: 'pages.periodicTasks.statusPaused' },
+  CANCELLED: {
+    color: 'default',
+    labelKey: 'pages.periodicTasks.statusCancelled',
+  },
+  COMPLETED: { color: 'blue', labelKey: 'pages.periodicTasks.statusCompleted' },
+};
+
+export const TASK_AUTOMATION_LOG_STATUS: Record<string, StatusMeta> = {
+  TRIGGERED: {
+    color: 'processing',
+    labelKey: 'pages.periodicTasks.logTriggered',
+  },
+  SUCCEEDED: { color: 'green', labelKey: 'pages.periodicTasks.logSucceeded' },
+  FAILED: { color: 'red', labelKey: 'pages.periodicTasks.logFailed' },
+  SKIPPED: { color: 'default', labelKey: 'pages.periodicTasks.logSkipped' },
+  BLOCKED: { color: 'gold', labelKey: 'pages.periodicTasks.logBlocked' },
+};
+
 export const IM_TASK_STATUS: Record<string, StatusMeta> = {
   QUEUED: { color: 'blue', labelKey: 'pages.im.status.queued' },
   DISPATCHING: { color: 'processing', labelKey: 'pages.im.status.dispatching' },

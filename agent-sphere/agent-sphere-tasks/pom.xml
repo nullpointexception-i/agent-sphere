@@ -12,6 +12,7 @@
     <modules>
         <module>agent-sphere-tasks-domain</module>
         <module>agent-sphere-tasks-dtvo</module>
+        <module>agent-sphere-tasks-spi</module>
         <module>agent-sphere-tasks-repository</module>
         <module>agent-sphere-tasks-service</module>
         <module>agent-sphere-tasks-controller</module>

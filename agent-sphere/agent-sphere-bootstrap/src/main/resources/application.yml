@@ -500,3 +500,19 @@ hri-ai:
     callback:
       max-attempts: 3                              # Max terminal-state callback attempts
       initial-delay: 2s                            # Task callback retry initial delay
+    automation:
+      enabled: ${TASK_AUTOMATION_ENABLED:true}     # Periodic session automations (XXL-JOB style time wheel)
+      pre-read-ms: 5000                            # Schedule thread pre-read window
+      misfire-grace-ms: 5000                       # Late threshold before applying misfire policy
+      batch-size: 100                              # Max automations loaded per pre-read
+      trigger-pool-size: 4                         # Trigger executor threads
+      trigger-queue-size: 200                      # Trigger executor queue capacity
+      retry-max: 2                                 # Retries when creating the run fails
+      retry-delay-ms: 1000                         # Delay between trigger retries
+      queue-delay-ms: 30000                        # Re-queue delay when block policy is QUEUE
+      auto-pause-failures: 5                       # Consecutive failures before auto-pause
+      max-per-session: 10                          # Active+paused automations per session
+      max-per-user: 50                             # Active+paused automations per user
+      min-interval-seconds: 60                     # Minimum interval between two fires
+      max-prompt-length: 4000                      # Max prompt length
+      log-limit: 50                                # Max trigger logs returned per query

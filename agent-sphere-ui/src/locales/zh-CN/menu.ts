@@ -18,7 +18,7 @@ export default {
   'menu.digitalEmployeeGroup': '数字员工与消息',
   'menu.modelsGroup': '模型',
   'menu.tasksGroup': '任务',
-  'menu.periodicTasks': '周期任务',
+  'menu.periodicTasks': '周期自动化',
   'menu.capabilities.mcp': 'MCP',
   'menu.capabilities.skill': '技能',
   'menu.capabilities.cli': 'CLI 工具',

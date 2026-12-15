@@ -20,6 +20,9 @@
             <artifactId>agent-sphere-tasks-dtvo</artifactId>
         </dependency>        <dependency>
             <groupId>com.buukle.agent</groupId>
+            <artifactId>agent-sphere-tasks-spi</artifactId>
+        </dependency>        <dependency>
+            <groupId>com.buukle.agent</groupId>
             <artifactId>agent-sphere-common</artifactId>
         </dependency>
         <!-- Task prompt assembly needs MarkdownRenderer (renders config as Markdown) -->

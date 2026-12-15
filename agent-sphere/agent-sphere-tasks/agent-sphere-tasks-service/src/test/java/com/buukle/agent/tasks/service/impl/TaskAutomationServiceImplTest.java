@@ -1,0 +1,213 @@
+package com.buukle.agent.tasks.service.impl;
+
+import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
+import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.tasks.domain.AgentTaskAutomation;
+import com.buukle.agent.tasks.domain.AgentTaskAutomationLog;
+import com.buukle.agent.tasks.dtvo.automation.CreateTaskAutomationDTO;
+import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
+import com.buukle.agent.tasks.dtvo.automation.TaskAutomationVO;
+import com.buukle.agent.tasks.dtvo.automation.UpdateTaskAutomationDTO;
+import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
+import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TaskAutomationServiceImplTest {
+
+    private static final long SESSION_ID = 100L;
+    private static final String USERNAME = "u1";
+    private static final LocalDateTime FIRST_FIRE = LocalDateTime.of(2026, 12, 16, 9, 0);
+
+    @Mock
+    private AgentTaskAutomationMapper automationMapper;
+    @Mock
+    private AgentTaskAutomationLogMapper logMapper;
+    @Mock
+    private SessionSpi sessionSpi;
+    @Mock
+    private TaskAutomationSettings settings;
+    @Mock
+    private TaskAutomationNextFire nextFire;
+
+    private TaskAutomationServiceImpl service;
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+                AgentTaskAutomation.class);
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""),
+                AgentTaskAutomationLog.class);
+    }
+
+    @BeforeEach
+    void setUp() {
+        AuthContext.setUsername(USERNAME);
+        lenient().when(settings.getMinIntervalSeconds()).thenReturn(60L);
+        lenient().when(settings.getMaxPromptLength()).thenReturn(4000);
+        lenient().when(settings.getMaxPerSession()).thenReturn(10);
+        lenient().when(settings.getMaxPerUser()).thenReturn(50);
+        lenient().when(nextFire.normalizeTimezone(any())).thenAnswer(inv -> {
+            Object value = inv.getArgument(0);
+            return value == null || value.toString().isBlank()
+                    ? TaskAutomationConstants.DEFAULT_TIMEZONE : value.toString();
+        });
+        lenient().when(nextFire.next(anyString(), anyString(), any())).thenReturn(FIRST_FIRE);
+        lenient().when(nextFire.previewFrom(anyString(), anyString(), any(), eq(3)))
+                .thenReturn(List.of(FIRST_FIRE));
+        service = new TaskAutomationServiceImpl(automationMapper, logMapper, sessionSpi,
+                settings, nextFire);
+    }
+
+    @AfterEach
+    void tearDown() {
+        AuthContext.clear();
+    }
+
+    @Test
+    void createPersistsActiveAutomationBoundToSession() {
+        when(sessionSpi.getSession(SESSION_ID)).thenReturn(session());
+        when(automationMapper.selectCount(any())).thenReturn(0L);
+        when(automationMapper.insert(any(AgentTaskAutomation.class))).thenAnswer(inv -> {
+            AgentTaskAutomation entity = inv.getArgument(0);
+            entity.setId(10L);
+            return 1;
+        });
+        CreateTaskAutomationDTO dto = new CreateTaskAutomationDTO();
+        dto.setPrompt("daily report");
+        dto.setCron("0 0 9 * * *");
+
+        TaskAutomationVO vo = service.create(SESSION_ID, dto);
+
+        assertEquals(10L, vo.getId());
+        assertEquals(TaskAutomationConstants.STATUS_ACTIVE, vo.getStatus());
+        assertEquals(FIRST_FIRE, vo.getNextFireAt());
+        assertEquals(USERNAME, vo.getCreatedBy());
+        assertEquals(SESSION_ID, vo.getSessionId());
+        verify(automationMapper).insert(any(AgentTaskAutomation.class));
+    }
+
+    @Test
+    void createRejectsWhenSessionQuotaReached() {
+        when(sessionSpi.getSession(SESSION_ID)).thenReturn(session());
+        when(automationMapper.selectCount(any())).thenReturn(10L);
+        CreateTaskAutomationDTO dto = new CreateTaskAutomationDTO();
+        dto.setPrompt("daily report");
+        dto.setCron("0 0 9 * * *");
+
+        assertThrows(BizException.class, () -> service.create(SESSION_ID, dto));
+        verify(automationMapper, never()).insert(any(AgentTaskAutomation.class));
+    }
+
+    @Test
+    void otherUsersAutomationCannotBeEditedOrCancelled() {
+        AgentTaskAutomation automation = automation(7L, TaskAutomationConstants.STATUS_ACTIVE);
+        automation.setCreatedBy("u2");
+        when(automationMapper.selectById(7L)).thenReturn(automation);
+
+        assertThrows(BizException.class,
+                () -> service.update(null, 7L, new UpdateTaskAutomationDTO()));
+        assertThrows(BizException.class, () -> service.cancel(null, 7L));
+        verify(automationMapper, never()).updateById(any(AgentTaskAutomation.class));
+    }
+
+    @Test
+    void pauseAndResumeToggleStatusAndNextFire() {
+        AgentTaskAutomation paused = automation(8L, TaskAutomationConstants.STATUS_PAUSED);
+        when(automationMapper.selectById(8L)).thenReturn(paused);
+        when(automationMapper.updateById(any(AgentTaskAutomation.class))).thenReturn(1);
+
+        TaskAutomationVO resumed = service.resume(null, 8L);
+
+        assertEquals(TaskAutomationConstants.STATUS_ACTIVE, resumed.getStatus());
+        assertEquals(FIRST_FIRE, resumed.getNextFireAt());
+        assertEquals(0, resumed.getConsecutiveFailures());
+
+        AgentTaskAutomation active = automation(9L, TaskAutomationConstants.STATUS_ACTIVE);
+        when(automationMapper.selectById(9L)).thenReturn(active);
+        TaskAutomationVO pausedResult = service.pause(null, 9L);
+        assertEquals(TaskAutomationConstants.STATUS_PAUSED, pausedResult.getStatus());
+        assertNull(pausedResult.getNextFireAt());
+    }
+
+    @Test
+    void completedAutomationCannotBeEditedOrCancelled() {
+        AgentTaskAutomation completed = automation(11L, TaskAutomationConstants.STATUS_COMPLETED);
+        when(automationMapper.selectById(11L)).thenReturn(completed);
+
+        assertThrows(BizException.class,
+                () -> service.update(null, 11L, new UpdateTaskAutomationDTO()));
+        assertThrows(BizException.class, () -> service.cancel(null, 11L));
+    }
+
+    @Test
+    void updateRecomputesNextFireForActiveAutomation() {
+        AgentTaskAutomation active = automation(12L, TaskAutomationConstants.STATUS_ACTIVE);
+        when(automationMapper.selectById(12L)).thenReturn(active);
+        when(automationMapper.updateById(any(AgentTaskAutomation.class))).thenReturn(1);
+        UpdateTaskAutomationDTO dto = new UpdateTaskAutomationDTO();
+        dto.setCron("0 30 8 * * *");
+        dto.setName("renamed");
+
+        TaskAutomationVO vo = service.update(null, 12L, dto);
+
+        assertEquals("renamed", vo.getName());
+        assertEquals("0 30 8 * * *", vo.getCron());
+        assertEquals(FIRST_FIRE, vo.getNextFireAt());
+        verify(nextFire).validateCron(eq("0 30 8 * * *"), eq("Asia/Shanghai"), eq(60L));
+    }
+
+    private static SessionVO session() {
+        SessionVO session = new SessionVO();
+        session.setId(3L);
+        session.setAgentInstanceId(5L);
+        session.setTenantId(2L);
+        session.setCreatedBy(USERNAME);
+        session.setSessionType("CONSOLE");
+        return session;
+    }
+
+    private static AgentTaskAutomation automation(long id, String status) {
+        AgentTaskAutomation automation = new AgentTaskAutomation();
+        automation.setId(id);
+        automation.setTenantId(2L);
+        automation.setSessionId(3L);
+        automation.setInstanceId(5L);
+        automation.setName("daily report");
+        automation.setPrompt("daily report");
+        automation.setCron("0 0 9 * * *");
+        automation.setTimezone("Asia/Shanghai");
+        automation.setStatus(status);
+        automation.setCreatedBy(USERNAME);
+        automation.setFireCount(0);
+        automation.setConsecutiveFailures(0);
+        return automation;
+    }
+}
