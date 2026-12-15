@@ -9,11 +9,15 @@ import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
+import com.buukle.agent.util.json.JsonUtils;
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+
+import java.util.Locale;
 
 /**
  * Chrome callback relay: settles the durable background job on whichever replica receives the
@@ -59,7 +63,7 @@ public class ChromeCallbackRelay {
                     .jobId(body.getCommandId())
                     .status(success ? BackgroundJobStatus.SUCCEEDED.name() : BackgroundJobStatus.FAILED.name())
                     .resultJson(resultJson)
-                    .resultSummary(success ? "Chrome action completed" : body.getError())
+                    .resultSummary(buildResultSummary(body, job.getRecoveryJson()))
                     .errorCode(success ? null : body.getErrorCategory())
                     .errorMessage(success ? null : body.getError())
                     .build());
@@ -67,6 +71,77 @@ public class ChromeCallbackRelay {
             log.warn("Chrome callback settlement failed: commandId={} error={}", body.getCommandId(), e.getMessage());
         }
         recordExecutionDevice(body);
+    }
+
+    /**
+     * Action-specific card summary. A single generic "Chrome action completed" made every browser
+     * task in a run look identical; include the URL / page title / screenshot dimensions instead.
+     */
+    static String buildResultSummary(ChromeCallbackDTO body, String recoveryJson) {
+        if (body == null) {
+            return "Chrome action failed";
+        }
+        if (!body.isSuccess()) {
+            String error = body.getError();
+            return error != null && !error.isBlank() ? error : "Chrome action failed";
+        }
+        String action = actionOf(body, recoveryJson);
+        JsonNode data = body.getData() == null
+                ? JsonUtils.getMapper().createObjectNode()
+                : JsonUtils.getMapper().valueToTree(body.getData());
+        return switch (action) {
+            case "navigate" -> {
+                String url = text(data, "url");
+                yield url == null ? "Page opened" : "Opened " + url;
+            }
+            case "getContent" -> {
+                String title = text(data, "_title");
+                yield title == null ? "Page content read" : "Page read: " + title;
+            }
+            case "screenshot" -> screenshotSummary(data.path("screenshot"));
+            case "" -> "Chrome action completed";
+            default -> "Chrome " + action + " completed";
+        };
+    }
+
+    /** Prefer the callback method; getContent's legacy callback leaves it null, so fall back to the recovery failKey. */
+    private static String actionOf(ChromeCallbackDTO body, String recoveryJson) {
+        String method = body.getMethod();
+        if (method != null && !method.isBlank()) {
+            return method;
+        }
+        if (recoveryJson == null || recoveryJson.isBlank()) {
+            return "";
+        }
+        try {
+            String failKey = JsonUtils.getMapper().readTree(recoveryJson).path("failKey").asText("");
+            String[] parts = failKey.split("\\|", -1);
+            return parts.length > 3 ? parts[3] : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String screenshotSummary(JsonNode shot) {
+        int width = shot.path("width").asInt(0);
+        int height = shot.path("height").asInt(0);
+        String contentType = shot.path("contentType").asText("");
+        String size = width > 0 && height > 0 ? width + "x" + height : "";
+        String format = contentType.startsWith("image/")
+                ? contentType.substring("image/".length()).toUpperCase(Locale.ROOT) : "";
+        StringBuilder summary = new StringBuilder("Screenshot");
+        if (!size.isEmpty()) {
+            summary.append(' ').append(size);
+        }
+        if (!format.isEmpty()) {
+            summary.append(" (").append(format).append(')');
+        }
+        return summary.toString();
+    }
+
+    private static String text(JsonNode data, String field) {
+        String value = data.path(field).asText("");
+        return value.isBlank() ? null : value;
     }
 
     private static String fallbackResultJson(ChromeCallbackDTO body) {

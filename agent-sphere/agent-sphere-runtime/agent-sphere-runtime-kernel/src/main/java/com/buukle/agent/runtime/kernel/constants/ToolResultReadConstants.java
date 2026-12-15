@@ -8,7 +8,9 @@ public final class ToolResultReadConstants {
     public static final String DESCRIPTION = """
             Read a previously omitted tool result by its callId, or by a background-job jobId when the
             result was produced asynchronously. Use it when a reference card replaced content you still need.
-            Results are paginated: pass offset from nextOffset to continue. Default maxChars=4000, hard limit=8000.
+            If the job is still running it returns error=job_running (with status); do not retry immediately,
+            the result is delivered automatically. Results are paginated: pass offset from nextOffset to
+            continue. Default maxChars=4000, hard limit=8000.
             """;
     public static final String PARAM_SCHEMA = """
             {"type":"object","properties":{

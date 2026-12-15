@@ -1,5 +1,6 @@
 package com.buukle.agent.runtime.kernel.service;
 
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
@@ -73,6 +74,41 @@ class ToolResultReadServiceTest {
 
         assertEquals("builtin_5", out.path("toolName").asText());
         assertTrue(out.path("content").asText().contains("shot-1"));
+    }
+
+    @Test
+    void returnsJobRunningWhileJobIsRunning() throws Exception {
+        BackgroundJobVO job = new BackgroundJobVO();
+        job.setJobId("job-1");
+        job.setToolName("builtin_5");
+        job.setStatus(BackgroundJobStatus.RUNNING.name());
+        when(backgroundJobSpi.getBySessionAndJobId(9L, "job-1")).thenReturn(job);
+
+        JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"job-1\"}"));
+
+        assertEquals(ToolResultReadErrorCode.JOB_RUNNING.code(), out.path("error").asText());
+        assertEquals(BackgroundJobStatus.RUNNING.name(), out.path("status").asText());
+        assertFalse(out.has("content"));
+    }
+
+    @Test
+    void mapsRunningReceiptCallIdBackToItsJob() throws Exception {
+        AgentToolCallRecordVO record = new AgentToolCallRecordVO();
+        record.setCallId("call-1");
+        record.setToolName("builtin_5");
+        record.setArtifact("{\"status\":\"running\",\"jobId\":\"job-1\"}");
+        when(toolCallRecordSpi.getBySessionAndCallId(9L, "call-1")).thenReturn(record);
+        when(backgroundJobSpi.getBySessionAndJobId(9L, "call-1")).thenReturn(null);
+        BackgroundJobVO job = new BackgroundJobVO();
+        job.setJobId("job-1");
+        job.setToolName("builtin_5");
+        job.setStatus(BackgroundJobStatus.RUNNING.name());
+        when(backgroundJobSpi.getBySessionAndJobId(9L, "job-1")).thenReturn(job);
+
+        JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"call-1\"}"));
+
+        assertEquals(ToolResultReadErrorCode.JOB_RUNNING.code(), out.path("error").asText());
+        assertFalse(out.has("content"));
     }
 
     @Test

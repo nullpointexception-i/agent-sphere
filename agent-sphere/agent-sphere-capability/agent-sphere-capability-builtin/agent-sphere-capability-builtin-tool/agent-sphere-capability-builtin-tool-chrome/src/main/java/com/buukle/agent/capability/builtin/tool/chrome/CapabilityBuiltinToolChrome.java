@@ -37,7 +37,11 @@ import java.util.regex.Pattern;
 public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, ChromeCallbackResultSpi {
 
     private static final String DESCRIPTION = """
-            Chrome browser automation (one command at a time). Actions:
+            Chrome browser automation (one command at a time). Actions are asynchronous: every call
+            returns a jobId immediately and the real result arrives later as a background-result message.
+            Do NOT poll it with read_tool_result and do NOT use wait just to wait for it; the result (and
+            any screenshot image) is delivered automatically. If you have nothing else to do, end the
+            turn and continue when the result arrives.
             0. After navigate, call getContent(mode=snapshot) FIRST and read `frames` + each item's `frame`; operate on the owning same-origin frame. Never blind-click a shell page.
             1. navigate(url)
             2. getContent: snapshot (visible interactive elements with stable `ref`, role/name/frame/domHash; best default), summary (inputs/buttons/forms/nav/sections/dialogs), axtree (browser accessibility tree; OBSERVATION ONLY), query(selector) (confirm active chips/dropdowns; >100 matches => tooBroad), extract(selector, fields) (read repeated cards/list blocks in ONE call), containers(selectors) (cross-frame presence map), ready(selectors, waitMs) (one-shot readiness + frames/containers). readInput(selector|ref|text, scope?) echoes current value.
@@ -63,7 +67,7 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
             17. Filters: set-then-verify each one; check active chips/container text and `_hints.count`; do not batch-set filters.
             18. Concurrency guard: one command at a time. On a "command already running" (concurrency guard) error wait ~retryAfterMs or verify state; never burst.
             19. Repeated-failure guard: the same action+target failing twice returns repeated_failure — switch strategy.
-            20. screenshot(scope=viewport|full, format, quality): viewport is the only clickAt target; a user image observation follows.
+            20. screenshot(scope=viewport|full, format, quality): viewport is the only clickAt target; the screenshot is delivered asynchronously with the background result, and a user image observation follows once it settles.
             21. clickAt(x, y): device-pixel coordinates of the LAST viewport screenshot; check `changed`/`_clickable`.
             Rules: prefer snapshot+ref; use `_hints.dialogs`/`chips`; not_found/not_interactable -> wait/ready or re-snapshot (refs may shift); never blindly retry csp/detached; click/type/hover/key use trusted CDP input; ambiguous/occluded/not_interactable/wrong_site have specific handling; check `_selfChanged` before declaring failure. When a filter returns 0, report the filter conditions; never lower the task's acceptance criteria. Results include errorCategory/method/warning.
             """;
@@ -274,7 +278,7 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
         ChromeRunningResultVO running = new ChromeRunningResultVO();
         running.setStatus(BackgroundJobConstants.STATUS_RUNNING);
         running.setJobId(jobId);
-        running.setMessage("Browser action accepted as a background task; the result will be delivered asynchronously.");
+        running.setMessage("Browser action accepted as a background task; the result is delivered automatically when it settles. Do not poll it with read_tool_result or wait; continue with other work or end the turn.");
         return running;
     }
 

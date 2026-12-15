@@ -13,11 +13,13 @@ import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.enums.BackgroundNotificationStatus;
 import com.buukle.agent.instance.dtvo.enums.TimelineState;
+import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.SessionNotificationVO;
 import com.buukle.agent.instance.repository.AgentBackgroundJobMapper;
 import com.buukle.agent.instance.repository.AgentSessionNotificationMapper;
 import com.buukle.agent.instance.spi.AgentTimelineSpi;
+import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.runtime.kernel.port.vo.BackgroundJobEventType;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
@@ -55,6 +57,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
     private final AgentBackgroundJobMapper jobMapper;
     private final AgentSessionNotificationMapper notificationMapper;
     private final AgentTimelineSpi timelineSpi;
+    private final AgentToolCallRecordSpi toolCallRecordSpi;
     private final ApplicationEventPublisher eventPublisher;
     private final RedissonClient redissonClient;
     private final RedissonClient eventBusRedissonClient;
@@ -62,12 +65,14 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
     public BackgroundJobServiceImpl(AgentBackgroundJobMapper jobMapper,
                                     AgentSessionNotificationMapper notificationMapper,
                                     AgentTimelineSpi timelineSpi,
+                                    AgentToolCallRecordSpi toolCallRecordSpi,
                                     ApplicationEventPublisher eventPublisher,
                                     RedissonClient redissonClient,
                                     @Qualifier("eventBusRedissonClient") RedissonClient eventBusRedissonClient) {
         this.jobMapper = jobMapper;
         this.notificationMapper = notificationMapper;
         this.timelineSpi = timelineSpi;
+        this.toolCallRecordSpi = toolCallRecordSpi;
         this.eventPublisher = eventPublisher;
         this.redissonClient = redissonClient;
         this.eventBusRedissonClient = eventBusRedissonClient;
@@ -210,6 +215,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         job.setErrorMessage(result.getErrorMessage());
         job.setFinishedAt(finished);
         job.setNotificationId(notificationId);
+        syncToolCallArtifact(job, result);
         timelineSpi.updateBackgroundJob(job.getSessionId(), job.getJobId(),
                 timelineState(status), status, job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName());
         publishJobEvent(job);
@@ -232,6 +238,41 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         log.info("Background job settled: jobId={} status={} notificationId={}",
                 job.getJobId(), status, notificationId);
         return true;
+    }
+
+    /**
+     * Async tool calls persist the "running" receipt as their artifact. Replace it with the settled
+     * result so a resumed run rebuilds history with the real output (and screenshot replay can see
+     * {@code data.screenshot}) instead of a jobId receipt the model can only poll.
+     */
+    private void syncToolCallArtifact(AgentBackgroundJob job, BackgroundJobResult result) {
+        String artifact = firstNonBlank(result.getResultJson(), result.getResultSummary(),
+                result.getErrorMessage());
+        if (artifact == null || job.getRunId() == null || job.getCallId() == null
+                || job.getCallId().isBlank()) {
+            return;
+        }
+        try {
+            AgentToolCallRecordVO record = toolCallRecordSpi.getByRunAndCallId(job.getRunId(), job.getCallId());
+            if (record == null) {
+                return;
+            }
+            toolCallRecordSpi.updateStatus(record.getId(), record.getStatus(), artifact, null);
+            // HistoryLoader prefers the compressed copy; keep both on the same settled payload.
+            toolCallRecordSpi.updateCompressedArtifact(record.getId(), artifact);
+        } catch (Exception e) {
+            log.warn("Background job artifact sync failed: jobId={} runId={} callId={} error={}",
+                    job.getJobId(), job.getRunId(), job.getCallId(), e.getMessage());
+        }
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
     }
 
     @Override

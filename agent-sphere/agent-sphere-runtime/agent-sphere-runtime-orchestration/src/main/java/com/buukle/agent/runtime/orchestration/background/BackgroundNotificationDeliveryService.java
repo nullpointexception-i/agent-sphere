@@ -16,12 +16,14 @@ import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.runtime.kernel.constants.RuntimeEventTypeConstant;
+import com.buukle.agent.runtime.kernel.port.vo.PreparedAttachment;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
 import com.buukle.agent.runtime.kernel.runner.support.SessionInputManager;
 import com.buukle.agent.runtime.orchestration.orchestrator.RuntimeOrchestrator;
 import com.buukle.agent.util.TextSanitizer;
 import com.buukle.agent.util.json.JsonUtils;
+import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -55,19 +57,20 @@ public class BackgroundNotificationDeliveryService {
             return;
         }
         String message = TextSanitizer.sanitize(renderMessage(payload));
+        List<PreparedAttachment> attachments = screenshotAttachments(payload);
         Long sessionId = notification.getSessionId();
         RunVO active = runSpi.findActiveRun(sessionId);
         if (active != null) {
-            inputManager.queue(sessionId, message, null, false, List.of(), null);
-            // An active run picks queued input at its next boundary; the coordinator also restarts
-            // the run while unwinding if input is still pending. Never start a second run context here.
+            inputManager.queue(sessionId, message, null, false, attachments, null);
+            // An active run picks queued input at its next boundary (or the wait wake resumes it);
+            // never start a second run context here.
             return;
         }
-        submitNewRun(notification, payload, message, sessionId);
+        submitNewRun(notification, payload, message, sessionId, attachments);
     }
 
     private void submitNewRun(SessionNotificationVO notification, BackgroundJobNotificationPayload payload,
-                              String message, Long sessionId) {
+                              String message, Long sessionId, List<PreparedAttachment> attachments) {
         // Background listener threads have no request context; rebuild the session tenant explicitly.
         PendingWaitWakeContext.clear();
         try {
@@ -98,7 +101,7 @@ public class BackgroundNotificationDeliveryService {
                             .jobId(payload.getJobId())
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + run.getId())
                             .build()));
-            orchestrator.asyncHandleUserMessage(run, sessionId, message, null, false, List.of());
+            orchestrator.asyncHandleUserMessage(run, sessionId, message, null, false, attachments);
             log.info("Background notification started new run: notificationId={} sessionId={} runId={} jobId={}",
                     notification.getNotificationId(), sessionId, run.getId(), payload.getJobId());
         } catch (Exception e) {
@@ -109,6 +112,32 @@ public class BackgroundNotificationDeliveryService {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    /**
+     * Browser screenshots arrive as {@code data.screenshot} in the job result. Attach the image
+     * (by fileKey) to the notification so the model receives a real image observation instead of
+     * only metadata; the kernel resolves the bytes lazily when assembling model messages.
+     */
+    static List<PreparedAttachment> screenshotAttachments(BackgroundJobNotificationPayload payload) {
+        String resultJson = payload == null ? null : payload.getResultJson();
+        if (resultJson == null || resultJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            JsonNode shot = JsonUtils.getMapper().readTree(resultJson)
+                    .path("data").path("screenshot");
+            String fileKey = shot.path("fileKey").asText("");
+            if (fileKey.isBlank()) {
+                return List.of();
+            }
+            String contentType = shot.path("contentType").asText(null);
+            return List.of(new PreparedAttachment(fileKey, contentType));
+        } catch (Exception e) {
+            log.warn("Background screenshot attachment parse failed: jobId={} error={}",
+                    payload.getJobId(), e.getMessage());
+            return List.of();
         }
     }
 

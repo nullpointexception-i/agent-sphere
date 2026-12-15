@@ -12,7 +12,7 @@ public final class ToolResultReadVO {
 
     /** Failure returned to the model. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Error(String error, String callId, String toolName) {
+    public record Error(String error, String callId, String toolName, String status) {
     }
 
     private ToolResultReadVO() {
