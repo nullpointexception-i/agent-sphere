@@ -530,6 +530,26 @@ export function browserResult(
   };
 }
 
+/** Screenshot references from a background-job result artifact (Chrome / local computer screenshots). */
+export function backgroundJobScreenshotImages(
+  content: ToolContent,
+): Array<{ fileKey: string; contentType?: string }> {
+  const artifact: any = content?.artifact;
+  const payload =
+    typeof artifact === 'string' ? safeParseJson(artifact) : artifact;
+  const shot = payload?.data?.screenshot;
+  if (!shot || typeof shot.fileKey !== 'string' || !shot.fileKey.trim()) {
+    return [];
+  }
+  return [
+    {
+      fileKey: shot.fileKey,
+      contentType:
+        typeof shot.contentType === 'string' ? shot.contentType : undefined,
+    },
+  ];
+}
+
 export interface SearchResultView {
   title: string;
   url: string;

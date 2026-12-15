@@ -1,7 +1,10 @@
 package com.buukle.agent.runtime.kernel.service;
 
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
+import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
+import com.buukle.agent.instance.spi.BackgroundJobSpi;
+import com.buukle.agent.runtime.kernel.constants.ToolResultReadErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,8 @@ class ToolResultReadServiceTest {
 
     @Mock
     AgentToolCallRecordSpi toolCallRecordSpi;
+    @Mock
+    BackgroundJobSpi backgroundJobSpi;
 
     @InjectMocks
     ToolResultReadService service;
@@ -47,16 +52,33 @@ class ToolResultReadServiceTest {
     @Test
     void returnsNotFoundForUnknownCallId() throws Exception {
         when(toolCallRecordSpi.getBySessionAndCallId(9L, "missing")).thenReturn(null);
+        when(backgroundJobSpi.getBySessionAndJobId(9L, "missing")).thenReturn(null);
 
         JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"missing\"}"));
 
-        assertEquals("artifact_not_found", out.path("error").asText());
+        assertEquals(ToolResultReadErrorCode.ARTIFACT_NOT_FOUND.code(),
+                out.path("error").asText());
         assertFalse(out.has("content"));
+    }
+
+    @Test
+    void readsBackgroundJobResultByJobId() throws Exception {
+        BackgroundJobVO job = new BackgroundJobVO();
+        job.setJobId("job-1");
+        job.setToolName("builtin_5");
+        job.setResultJson("{\"success\":true,\"data\":{\"screenshot\":{\"fileKey\":\"shot-1\"}}}");
+        when(backgroundJobSpi.getBySessionAndJobId(9L, "job-1")).thenReturn(job);
+
+        JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"job-1\"}"));
+
+        assertEquals("builtin_5", out.path("toolName").asText());
+        assertTrue(out.path("content").asText().contains("shot-1"));
     }
 
     @Test
     void requiresCallId() throws Exception {
         JsonNode out = JSON.readTree(service.read(9L, "{}"));
-        assertEquals("callId_required", out.path("error").asText());
+        assertEquals(ToolResultReadErrorCode.CALL_ID_REQUIRED.code(),
+                out.path("error").asText());
     }
 }

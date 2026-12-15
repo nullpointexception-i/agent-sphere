@@ -75,6 +75,7 @@ import UsageChip, { formatTokens } from '../Usage';
 import { stripSubAgentMarkerPrefix } from './subAgentMarker';
 import type { SubAgentLiveMap } from './subAgentTypes';
 import {
+  backgroundJobScreenshotImages,
   browserResult,
   cliView,
   docSummary,
@@ -2473,29 +2474,60 @@ function BackgroundJobCard({ row, sessionId }: any) {
     setCurrent(row?.content || {});
   }, [row?.content, row?.state]);
   const jobId = String(current.jobId || row?.refJobId || '');
-  const status = String(current.status || row?.state || 'RUNNING').toUpperCase();
+  const status = String(
+    current.status || row?.state || 'RUNNING',
+  ).toUpperCase();
   const running = status === 'RUNNING';
+  const screenshotImages = backgroundJobScreenshotImages({
+    artifact: current.artifact,
+  });
   const stateLabel =
     status === 'RUNNING'
-      ? intl.formatMessage({ id: 'pages.chat.backgroundJob.running', defaultMessage: 'Running' })
+      ? intl.formatMessage({
+          id: 'pages.chat.backgroundJob.running',
+          defaultMessage: 'Running',
+        })
       : status === 'SUCCEEDED'
-        ? intl.formatMessage({ id: 'pages.chat.backgroundJob.completed', defaultMessage: 'Completed' })
+        ? intl.formatMessage({
+            id: 'pages.chat.backgroundJob.completed',
+            defaultMessage: 'Completed',
+          })
         : status === 'CANCELLED'
-          ? intl.formatMessage({ id: 'pages.chat.backgroundJob.stopped', defaultMessage: 'Stopped' })
+          ? intl.formatMessage({
+              id: 'pages.chat.backgroundJob.stopped',
+              defaultMessage: 'Stopped',
+            })
           : status === 'TIMED_OUT'
-            ? intl.formatMessage({ id: 'pages.chat.backgroundJob.timedOut', defaultMessage: 'Timed out' })
+            ? intl.formatMessage({
+                id: 'pages.chat.backgroundJob.timedOut',
+                defaultMessage: 'Timed out',
+              })
             : status === 'INTERRUPTED'
-              ? intl.formatMessage({ id: 'pages.chat.backgroundJob.interrupted', defaultMessage: 'Interrupted by restart' })
-              : intl.formatMessage({ id: 'pages.chat.backgroundJob.failed', defaultMessage: 'Failed' });
+              ? intl.formatMessage({
+                  id: 'pages.chat.backgroundJob.interrupted',
+                  defaultMessage: 'Interrupted by restart',
+                })
+              : intl.formatMessage({
+                  id: 'pages.chat.backgroundJob.failed',
+                  defaultMessage: 'Failed',
+                });
   const stop = async () => {
     if (!sessionId || !jobId || stopping || !running) return;
     setStopping(true);
     try {
-      const updated = await agentApi.sessions.stopBackgroundJob(sessionId, jobId);
+      const updated = await agentApi.sessions.stopBackgroundJob(
+        sessionId,
+        jobId,
+      );
       setCurrent((prev: any) => ({
         ...prev,
         status: updated?.status || 'CANCELLED',
-        state: updated?.status === 'SUCCEEDED' ? 'SUCCEEDED' : updated?.status === 'CANCELLED' ? 'CANCELLED' : 'FAILED',
+        state:
+          updated?.status === 'SUCCEEDED'
+            ? 'SUCCEEDED'
+            : updated?.status === 'CANCELLED'
+              ? 'CANCELLED'
+              : 'FAILED',
         canStop: false,
         errorMessage: updated?.errorMessage || prev?.errorMessage,
       }));
@@ -2513,7 +2545,14 @@ function BackgroundJobCard({ row, sessionId }: any) {
         maxWidth: 720,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap',
+        }}
+      >
         {running ? (
           <LoadingOutlined spin style={{ color: '#1677ff' }} />
         ) : status === 'SUCCEEDED' ? (
@@ -2524,22 +2563,59 @@ function BackgroundJobCard({ row, sessionId }: any) {
           <CloseCircleOutlined style={{ color: '#ff4d4f' }} />
         )}
         <Typography.Text strong>
-          {current.displayName || row?.title || intl.formatMessage({ id: 'pages.chat.backgroundJob.title', defaultMessage: 'Background task' })}
+          {current.displayName ||
+            row?.title ||
+            intl.formatMessage({
+              id: 'pages.chat.backgroundJob.title',
+              defaultMessage: 'Background task',
+            })}
         </Typography.Text>
-        <Tag color={running ? 'processing' : status === 'SUCCEEDED' ? 'success' : status === 'CANCELLED' ? 'default' : 'error'}>
+        <Tag
+          color={
+            running
+              ? 'processing'
+              : status === 'SUCCEEDED'
+                ? 'success'
+                : status === 'CANCELLED'
+                  ? 'default'
+                  : 'error'
+          }
+        >
           {stateLabel}
         </Tag>
         {running && current.canStop !== false && (
-          <Button size="small" danger loading={stopping} onClick={() => void stop()}>
-            {intl.formatMessage({ id: 'pages.chat.backgroundJob.stop', defaultMessage: 'Stop' })}
+          <Button
+            size="small"
+            danger
+            loading={stopping}
+            onClick={() => void stop()}
+          >
+            {intl.formatMessage({
+              id: 'pages.chat.backgroundJob.stop',
+              defaultMessage: 'Stop',
+            })}
           </Button>
         )}
       </div>
       {current.errorMessage && (
-        <div style={{ marginTop: 6, color: '#cf1322', fontSize: 12 }}>{current.errorMessage}</div>
+        <div style={{ marginTop: 6, color: '#cf1322', fontSize: 12 }}>
+          {current.errorMessage}
+        </div>
       )}
       {current.text && status !== 'RUNNING' && (
-        <div style={{ marginTop: 6, fontSize: 12, color: '#595959', whiteSpace: 'pre-wrap' }}>{current.text}</div>
+        <div
+          style={{
+            marginTop: 6,
+            fontSize: 12,
+            color: '#595959',
+            whiteSpace: 'pre-wrap',
+          }}
+        >
+          {current.text}
+        </div>
+      )}
+      {screenshotImages.length > 0 && (
+        <UserImages images={screenshotImages} variant="screenshot" />
       )}
     </div>
   );

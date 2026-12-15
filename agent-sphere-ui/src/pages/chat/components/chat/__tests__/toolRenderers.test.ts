@@ -1,4 +1,5 @@
 import {
+  backgroundJobScreenshotImages,
   cliView,
   docSummary,
   docSummaryZh,
@@ -362,6 +363,32 @@ describe('toolRenderers', () => {
         toolCallReason({ args: JSON.stringify({ _reason: '读取文档' }) }),
       ).toBe('读取文档');
       expect(toolCallReason({})).toBe('');
+    });
+  });
+
+  describe('backgroundJobScreenshotImages', () => {
+    it('extracts the screenshot file from a background job artifact', () => {
+      expect(
+        backgroundJobScreenshotImages({
+          artifact: JSON.stringify({
+            success: true,
+            data: {
+              screenshot: {
+                fileKey: 'shot-1',
+                contentType: 'image/png',
+              },
+            },
+          }),
+        }),
+      ).toEqual([{ fileKey: 'shot-1', contentType: 'image/png' }]);
+    });
+
+    it('returns an empty list for non-screenshot job results', () => {
+      expect(
+        backgroundJobScreenshotImages({
+          artifact: JSON.stringify({ data: { windows: [] } }),
+        }),
+      ).toEqual([]);
     });
   });
 });
