@@ -79,21 +79,34 @@ public class PendingWaitWakeScheduler {
     }
 
     private void wake(Long waitId) {
+        wakeNow(waitId);
+    }
+
+    /**
+     * Claim and resume synchronously; returns true only when this call resumed the run.
+     *
+     * <p>The background-job settled listener calls this on the notification claim winner so a run
+     * suspended in {@code wait(jobId)} resumes immediately with the job result instead of waiting for
+     * its timeout timer. The CAS keeps it exclusive with the timer and the cron sweep.
+     */
+    public boolean wakeNow(Long waitId) {
         clearInheritedContext();
         try {
             if (!pendingWaitSpi.claimForResume(waitId)) {
                 // Already claimed by the cron, or resumed by another path: exit quietly
-                log.debug("Wait {} already claimed; skipping in-memory wake", waitId);
-                return;
+                log.debug("Wait {} already claimed; skipping wake", waitId);
+                return false;
             }
             PendingWaitVO wait = pendingWaitSpi.getById(waitId);
             if (wait == null) {
                 // Must not drop silently: the claim is already written, so returning here would leave the record at RESUMED where the cron can never pick it up.
                 log.warn("Wait {} claimed but unreadable; releasing claim so cron can retry", waitId);
                 releaseClaim(waitId);
-                return;
+                return false;
             }
-            chatRuntimeService.onResumeOutcome(wait, chatRuntimeService.resumeFromWait(wait));
+            ChatRuntimeService.ResumeOutcome outcome = chatRuntimeService.resumeFromWait(wait);
+            chatRuntimeService.onResumeOutcome(wait, outcome);
+            return outcome == ChatRuntimeService.ResumeOutcome.RESUMED;
         } catch (Throwable t) {
             // catch Throwable: an Error (OOM etc.) also leaves the record at RESUMED, so restore it best-effort before rethrowing.
             log.error("Failed to wake pending wait {}", waitId, t);
@@ -101,8 +114,9 @@ public class PendingWaitWakeScheduler {
             if (t instanceof Error error) {
                 throw error;
             }
+            return false;
         } finally {
-            scheduled.remove(waitId);
+            cancel(waitId);
         }
     }
 
@@ -110,7 +124,7 @@ public class PendingWaitWakeScheduler {
      * Clear tenant/identity inherited from the creating thread. A background thread should never carry request context;
      * otherwise {@code DataPermissionInterceptor} filters out this record using someone else's {@code created_by}.
      */
-    static void clearInheritedContext() {
+    public static void clearInheritedContext() {
         TenantUtil.stop();
         TenantScopeHolder.clear();
         AuthContext.clear();

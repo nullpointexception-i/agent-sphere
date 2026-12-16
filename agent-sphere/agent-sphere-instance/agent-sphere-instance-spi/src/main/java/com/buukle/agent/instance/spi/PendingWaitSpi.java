@@ -19,6 +19,18 @@ public interface PendingWaitSpi {
     Long createPending(Long sessionId, Long runId, String callId, int waitMs);
 
     /**
+     * Write a suspend record that waits for a background job (kind=JOB, reason=jobId).
+     *
+     * <p>The scheduler wakes it as soon as the job settles (the job settled event) or at the timeout bound
+     * ({@code waitMs}), whichever comes first. The job result becomes the wait tool result on wake.
+     *
+     * @param jobId  background job id from an async tool receipt
+     * @param waitMs timeout bound in milliseconds; clamped to [MIN, MAX], defaults when non-positive
+     * @return id of the new record
+     */
+    Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs);
+
+    /**
      * Write a suspend-and-retry record for a transient LLM failure (kind=LLM_RETRY).
      *
      * <p>It shares the scheduler with {@link #createPending} (in-memory timer + cron compensation) but
@@ -94,4 +106,7 @@ public interface PendingWaitSpi {
 
     /** Fetch still-PENDING suspend records under a run (for reconciliation; at most one). */
     List<PendingWaitVO> listPendingByRunId(Long runId);
+
+    /** Fetch still-PENDING job-wait records for a background job (job settled event wakes them). */
+    List<PendingWaitVO> listPendingByJobId(String jobId);
 }

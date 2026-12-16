@@ -28,6 +28,10 @@ public final class WaitConstants {
 
     public static final String JSON_STATUS = "status";
     public static final String JSON_WAIT_MS = "wait_ms";
+    /** wait tool argument: optional background job to wait for instead of a fixed duration. */
+    public static final String JSON_JOB_ID = "jobId";
+    /** wait tool argument: milliseconds (required for a time wait, optional timeout for a job wait). */
+    public static final String JSON_MS = "ms";
 
     /**
      * Single wait cap (10 minutes). Suspension itself is not bound by tool/step timeouts, but the model can suspend repeatedly,
@@ -36,6 +40,34 @@ public final class WaitConstants {
     public static final int MAX_WAIT_MS = 600_000;
 
     public static final int MIN_WAIT_MS = 100;
+
+    /** Default timeout bound for wait(jobId) when the model omits ms; the job settle wakes the run much earlier. */
+    public static final int DEFAULT_JOB_WAIT_MS = 120_000;
+
+    /** Suspend kind for wait(jobId): the pending wait record's reason stores the jobId. */
+    public static final String KIND_JOB = com.buukle.agent.common.constant.PendingWaitKind.JOB;
+
+    /** Resume user message when a job wait wakes because the job settled. */
+    public static final String JOB_RESUME_SETTLED_FORMAT =
+            "[Background job %s finished (status=%s). Its result is in the wait tool result above.]";
+
+    /** Resume user message when the job wait timed out while the job is still running. */
+    public static final String JOB_RESUME_TIMEOUT_FORMAT =
+            "[Background job %s is still running after %dms; the wait timed out. Its result will be delivered automatically when it settles.]";
+
+    /** Fallback resume message when the wait tool result could not be updated before the resume. */
+    public static final String JOB_RESUME_READ_FORMAT =
+            "[Background job %s finished. Read its result with read_tool_result (callId=%s).]";
+
+    /** Wait tool result recorded on wake when the timeout fired before the job settled. */
+    public static final String JOB_TIMEOUT_RESULT_FORMAT =
+            "{\"status\":\"timeout\",\"jobId\":\"%s\",\"message\":\"Background job is still running\"}";
+
+    /** Wait tool result recorded on wake when a settled job has no payload (rare). */
+    public static final String JOB_EMPTY_RESULT_FORMAT =
+            "{\"status\":\"%s\",\"jobId\":\"%s\"}";
+
+    public static final String UNKNOWN_JOB_STATUS = "unknown";
 
     /**
      * Prefix fed back to the model on wake.
@@ -50,13 +82,16 @@ public final class WaitConstants {
                     + "and do NOT re-issue the same wait]: ";
 
     public static final String DESCRIPTION =
-            "Pause this run for a fixed number of milliseconds, then continue automatically. The run is suspended "
-                    + "immediately (no thread or browser action is held); when the time elapses the run resumes and "
-                    + "you receive the elapsed result. Use it ONLY to give dynamic content time to appear or settle "
-                    + "(dropdown flyouts, re-renders, async result counts). NEVER use it as a substitute for waiting "
-                    + "for a specific condition — for that use getContent(mode=ready, selectors:[...], waitMs) and "
-                    + "check `ready`. Waiting never guarantees the page is ready: after waking you MUST re-read the "
-                    + "current state before acting, and must NOT repeat the same wait if it already elapsed.";
+            "Pause this run for a fixed number of milliseconds, or until a background job settles. "
+                    + "Use jobId (returned by an async tool receipt) to wait for that background job: the tool suspends "
+                    + "and returns the job result as its result as soon as the job settles; ms is then optional and acts as "
+                    + "a timeout (default 120000, max 600000). Prefer wait(jobId) over polling read_tool_result or calling "
+                    + "wait(ms) to wait for a job. "
+                    + "With ms only: use it ONLY to give dynamic content time to appear or settle (dropdown flyouts, "
+                    + "re-renders, async result counts). NEVER use it as a substitute for waiting for a specific condition — "
+                    + "for that use getContent(mode=ready, selectors:[...], waitMs) and check `ready`. Waiting never "
+                    + "guarantees the page is ready: after waking you MUST re-read the current state before acting, and "
+                    + "must NOT repeat the same wait if it already elapsed.";
 
     /** Value persisted in agent_pending_wait.status. */
     public static final String PENDING_STATUS = "PENDING";

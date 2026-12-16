@@ -234,7 +234,8 @@ class ParallelSearchAgentLoopTest {
             ToolExecutor executor = new ToolExecutor(List.of(mcp), builtin, mock(CliExecutorService.class),
                     mock(SessionTodoSpi.class), mock(ApplicationEventPublisher.class), mock(ClarificationSpi.class), mock(PendingWaitSpi.class),
                     mock(DelegateService.class), mock(ToolResultReadService.class), new TaskMcpCredentialStore(redis),
-                    new com.buukle.agent.common.mcp.SessionUserTokenStore(redis));
+                    new com.buukle.agent.common.mcp.SessionUserTokenStore(redis),
+                    mock(com.buukle.agent.instance.spi.BackgroundJobSpi.class));
             if (!enabled) {
                 assertTrue(ctx.getTools().stream().noneMatch(t -> CAPABILITY_TYPE_MCP.equals(t.getCapabilityType())));
                 assertTrue(executor.execute(new TurnToolCall(SEARCH_CALL, "mcp_91_0", "{}"),

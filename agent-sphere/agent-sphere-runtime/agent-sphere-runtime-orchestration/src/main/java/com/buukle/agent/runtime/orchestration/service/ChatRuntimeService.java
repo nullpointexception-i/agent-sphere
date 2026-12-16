@@ -19,8 +19,10 @@ import com.buukle.agent.instance.dtvo.dto.CreateRunDTO;
 import com.buukle.agent.instance.dtvo.dto.ResolveClarificationsDTO;
 import com.buukle.agent.instance.dtvo.dto.SendMessageDTO;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.enums.TimelineKind;
 import com.buukle.agent.instance.dtvo.enums.TimelineState;
+import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.ClarificationAnswerPayloadVO;
 import com.buukle.agent.instance.dtvo.vo.ClarificationVO;
 import com.buukle.agent.instance.dtvo.vo.RunAttachment;
@@ -254,6 +256,7 @@ public class ChatRuntimeService {
             String createdBy = run.getCreatedBy();
             boolean ctx = createdBy != null && !createdBy.isBlank();
             boolean llmRetry = WaitConstants.KIND_LLM_RETRY.equals(wait.getKind());
+            boolean jobWait = WaitConstants.KIND_JOB.equals(wait.getKind());
             if (run.getTenantId() != null) {
                 TenantContext.set(run.getTenantId());
                 TenantScopeHolder.start(TenantScope.tenantOnly(run.getTenantId(), createdBy));
@@ -264,6 +267,17 @@ public class ChatRuntimeService {
                 if (llmRetry) {
                     // Retry of a transient upstream failure: no synthetic user message, no wait tool result, just re-enter the loop
                     orchestrator.asyncResumeForRetry(run, sessionId);
+                } else if (jobWait) {
+                    JobWaitResume resume = jobWaitResume(wait);
+                    // Update the wait tool call record before submitting: the rebuilt history must carry
+                    // the job result so the resume prompt ("in the wait tool result above") is true.
+                    boolean recorded = recordWaitToolSucceeded(wait, sessionId, runId, resume.artifact());
+                    String text = recorded
+                            ? resume.message()
+                            : String.format(WaitConstants.JOB_RESUME_READ_FORMAT,
+                                    wait.getReason(), wait.getReason());
+                    orchestrator.asyncHandleUserMessage(run, sessionId, text,
+                            run.getModelRouteId(), true, List.of());
                 } else {
                     orchestrator.asyncHandleUserMessage(run, sessionId,
                             WaitConstants.WAIT_RESUME_PREFIX + wait.getWaitMs() + "ms elapsed.",
@@ -280,11 +294,13 @@ public class ChatRuntimeService {
                 // Only after the resume is submitted, complete that wait tool call's result (avoiding "tool recorded as succeeded but the run did not resume").
                 // This is a display-only event and **must never be able to fail the resume** — if it threw and pushed the state back to
                 // WAITING while the async loop is already running, it would create a second loop out of nowhere (see rollbackToWaiting).
-                recordWaitToolSucceeded(wait, sessionId, runId);
+                if (!jobWait) {
+                    recordWaitToolSucceeded(wait, sessionId, runId, waitResumeArtifact(wait));
+                }
                 long waitedMs = wait.getWaitMs() == null ? 0L : wait.getWaitMs();
                 timelineRecorder.markWaitResumed(sessionId, runId, waitedMs);
-                log.info("Wait resumed: waitId={} runId={} sessionId={} waitedMs={}",
-                        wait.getId(), runId, sessionId, wait.getWaitMs());
+                log.info("Wait resumed: waitId={} runId={} sessionId={} waitedMs={} kind={}",
+                        wait.getId(), runId, sessionId, wait.getWaitMs(), wait.getKind());
             } else {
                 // Retry submitted: change the "retrying (k/N)" row back to "running", so the whole retry window does not stay on stale text.
                 // The event backfills the same row's seq/title so the frontend updates in place, without waiting for the next suspension or terminal state.
@@ -317,16 +333,57 @@ public class ChatRuntimeService {
         }
     }
 
+    /** Artifact for a time-based wait resume (unchanged historical shape). */
+    private static String waitResumeArtifact(PendingWaitVO wait) {
+        long nowMs = System.currentTimeMillis();
+        return "{\"status\":\"waiting\",\"elapsed_ms\":" + wait.getWaitMs()
+                + ",\"resumed_at\":\"" + java.time.LocalDateTime.now() + "\""
+                + ",\"resumed_at_ms\":" + nowMs + "}";
+    }
+
+    /** Resolves the wait tool result and resume message for a wait(jobId) wake. */
+    private JobWaitResume jobWaitResume(PendingWaitVO wait) {
+        String jobId = wait.getReason() == null ? "" : wait.getReason();
+        BackgroundJobVO job = jobId.isBlank() ? null : backgroundJobSpi.get(jobId);
+        if (job != null && !BackgroundJobStatus.isTerminalCode(job.getStatus())) {
+            int timeoutMs = wait.getWaitMs() == null ? 0 : wait.getWaitMs();
+            return new JobWaitResume(
+                    String.format(WaitConstants.JOB_TIMEOUT_RESULT_FORMAT, jobId),
+                    String.format(WaitConstants.JOB_RESUME_TIMEOUT_FORMAT, jobId, timeoutMs));
+        }
+        if (job == null) {
+            return new JobWaitResume(
+                    String.format(WaitConstants.JOB_EMPTY_RESULT_FORMAT,
+                            WaitConstants.UNKNOWN_JOB_STATUS, jobId),
+                    String.format(WaitConstants.JOB_RESUME_READ_FORMAT, jobId, jobId));
+        }
+        String result = firstNonBlank(job.getResultJson(), job.getResultSummary(), job.getErrorMessage());
+        String message = String.format(WaitConstants.JOB_RESUME_SETTLED_FORMAT, jobId, job.getStatus());
+        if (result == null) {
+            return new JobWaitResume(
+                    String.format(WaitConstants.JOB_EMPTY_RESULT_FORMAT, job.getStatus(), jobId), message);
+        }
+        return new JobWaitResume(result, message);
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private record JobWaitResume(String artifact, String message) {
+    }
+
     /** Record the success result of that wait tool call; failures only warn and do not affect the resume outcome. */
-    private void recordWaitToolSucceeded(PendingWaitVO wait, Long sessionId, Long runId) {
+    private boolean recordWaitToolSucceeded(PendingWaitVO wait, Long sessionId, Long runId, String artifact) {
         if (wait.getCallId() == null || wait.getCallId().isBlank()) {
-            return;
+            return false;
         }
         try {
-            long nowMs = System.currentTimeMillis();
-            String artifact = "{\"status\":\"waiting\",\"elapsed_ms\":" + wait.getWaitMs()
-                    + ",\"resumed_at\":\"" + java.time.LocalDateTime.now() + "\""
-                    + ",\"resumed_at_ms\":" + nowMs + "}";
             eventPublisher.publishEvent(new RuntimeEventVO(ToolCallStatus.SUCCEEDED,
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
@@ -335,9 +392,12 @@ public class ChatRuntimeService {
                             .displayNameCn(WaitConstants.DISPLAY_NAME_CN)
                             .displayNameEn(WaitConstants.DISPLAY_NAME)
                             .artifact(artifact)
+                            .compressEnabled(true)
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_TOOL + wait.getCallId()).build()));
+            return true;
         } catch (Exception e) {
             log.warn("Failed to record wait tool success: waitId={} runId={}", wait.getId(), runId, e);
+            return false;
         }
     }
 

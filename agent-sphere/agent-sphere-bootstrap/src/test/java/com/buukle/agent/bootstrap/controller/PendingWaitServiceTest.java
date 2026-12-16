@@ -88,6 +88,26 @@ class PendingWaitServiceTest {
     }
 
     @Test
+    void createJobWait_storesJobInReasonWithKindJobAndPublishesEvent() {
+        when(waitMapper.insert(any(AgentPendingWait.class))).thenAnswer(inv -> {
+            ((AgentPendingWait) inv.getArgument(0)).setId(79L);
+            return 1;
+        });
+
+        Long id = service.createJobWait(1L, 2L, "call-job", "job-1", 0);
+
+        assertEquals(79L, id);
+        ArgumentCaptor<AgentPendingWait> captor = ArgumentCaptor.forClass(AgentPendingWait.class);
+        verify(waitMapper).insert(captor.capture());
+        AgentPendingWait row = captor.getValue();
+        assertEquals(WaitConstants.KIND_JOB, row.getKind());
+        assertEquals("job-1", row.getReason());
+        assertEquals(WaitConstants.DEFAULT_JOB_WAIT_MS, row.getWaitMs());
+        assertEquals(WaitConstants.PENDING_STATUS, row.getStatus());
+        verify(eventPublisher).publishEvent(any(PendingWaitCreatedEvent.class));
+    }
+
+    @Test
     void claimForResume_succeedsOnlyWhileRowIsPending() {
         // First claim: the UPDATE matches 1 row
         when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);

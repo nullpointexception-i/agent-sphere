@@ -39,9 +39,9 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
     private static final String DESCRIPTION = """
             Chrome browser automation (one command at a time). Actions are asynchronous: every call
             returns a jobId immediately and the real result arrives later as a background-result message.
-            Do NOT poll it with read_tool_result and do NOT use wait just to wait for it; the result (and
-            any screenshot image) is delivered automatically. If you have nothing else to do, end the
-            turn and continue when the result arrives.
+            Do NOT poll it with read_tool_result; to wait for that result call wait with this jobId
+            (the wait returns the job result as soon as it settles). The result (and any screenshot image)
+            is also delivered automatically if you end the turn.
             0. After navigate, call getContent(mode=snapshot) FIRST and read `frames` + each item's `frame`; operate on the owning same-origin frame. Never blind-click a shell page.
             1. navigate(url)
             2. getContent: snapshot (visible interactive elements with stable `ref`, role/name/frame/domHash; best default), summary (inputs/buttons/forms/nav/sections/dialogs), axtree (browser accessibility tree; OBSERVATION ONLY), query(selector) (confirm active chips/dropdowns; >100 matches => tooBroad), extract(selector, fields) (read repeated cards/list blocks in ONE call), containers(selectors) (cross-frame presence map), ready(selectors, waitMs) (one-shot readiness + frames/containers). readInput(selector|ref|text, scope?) echoes current value.
@@ -278,7 +278,7 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
         ChromeRunningResultVO running = new ChromeRunningResultVO();
         running.setStatus(BackgroundJobConstants.STATUS_RUNNING);
         running.setJobId(jobId);
-        running.setMessage("Browser action accepted as a background task; the result is delivered automatically when it settles. Do not poll it with read_tool_result or wait; continue with other work or end the turn.");
+        running.setMessage("Browser action accepted as a background task; the result is delivered automatically when it settles. To wait for it, call wait with this jobId; do not poll it with read_tool_result.");
         return running;
     }
 

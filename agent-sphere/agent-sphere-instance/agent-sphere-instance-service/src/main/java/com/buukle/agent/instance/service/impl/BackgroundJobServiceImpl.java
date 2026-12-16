@@ -230,11 +230,12 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
             notification.setPayloadJson(notificationPayload(job));
             notification.setStatus(BackgroundNotificationStatus.PENDING.name());
             notificationMapper.insert(notification);
-
-            BackgroundJobSettledMessage message = new BackgroundJobSettledMessage(
-                    job.getJobId(), job.getSessionId(), notificationId, status);
-            afterCommit(() -> publishSettledMessage(message));
         }
+        // Publish for every terminal status: wait(jobId) runs are woken by this event even when no
+        // model notification exists (cancel/interrupted).
+        BackgroundJobSettledMessage message = new BackgroundJobSettledMessage(
+                job.getJobId(), job.getSessionId(), notificationId, status);
+        afterCommit(() -> publishSettledMessage(message));
         log.info("Background job settled: jobId={} status={} notificationId={}",
                 job.getJobId(), status, notificationId);
         return true;
@@ -309,7 +310,11 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
                 TimelineState.CANCELLED.getCode(), BackgroundJobStatus.CANCELLED.name(),
                 job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName());
         publishJobEvent(job);
-        // Manual stop only changes the card; it deliberately does not wake the model.
+        // Manual stop does not start a new run for an idle session, but a run suspended in wait(jobId)
+        // for this job must wake with the cancelled result instead of waiting for its timeout.
+        BackgroundJobSettledMessage cancelMessage = new BackgroundJobSettledMessage(
+                job.getJobId(), job.getSessionId(), null, BackgroundJobStatus.CANCELLED.name());
+        afterCommit(() -> publishSettledMessage(cancelMessage));
         return toVO(job);
     }
 
@@ -415,6 +420,9 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
                 TimelineState.FAILED.getCode(), BackgroundJobStatus.INTERRUPTED.name(),
                 job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName());
         publishJobEvent(job);
+        BackgroundJobSettledMessage interruptedMessage = new BackgroundJobSettledMessage(
+                job.getJobId(), job.getSessionId(), null, BackgroundJobStatus.INTERRUPTED.name());
+        afterCommit(() -> publishSettledMessage(interruptedMessage));
         return true;
     }
 

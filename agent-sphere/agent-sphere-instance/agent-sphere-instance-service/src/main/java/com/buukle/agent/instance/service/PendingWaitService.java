@@ -53,6 +53,32 @@ public class PendingWaitService implements PendingWaitSpi {
     }
 
     @Override
+    public Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs) {
+        int requested = waitMs > 0 ? waitMs : WaitConstants.DEFAULT_JOB_WAIT_MS;
+        int bounded = Math.max(WaitConstants.MIN_WAIT_MS, Math.min(WaitConstants.MAX_WAIT_MS, requested));
+        Instant wakeAt = Instant.now().plusMillis(bounded);
+
+        AgentPendingWait entity = new AgentPendingWait();
+        entity.setSessionId(sessionId);
+        entity.setRunId(runId);
+        entity.setCallId(callId);
+        entity.setWaitMs(bounded);
+        entity.setWakeAt(LocalDateTime.ofInstant(wakeAt, ZoneId.systemDefault()));
+        entity.setStatus(WaitConstants.PENDING_STATUS);
+        entity.setAttempts(0);
+        entity.setKind(WaitConstants.KIND_JOB);
+        // JOB waits store the target job id in reason (the column is unused for tool-time waits).
+        entity.setReason(jobId);
+        waitMapper.insert(entity);
+
+        log.info("Pending job wait created: id={} runId={} callId={} jobId={} timeoutMs={} wakeAt={}",
+                entity.getId(), runId, callId, jobId, bounded, wakeAt);
+        eventPublisher.publishEvent(
+                new PendingWaitCreatedEvent(entity.getId(), sessionId, runId, wakeAt));
+        return entity.getId();
+    }
+
+    @Override
     public Long createRetry(Long sessionId, Long runId, int attempt, LocalDateTime wakeAt,
                             String reason, Integer errorStatus, String lastError) {
         AgentPendingWait entity = new AgentPendingWait();
@@ -185,6 +211,18 @@ public class PendingWaitService implements PendingWaitSpi {
                         .eq(AgentPendingWait::getRunId, runId)
                         .eq(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS)
                         .orderByDesc(AgentPendingWait::getId))
+                .stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public List<PendingWaitVO> listPendingByJobId(String jobId) {
+        if (jobId == null || jobId.isBlank()) {
+            return List.of();
+        }
+        return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
+                        .eq(AgentPendingWait::getKind, WaitConstants.KIND_JOB)
+                        .eq(AgentPendingWait::getReason, jobId)
+                        .eq(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS))
                 .stream().map(this::toVO).toList();
     }
 

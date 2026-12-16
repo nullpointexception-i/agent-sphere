@@ -693,7 +693,8 @@ public class SessionRunner {
         // Append all tool result messages first, then inject screenshot observations uniformly.
         for (TurnToolCall tc : turn.toolCalls()) {
             if (tc.name().equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.CHROME.getId())
-                    || tc.name().equals(LOCAL_COMPUTER_TOOL)) {
+                    || tc.name().equals(LOCAL_COMPUTER_TOOL)
+                    || tc.name().equals(WaitConstants.TOOL_NAME)) {
                 injectScreenshotObservation(sessionId, currentRunId, messages,
                         results.getOrDefault(tc.id(), RunnerConstants.JSON_ERROR_TOOL_LOST));
             }

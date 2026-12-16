@@ -20,7 +20,7 @@ public class PendingWaitVO implements Serializable {
     private String status;
     /** Number of resume retries already performed (V86). */
     private Integer attempts;
-    /** Suspend type (V115): WAIT / LLM_RETRY. */
+    /** Suspend type (V115): WAIT / LLM_RETRY / JOB; JOB stores the target jobId in {@link #reason}. */
     private String kind;
     /** Upstream HTTP status code for LLM_RETRY. */
     private Integer errorStatus;

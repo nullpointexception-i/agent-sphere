@@ -4,14 +4,17 @@ import com.buukle.agent.common.context.TenantScopeHolder;
 
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantUtil;
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
+import com.buukle.agent.instance.dtvo.enums.RunStatus;
+import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.repository.AgentPendingClarificationMapper;
+import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.runtime.kernel.constants.WaitConstants;
-import com.buukle.agent.instance.dtvo.enums.RunStatus;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
 import com.buukle.agent.runtime.kernel.runner.support.SessionInputManager;
 import com.buukle.agent.runtime.kernel.runner.SessionRunner;
@@ -40,6 +43,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -83,6 +87,8 @@ class WaitResumeOutcomeTest {
     PendingWaitSpi pendingWaitSpi;
     @Mock
     RedissonClient redissonClient;
+    @Mock
+    BackgroundJobSpi backgroundJobSpi;
 
     ChatRuntimeService service;
 
@@ -95,7 +101,7 @@ class WaitResumeOutcomeTest {
                 mock(com.buukle.agent.runtime.kernel.config.LlmRequestConfigurer.class),
                 mock(com.buukle.agent.runtime.kernel.service.CompactionService.class),
                 mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class),
-                mock(com.buukle.agent.instance.spi.BackgroundJobSpi.class));
+                backgroundJobSpi);
     }
 
     @AfterEach
@@ -108,6 +114,14 @@ class WaitResumeOutcomeTest {
     private static PendingWaitVO pendingWait() {
         return new PendingWaitVO(11L, 1L, 7L, "call-1", 7000,
                 LocalDateTime.now(), WaitConstants.PENDING_STATUS, 0);
+    }
+
+    private static PendingWaitVO jobWait() {
+        PendingWaitVO vo = new PendingWaitVO(12L, 1L, 7L, "call-wait-job", 5000,
+                LocalDateTime.now(), WaitConstants.PENDING_STATUS, 0);
+        vo.setKind(WaitConstants.KIND_JOB);
+        vo.setReason("job-1");
+        return vo;
     }
 
     private static RunVO runWithStatus(String status) {
@@ -260,6 +274,47 @@ class WaitResumeOutcomeTest {
 
         verify(runSpi).claimForResume(7L);
         verify(runSpi, never()).markWaiting(7L);
+    }
+
+    @Test
+    void resumeFromWait_jobWaitRecordsTheJobResultAsTheWaitToolResult() {
+        when(runSpi.claimForResume(7L)).thenReturn(runWithStatus(RunStatus.RUNNING.name()));
+        BackgroundJobVO job = new BackgroundJobVO();
+        job.setJobId("job-1");
+        job.setStatus(BackgroundJobStatus.SUCCEEDED.name());
+        job.setResultJson("{\"success\":true}");
+        when(backgroundJobSpi.get("job-1")).thenReturn(job);
+
+        assertEquals(ChatRuntimeService.ResumeOutcome.RESUMED, service.resumeFromWait(jobWait()));
+
+        ArgumentCaptor<RuntimeEventVO> events = ArgumentCaptor.forClass(RuntimeEventVO.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+        boolean recorded = events.getAllValues().stream().anyMatch(e -> e.getData() != null
+                && WaitConstants.TOOL_NAME.equals(e.getData().getToolName())
+                && "{\"success\":true}".equals(e.getData().getArtifact()));
+        assertTrue(recorded, "wait tool call result must be rewritten to the job result before resume");
+        verify(orchestrator).asyncHandleUserMessage(any(RunVO.class), eq(1L),
+                org.mockito.ArgumentMatchers.contains("Background job job-1 finished"),
+                any(), eq(true), any());
+    }
+
+    @Test
+    void resumeFromWait_jobWaitTimeoutKeepsJobRunningMarker() {
+        when(runSpi.claimForResume(7L)).thenReturn(runWithStatus(RunStatus.RUNNING.name()));
+        BackgroundJobVO job = new BackgroundJobVO();
+        job.setJobId("job-1");
+        job.setStatus(BackgroundJobStatus.RUNNING.name());
+        when(backgroundJobSpi.get("job-1")).thenReturn(job);
+
+        assertEquals(ChatRuntimeService.ResumeOutcome.RESUMED, service.resumeFromWait(jobWait()));
+
+        ArgumentCaptor<RuntimeEventVO> events = ArgumentCaptor.forClass(RuntimeEventVO.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+        boolean recorded = events.getAllValues().stream().anyMatch(e -> e.getData() != null
+                && WaitConstants.TOOL_NAME.equals(e.getData().getToolName())
+                && e.getData().getArtifact() != null
+                && e.getData().getArtifact().contains("\"status\":\"timeout\""));
+        assertTrue(recorded, "timed-out job wait must leave a timeout marker as the wait tool result");
     }
 
     @Test
