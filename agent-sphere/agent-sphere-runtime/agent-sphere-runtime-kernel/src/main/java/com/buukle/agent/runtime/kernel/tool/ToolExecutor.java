@@ -197,6 +197,7 @@ public class ToolExecutor {
                     // otherwise the row has refClarificationId=null and after a refresh resolveContent cannot get response/options (leaving only "answered").
                     clarificationSpi.createPending(sessionId, runId, runId, title, clarifyType,
                             multiple, optionsJson, description, clarificationId, targetUserId, expiresAt);
+                    pendingWaitSpi.createClarificationCondition(sessionId, runId, tc.id(), clarificationId);
                     eventPublisher.publishEvent(new RuntimeEventVO(
                             ClarificationStatus.PENDING,
                             RuntimeEventDataVO.builder()

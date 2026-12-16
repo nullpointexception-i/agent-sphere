@@ -464,8 +464,24 @@ public class ChatRuntimeService {
         try {
             sessionSpi.touchSession(sessionId);
             long timeoutMs = wait.getWaitMs() == null ? 0L : wait.getWaitMs();
+            boolean llmRetry = WaitConstants.KIND_LLM_RETRY.equals(wait.getKind());
             boolean jobWait = WaitConstants.KIND_JOB.equals(wait.getKind());
-            if (jobWait) {
+            boolean clarification = WaitConstants.KIND_CLARIFICATION.equals(wait.getKind());
+            boolean toolApproval = WaitConstants.KIND_TOOL_APPROVAL.equals(wait.getKind());
+            if (llmRetry) {
+                orchestrator.asyncResumeForRetry(run, sessionId,
+                        suspension.getId(), suspension.getExecutionFence());
+            } else if (clarification) {
+                String response = wait.getResultJson() == null ? "" : wait.getResultJson();
+                orchestrator.asyncHandleSuspensionResume(run, sessionId,
+                        ChatClarification.CLARIFICATION_RESUME_PREFIX + response,
+                        run.getModelRouteId(), true, List.of(),
+                        suspension.getId(), suspension.getExecutionFence());
+            } else if (toolApproval) {
+                String approvalId = wait.getReason() == null ? "" : wait.getReason();
+                orchestrator.asyncResumeToolApproval(run, sessionId, approvalId,
+                        suspension.getId(), suspension.getExecutionFence());
+            } else if (jobWait) {
                 JobWaitResume resume = jobWaitResume(wait);
                 boolean recorded = recordWaitToolSucceeded(wait, sessionId, runId, resume.artifact());
                 String text = recorded
@@ -482,7 +498,22 @@ public class ChatRuntimeService {
                         run.getModelRouteId(), true, List.of(),
                         suspension.getId(), suspension.getExecutionFence());
             }
-            timelineRecorder.markWaitResumed(sessionId, runId, timeoutMs);
+            if (llmRetry) {
+                TimelineRecorder.RunStatusRow row = timelineRecorder.markRetryResumed(sessionId, runId);
+                if (row != null) {
+                    eventPublisher.publishEvent(new RuntimeEventVO(RunStatus.RUNNING,
+                            RuntimeEventDataVO.builder()
+                                    .sessionId(sessionId)
+                                    .runId(runId)
+                                    .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + runId)
+                                    .seq(row.seq())
+                                    .kind(TimelineKind.RUN_STATUS.getCode())
+                                    .statusTitle(row.title())
+                                    .status(RunStatus.RUNNING.value()).build()));
+                }
+            } else if (!clarification && !toolApproval) {
+                timelineRecorder.markWaitResumed(sessionId, runId, timeoutMs);
+            }
         } finally {
             TenantScopeHolder.clear();
             TenantContext.clear();
@@ -657,6 +688,18 @@ public class ChatRuntimeService {
         // Try to resume the original run; fall back to forking a new run.
         RunVO originalRun = runSpi.getRun(runId);
         if (originalRun != null && RunStatus.AWAITING_USER.name().equals(originalRun.getStatus())) {
+            if (runSuspensionSpi != null) {
+                var suspension = runSuspensionSpi.findOpenByRunId(runId);
+                if (suspension != null && com.buukle.agent.common.constant.RunSuspensionConstants.KIND_CLARIFICATION.equals(suspension.getKind())
+                        && pendingWaitSpi.triggerClarificationReady(suspension.getId(),
+                        pending.getClarificationId(), response)) {
+                    eventPublisher.publishEvent(new com.buukle.agent.common.event.SuspensionReadyEvent(suspension.getId()));
+                    ChatMessageResponseVO result = new ChatMessageResponseVO();
+                    result.setRunId(runId);
+                    result.setStatus(ChatConstant.RESPONSE_STATUS_PROCESSING);
+                    return result;
+                }
+            }
             originalRun.setStatus(RunStatus.RUNNING.name());
             runSpi.updateRun(originalRun);
             log.info("Clarification resume: reusing runId={} for session={}", runId, sessionId);
@@ -975,6 +1018,15 @@ public class ChatRuntimeService {
 
         RunVO run = runSpi.getRun(runId);
         if (run != null && RunStatus.AWAITING_USER.name().equals(run.getStatus())) {
+            if (runSuspensionSpi != null) {
+                var suspension = runSuspensionSpi.findOpenByRunId(runId);
+                if (suspension != null && com.buukle.agent.common.constant.RunSuspensionConstants.KIND_TOOL_APPROVAL.equals(suspension.getKind())
+                        && pendingWaitSpi.triggerApprovalReady(suspension.getId(), approvalId,
+                        WaitConstants.OUTCOME_APPROVED, approvalId)) {
+                    eventPublisher.publishEvent(new com.buukle.agent.common.event.SuspensionReadyEvent(suspension.getId()));
+                    return;
+                }
+            }
             run.setStatus(RunStatus.RUNNING.name());
             runSpi.updateRun(run);
             orchestrator.asyncResumeToolApproval(run, sessionId, approvalId);

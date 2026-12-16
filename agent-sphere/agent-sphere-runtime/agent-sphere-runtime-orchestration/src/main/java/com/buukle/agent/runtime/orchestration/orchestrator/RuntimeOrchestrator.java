@@ -48,13 +48,26 @@ public class RuntimeOrchestrator {
 
     @Async("runtimeAsyncExecutor")
     public void asyncResumeForRetry(RunVO run, Long sessionId) {
-        log.info("Async LLM-retry resume: runId={}, sessionId={}, pinnedRoute={}",
-                run.getId(), sessionId, run.getModelRouteId());
+        resumeForRetryInternal(run, sessionId, null, null);
+    }
+
+    @Async("runtimeAsyncExecutor")
+    public void asyncResumeForRetry(RunVO run, Long sessionId, Long suspensionId, Long fence) {
+        resumeForRetryInternal(run, sessionId, suspensionId, fence);
+    }
+
+    private void resumeForRetryInternal(RunVO run, Long sessionId, Long suspensionId, Long fence) {
+        log.info("Async LLM-retry resume: runId={}, sessionId={}, pinnedRoute={}, suspensionId={}",
+                run.getId(), sessionId, run.getModelRouteId(), suspensionId);
         try {
             ValidationResult validated = validator.validate(sessionId, run.getModelRouteId());
             snapshotRunRouting(run, validated);
             KernelContext ctx = preparer.prepare(run, validated, "");
             ctx.setRetryResume(true);
+            if (suspensionId != null) {
+                ctx.setResumeSuspensionId(suspensionId);
+                ctx.setResumeFence(fence);
+            }
             coordinator.wake(sessionId, ctx, run.getId());
         } catch (Exception e) {
             log.error("LLM-retry resume failed: sessionId={}, runId={}", sessionId, run.getId(), e);
@@ -92,13 +105,28 @@ public class RuntimeOrchestrator {
 
     @Async("runtimeAsyncExecutor")
     public void asyncResumeToolApproval(RunVO run, Long sessionId, String approvalId) {
-        log.info("Async tool approval resume: runId={}, sessionId={}, approvalId={}",
-                run.getId(), sessionId, approvalId);
+        resumeToolApprovalInternal(run, sessionId, approvalId, null, null);
+    }
+
+    @Async("runtimeAsyncExecutor")
+    public void asyncResumeToolApproval(RunVO run, Long sessionId, String approvalId,
+                                        Long suspensionId, Long fence) {
+        resumeToolApprovalInternal(run, sessionId, approvalId, suspensionId, fence);
+    }
+
+    private void resumeToolApprovalInternal(RunVO run, Long sessionId, String approvalId,
+                                            Long suspensionId, Long fence) {
+        log.info("Async tool approval resume: runId={}, sessionId={}, approvalId={}, suspensionId={}",
+                run.getId(), sessionId, approvalId, suspensionId);
         try {
             ValidationResult validated = validator.validate(sessionId, run.getModelRouteId());
             snapshotRunRouting(run, validated);
             KernelContext ctx = preparer.prepare(run, validated, "");
             ctx.setApprovalResumeId(approvalId);
+            if (suspensionId != null) {
+                ctx.setResumeSuspensionId(suspensionId);
+                ctx.setResumeFence(fence);
+            }
             coordinator.wake(sessionId, ctx, run.getId());
         } catch (Exception e) {
             log.error("Tool approval resume failed: sessionId={}, runId={}", sessionId, run.getId(), e);

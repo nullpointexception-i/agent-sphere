@@ -393,6 +393,17 @@ public class SessionRunner {
         currentRunStart = resume.currentRunStart;
         hasToolCalls = resume.hasToolCalls;
         toolsEverExecuted = resume.toolsEverExecuted;
+        if (topCtx != null && topCtx.getResumeSuspensionId() != null && hasToolCalls
+                && runSuspensionSpi != null) {
+            boolean applied = runSuspensionSpi.markApplied(topCtx.getResumeSuspensionId(), topCtx.getResumeFence());
+            if (applied) {
+                topCtx.setResumeSuspensionId(null);
+                topCtx.setResumeFence(null);
+            } else {
+                log.warn("Suspension ack failed before loop: runId={} suspensionId={} fence={}",
+                        currentRunId, topCtx.getResumeSuspensionId(), topCtx.getResumeFence());
+            }
+        }
         if (approvalResume && !messages.isEmpty() && currentRunId != null) {
             refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
         }
@@ -445,7 +456,7 @@ public class SessionRunner {
             // keep compaction off so every tool loop does not re-attempt a summarization call doomed to fail.
             compaction.resetForToolLoop();
             ToolTurnPreparation prep = prepareToolTurn(sessionId, currentRunId, currentRun, turn, tools,
-                    messages, currentRunStart, turnReasoningRef);
+                    messages, currentRunStart, turnReasoningRef, loopCount);
             if (prep.parked()) {
                 parked = true;
                 break;
@@ -497,7 +508,7 @@ public class SessionRunner {
     private ToolTurnPreparation prepareToolTurn(Long sessionId, Long currentRunId, RunVO currentRun,
                                                 TurnResult turn, List<RuntimeTool> tools,
                                                 List<ChatMessageDTO> messages, int currentRunStart,
-                                                AtomicReference<String> turnReasoningRef) {
+                                                AtomicReference<String> turnReasoningRef, int loopCount) {
         Map<String, String> deniedReasons = new HashMap<>();
         boolean hasFinishCall = turn.toolCalls().stream()
                 .anyMatch(tc -> FinishConstants.TOOL_NAME.equals(tc.name()));
@@ -558,15 +569,27 @@ public class SessionRunner {
                 }
             }
             if (pendingApproval) {
-                toolApprovalService.createPending(sessionId, currentRunId, allCalls);
+                String approvalId = toolApprovalService.createPending(sessionId, currentRunId, allCalls);
+                if (pendingWaitSpi != null && approvalId != null) {
+                    pendingWaitSpi.createApprovalCondition(sessionId, currentRunId, approvalId);
+                }
                 refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
                 currentRun.setStatus(RunStatus.AWAITING_USER.name());
                 runSpi.updateRun(currentRun);
+                Long parkedSuspensionId = null;
+                if (runSuspensionSpi != null) {
+                    parkedSuspensionId = runSuspensionSpi.markParked(sessionId, currentRunId, loopCount,
+                            RunStatus.AWAITING_USER.name());
+                }
                 eventPublisher.publishEvent(new RuntimeEventVO(RunStatus.AWAITING_USER,
                         RuntimeEventDataVO.builder()
                                 .sessionId(sessionId)
                                 .runId(currentRunId)
                                 .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
+                if (parkedSuspensionId != null) {
+                    eventPublisher.publishEvent(new com.buukle.agent.common.event.RunParkedEvent(
+                            sessionId, currentRunId, parkedSuspensionId));
+                }
                 return new ToolTurnPreparation(true, deniedReasons);
             }
         }
@@ -712,7 +735,7 @@ public class SessionRunner {
             currentRun.setStatus(suspendStatus.name());
             runSpi.updateRun(currentRun);
             Long parkedSuspensionId = null;
-            if (suspendStatus == RunStatus.WAITING && runSuspensionSpi != null) {
+            if (runSuspensionSpi != null) {
                 parkedSuspensionId = runSuspensionSpi.markParked(sessionId, currentRunId, loopCount,
                         suspendStatus.name());
             }
@@ -1012,7 +1035,7 @@ public class SessionRunner {
                 // Persist the latest un-summarized tail before suspending for retry; otherwise resume
                 // restores the stale compaction-time tail and loses work done since the last snapshot.
                 refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
-                handleRetryLaterTurn(sessionId, currentRunId, currentRun, turn);
+                handleRetryLaterTurn(sessionId, currentRunId, currentRun, turn, loopCount);
                 return new TurnOutcomeResult(LoopAction.BREAK, silentTurns, currentRunStart);
             }
             case ERROR -> {
@@ -1034,7 +1057,8 @@ public class SessionRunner {
     }
 
     /** Retry suspension after a transient LLM failure. Caller always breaks the loop afterwards. */
-    private void handleRetryLaterTurn(Long sessionId, Long currentRunId, RunVO currentRun, TurnResult turn) {
+    private void handleRetryLaterTurn(Long sessionId, Long currentRunId, RunVO currentRun, TurnResult turn,
+                                      int loopCount) {
         // Cancel and suspension racing in the same window: an already-cancelled run must not create a wait record
         if (isRunCancelled(currentRunId) || isSessionCancelled(sessionId)) {
             log.info("Run {} cancelled before retry suspension; not creating wait", currentRunId);
@@ -1067,6 +1091,9 @@ public class SessionRunner {
         // Creating the wait and cancelling can still interleave: check once more and retract the just-created row if already cancelled
         if (isRunCancelled(currentRunId) || isSessionCancelled(sessionId)) {
             pendingWaitSpi.cancelPendingByRunId(currentRunId);
+            if (runSuspensionSpi != null) {
+                runSuspensionSpi.cancelOpenForRun(currentRunId, "retry suspension cancelled");
+            }
             log.info("Run {} cancelled during retry suspension; wait cancelled", currentRunId);
             return;
         }
@@ -1077,8 +1104,16 @@ public class SessionRunner {
         // Conditional update: an already-cancelled/terminal run must not be written back to WAITING
         if (!runSpi.markWaitingForRetry(currentRunId, attempt)) {
             pendingWaitSpi.cancelPendingByRunId(currentRunId);
+            if (runSuspensionSpi != null) {
+                runSuspensionSpi.cancelOpenForRun(currentRunId, "retry suspension aborted");
+            }
             log.info("Run {} is no longer active; retry suspension aborted", currentRunId);
             return;
+        }
+        Long parkedSuspensionId = null;
+        if (runSuspensionSpi != null) {
+            parkedSuspensionId = runSuspensionSpi.markParked(sessionId, currentRunId, loopCount,
+                    RunStatus.WAITING.name());
         }
 
         eventPublisher.publishEvent(new RuntimeEventVO(RunStatus.WAITING,
@@ -1094,6 +1129,10 @@ public class SessionRunner {
                         .retryHttpStatus(turn.httpStatus())
                         .errorMessage(turn.errorMessage())
                         .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
+        if (parkedSuspensionId != null) {
+            eventPublisher.publishEvent(new com.buukle.agent.common.event.RunParkedEvent(
+                    sessionId, currentRunId, parkedSuspensionId));
+        }
         log.warn("LLM transient failure, run {} suspended for retry {}/{} in {}ms (hint={}, status={})",
                 currentRunId, attempt, maxAttempts, delayMs, turn.retryHint(), turn.httpStatus());
     }

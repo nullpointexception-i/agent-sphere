@@ -127,12 +127,16 @@ public class PendingWaitService implements PendingWaitSpi {
         // A retry has no tool call: callId/waitMs stay empty and the waker takes a different branch by kind
         entity.setWaitMs(0);
         entity.setWakeAt(wakeAt);
-        entity.setStatus(WaitConstants.PENDING_STATUS);
+        entity.setStatus(WaitConstants.WAITING_STATUS);
         entity.setAttempts(attempt);
         entity.setKind(WaitConstants.KIND_LLM_RETRY);
         entity.setReason(reason);
         entity.setErrorStatus(errorStatus);
         entity.setLastError(truncate(lastError));
+        if (runSuspensionSpi != null) {
+            entity.setSuspensionId(runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                    RunSuspensionConstants.KIND_LLM_RETRY, RunSuspensionConstants.ACTION_LLM_RETRY, null));
+        }
         waitMapper.insert(entity);
 
         Instant wakeInstant = wakeAt.atZone(ZoneId.systemDefault()).toInstant();
@@ -235,7 +239,9 @@ public class PendingWaitService implements PendingWaitSpi {
                 Instant.now().minus(overdueBy), ZoneId.systemDefault());
         List<AgentPendingWait> rows = waitMapper.selectList(
                 new LambdaQueryWrapper<AgentPendingWait>()
-                        .eq(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS)
+                        .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
+                        .in(AgentPendingWait::getKind, List.of(
+                                WaitConstants.KIND_WAIT, WaitConstants.KIND_JOB, WaitConstants.KIND_LLM_RETRY))
                         .le(AgentPendingWait::getWakeAt, cutoff)
                         .orderByAsc(AgentPendingWait::getWakeAt)
                         .last("LIMIT " + Math.max(1, limit)));
@@ -283,6 +289,76 @@ public class PendingWaitService implements PendingWaitSpi {
                 .set(AgentPendingWait::getReadyAt, now)
                 .set(AgentPendingWait::getUpdatedAt, now));
         return updated > 0;
+    }
+
+    @Override
+    public Long createClarificationCondition(Long sessionId, Long runId, String callId, String clarificationId) {
+        return createUserCondition(sessionId, runId, callId, clarificationId,
+                RunSuspensionConstants.KIND_CLARIFICATION, RunSuspensionConstants.ACTION_CLARIFICATION,
+                WaitConstants.KIND_CLARIFICATION);
+    }
+
+    @Override
+    public Long createApprovalCondition(Long sessionId, Long runId, String approvalId) {
+        return createUserCondition(sessionId, runId, approvalId, approvalId,
+                RunSuspensionConstants.KIND_TOOL_APPROVAL, RunSuspensionConstants.ACTION_TOOL_APPROVAL,
+                WaitConstants.KIND_TOOL_APPROVAL);
+    }
+
+    private Long createUserCondition(Long sessionId, Long runId, String callId, String reason,
+                                     String suspensionKind, String resumeAction, String conditionKind) {
+        Long suspensionId = runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                suspensionKind, resumeAction, null);
+        LocalDateTime now = LocalDateTime.now();
+        AgentPendingWait entity = new AgentPendingWait();
+        entity.setSessionId(sessionId);
+        entity.setRunId(runId);
+        entity.setCallId(callId);
+        entity.setWaitMs(0);
+        entity.setWakeAt(now);
+        entity.setStatus(WaitConstants.WAITING_STATUS);
+        entity.setAttempts(0);
+        entity.setKind(conditionKind);
+        entity.setReason(reason);
+        entity.setSuspensionId(suspensionId);
+        waitMapper.insert(entity);
+        return entity.getId();
+    }
+
+    @Override
+    public boolean triggerClarificationReady(Long suspensionId, String clarificationId, String response) {
+        if (suspensionId == null || clarificationId == null) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        return waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
+                .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                .eq(AgentPendingWait::getKind, WaitConstants.KIND_CLARIFICATION)
+                .eq(AgentPendingWait::getReason, clarificationId)
+                .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
+                .set(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                .set(AgentPendingWait::getOutcome, WaitConstants.OUTCOME_ANSWERED)
+                .set(AgentPendingWait::getResultJson, response)
+                .set(AgentPendingWait::getReadyAt, now)
+                .set(AgentPendingWait::getUpdatedAt, now)) > 0;
+    }
+
+    @Override
+    public boolean triggerApprovalReady(Long suspensionId, String approvalId, String outcome, String resultJson) {
+        if (suspensionId == null || approvalId == null) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        return waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
+                .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                .eq(AgentPendingWait::getKind, WaitConstants.KIND_TOOL_APPROVAL)
+                .eq(AgentPendingWait::getReason, approvalId)
+                .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
+                .set(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                .set(AgentPendingWait::getOutcome, outcome)
+                .set(AgentPendingWait::getResultJson, resultJson)
+                .set(AgentPendingWait::getReadyAt, now)
+                .set(AgentPendingWait::getUpdatedAt, now)) > 0;
     }
 
     @Override

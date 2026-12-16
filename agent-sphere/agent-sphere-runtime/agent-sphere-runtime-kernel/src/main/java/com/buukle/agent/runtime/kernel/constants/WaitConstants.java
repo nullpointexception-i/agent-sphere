@@ -117,10 +117,12 @@ public final class WaitConstants {
     public static final String OUTCOME_APPROVED = "APPROVED";
     public static final String OUTCOME_DENIED = "DENIED";
 
-    /** Suspension kind: the wait builtin tool (on wake, append the tool result + a synthetic user message). */
+    /** Suspend kind: the wait builtin tool (on wake, append the tool result + a synthetic user message). */
     public static final String KIND_WAIT = com.buukle.agent.common.constant.PendingWaitKind.WAIT;
     /** Suspension kind: graded retry after a transient LLM failure (on wake, no tool result and no synthetic user message). */
     public static final String KIND_LLM_RETRY = com.buukle.agent.common.constant.PendingWaitKind.LLM_RETRY;
+    public static final String KIND_CLARIFICATION = "CLARIFICATION";
+    public static final String KIND_TOOL_APPROVAL = "TOOL_APPROVAL";
 
     /** Resume retry limit for a single wait record (the cron runs every 10s, so about 5 retries within ~50s). */
     public static final int MAX_RESUME_ATTEMPTS = 5;

@@ -16,9 +16,13 @@ public final class RunSuspensionConstants {
     public static final String KIND_WAIT = "WAIT";
     public static final String KIND_JOB = "JOB";
     public static final String KIND_LLM_RETRY = "LLM_RETRY";
+    public static final String KIND_CLARIFICATION = "CLARIFICATION";
+    public static final String KIND_TOOL_APPROVAL = "TOOL_APPROVAL";
 
     public static final String ACTION_WAIT_TOOL_RESULT = "WAIT_TOOL_RESULT";
     public static final String ACTION_LLM_RETRY = "LLM_RETRY";
+    public static final String ACTION_CLARIFICATION = "CLARIFICATION_ANSWER";
+    public static final String ACTION_TOOL_APPROVAL = "TOOL_APPROVAL";
 
     public static int MAX_DISPATCH_ATTEMPTS = 5;
 }

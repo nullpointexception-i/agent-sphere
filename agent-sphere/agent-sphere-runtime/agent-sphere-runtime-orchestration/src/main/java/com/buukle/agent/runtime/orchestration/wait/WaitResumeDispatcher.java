@@ -39,6 +39,14 @@ public class WaitResumeDispatcher {
         dispatch(event.getSuspensionId());
     }
 
+    @EventListener
+    public void onSuspensionReady(com.buukle.agent.common.event.SuspensionReadyEvent event) {
+        if (event == null || event.getSuspensionId() == null) {
+            return;
+        }
+        dispatch(event.getSuspensionId());
+    }
+
     public boolean dispatch(Long suspensionId) {
         if (suspensionId == null) {
             return false;

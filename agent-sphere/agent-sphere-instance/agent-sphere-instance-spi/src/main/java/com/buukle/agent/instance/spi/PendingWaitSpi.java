@@ -115,4 +115,12 @@ public interface PendingWaitSpi {
 
     /** READY conditions belonging to one suspension batch (used by the resume dispatcher). */
     List<PendingWaitVO> listReadyBySuspension(Long suspensionId);
+
+    Long createClarificationCondition(Long sessionId, Long runId, String callId, String clarificationId);
+
+    Long createApprovalCondition(Long sessionId, Long runId, String approvalId);
+
+    boolean triggerClarificationReady(Long suspensionId, String clarificationId, String response);
+
+    boolean triggerApprovalReady(Long suspensionId, String approvalId, String outcome, String resultJson);
 }
