@@ -55,6 +55,9 @@ interface ChatMainProps {
   /** Session-level usage aggregation (shown as a floating bar at the bottom of the chat area). */
   runMode?: 'WRITE' | 'READ_ONLY';
   onRunModeChange?: (mode: 'WRITE' | 'READ_ONLY') => void;
+  activeInputMode?: string;
+  effectiveActiveInputMode?: string;
+  onActiveInputModeChange?: (mode?: 'APPEND' | 'INTERRUPT') => void;
   toolApprovalBatch?: ToolApprovalBatch | null;
   toolApprovalSubmitting?: boolean;
   onResolveToolApproval?: (
@@ -119,6 +122,9 @@ export default function ChatMain({
   onTogglePanel,
   runMode = 'WRITE',
   onRunModeChange,
+  activeInputMode,
+  effectiveActiveInputMode,
+  onActiveInputModeChange,
   toolApprovalBatch,
   toolApprovalSubmitting,
   onResolveToolApproval,
@@ -267,6 +273,9 @@ export default function ChatMain({
     consoleBlocked,
     runMode,
     onRunModeChange,
+    activeInputMode,
+    effectiveActiveInputMode,
+    onActiveInputModeChange,
   };
 
   return (
@@ -331,6 +340,7 @@ export default function ChatMain({
                     sessionId: currentSession?.id,
                   })
                 }
+                onWithdrawQueued={onWithdrawQueued}
                 loadSubAgentSteps={loadSubAgentSteps}
                 subAgentLive={subAgentLive}
                 preparingTool={preparingTool}

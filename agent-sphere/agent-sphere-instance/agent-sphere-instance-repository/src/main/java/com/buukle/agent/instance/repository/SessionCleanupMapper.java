@@ -166,6 +166,8 @@ public interface SessionCleanupMapper {
             <script>
             SELECT 'agent_timeline' AS table_name, count(*) AS row_count FROM agent_timeline WHERE session_id IN
             <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
+            UNION ALL SELECT 'agent_input_message', count(*) FROM agent_input_message WHERE session_id IN
+            <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
             UNION ALL SELECT 'agent_llm_interaction_record', count(*) FROM agent_llm_interaction_record WHERE session_id IN
             <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
             UNION ALL SELECT 'agent_tool_call_record', count(*) FROM agent_tool_call_record WHERE session_id IN
@@ -217,6 +219,15 @@ public interface SessionCleanupMapper {
             </script>
             """)
     int deleteTimelineBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
+    /** 1b. Durable active-run inbox rows reference the session (no FK; delete before session/run rows). */
+    @Delete("""
+            <script>
+            DELETE FROM agent_input_message WHERE session_id IN
+            <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
+            </script>
+            """)
+    int deleteInputMessageBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
 
     /** 2. LLM interaction records: the biggest disk consumer (full TEXT for request/response/reasoning). */
     @Delete("""

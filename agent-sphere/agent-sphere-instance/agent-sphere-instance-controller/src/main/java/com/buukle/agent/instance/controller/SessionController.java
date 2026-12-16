@@ -11,6 +11,7 @@ import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionDeviceDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionRunModeDTO;
+import com.buukle.agent.instance.dtvo.dto.UpdateSessionInputModeDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSummaryDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.service.SessionService;
@@ -63,6 +64,13 @@ public class SessionController extends BaseController {
     public ResponseEntity<?> update(@PathVariable Long id, @Valid @RequestBody UpdateSessionDTO dto) {
         sessionAccessGuard.requireWritable(id);
         return ok(sessionService.updateSession(id, dto.getTitle()));
+    }
+
+    @PutMapping("/{id}/active-input-mode")
+    public ResponseEntity<?> updateActiveInputMode(@PathVariable Long id,
+                                                   @RequestBody UpdateSessionInputModeDTO dto) {
+        sessionAccessGuard.requireWritable(id);
+        return ok(sessionService.updateActiveInputMode(id, dto.getActiveInputMode()));
     }
 
     @PutMapping("/{id}/run-mode")

@@ -98,7 +98,13 @@ public record RuntimeEventDataVO(
         /** Epoch millis of job start/finish and whether the stop button is available. */
         Long jobStartedAt,
         Long jobFinishedAt,
-        Boolean jobCanStop) {
+        Boolean jobCanStop,
+        /** Active-run input message id (INPUT_MESSAGE_UPDATED event). */
+        String messageId,
+        /** Active-run input mode snapshot (APPEND / INTERRUPT). */
+        String inputMode,
+        /** Active-run input status snapshot (PENDING / DISPATCHING / CONSUMED / ...). */
+        String inputStatus) {
 
     // ---- Bean-style read accessors kept for existing call sites (serialization ignores them). ----
 
@@ -308,5 +314,17 @@ public record RuntimeEventDataVO(
 
     public Boolean getJobCanStop() {
         return jobCanStop;
+    }
+
+    public String getMessageId() {
+        return messageId;
+    }
+
+    public String getInputMode() {
+        return inputMode;
+    }
+
+    public String getInputStatus() {
+        return inputStatus;
     }
 }

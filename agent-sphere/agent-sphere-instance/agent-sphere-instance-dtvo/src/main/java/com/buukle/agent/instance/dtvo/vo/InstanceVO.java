@@ -36,6 +36,8 @@ public class InstanceVO implements Serializable {
     private String ownerScope;
     /** Sampling/request parameter JSON configuration (NULL = not configured). */
     private String config;
+    /** Instance-level active-run input mode override: APPEND / INTERRUPT; null inherits user preference/default. */
+    private String activeInputMode;
     private String createdAt;
     private String createdBy;
     private String updatedBy;

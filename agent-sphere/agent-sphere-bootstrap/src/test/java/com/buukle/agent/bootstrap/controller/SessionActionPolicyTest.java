@@ -17,10 +17,16 @@ class SessionActionPolicyTest {
     }
 
     @Test
-    void runningRunBlocks() {
+    void runningRunAllowsSendBecauseNewMessagesUseDurableInbox() {
         SessionActionPolicy.Decision d = SessionActionPolicy.decide("RUNNING", 0, 0);
-        assertFalse(d.canSend());
-        assertEquals(java.util.List.of(SessionActionPolicy.BLOCK_RUNNING), d.blockReasons());
+        assertTrue(d.canSend());
+        assertTrue(d.blockReasons().isEmpty());
+    }
+
+    @Test
+    void waitingRunAllowsSendBecauseAppendWaitsForWakeAndInterruptCancelsIt() {
+        SessionActionPolicy.Decision d = SessionActionPolicy.decide("WAITING", 0, 0);
+        assertTrue(d.canSend());
     }
 
     @Test
@@ -40,8 +46,6 @@ class SessionActionPolicyTest {
     void pendingApprovalBlocks() {
         SessionActionPolicy.Decision d = SessionActionPolicy.decide("WAITING", 0, 2);
         assertFalse(d.canSend());
-        assertEquals(java.util.List.of(
-                SessionActionPolicy.BLOCK_RUNNING,
-                SessionActionPolicy.BLOCK_TOOL_APPROVAL), d.blockReasons());
+        assertEquals(java.util.List.of(SessionActionPolicy.BLOCK_TOOL_APPROVAL), d.blockReasons());
     }
 }

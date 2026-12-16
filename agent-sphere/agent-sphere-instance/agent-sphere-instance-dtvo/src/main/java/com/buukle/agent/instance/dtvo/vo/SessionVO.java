@@ -14,6 +14,8 @@ public class SessionVO implements Serializable {
     private Long tenantId;
     private String status;
     private String runMode;
+    /** Session-level active-run input mode override: APPEND / INTERRUPT; null inherits from upper layers. */
+    private String activeInputMode;
     /** CONSOLE / WIDGET / TASK / GROUP_ROUTER / PROJECT_ROUTER / ROUTER / WORKER / TRAINING / WATCHDOG。 */
     private String sessionType;
     private Long superAgentId;

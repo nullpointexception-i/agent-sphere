@@ -46,12 +46,17 @@ export default function InfoEditDrawer({
       ...record,
       maxLoopCount: record.maxLoopCount ?? 0,
       completionProtocol: record.completionProtocol || 'MODEL_DEFAULT',
+      activeInputMode: record.activeInputMode || undefined,
     });
   }, [open, record]);
 
   const submit = async () => {
     const values = await form.validateFields();
-    const payload: any = { ...values, image: imagePreview || undefined };
+    const payload: any = {
+      ...values,
+      activeInputMode: values.activeInputMode || '',
+      image: imagePreview || undefined,
+    };
     if (record?.instanceRole === 'GROUP_ROUTER') {
       const prompt = values.systemPrompt || '';
       const restoringDefault =
@@ -340,6 +345,40 @@ export default function InfoEditDrawer({
                 label: intl.formatMessage({
                   id: 'pages.instances.completionProtocol.implicit',
                   defaultMessage: 'Force implicit text completion',
+                }),
+              },
+            ]}
+          />
+        </Form.Item>
+        <Form.Item
+          name="activeInputMode"
+          label={labelWithRule(
+            intl.formatMessage({
+              id: 'pages.instances.activeInputMode',
+              defaultMessage: 'Active-run new messages',
+            }),
+            intl.formatMessage({
+              id: 'pages.instances.activeInputMode.extra',
+              defaultMessage:
+                'Leave empty to inherit the user preference; APPEND appends guidance, INTERRUPT cancels the current run and starts a new one',
+            }),
+          )}
+        >
+          <Select
+            allowClear
+            options={[
+              {
+                value: 'APPEND',
+                label: intl.formatMessage({
+                  id: 'pages.instances.activeInputMode.append',
+                  defaultMessage: 'Append guidance',
+                }),
+              },
+              {
+                value: 'INTERRUPT',
+                label: intl.formatMessage({
+                  id: 'pages.instances.activeInputMode.interrupt',
+                  defaultMessage: 'Interrupt current run',
                 }),
               },
             ]}

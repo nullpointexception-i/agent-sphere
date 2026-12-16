@@ -52,6 +52,7 @@ public class InstanceConverter {
         vo.setAllowWidgetSession(instance.getAllowWidgetSession());
         vo.setMaxLoopCount(instance.getMaxLoopCount());
         vo.setCompletionProtocol(instance.getCompletionProtocol());
+        vo.setActiveInputMode(instance.getActiveInputMode());
         vo.setInstanceRole(instance.getInstanceRole());
         vo.setOwnerScope(instance.getOwnerScope());
         vo.setConfig(instance.getConfig());
@@ -83,6 +84,7 @@ public class InstanceConverter {
         instance.setCompletionProtocol(CompletionProtocol.isInherit(dto.getCompletionProtocol())
                 ? null : CompletionProtocol.from(dto.getCompletionProtocol()).name());
         instance.setConfig(normalizeConfig(dto.getConfig()));
+        instance.setActiveInputMode(normalizeActiveInputMode(dto.getActiveInputMode()));
         instance.setInstanceRole(dto.getInstanceRole() == null || dto.getInstanceRole().isBlank()
                 ? InstanceRole.CHAT.value() : InstanceRole.normalize(dto.getInstanceRole()));
         instance.setOwnerScope(dto.getOwnerScope() == null || dto.getOwnerScope().isBlank()
@@ -95,6 +97,17 @@ public class InstanceConverter {
     /** Normalize a blank config to null (never store an empty string). */
     private String normalizeConfig(String config) {
         return config != null && !config.isBlank() ? config : null;
+    }
+
+    private String normalizeActiveInputMode(String mode) {
+        try {
+            com.buukle.agent.common.constant.ActiveInputMode parsed =
+                    com.buukle.agent.common.constant.ActiveInputMode.parseNullable(mode);
+            return parsed != null ? parsed.name() : null;
+        } catch (IllegalArgumentException e) {
+            throw new com.buukle.agent.common.exception.BizException(
+                    com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID, e.getMessage());
+        }
     }
 
     /** Normalize ≤0 / null to null (null=not configured; 0 is only an update "clear" signal handled separately in the service layer). */

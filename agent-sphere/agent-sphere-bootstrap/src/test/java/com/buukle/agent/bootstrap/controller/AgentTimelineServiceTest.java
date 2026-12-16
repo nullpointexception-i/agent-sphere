@@ -168,14 +168,16 @@ class AgentTimelineServiceTest {
     @SuppressWarnings("unchecked")
     private com.buukle.agent.instance.dtvo.vo.TimelineContentVO invokeResolveContent(AgentTimeline row) throws Exception {
         AgentTimelineServiceImpl svc = new AgentTimelineServiceImpl(
-                null, null, toolCallMapper, clarificationMapper, null, interactionMapper,
+                null, null, null, toolCallMapper, clarificationMapper, null, interactionMapper,
                 compactRecordMapper, null, null, messageFeedbackService, null);
         Method m = AgentTimelineServiceImpl.class.getDeclaredMethod(
                 "resolveContent", AgentTimeline.class,
                 com.buukle.agent.common.value.KeyedList.class,
+                com.buukle.agent.common.value.KeyedList.class,
                 com.buukle.agent.common.value.KeyedList.class);
         m.setAccessible(true);
         return (com.buukle.agent.instance.dtvo.vo.TimelineContentVO) m.invoke(svc, row,
+                com.buukle.agent.common.value.KeyedList.empty(),
                 com.buukle.agent.common.value.KeyedList.empty(),
                 com.buukle.agent.common.value.KeyedList.empty());
     }

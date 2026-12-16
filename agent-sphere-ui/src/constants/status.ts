@@ -146,6 +146,7 @@ export const SKILL_SYNC_RUN_STATUS: Record<string, StatusMeta> = {
 export const STATUS = {
   RUN: {
     QUEUED: 'QUEUED',
+    INTERRUPTING: 'INTERRUPTING',
     PENDING: 'PENDING',
     RUNNING: 'RUNNING',
     COMPLETED: 'COMPLETED',

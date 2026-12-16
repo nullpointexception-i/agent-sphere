@@ -32,7 +32,7 @@ class SessionRunCoordinatorTest {
     @BeforeEach
     void setUp() {
         coordinator = new SessionRunCoordinator(inputManager, sessionRunner, redissonClient,
-                new AgentRuntimeProperties());
+                new AgentRuntimeProperties(), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     @Test

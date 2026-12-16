@@ -25,6 +25,10 @@ public class SessionRuntimeStateVO implements Serializable {
     private Integer pendingClarifications;
     private Integer pendingToolApprovals;
     private Integer pendingQueue;
+    /** Effective active-run new-message mode (APPEND / INTERRUPT) resolved from the config layers. */
+    private String activeInputMode;
+    /** Which layer supplied the effective mode: DEFAULT / USER / INSTANCE / SESSION. */
+    private String activeInputModeSource;
     private Boolean canSend;
     /** Suspend type: WAIT / LLM_RETRY (present when runStatus=WAITING). */
     private String waitKind;

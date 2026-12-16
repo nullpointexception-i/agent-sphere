@@ -2,6 +2,7 @@ package com.buukle.agent.runtime.kernel.loader;
 
 import com.buukle.agent.instance.dtvo.enums.ToolCallRecordStatus;
 import com.buukle.agent.instance.dtvo.vo.AgentCompactRecordVO;
+import com.buukle.agent.instance.dtvo.vo.SessionInputMessageVO;
 import com.buukle.agent.instance.dtvo.vo.AgentLlmInteractionRecordVO;
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
@@ -14,7 +15,11 @@ import com.buukle.agent.instance.spi.AgentLlmInteractionRecordSpi;
 import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
 import com.buukle.agent.instance.spi.ProjectContextSpi;
 import com.buukle.agent.instance.spi.RunSpi;
+import com.buukle.agent.instance.spi.AgentInputMessageSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.runtime.kernel.port.vo.PreparedAttachment;
+import com.buukle.agent.runtime.kernel.runner.prompt.UserMessageBuilder;
+import com.buukle.agent.runtime.kernel.runner.support.SessionInputManager;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessagePartDTO;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
@@ -60,6 +65,9 @@ public class HistoryLoader {
     private ObjectProvider<SessionSpi> sessionSpiProvider;
     @Autowired
     private ObjectProvider<ProjectContextSpi> projectContextSpi;
+    /** Optional: durable active-run input messages injected inside a run (APPEND guidance). */
+    @Autowired
+    private ObjectProvider<AgentInputMessageSpi> inputMessageSpiProvider;
 
     /** A fork may chain only a couple of levels; the canonical session has no parent. */
     private static final int MAX_FORK_DEPTH = 3;
@@ -368,7 +376,10 @@ public class HistoryLoader {
             log.warn("Load interactions failed for run {}; falling back to tool records", run.getId(), e);
             interactions = List.of();
         }
+        List<SessionInputMessageVO> consumedInputs = loadConsumedInputs(run.getId());
+        Set<String> appendedInputs = new HashSet<>();
         if (interactions == null || interactions.isEmpty()) {
+            appendConsumedInputs(messages, consumedInputs, null, appendedInputs);
             appendToolCalls(messages, allCalls, overBudget);
             replayScreenshotObservations(messages, allCalls, screenshotCallIds, screenshotBudget);
             addFinalAssistantReply(messages, run);
@@ -386,6 +397,8 @@ public class HistoryLoader {
                         == interactions.size();
         for (int i = 0; i < interactions.size(); i++) {
             AgentLlmInteractionRecordVO cur = interactions.get(i);
+            appendConsumedInputs(messages, consumedInputs,
+                    cur.getTurnNo() == null ? null : cur.getTurnNo().longValue(), appendedInputs);
             AgentLlmInteractionRecordVO next = i + 1 < interactions.size() ? interactions.get(i + 1) : null;
             List<AgentToolCallRecordVO> turnCalls;
             if (turnKeyed) {
@@ -441,7 +454,54 @@ public class HistoryLoader {
                 }
             }
         }
+        appendConsumedInputs(messages, consumedInputs, null, appendedInputs);
         addFinalAssistantReply(messages, run);
+    }
+
+    private List<SessionInputMessageVO> loadConsumedInputs(Long runId) {
+        if (runId == null || inputMessageSpiProvider == null) {
+            return List.of();
+        }
+        try {
+            AgentInputMessageSpi spi = inputMessageSpiProvider.getIfAvailable();
+            if (spi == null) {
+                return List.of();
+            }
+            return spi.listConsumedByRunId(runId).stream()
+                    .filter(vo -> vo.getAnchorRunId() != null && vo.getAnchorRunId().equals(vo.getConsumedRunId()))
+                    .toList();
+        } catch (Exception e) {
+            log.warn("Load consumed input messages failed for run {}: {}", runId, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private void appendConsumedInputs(List<ChatMessageDTO> messages,
+                                      List<SessionInputMessageVO> consumedInputs,
+                                      Long boundary,
+                                      Set<String> appended) {
+        if (consumedInputs == null || consumedInputs.isEmpty()) {
+            return;
+        }
+        for (SessionInputMessageVO vo : consumedInputs) {
+            if (vo == null || vo.getMessageId() == null || appended.contains(vo.getMessageId())) {
+                continue;
+            }
+            if (boundary != null && !boundary.equals(vo.getConsumedBoundary())) {
+                continue;
+            }
+            appended.add(vo.getMessageId());
+            List<PreparedAttachment> attachments = new ArrayList<>();
+            if (vo.getAttachments() != null) {
+                for (com.buukle.agent.instance.dtvo.vo.RunAttachment a : vo.getAttachments()) {
+                    attachments.add(new PreparedAttachment(a.fileKey(), a.contentType()));
+                }
+            }
+            SessionInputManager.InputMessage input = new SessionInputManager.InputMessage(
+                    vo.getMessageId(), vo.getText(), vo.getModelRouteId(), 0L, false,
+                    attachments, vo.getReasoningEffort());
+            messages.add(UserMessageBuilder.build(input, attachmentResolver, 4));
+        }
     }
 
     /**

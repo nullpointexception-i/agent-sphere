@@ -47,7 +47,15 @@ public enum TimelineContentKey {
     ERROR_CODE("errorCode"),
     ERROR_MESSAGE("errorMessage"),
     CAN_STOP("canStop"),
-    FINISHED_AT("finishedAt");
+    FINISHED_AT("finishedAt"),
+    /** Active-run input message id (USER row whose body comes from agent_input_message). */
+    MESSAGE_ID("messageId"),
+    /** Active-run input mode snapshot (APPEND / INTERRUPT). */
+    INPUT_MODE("mode"),
+    /** Active-run input lifecycle status (PENDING / DISPATCHING / ...). */
+    INPUT_STATUS("inputStatus"),
+    /** Cancellation/withdrawal reason (WITHDRAWN / SUPERSEDED / USER_STOP ...). */
+    CANCEL_REASON("cancelReason");
 
     private final String code;
 

@@ -758,14 +758,9 @@ export function SessionChat(props: SessionChatProps = {}) {
     }
   };
 
-  const refreshQueue = async (sid: number) => {
-    if (!sid || isReadOnlySessionId(sid)) return;
-    try {
-      const rows = await agentApi.sessions.pendingQueue(sid);
-      setQueuedMessages(Array.isArray(rows) ? rows : []);
-    } catch {
-      // ignore
-    }
+  const refreshQueue = async (_sid: number) => {
+    // Active-run input is rendered as Timeline rows (PENDING state); the legacy queue bar stays empty.
+    setQueuedMessages([]);
   };
 
   const withdrawQueued = async (queueId: string) => {
@@ -790,7 +785,8 @@ export function SessionChat(props: SessionChatProps = {}) {
           }),
         );
       }
-      await refreshQueue(currentSession.id);
+      await refreshTailCoalesced(currentSession.id);
+      refreshStateCoalesced(currentSession.id);
     } catch (e: any) {
       message.error(
         e?.message ||
@@ -854,6 +850,31 @@ export function SessionChat(props: SessionChatProps = {}) {
       );
     } catch {
       // keep local toggle; next session reload restores server value
+    }
+  };
+
+  const handleActiveInputModeChange = async (mode?: 'APPEND' | 'INTERRUPT') => {
+    if (!currentSession?.id) return;
+    try {
+      const updated = await agentApi.sessions.updateActiveInputMode(
+        currentSession.id,
+        mode ?? null,
+      );
+      setCurrentSession((prev: any) =>
+        prev?.id === currentSession.id
+          ? { ...prev, activeInputMode: updated?.activeInputMode ?? null }
+          : prev,
+      );
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === currentSession.id
+            ? { ...s, activeInputMode: updated?.activeInputMode ?? null }
+            : s,
+        ),
+      );
+      refreshStateCoalesced(currentSession.id);
+    } catch (e: any) {
+      message.error(e?.message || 'Failed to update active-run mode');
     }
   };
 
@@ -1336,6 +1357,12 @@ export function SessionChat(props: SessionChatProps = {}) {
             // Session guard: ignore events from other sessions, preventing a still-streaming old session from polluting the current messages/timeline (cross-talk/duplicates)
             if (currentSessionIdRef.current !== sid) return;
 
+            if (evtType === 'input_message_updated') {
+              refreshTailCoalesced(sid);
+              refreshStateCoalesced(sid);
+              return;
+            }
+
             if (evtType === 'background_job_updated') {
               const jobId = String(d?.jobId || '');
               const jobStatus = String(d?.jobStatus || 'RUNNING').toUpperCase();
@@ -1515,12 +1542,11 @@ export function SessionChat(props: SessionChatProps = {}) {
             } else if (
               tlSubType === 'run_running' ||
               tlSubType === 'run_pending' ||
-              // wait suspended: the run has not ended and will resume on its own when due, so the input
-              // box should stay locked.
-              // If a reconnect happens to land inside the waiting window, this re-establishes sending.
+              // Active/waiting run no longer locks input: a new message is appended or interrupts
+              // according to the configured mode. Clarification/approval states still lock via state.
               tlSubType === 'run_waiting'
             ) {
-              setSending(true);
+              setSending(false);
               refreshStateCoalesced(sid);
             }
 
@@ -2219,12 +2245,15 @@ export function SessionChat(props: SessionChatProps = {}) {
         reasoningEffort,
         deviceConnectionId,
       );
-      if (res?.status === STATUS.RUN.QUEUED) {
-        setQueuedMessages((prev) => [
-          ...prev,
-          { queueId: res.queueId, text: msg, createdAt: Date.now() },
-        ]);
+      if (
+        res?.status === STATUS.RUN.QUEUED ||
+        res?.status === STATUS.RUN.INTERRUPTING
+      ) {
         setSending(false);
+        if (currentSession?.id) {
+          refreshTailCoalesced(currentSession.id);
+          refreshStateCoalesced(currentSession.id);
+        }
         return;
       }
       if (res?.runId) {
@@ -2496,6 +2525,9 @@ export function SessionChat(props: SessionChatProps = {}) {
               preparingTool={preparingTool}
               runMode={runMode}
               onRunModeChange={handleRunModeChange}
+              activeInputMode={currentSession?.activeInputMode || undefined}
+              effectiveActiveInputMode={runtimeState?.activeInputMode}
+              onActiveInputModeChange={handleActiveInputModeChange}
               queuedMessages={queuedMessages}
               onWithdrawQueued={withdrawQueued}
               toolApprovalBatch={toolApprovalBatch}

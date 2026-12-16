@@ -1,8 +1,8 @@
 import { UploadOutlined, UserOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useIntl, useModel } from '@umijs/max';
-import { App, Button, Card, Form, Input, Upload } from 'antd';
-import { useState } from 'react';
+import { App, Button, Card, Form, Input, Select, Upload } from 'antd';
+import { useEffect, useState } from 'react';
 import { Can } from '@/components/Can';
 import { PERM } from '@/constants/permissions';
 import { agentApi } from '@/services/agentSphere/api';
@@ -15,7 +15,17 @@ export default function Profile() {
   const currentUser = initialState?.currentUser;
   const [avatar, setAvatar] = useState(currentUser?.avatar || '');
   const [saving, setSaving] = useState(false);
+  const [activeInputMode, setActiveInputMode] = useState<string | undefined>(
+    undefined,
+  );
   const [form] = Form.useForm();
+
+  useEffect(() => {
+    agentApi.auth
+      .getPreferences()
+      .then((pref) => setActiveInputMode(pref?.activeInputMode || undefined))
+      .catch(() => {});
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);
@@ -26,6 +36,7 @@ export default function Profile() {
         englishName: values.englishName,
         avatar: avatar || undefined,
       });
+      await agentApi.auth.updatePreferences(activeInputMode || null);
       setInitialState((s: any) => ({
         ...s,
         currentUser: {
@@ -167,6 +178,38 @@ export default function Profile() {
               ]}
             >
               <Input maxLength={64} />
+            </Form.Item>
+            <Form.Item
+              label={intl.formatMessage({
+                id: 'pages.settings.activeInputMode',
+                defaultMessage: 'New messages during an active run',
+              })}
+            >
+              <Select
+                allowClear
+                value={activeInputMode}
+                onChange={(v: string | undefined) => setActiveInputMode(v)}
+                placeholder={intl.formatMessage({
+                  id: 'pages.settings.activeInputMode.inherit',
+                  defaultMessage: 'Follow default (append guidance)',
+                })}
+                options={[
+                  {
+                    value: 'APPEND',
+                    label: intl.formatMessage({
+                      id: 'pages.settings.activeInputMode.append',
+                      defaultMessage: 'Append guidance',
+                    }),
+                  },
+                  {
+                    value: 'INTERRUPT',
+                    label: intl.formatMessage({
+                      id: 'pages.settings.activeInputMode.interrupt',
+                      defaultMessage: 'Interrupt current run',
+                    }),
+                  },
+                ]}
+              />
             </Form.Item>
             <Form.Item>
               <Can code={PERM.userProfileUpdate}>

@@ -1,6 +1,11 @@
 package com.buukle.agent.runtime.kernel.runner.support;
 
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
+import com.buukle.agent.instance.dtvo.dto.AdmitInputMessageDTO;
+import com.buukle.agent.instance.dtvo.enums.InputMessageWithdrawResult;
+import com.buukle.agent.instance.dtvo.vo.RunAttachment;
+import com.buukle.agent.instance.dtvo.vo.SessionInputMessageVO;
+import com.buukle.agent.instance.spi.AgentInputMessageSpi;
 import com.buukle.agent.runtime.kernel.port.vo.PreparedAttachment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,14 +16,19 @@ import org.redisson.api.RMapCache;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Session input (steer slot / queued input) distributed storage.
- * Queue/slot live in Redis, so remaining input survives a replica restart or run takeover and the run can continue.
+ * Session input facade.
+ *
+ * <p>User input admitted while a run is active is stored in {@code agent_input_message} (database is the
+ * single source of truth) and only referenced by id in memory. The transient steer slot remains for
+ * synthetic resume input (wait/clarification/approval) and legacy queue entries are still readable for
+ * rolling-upgrade compatibility.
  */
 @Slf4j
 @Component
@@ -30,6 +40,7 @@ public class SessionInputManager {
     public enum WithdrawResult { WITHDRAWN, ALREADY_CONSUMED, NOT_FOUND }
 
     private final RedissonClient redissonClient;
+    private final AgentInputMessageSpi inputMessageSpi;
 
     public void steer(Long sessionId, String text, Long modelRouteId, boolean isClarificationResume,
                       List<PreparedAttachment> attachments, String reasoningEffort) {
@@ -41,16 +52,61 @@ public class SessionInputManager {
         log.debug("Steer input set for session {}", sessionId);
     }
 
-    /** @return queueId, used by the caller to expose withdraw. */
+    /** Legacy/internal queue entry: persist through the durable inbox with source BACKGROUND (not rendered as a user bubble). */
     public String queue(Long sessionId, String text, Long modelRouteId, boolean isClarificationResume,
                         List<PreparedAttachment> attachments, String reasoningEffort) {
-        InputMessage msg = new InputMessage(UUID.randomUUID().toString(), text, modelRouteId,
-                System.currentTimeMillis(), isClarificationResume,
-                attachments != null ? attachments : Collections.emptyList(),
-                reasoningEffort);
-        queueList(sessionId).add(msg);
-        log.debug("Queued input for session {} queueId={}", sessionId, msg.queueId());
-        return msg.queueId();
+        AdmitInputMessageDTO dto = new AdmitInputMessageDTO();
+        dto.setSessionId(sessionId);
+        dto.setAnchorRunId(null);
+        dto.setSource(com.buukle.agent.instance.dtvo.enums.InputMessageSource.BACKGROUND.name());
+        dto.setMode(com.buukle.agent.common.constant.ActiveInputMode.APPEND.name());
+        dto.setText(text != null ? text : "");
+        dto.setAttachments(toRunAttachments(attachments));
+        dto.setModelRouteId(modelRouteId);
+        dto.setReasoningEffort(reasoningEffort);
+        SessionInputMessageVO vo = inputMessageSpi.admit(dto);
+        log.debug("Persisted queued input for session {} messageId={}", sessionId, vo.getMessageId());
+        return vo.getMessageId();
+    }
+
+    public SessionInputMessageVO admitUserInput(AdmitInputMessageDTO dto) {
+        return inputMessageSpi.admit(dto);
+    }
+
+    public List<SessionInputMessageVO> listPersistedPending(Long sessionId) {
+        return inputMessageSpi.listPending(sessionId);
+    }
+
+    public InputMessageWithdrawResult withdrawPersisted(Long sessionId, String messageId) {
+        return inputMessageSpi.withdraw(sessionId, messageId);
+    }
+
+    public int cancelPending(Long sessionId, String reason, String excludeMessageId) {
+        return inputMessageSpi.cancelPending(sessionId, reason, excludeMessageId);
+    }
+
+    public SessionInputMessageVO claimNextPending(Long sessionId) {
+        return inputMessageSpi.claimNextPending(sessionId);
+    }
+
+    public void markConsumed(String messageId, Long runId, Long boundary) {
+        inputMessageSpi.markConsumed(messageId, runId, boundary);
+    }
+
+    public void markFailed(String messageId, String error) {
+        inputMessageSpi.markFailed(messageId, error);
+    }
+
+    public boolean hasAnyPending(Long sessionId) {
+        return inputMessageSpi.hasPending(sessionId);
+    }
+
+    public List<Long> listSessionsWithPending(int limit) {
+        return inputMessageSpi.listSessionsWithPending(limit);
+    }
+
+    public void recoverExpired(LocalDateTime before, int maxAttempts, int limit) {
+        inputMessageSpi.recoverExpired(before, maxAttempts, limit);
     }
 
     public InputMessage promoteInput(Long sessionId) {
@@ -58,6 +114,12 @@ public class SessionInputManager {
         lock.lock();
         try {
             InputMessage msg = steerBucket(sessionId).getAndDelete();
+            if (msg == null) {
+                SessionInputMessageVO persisted = inputMessageSpi.claimNextAppendPending(sessionId);
+                if (persisted != null) {
+                    return fromPersisted(persisted);
+                }
+            }
             if (msg == null) {
                 RList<InputMessage> queue = queueList(sessionId);
                 if (!queue.isEmpty()) {
@@ -77,12 +139,15 @@ public class SessionInputManager {
     /**
      * Puts an already promoted message back at the head of the queue.
      *
-     * <p>Used when the loop cannot continue the message (for example a missing {@code KernelContext}):
-     * re-adding it keeps the input available for the next real wake instead of dropping it or creating
-     * a run that cannot call any tool.
+     * <p>Persisted rows go back to PENDING (same enqueued_seq, so ordering is preserved); transient
+     * messages are put back in the in-memory legacy list.
      */
     public void requeue(Long sessionId, InputMessage msg) {
         if (msg == null) {
+            return;
+        }
+        boolean persisted = msg.queueId() != null && inputMessageSpi.requeue(msg.queueId());
+        if (persisted) {
             return;
         }
         RLock lock = queueLock(sessionId);
@@ -92,7 +157,7 @@ public class SessionInputManager {
                 consumedMap(sessionId).remove(msg.queueId());
             }
             queueList(sessionId).add(0, msg);
-            log.warn("Requeued input for session {} queueId={}", sessionId, msg.queueId());
+            log.warn("Requeued transient input for session {} queueId={}", sessionId, msg.queueId());
         } finally {
             lock.unlock();
         }
@@ -100,6 +165,10 @@ public class SessionInputManager {
 
     public WithdrawResult withdraw(Long sessionId, String queueId) {
         if (queueId == null || queueId.isBlank()) return WithdrawResult.NOT_FOUND;
+        InputMessageWithdrawResult persisted = inputMessageSpi.withdraw(sessionId, queueId);
+        if (persisted != InputMessageWithdrawResult.NOT_FOUND) {
+            return WithdrawResult.valueOf(persisted.name());
+        }
         RLock lock = queueLock(sessionId);
         lock.lock();
         try {
@@ -121,16 +190,27 @@ public class SessionInputManager {
     }
 
     public List<InputMessage> listPending(Long sessionId) {
-        return List.copyOf(queueList(sessionId).readAll());
+        List<InputMessage> out = new java.util.ArrayList<>();
+        for (SessionInputMessageVO vo : inputMessageSpi.listPending(sessionId)) {
+            out.add(fromPersisted(vo));
+        }
+        for (InputMessage legacy : queueList(sessionId).readAll()) {
+            out.add(legacy);
+        }
+        return List.copyOf(out);
     }
 
     public boolean hasPending(Long sessionId) {
         if (steerBucket(sessionId).get() != null) {
             return true;
         }
+        if (inputMessageSpi.hasPendingAppend(sessionId)) {
+            return true;
+        }
         return !queueList(sessionId).isEmpty();
     }
 
+    /** Clears only transient input; durable inbox messages are never dropped by run cleanup. */
     public void clear(Long sessionId) {
         steerBucket(sessionId).delete();
         queueList(sessionId).delete();
@@ -150,6 +230,27 @@ public class SessionInputManager {
 
     private RMapCache<String, String> consumedMap(Long sessionId) {
         return redissonClient.getMapCache(DistributedRuntimeConstants.sessionQueueConsumedKey(sessionId));
+    }
+
+    private static InputMessage fromPersisted(SessionInputMessageVO vo) {
+        List<PreparedAttachment> attachments = new java.util.ArrayList<>();
+        if (vo.getAttachments() != null) {
+            for (RunAttachment a : vo.getAttachments()) {
+                attachments.add(new PreparedAttachment(a.fileKey(), a.contentType()));
+            }
+        }
+        long timestamp = System.currentTimeMillis();
+        return new InputMessage(vo.getMessageId(), vo.getText(), vo.getModelRouteId(), timestamp,
+                false, attachments, vo.getReasoningEffort());
+    }
+
+    private static List<RunAttachment> toRunAttachments(List<PreparedAttachment> attachments) {
+        if (attachments == null || attachments.isEmpty()) {
+            return List.of();
+        }
+        return attachments.stream()
+                .map(a -> new RunAttachment(a.fileKey(), a.contentType()))
+                .toList();
     }
 
     public record InputMessage(String queueId, String text, Long modelRouteId, long timestamp,

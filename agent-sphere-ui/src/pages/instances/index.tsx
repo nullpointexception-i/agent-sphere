@@ -318,7 +318,11 @@ export default function InstanceList() {
     setSubmitting(true);
     try {
       const values = await form.validateFields();
-      const payload = { ...values, image: imagePreview || undefined };
+      const payload = {
+        ...values,
+        activeInputMode: values.activeInputMode || '',
+        image: imagePreview || undefined,
+      };
       if (editing) {
         await agentApi.instances.update(editing.id, payload);
         message.success('Updated');
@@ -1220,6 +1224,40 @@ export default function InstanceList() {
                   label: intl.formatMessage({
                     id: 'pages.instances.completionProtocol.implicit',
                     defaultMessage: 'Force implicit text completion',
+                  }),
+                },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item
+            name="activeInputMode"
+            label={labelWithRule(
+              intl.formatMessage({
+                id: 'pages.instances.activeInputMode',
+                defaultMessage: 'Active-run new messages',
+              }),
+              intl.formatMessage({
+                id: 'pages.instances.activeInputMode.extra',
+                defaultMessage:
+                  'Leave empty to inherit the user preference; APPEND appends guidance, INTERRUPT cancels the current run and starts a new one',
+              }),
+            )}
+          >
+            <Select
+              allowClear
+              options={[
+                {
+                  value: 'APPEND',
+                  label: intl.formatMessage({
+                    id: 'pages.instances.activeInputMode.append',
+                    defaultMessage: 'Append guidance',
+                  }),
+                },
+                {
+                  value: 'INTERRUPT',
+                  label: intl.formatMessage({
+                    id: 'pages.instances.activeInputMode.interrupt',
+                    defaultMessage: 'Interrupt current run',
                   }),
                 },
               ]}

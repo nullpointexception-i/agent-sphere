@@ -25,6 +25,8 @@ public class AgentTimelineVO implements Serializable {
     private Long refCompactId;
     /** Background job id (BACKGROUND_JOB row). */
     private String refJobId;
+    /** Active-run input message id (USER row resolved from agent_input_message). */
+    private Long refInputMessageId;
     /** Kind-specific body (user/assistant/tool/clarification/subagent/compaction/run_status/background_job), resolved from ref on load. */
     private Map<String, Object> content;
 }

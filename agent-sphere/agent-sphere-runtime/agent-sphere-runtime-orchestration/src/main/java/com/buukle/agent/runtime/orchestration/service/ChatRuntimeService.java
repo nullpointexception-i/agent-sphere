@@ -3,7 +3,9 @@ package com.buukle.agent.runtime.orchestration.service;
 
 import com.buukle.agent.instance.dtvo.enums.RunType;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.buukle.agent.common.constant.ActiveInputMode;
 import com.buukle.agent.common.constant.RunMode;
+import com.buukle.agent.common.event.SessionRunLoopExitedEvent;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -15,6 +17,7 @@ import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.security.SessionAccessPolicy;
 import com.buukle.agent.instance.domain.AgentPendingClarification;
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
+import com.buukle.agent.instance.dtvo.dto.AdmitInputMessageDTO;
 import com.buukle.agent.instance.dtvo.dto.CreateRunDTO;
 import com.buukle.agent.instance.dtvo.dto.ResolveClarificationsDTO;
 import com.buukle.agent.instance.dtvo.dto.SendMessageDTO;
@@ -25,12 +28,15 @@ import com.buukle.agent.instance.dtvo.enums.TimelineState;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.ClarificationAnswerPayloadVO;
 import com.buukle.agent.instance.dtvo.vo.ClarificationVO;
+import com.buukle.agent.instance.dtvo.vo.ActiveInputModeVO;
 import com.buukle.agent.instance.dtvo.vo.RunAttachment;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
+import com.buukle.agent.instance.dtvo.vo.SessionInputMessageVO;
 import com.buukle.agent.instance.dtvo.vo.SessionRuntimeStateVO;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.repository.AgentPendingClarificationMapper;
+import com.buukle.agent.instance.spi.ActiveInputModeSpi;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSpi;
@@ -47,6 +53,7 @@ import com.buukle.agent.instance.dtvo.enums.RunStatus;
 import com.buukle.agent.runtime.kernel.port.vo.ToolCallStatus;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
+import com.buukle.agent.runtime.kernel.port.vo.PreparedAttachment;
 import com.buukle.agent.runtime.kernel.runner.support.SessionInputManager;
 import com.buukle.agent.runtime.kernel.runner.SessionRunner;
 import com.buukle.agent.runtime.kernel.service.ToolApprovalService;
@@ -62,12 +69,15 @@ import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -93,6 +103,7 @@ public class ChatRuntimeService {
     /** Captures the caller token on the request thread so background MCP calls can forward it. */
     private final SessionUserTokenStore sessionUserTokenStore;
     private final BackgroundJobSpi backgroundJobSpi;
+    private final ActiveInputModeSpi activeInputModeSpi;
 
     public ChatMessageResponseVO chat(Long sessionId, SendMessageDTO dto) {
         log.info("Chat request: sessionId={}, message={}", sessionId, dto.getMessage());
@@ -104,17 +115,89 @@ public class ChatRuntimeService {
         }
 
         RunVO active = runSpi.findActiveRun(sessionId);
+        ActiveInputModeVO resolvedMode = activeInputModeSpi.resolve(sessionId, null, AuthContext.getUserId());
+        ActiveInputMode mode = ActiveInputMode.resolve(resolvedMode.getEffectiveMode());
         if (active != null) {
-            String queueId = inputManager.queue(sessionId, dto.getMessage(),
-                    dto.getModelRouteId(), false,
-                    chatAttachmentService.resolve(dto.getAttachmentKeys()),
-                    dto.getReasoningEffort());
+            List<RunAttachment> attachments = toRunAttachments(chatAttachmentService.resolve(dto.getAttachmentKeys()));
+            String messageId = UUID.randomUUID().toString();
+            String runMode = dto.getRunMode() != null && !dto.getRunMode().isBlank()
+                    ? RunMode.from(dto.getRunMode()).name() : null;
+            AdmitInputMessageDTO admit = new AdmitInputMessageDTO();
+            admit.setSessionId(sessionId);
+            admit.setMessageId(messageId);
+            admit.setAnchorRunId(active.getId());
+            admit.setSource(com.buukle.agent.instance.dtvo.enums.InputMessageSource.USER.name());
+            admit.setMode(mode.name());
+            admit.setText(dto.getMessage() != null ? dto.getMessage() : "");
+            admit.setAttachments(attachments);
+            admit.setModelRouteId(dto.getModelRouteId());
+            admit.setReasoningEffort(dto.getReasoningEffort());
+            admit.setRunMode(runMode);
+            admit.setDeviceConnectionId(dto.getDeviceConnectionId());
+            admit.setNoClarification(dto.getNoClarification());
+            SessionInputMessageVO admitted = inputManager.admitUserInput(admit);
+            sessionSpi.touchSession(sessionId);
+
+            if (mode == ActiveInputMode.INTERRUPT) {
+                inputManager.cancelPending(sessionId, "SUPERSEDED", messageId);
+                boolean parked = RunStatus.AWAITING_USER.name().equals(active.getStatus())
+                        || RunStatus.WAITING.name().equals(active.getStatus());
+                stopRunInternal(sessionId, active.getId());
+                if (parked) {
+                    // Parked runs have no coordinator loop to emit SessionRunLoopExitedEvent.
+                    eventPublisher.publishEvent(new SessionRunLoopExitedEvent(sessionId));
+                }
+                ChatMessageResponseVO interrupting = new ChatMessageResponseVO();
+                interrupting.setRunId(active.getId());
+                interrupting.setStatus(ChatConstant.RESPONSE_STATUS_INTERRUPTING);
+                interrupting.setQueueId(admitted.getMessageId());
+                interrupting.setMessageId(admitted.getMessageId());
+                interrupting.setMode(mode.name());
+                interrupting.setTimelineSeq(admitted.getTimelineSeq());
+                return interrupting;
+            }
+
             ChatMessageResponseVO queued = new ChatMessageResponseVO();
             queued.setRunId(active.getId());
             queued.setStatus(ChatConstant.RESPONSE_STATUS_QUEUED);
-            queued.setQueueId(queueId);
-            sessionSpi.touchSession(sessionId);
+            queued.setQueueId(admitted.getMessageId());
+            queued.setMessageId(admitted.getMessageId());
+            queued.setMode(mode.name());
+            queued.setTimelineSeq(admitted.getTimelineSeq());
             return queued;
+        }
+
+        // No active run but earlier deferred messages are still waiting for the dispatcher:
+        // preserve ordering instead of jumping ahead with the new message.
+        if (inputManager.hasAnyPending(sessionId)) {
+            if (mode == ActiveInputMode.INTERRUPT) {
+                inputManager.cancelPending(sessionId, "SUPERSEDED", null);
+            } else {
+                String messageId = UUID.randomUUID().toString();
+                AdmitInputMessageDTO admit = new AdmitInputMessageDTO();
+                admit.setSessionId(sessionId);
+                admit.setMessageId(messageId);
+                admit.setSource(com.buukle.agent.instance.dtvo.enums.InputMessageSource.USER.name());
+                admit.setMode(mode.name());
+                admit.setText(dto.getMessage() != null ? dto.getMessage() : "");
+                admit.setAttachments(toRunAttachments(chatAttachmentService.resolve(dto.getAttachmentKeys())));
+                admit.setModelRouteId(dto.getModelRouteId());
+                admit.setReasoningEffort(dto.getReasoningEffort());
+                admit.setRunMode(dto.getRunMode() != null && !dto.getRunMode().isBlank()
+                        ? RunMode.from(dto.getRunMode()).name() : null);
+                admit.setDeviceConnectionId(dto.getDeviceConnectionId());
+                admit.setNoClarification(dto.getNoClarification());
+                SessionInputMessageVO admitted = inputManager.admitUserInput(admit);
+                sessionSpi.touchSession(sessionId);
+                eventPublisher.publishEvent(new SessionRunLoopExitedEvent(sessionId));
+                ChatMessageResponseVO queued = new ChatMessageResponseVO();
+                queued.setStatus(ChatConstant.RESPONSE_STATUS_QUEUED);
+                queued.setQueueId(admitted.getMessageId());
+                queued.setMessageId(admitted.getMessageId());
+                queued.setMode(mode.name());
+                queued.setTimelineSeq(admitted.getTimelineSeq());
+                return queued;
+            }
         }
 
         RunVO run = createRun(sessionId, dto);
@@ -675,9 +758,9 @@ public class ChatRuntimeService {
         return selected + "; " + text;
     }
 
-    public List<SessionInputManager.InputMessage> pendingQueue(Long sessionId) {
+    public List<SessionInputMessageVO> pendingQueue(Long sessionId) {
         assertReadable(sessionId);
-        return inputManager.listPending(sessionId);
+        return inputManager.listPersistedPending(sessionId);
     }
 
     public SessionInputManager.WithdrawResult withdrawQueue(Long sessionId, String queueId) {
@@ -715,6 +798,10 @@ public class ChatRuntimeService {
         vo.setLoopCount(active == null ? null : active.getLoopCount());
         vo.setLoopLimit(active == null ? null : active.getLoopLimit());
         vo.setRunMode(session == null ? null : session.getRunMode());
+        ActiveInputModeVO inputMode = activeInputModeSpi.resolve(sessionId,
+                session == null ? null : session.getAgentInstanceId(), AuthContext.getUserId());
+        vo.setActiveInputMode(inputMode.getEffectiveMode());
+        vo.setActiveInputModeSource(inputMode.getSource());
         vo.setPendingClarifications(pendingClarificationCount);
         vo.setPendingToolApprovals(pendingApprovalCount);
         vo.setPendingQueue(queueSize);
@@ -839,6 +926,7 @@ public class ChatRuntimeService {
      */
     public void stopSession(Long sessionId) {
         assertWritable(sessionId);
+        inputManager.cancelPending(sessionId, "USER_STOP", null);
         sessionRunner.cancelSession(sessionId);
         // Stopping a session also stops its callback-driven background tasks (best-effort remote cancel;
         // late callbacks are ignored by the job CAS).
@@ -873,6 +961,11 @@ public class ChatRuntimeService {
 
     public void stopRun(Long sessionId, Long runId) {
         assertWritable(sessionId);
+        stopRunInternal(sessionId, runId);
+        inputManager.cancelPending(sessionId, "USER_STOP", null);
+    }
+
+    private void stopRunInternal(Long sessionId, Long runId) {
         RunVO run = runSpi.getRun(runId);
         if (run == null) return;
 
@@ -951,6 +1044,97 @@ public class ChatRuntimeService {
                             .sessionId(sessionId)
                             .runId(pending.getRunId())
                             .clarificationId(pending.getClarificationId()).build()));
+        }
+    }
+
+    private static List<RunAttachment> toRunAttachments(List<PreparedAttachment> attachments) {
+        if (attachments == null || attachments.isEmpty()) {
+            return List.of();
+        }
+        return attachments.stream().map(a -> new RunAttachment(a.fileKey(), a.contentType())).toList();
+    }
+
+    private static List<PreparedAttachment> toPreparedAttachments(List<RunAttachment> attachments) {
+        if (attachments == null || attachments.isEmpty()) {
+            return List.of();
+        }
+        return attachments.stream().map(a -> new PreparedAttachment(a.fileKey(), a.contentType())).toList();
+    }
+
+    @Async("runtimeAsyncExecutor")
+    @EventListener
+    public void onRunLoopExited(SessionRunLoopExitedEvent event) {
+        if (event != null && event.getSessionId() != null) {
+            dispatchPendingInput(event.getSessionId());
+        }
+    }
+
+    /**
+     * Dispatches the oldest persisted PENDING input as a fresh run when the session has no active run.
+     * Called after an interrupted run's loop exits, and by the scheduled reconciler as a fallback.
+     */
+    public void dispatchPendingInput(Long sessionId) {
+        if (sessionId == null) {
+            return;
+        }
+        SessionInputMessageVO claimed = null;
+        TenantUtil.stop();
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        AuthContext.clear();
+        try {
+            SessionVO session = sessionSpi.getSessionShared(sessionId);
+            if (session == null) {
+                return;
+            }
+            String createdBy = session.getCreatedBy();
+            if (session.getTenantId() != null) {
+                TenantContext.set(session.getTenantId());
+                TenantScopeHolder.start(TenantScope.tenantOnly(session.getTenantId(), createdBy));
+            }
+            if (createdBy != null && !createdBy.isBlank()) {
+                AuthContext.setUsername(createdBy);
+            }
+            if (runSpi.findActiveRun(sessionId) != null) {
+                return;
+            }
+            claimed = inputManager.claimNextPending(sessionId);
+            if (claimed == null) {
+                return;
+            }
+            CreateRunDTO createRunDTO = new CreateRunDTO();
+            createRunDTO.setSessionId(sessionId);
+            createRunDTO.setUserMessage(TextSanitizer.sanitize(claimed.getText()));
+            createRunDTO.setType(RunType.AUTO);
+            String runMode = claimed.getRunMode() != null && !claimed.getRunMode().isBlank()
+                    ? claimed.getRunMode() : session.getRunMode();
+            createRunDTO.setRunMode(RunMode.from(runMode).name());
+            createRunDTO.setNoClarification(claimed.getNoClarification());
+            createRunDTO.setAttachments(claimed.getAttachments() != null ? claimed.getAttachments() : List.of());
+            createRunDTO.setReasoningEffort(claimed.getReasoningEffort());
+            RunVO run = runSpi.createRun(createRunDTO);
+            eventPublisher.publishEvent(new RuntimeEventVO(
+                    RunStatus.PENDING,
+                    RuntimeEventDataVO.builder()
+                            .sessionId(sessionId)
+                            .runId(run.getId())
+                            .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + run.getId())
+                            .build()));
+            orchestrator.asyncHandleUserMessage(run, sessionId, claimed.getText(), claimed.getModelRouteId(),
+                    false, toPreparedAttachments(claimed.getAttachments()));
+            inputManager.markConsumed(claimed.getMessageId(), run.getId(), 0L);
+            log.info("Dispatched persisted input: sessionId={} messageId={} runId={}",
+                    sessionId, claimed.getMessageId(), run.getId());
+        } catch (Exception e) {
+            log.warn("Dispatch persisted input failed: sessionId={} messageId={} error={}",
+                    sessionId, claimed != null ? claimed.getMessageId() : null, e.getMessage());
+            if (claimed != null) {
+                inputManager.markFailed(claimed.getMessageId(), e.getMessage());
+            }
+        } finally {
+            TenantScopeHolder.clear();
+            TenantContext.clear();
+            AuthContext.clear();
         }
     }
 

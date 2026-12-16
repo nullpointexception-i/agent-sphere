@@ -39,6 +39,8 @@ public class AgentInstance {
     private String ownerScope;
     /** Sampling/request parameter configuration (JSON, same shape as LlmSamplingConfigDTO; NULL = use the global fallback). */
     private String config;
+    /** Instance-level active-run input mode override: APPEND / INTERRUPT; null inherits from user preference/default. */
+    private String activeInputMode;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

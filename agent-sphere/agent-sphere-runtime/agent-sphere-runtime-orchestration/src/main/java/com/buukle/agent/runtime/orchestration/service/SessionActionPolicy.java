@@ -28,13 +28,12 @@ public final class SessionActionPolicy {
      * @param pendingClarifications number of unanswered clarifications
      * @param pendingToolApprovals  number of unhandled approvals
      */
+    /**
+     * Active-run new messages are handled by the durable inbox (APPEND/INTERRUPT), so an active run
+     * no longer blocks sending. Only unanswered clarifications and tool approvals lock the input.
+     */
     public static Decision decide(String runStatus, int pendingClarifications, int pendingToolApprovals) {
         List<String> reasons = new ArrayList<>(3);
-        if (RunStatus.PENDING.name().equals(runStatus)
-                || RunStatus.RUNNING.name().equals(runStatus)
-                || RunStatus.WAITING.name().equals(runStatus)) {
-            reasons.add(BLOCK_RUNNING);
-        }
         if (pendingClarifications > 0) {
             reasons.add(BLOCK_CLARIFICATION);
         }

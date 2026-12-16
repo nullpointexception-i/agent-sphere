@@ -21,7 +21,10 @@ import com.buukle.agent.instance.dtvo.dto.LoginDTO;
 import com.buukle.agent.instance.dtvo.dto.RegisterDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdatePasswordDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateProfileDTO;
+import com.buukle.agent.instance.dtvo.dto.UpdateUserPreferenceDTO;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
+import com.buukle.agent.instance.dtvo.vo.UserPreferenceVO;
+import com.buukle.agent.instance.service.ActiveInputModeService;
 import com.buukle.agent.instance.service.UserService;
 import com.buukle.agent.sso.spi.SsoIdentitySpi;
 import com.buukle.agent.sso.spi.SsoUserLabelVO;
@@ -40,6 +43,7 @@ import java.util.Map;
 public class AuthController extends BaseController {
     private final UserService userService;
     private final SsoIdentitySpi ssoIdentitySpi;
+    private final ActiveInputModeService activeInputModeService;
 
     private Long getCurrentUserId() {
         UserVO user = userService.getCurrentUser();
@@ -136,6 +140,19 @@ public class AuthController extends BaseController {
     public ResponseEntity<?> revokeSession(@PathVariable Long sessionId) {
         userService.revokeSession(sessionId);
         return ok();
+    }
+
+    @GetMapping("/preferences")
+    public ResponseEntity<?> preferences() {
+        return ok(activeInputModeService.getUserPreference(getCurrentUserId()));
+    }
+
+    @PutMapping("/preferences")
+    public ResponseEntity<?> updatePreferences(@RequestBody UpdateUserPreferenceDTO dto) {
+        Long userId = getCurrentUserId();
+        activeInputModeService.updateUserPreference(userId, dto.getActiveInputMode());
+        UserPreferenceVO vo = activeInputModeService.getUserPreference(userId);
+        return ok(vo);
     }
 
     @AuditLog(action = "UPDATE_PROFILE", resourceType = "User")

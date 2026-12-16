@@ -141,6 +141,7 @@ interface TimelineListProps {
     max?: number | null;
     remainingMs: number;
   } | null;
+  onWithdrawQueued?: (messageId: string) => void;
 }
 
 /** Assistant RUNNING state: a bouncing dot (not rendered, simply gone, in terminal states). */
@@ -3308,6 +3309,7 @@ function RowCardImpl({
   loadSubAgentSteps,
   subAgentLive,
   retryState,
+  onWithdrawQueued,
 }: any) {
   const { styles } = useStyles();
   const intl = useIntl();
@@ -3512,6 +3514,78 @@ function RowCardImpl({
             whiteSpace: 'pre-wrap',
           }}
         >
+          {row.content?.inputStatus &&
+          displayState(row) !== TIMELINE_STATE.COMPLETED ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: 6,
+                marginBottom: 4,
+                fontSize: 11,
+                color: '#8c8c8c',
+              }}
+            >
+              <Tag style={{ margin: 0 }}>
+                {row.content?.mode === 'INTERRUPT'
+                  ? intl.formatMessage({
+                      id: 'pages.chat.activeInputMode.interrupt',
+                      defaultMessage: 'Interrupt current run',
+                    })
+                  : intl.formatMessage({
+                      id: 'pages.chat.activeInputMode.append',
+                      defaultMessage: 'Append guidance',
+                    })}
+              </Tag>
+              <Tag
+                style={{ margin: 0 }}
+                color={
+                  displayState(row) === TIMELINE_STATE.FAILED
+                    ? 'red'
+                    : displayState(row) === TIMELINE_STATE.PENDING
+                      ? 'blue'
+                      : 'default'
+                }
+              >
+                {displayState(row) === TIMELINE_STATE.PENDING
+                  ? intl.formatMessage({
+                      id: 'pages.chat.pendingInput.pending',
+                      defaultMessage: 'Pending',
+                    })
+                  : displayState(row) === TIMELINE_STATE.FAILED
+                    ? intl.formatMessage({
+                        id: 'pages.chat.pendingInput.failed',
+                        defaultMessage: 'Failed',
+                      })
+                    : displayState(row) === 'IN_PROGRESS'
+                      ? intl.formatMessage({
+                          id: 'pages.chat.pendingInput.delivering',
+                          defaultMessage: 'Delivering',
+                        })
+                      : intl.formatMessage({
+                          id: 'pages.chat.pendingInput.cancelled',
+                          defaultMessage: 'Cancelled',
+                        })}
+              </Tag>
+              {displayState(row) === TIMELINE_STATE.PENDING &&
+              row.content?.messageId ? (
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto', fontSize: 11 }}
+                  onClick={() =>
+                    onWithdrawQueued?.(String(row.content?.messageId))
+                  }
+                >
+                  {intl.formatMessage({
+                    id: 'pages.chat.withdraw',
+                    defaultMessage: 'Withdraw',
+                  })}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {body}
         </div>
       ) : (
@@ -3566,6 +3640,7 @@ const RowCard = memo(RowCardImpl, (prev: any, next: any) => {
   if (prev.sessionId !== next.sessionId) return false;
   if (prev.onRespondClarify !== next.onRespondClarify) return false;
   if (prev.onCancelClarification !== next.onCancelClarification) return false;
+  if (prev.onWithdrawQueued !== next.onWithdrawQueued) return false;
   if (prev.onOpenToolApproval !== next.onOpenToolApproval) return false;
   if (prev.loadSubAgentSteps !== next.loadSubAgentSteps) return false;
   if (prev.retryState?.runId !== next.retryState?.runId) return false;
@@ -3592,6 +3667,7 @@ export default function TimelineList({
   subAgentLive,
   preparingTool,
   retryState,
+  onWithdrawQueued,
 }: TimelineListProps) {
   const intl = useIntl();
   // Merge parallel sub-agents in the same batch (shared parentToolCallId and ≥2 of them) into horizontal tabs;
@@ -3703,6 +3779,7 @@ export default function TimelineList({
             onRespondClarify={onRespondClarify}
             onCancelClarification={onCancelClarification}
             onOpenToolApproval={onOpenToolApproval}
+            onWithdrawQueued={onWithdrawQueued}
             loadSubAgentSteps={loadSubAgentSteps}
             subAgentLive={subAgentLive}
             retryState={retryState}

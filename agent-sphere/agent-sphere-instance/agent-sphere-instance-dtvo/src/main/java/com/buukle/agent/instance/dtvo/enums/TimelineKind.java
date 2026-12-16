@@ -29,7 +29,8 @@ public enum TimelineKind {
     /** Display states allowed for this kind (the single source of truth for the vocabulary constraint). */
     public Set<TimelineState> allowedStates() {
         return switch (this) {
-            case USER -> Set.of(TimelineState.COMPLETED);
+            case USER -> Set.of(TimelineState.PENDING, TimelineState.IN_PROGRESS,
+                    TimelineState.COMPLETED, TimelineState.FAILED, TimelineState.CANCELLED);
             case ASSISTANT -> Set.of(TimelineState.RUNNING, TimelineState.COMPLETED,
                     TimelineState.FAILED, TimelineState.CANCELLED);
             case TOOL -> Set.of(TimelineState.IN_PROGRESS, TimelineState.SUCCEEDED,

@@ -1,6 +1,7 @@
 package com.buukle.agent.runtime.kernel.port.vo;
 
 import com.buukle.agent.common.event.EventType;
+import com.buukle.agent.common.event.InputMessageEventType;
 import com.buukle.agent.common.event.UserInLoopRecordStatus;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
 import com.fasterxml.jackson.core.JsonParser;
@@ -33,7 +34,8 @@ public class EventTypeDeserializer extends JsonDeserializer<EventType> {
                 ChromeCommandEventType.class,
                 ClarificationStatus.class,
                 ToolApprovalEvent.class,
-                BackgroundJobEventType.class);
+                BackgroundJobEventType.class,
+                InputMessageEventType.class);
         for (Class<? extends Enum<?>> type : types) {
             for (Object constant : type.getEnumConstants()) {
                 EventType eventType = (EventType) constant;

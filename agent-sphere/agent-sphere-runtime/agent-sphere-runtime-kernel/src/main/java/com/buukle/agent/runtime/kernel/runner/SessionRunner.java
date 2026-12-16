@@ -859,6 +859,11 @@ public class SessionRunner {
         if (!hasToolCalls) {
             currentRunStart = prepareFirstTurnMessages(sessionId, currentRunId, ctx, input, messages,
                     currentRunStart);
+            if (input != null && input.queueId() != null) {
+                // Durable inbox items transition PENDING/DISPATCHING -> CONSUMED at the exact
+                // boundary where their user message enters the model context.
+                inputManager.markConsumed(input.queueId(), currentRunId, (long) loopCount);
+            }
         }
 
         List<RuntimeTool> tools = ctx.getTools() != null ? ctx.getTools() : List.of();

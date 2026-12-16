@@ -48,4 +48,6 @@ public class CreateInstanceDTO implements Serializable {
     /** Sampling/request parameter JSON configuration (same shape as LlmSamplingConfigDTO); NULL/empty = not configured, an empty string on update = clear. */
     @Size(max = 8000, message = "config must be <= 8000 chars")
     private String config;
+    /** Instance-level active-run input mode override: APPEND / INTERRUPT; blank clears to inherit. */
+    private String activeInputMode;
 }

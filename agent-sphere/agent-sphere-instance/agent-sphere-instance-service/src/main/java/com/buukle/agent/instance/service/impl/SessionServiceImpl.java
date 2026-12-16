@@ -2,6 +2,7 @@ package com.buukle.agent.instance.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.common.constant.SessionListScope;
+import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.event.SessionCreatedEvent;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.SessionSurface;
@@ -130,6 +131,30 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
         session.setRunMode(com.buukle.agent.common.constant.RunMode.from(runMode).name());
         updateById(session);
         return sessionConverter.toVO(session);
+    }
+
+    @Override
+    public SessionVO updateActiveInputMode(Long id, String activeInputMode) {
+        AgentSession session = getById(id);
+        if (session == null) throw new BizException(InstanceErrorCode.SESSION_NOT_FOUND);
+        String normalized;
+        try {
+            com.buukle.agent.common.constant.ActiveInputMode parsed =
+                    com.buukle.agent.common.constant.ActiveInputMode.parseNullable(activeInputMode);
+            normalized = parsed != null ? parsed.name() : null;
+        } catch (IllegalArgumentException e) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, e.getMessage());
+        }
+        if (normalized == null) {
+            lambdaUpdate()
+                    .eq(AgentSession::getId, id)
+                    .set(AgentSession::getActiveInputMode, null)
+                    .update();
+        } else {
+            session.setActiveInputMode(normalized);
+            updateById(session);
+        }
+        return sessionConverter.toVO(getById(id));
     }
 
     @Override

@@ -44,6 +44,9 @@ public interface SessionSpi {
 
     SessionVO updateRunMode(Long id, String runMode);
 
+    /** Updates the session-level active-run input mode override; null/blank clears it (inherit). */
+    SessionVO updateActiveInputMode(Long id, String activeInputMode);
+
     /** Rebinds the session's local-tool device; null clears it (auto-resolve at run time). */
     SessionVO updateDeviceConnection(Long id, Long deviceConnectionId);
 

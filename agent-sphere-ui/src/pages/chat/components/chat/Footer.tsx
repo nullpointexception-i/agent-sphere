@@ -30,6 +30,9 @@ interface FooterProps {
   consoleBlocked?: boolean;
   runMode?: 'WRITE' | 'READ_ONLY';
   onRunModeChange?: (mode: 'WRITE' | 'READ_ONLY') => void;
+  activeInputMode?: string;
+  effectiveActiveInputMode?: string;
+  onActiveInputModeChange?: (mode?: 'APPEND' | 'INTERRUPT') => void;
 }
 
 interface PendingAttachment {
@@ -55,6 +58,9 @@ export default function Footer({
   consoleBlocked,
   runMode = 'WRITE',
   onRunModeChange,
+  activeInputMode,
+  effectiveActiveInputMode,
+  onActiveInputModeChange,
 }: FooterProps) {
   const intl = useIntl();
   const inputLocked = Boolean(
@@ -360,7 +366,15 @@ export default function Footer({
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', justifyContent: 'center' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap',
+        }}
+      >
         <Segmented
           size="small"
           value={runMode}
@@ -380,6 +394,47 @@ export default function Footer({
                 defaultMessage: 'Read only',
               }),
               value: 'READ_ONLY',
+            },
+          ]}
+        />
+        <Select
+          size="small"
+          allowClear
+          style={{ width: 170 }}
+          value={activeInputMode}
+          disabled={!!consoleBlocked}
+          placeholder={intl.formatMessage(
+            {
+              id: 'pages.chat.activeInputMode.inherit',
+              defaultMessage: 'Active run: {mode}',
+            },
+            {
+              mode: intl.formatMessage({
+                id: `pages.chat.activeInputMode.${(effectiveActiveInputMode || 'APPEND').toLowerCase()}`,
+                defaultMessage:
+                  (effectiveActiveInputMode || 'APPEND') === 'INTERRUPT'
+                    ? 'Interrupt'
+                    : 'Append',
+              }),
+            },
+          )}
+          onChange={(v: string | undefined) =>
+            onActiveInputModeChange?.(v as 'APPEND' | 'INTERRUPT' | undefined)
+          }
+          options={[
+            {
+              value: 'APPEND',
+              label: intl.formatMessage({
+                id: 'pages.chat.activeInputMode.append',
+                defaultMessage: 'Append guidance',
+              }),
+            },
+            {
+              value: 'INTERRUPT',
+              label: intl.formatMessage({
+                id: 'pages.chat.activeInputMode.interrupt',
+                defaultMessage: 'Interrupt current run',
+              }),
             },
           ]}
         />

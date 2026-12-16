@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
+import com.buukle.agent.instance.domain.AgentInputMessage;
 import com.buukle.agent.instance.domain.AgentLlmInteractionRecord;
 import com.buukle.agent.instance.domain.AgentBackgroundJob;
 import com.buukle.agent.instance.domain.AgentPendingClarification;
@@ -26,6 +27,7 @@ import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
 import com.buukle.agent.instance.domain.AgentCompactRecord;
 import com.buukle.agent.instance.repository.AgentCompactRecordMapper;
 import com.buukle.agent.instance.repository.AgentBackgroundJobMapper;
+import com.buukle.agent.instance.repository.AgentInputMessageMapper;
 import com.buukle.agent.instance.repository.AgentLlmInteractionRecordMapper;
 import com.buukle.agent.instance.repository.AgentPendingClarificationMapper;
 import com.buukle.agent.instance.repository.AgentSubAgentRunMapper;
@@ -81,6 +83,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
 
     private final RedissonClient redissonClient;
     private final RunMapper runMapper;
+    private final AgentInputMessageMapper inputMessageMapper;
     private final AgentToolCallRecordMapper toolCallMapper;
     private final AgentPendingClarificationMapper clarificationMapper;
     private final AgentSubAgentRunMapper subAgentRunMapper;
@@ -125,6 +128,45 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
             log.warn("Timeline record failed (session={} seq={} kind={}): {}", sessionId, seq, kind, e.getMessage());
         }
         return seq;
+    }
+
+    @Override
+    public long recordInputMessage(Long sessionId, Long anchorRunId, String subtype, String state,
+                                   Long refInputMessageId) {
+        long seq = nextSeq(sessionId);
+        AgentTimeline row = new AgentTimeline();
+        row.setSessionId(sessionId);
+        row.setRunId(anchorRunId);
+        row.setSeq(seq);
+        row.setKind(TimelineKind.USER.getCode());
+        row.setSubtype(subtype);
+        row.setState(state != null && !state.isBlank() ? state : TimelineState.PENDING.getCode());
+        warnIfInvalidState(row.getKind(), row.getState());
+        row.setRefRunId(anchorRunId);
+        row.setRefInputMessageId(refInputMessageId);
+        row.setStatus(STATUS_ACTIVE);
+        save(row);
+        return seq;
+    }
+
+    @Override
+    public void updateInputMessage(Long sessionId, Long seq, String state, String subtype, String title, Long runId) {
+        if (sessionId == null || seq == null) {
+            return;
+        }
+        try {
+            update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<AgentTimeline>()
+                    .eq(AgentTimeline::getSessionId, sessionId)
+                    .eq(AgentTimeline::getSeq, seq)
+                    .eq(AgentTimeline::getKind, TimelineKind.USER.getCode())
+                    .set(state != null && !state.isBlank(), AgentTimeline::getState, state)
+                    .set(subtype != null && !subtype.isBlank(), AgentTimeline::getSubtype, subtype)
+                    .set(title != null && !title.isBlank(), AgentTimeline::getTitle, cap(title, TITLE_CAP))
+                    .set(runId != null, AgentTimeline::getRunId, runId)
+                    .set(runId != null, AgentTimeline::getRefRunId, runId));
+        } catch (Exception e) {
+            log.warn("Timeline input update failed (session={} seq={}): {}", sessionId, seq, e.getMessage());
+        }
     }
 
     @Override
@@ -405,6 +447,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
             return pageVO;
         }
         KeyedList<Long, AgentRun> runs = loadRuns(rows);
+        KeyedList<Long, AgentInputMessage> inputs = loadInputMessages(rows);
         // Batch-prefetch run-level usage aggregation (run_status rows show the per-run SUM within the session; avoids one query per row)
         List<Long> distinctRunIds = rows.stream()
                 .map(r -> r.getRefRunId() != null ? r.getRefRunId() : r.getRunId())
@@ -415,7 +458,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                 distinctRunIds.isEmpty() ? KeyedList.empty()
                         : KeyedList.of(interactionMapper.sumUsageByRunIds(distinctRunIds),
                         com.buukle.agent.instance.domain.vo.RunUsageVO::getRunId);
-        pageVO.setRows(rows.stream().map(r -> toVO(r, runs, usageByRun)).collect(Collectors.toList()));
+        pageVO.setRows(rows.stream().map(r -> toVO(r, runs, inputs, usageByRun)).collect(Collectors.toList()));
         pageVO.setHasMore(hasMore);
         pageVO.setOldestSeq(rows.get(0).getSeq());
         pageVO.setNewestSeq(rows.get(rows.size() - 1).getSeq());
@@ -423,6 +466,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
     }
 
     private AgentTimelineVO toVO(AgentTimeline row, KeyedList<Long, AgentRun> runs,
+                                 KeyedList<Long, AgentInputMessage> inputs,
                                  KeyedList<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun) {
         AgentTimelineVO vo = new AgentTimelineVO();
         vo.setSeq(row.getSeq());
@@ -439,7 +483,14 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
         vo.setRefClarificationId(row.getRefClarificationId());
         vo.setRefCompactId(row.getRefCompactId());
         vo.setRefJobId(row.getRefJobId());
-        TimelineContentVO content = resolveContent(row, runs, usageByRun);
+        vo.setRefInputMessageId(row.getRefInputMessageId());
+        AgentInputMessage input = row.getRefInputMessageId() != null && inputs != null
+                ? inputs.get(row.getRefInputMessageId()) : null;
+        if (input != null) {
+            // Input table is authoritative for state (timeline is only a display index).
+            vo.setState(inputTimelineState(input.getStatus()));
+        }
+        TimelineContentVO content = resolveContent(row, runs, inputs, usageByRun);
         Map<String, Object> contentMap = new LinkedHashMap<>();
         for (KeyedValue<String, Object> entry : content.entries()) {
             contentMap.put(entry.key(), entry.value());
@@ -450,6 +501,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
 
     /** Batch-resolve bodies from source tables by ref (resolved eagerly on load, not lazily). */
     private TimelineContentVO resolveContent(AgentTimeline row, KeyedList<Long, AgentRun> runs,
+                                               KeyedList<Long, AgentInputMessage> inputs,
                                                KeyedList<Long, com.buukle.agent.instance.domain.vo.RunUsageVO> usageByRun) {
         String kind = row.getKind();
         TimelineContentVO content = new TimelineContentVO();
@@ -460,11 +512,29 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
             }
             switch (kindEnum) {
                 case USER -> {
-                    AgentRun r = runs.get(row.getRefRunId() != null ? row.getRefRunId() : row.getRunId());
-                    if (r != null) {
-                        content.put(TimelineContentKey.TEXT.getCode(), cap(r.getUserMessage(), CONTENT_CAP));
-                        if (r.getAttachments() != null && !r.getAttachments().isBlank()) {
-                            content.put(TimelineContentKey.IMAGES.getCode(), parseAttachments(r.getAttachments()));
+                    AgentInputMessage input = row.getRefInputMessageId() != null && inputs != null
+                            ? inputs.get(row.getRefInputMessageId()) : null;
+                    if (input != null) {
+                        content.put(TimelineContentKey.TEXT.getCode(), cap(input.getContent(), CONTENT_CAP));
+                        if (input.getAttachments() != null && !input.getAttachments().isBlank()) {
+                            content.put(TimelineContentKey.IMAGES.getCode(), parseAttachments(input.getAttachments()));
+                        }
+                        content.put(TimelineContentKey.MESSAGE_ID.getCode(), input.getMessageId());
+                        content.put(TimelineContentKey.INPUT_MODE.getCode(), input.getMode());
+                        content.put(TimelineContentKey.INPUT_STATUS.getCode(), input.getStatus());
+                        if (input.getErrorMessage() != null && !input.getErrorMessage().isBlank()) {
+                            content.put(TimelineContentKey.ERROR_MESSAGE.getCode(), cap(input.getErrorMessage(), CONTENT_CAP));
+                        }
+                        if (input.getRemark() != null && !input.getRemark().isBlank()) {
+                            content.put(TimelineContentKey.CANCEL_REASON.getCode(), input.getRemark());
+                        }
+                    } else {
+                        AgentRun r = runs.get(row.getRefRunId() != null ? row.getRefRunId() : row.getRunId());
+                        if (r != null) {
+                            content.put(TimelineContentKey.TEXT.getCode(), cap(r.getUserMessage(), CONTENT_CAP));
+                            if (r.getAttachments() != null && !r.getAttachments().isBlank()) {
+                                content.put(TimelineContentKey.IMAGES.getCode(), parseAttachments(r.getAttachments()));
+                            }
                         }
                     }
                 }
@@ -696,6 +766,35 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                         AgentRun::getReasoning, AgentRun::getAttachments, AgentRun::getStatus,
                         AgentRun::getCreatedAt, AgentRun::getUpdatedAt));
         return KeyedList.of(runs, AgentRun::getId);
+    }
+
+    private KeyedList<Long, AgentInputMessage> loadInputMessages(List<AgentTimeline> rows) {
+        List<Long> inputIds = rows.stream()
+                .map(AgentTimeline::getRefInputMessageId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (inputIds.isEmpty()) {
+            return KeyedList.empty();
+        }
+        List<AgentInputMessage> inputs = inputMessageMapper.selectList(new LambdaQueryWrapper<AgentInputMessage>()
+                .in(AgentInputMessage::getId, inputIds));
+        return KeyedList.of(inputs, AgentInputMessage::getId);
+    }
+
+    private static String inputTimelineState(String status) {
+        com.buukle.agent.instance.dtvo.enums.InputMessageStatus s =
+                com.buukle.agent.instance.dtvo.enums.InputMessageStatus.from(status);
+        if (s == null) {
+            return TimelineState.PENDING.getCode();
+        }
+        return switch (s) {
+            case PENDING -> TimelineState.PENDING.getCode();
+            case DISPATCHING -> TimelineState.IN_PROGRESS.getCode();
+            case CONSUMED -> TimelineState.COMPLETED.getCode();
+            case WITHDRAWN, CANCELLED -> TimelineState.CANCELLED.getCode();
+            case FAILED -> TimelineState.FAILED.getCode();
+        };
     }
 
     private static String cap(String s, int max) {

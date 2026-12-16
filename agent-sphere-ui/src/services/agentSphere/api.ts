@@ -223,6 +223,11 @@ export const agentApi = {
         method: 'PUT',
         data: { runMode },
       }),
+    updateActiveInputMode: (id: number, activeInputMode: string | null) =>
+      request<any>(`${BASE}/instance/sessions/${id}/active-input-mode`, {
+        method: 'PUT',
+        data: { activeInputMode },
+      }),
     updateSummary: (id: number, summary: string) =>
       request<void>(`${BASE}/instance/sessions/${id}/summary`, {
         method: 'PUT',
@@ -250,7 +255,15 @@ export const agentApi = {
       reasoningEffort?: string,
       deviceConnectionId?: number,
     ) =>
-      request<{ runId: number; status: string; assistantReply?: string; queueId?: string }>(
+      request<{
+        runId: number;
+        status: string;
+        assistantReply?: string;
+        queueId?: string;
+        messageId?: string;
+        mode?: string;
+        timelineSeq?: number;
+      }>(
         `${BASE}/runtime/${id}/chat`,
         {
           method: 'POST',
@@ -709,6 +722,16 @@ export const agentApi = {
       request<void>(API_PATHS.AUTH_PROFILE, { method: 'PUT', data }),
     updatePassword: (data: { oldPassword: string; newPassword: string }) =>
       request<void>(API_PATHS.AUTH_PASSWORD, { method: 'PUT', data }),
+    getPreferences: () =>
+      request<{
+        activeInputMode?: string | null;
+        defaultActiveInputMode?: string;
+      }>(`${BASE}/auth/preferences`),
+    updatePreferences: (activeInputMode: string | null) =>
+      request<{
+        activeInputMode?: string | null;
+        defaultActiveInputMode?: string;
+      }>(`${BASE}/auth/preferences`, { method: 'PUT', data: { activeInputMode } }),
   },
 
   admin: {

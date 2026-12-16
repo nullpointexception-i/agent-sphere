@@ -22,6 +22,7 @@ public class SessionConverter {
         vo.setTenantId(session.getTenantId());
         vo.setStatus(session.getStatus());
         vo.setRunMode(session.getRunMode());
+        vo.setActiveInputMode(session.getActiveInputMode());
         vo.setSessionType(session.getSessionType());
         vo.setSuperAgentId(session.getSuperAgentId());
         vo.setThreadId(session.getThreadId());

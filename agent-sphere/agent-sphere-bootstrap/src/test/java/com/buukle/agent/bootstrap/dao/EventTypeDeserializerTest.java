@@ -25,4 +25,26 @@ class EventTypeDeserializerTest {
         assertEquals(RunStatus.RUNNING, restored.getEventType());
         assertEquals(1L, restored.getData().getSessionId());
     }
+
+    @Test
+    void inputMessageEventRoundTripsThroughJson() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        RuntimeEventDataVO data = RuntimeEventDataVO.builder()
+                .sessionId(1L)
+                .messageId("msg-1")
+                .inputMode("APPEND")
+                .inputStatus("PENDING")
+                .seq(5L)
+                .build();
+        RuntimeEventVO source = new RuntimeEventVO(
+                com.buukle.agent.common.event.InputMessageEventType.INPUT_MESSAGE_UPDATED, data);
+
+        String json = mapper.writeValueAsString(source);
+        RuntimeEventVO restored = mapper.readValue(json, RuntimeEventVO.class);
+
+        assertEquals(com.buukle.agent.common.event.InputMessageEventType.INPUT_MESSAGE_UPDATED,
+                restored.getEventType());
+        assertEquals("msg-1", restored.getData().getMessageId());
+        assertEquals("PENDING", restored.getData().getInputStatus());
+    }
 }

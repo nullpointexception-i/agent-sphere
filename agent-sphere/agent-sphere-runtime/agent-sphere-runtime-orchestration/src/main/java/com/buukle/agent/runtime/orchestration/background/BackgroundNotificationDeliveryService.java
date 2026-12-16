@@ -61,7 +61,30 @@ public class BackgroundNotificationDeliveryService {
         Long sessionId = notification.getSessionId();
         RunVO active = runSpi.findActiveRun(sessionId);
         if (active != null) {
-            inputManager.queue(sessionId, message, null, false, attachments, null);
+            // The listener thread has no request context; rebuild the session tenant before the
+            // durable inbox insert so audit/tenant columns and queries match the session.
+            TenantUtil.stop();
+            TenantScopeHolder.clear();
+            TenantContext.clear();
+            AuthContext.clear();
+            try {
+                SessionVO session = sessionSpi.getSessionShared(sessionId);
+                if (session != null) {
+                    String createdBy = session.getCreatedBy();
+                    if (session.getTenantId() != null) {
+                        TenantContext.set(session.getTenantId());
+                        TenantScopeHolder.start(TenantScope.tenantOnly(session.getTenantId(), createdBy));
+                    }
+                    if (createdBy != null && !createdBy.isBlank()) {
+                        AuthContext.setUsername(createdBy);
+                    }
+                }
+                inputManager.queue(sessionId, message, null, false, attachments, null);
+            } finally {
+                TenantScopeHolder.clear();
+                TenantContext.clear();
+                AuthContext.clear();
+            }
             // An active run picks queued input at its next boundary (or the wait wake resumes it);
             // never start a second run context here.
             return;

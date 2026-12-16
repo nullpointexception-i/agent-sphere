@@ -1,6 +1,7 @@
 package com.buukle.agent.runtime.kernel;
 
 import com.buukle.agent.common.config.AgentRuntimeProperties;
+import com.buukle.agent.common.event.SessionRunLoopExitedEvent;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
 import com.buukle.agent.runtime.kernel.port.KernelContext;
 import com.buukle.agent.runtime.kernel.runner.support.SessionInputManager;
@@ -10,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBucket;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -36,6 +38,7 @@ public class SessionRunCoordinator {
     private final SessionRunner sessionRunner;
     private final RedissonClient redissonClient;
     private final AgentRuntimeProperties properties;
+    private final ApplicationEventPublisher eventPublisher;
 
     private static final String REPLICA_ID = UUID.randomUUID().toString();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -110,6 +113,13 @@ public class SessionRunCoordinator {
                     }
                 } finally {
                     lock.unlock();
+                }
+                // After the session lock is released, let the dispatcher pick up persisted
+                // PENDING input once the session has no active run (interrupt / failed-run handoff).
+                try {
+                    eventPublisher.publishEvent(new SessionRunLoopExitedEvent(sessionId));
+                } catch (Exception e) {
+                    log.warn("Publish SessionRunLoopExitedEvent failed: sessionId={} error={}", sessionId, e.getMessage());
                 }
             }
         });

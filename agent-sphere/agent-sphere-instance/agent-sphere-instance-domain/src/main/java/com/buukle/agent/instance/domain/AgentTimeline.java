@@ -43,6 +43,8 @@ public class AgentTimeline {
     private Long refCompactId;
     /** Background job id (BACKGROUND_JOB row). */
     private String refJobId;
+    /** Active-run input message id (USER row resolved from agent_input_message). */
+    private Long refInputMessageId;
     private String status;
     private String remark;
     @TableLogic

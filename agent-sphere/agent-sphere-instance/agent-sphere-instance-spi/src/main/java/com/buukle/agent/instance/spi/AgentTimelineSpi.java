@@ -47,6 +47,12 @@ public interface AgentTimelineSpi {
     /** Update the header row state for a sub-agent run id (closes it when sub_agent_run ends). */
     void updateBySubAgentRun(Long subAgentRunId, String state);
 
+    /** Record a USER row backed by an active-run input message (body/status resolved from agent_input_message). */
+    long recordInputMessage(Long sessionId, Long anchorRunId, String subtype, String state, Long refInputMessageId);
+
+    /** Update an active-run input USER row in place (state/subtype/title and optional consumed run id). */
+    void updateInputMessage(Long sessionId, Long seq, String state, String subtype, String title, Long runId);
+
     /**
      * Create or reuse the assistant row for an LLM interaction record.
      *

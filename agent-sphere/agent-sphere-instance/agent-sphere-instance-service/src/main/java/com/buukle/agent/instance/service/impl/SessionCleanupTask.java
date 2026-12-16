@@ -455,6 +455,7 @@ public class SessionCleanupTask extends AbstractRecordedTask<SessionCleanupRepor
      */
     private void deleteCascade(List<Long> sessionIds, List<Long> taskIds, SessionCleanupReportVO report) {
         addStat(report, "agent_timeline", sessionCleanupMapper.deleteTimelineBySessionIds(sessionIds));
+        addStat(report, "agent_input_message", sessionCleanupMapper.deleteInputMessageBySessionIds(sessionIds));
         addStat(report, "agent_llm_interaction_record",
                 sessionCleanupMapper.deleteLlmInteractionBySessionIds(sessionIds));
         addStat(report, "agent_tool_call_record", sessionCleanupMapper.deleteToolCallBySessionIds(sessionIds));
@@ -486,6 +487,13 @@ public class SessionCleanupTask extends AbstractRecordedTask<SessionCleanupRepor
     private void deleteTimelineSeqKeys(List<Long> sessionIds) {
         for (Long sessionId : sessionIds) {
             redissonClient.getAtomicLong(DistributedRuntimeConstants.timelineSeqKey(sessionId)).delete();
+            try {
+                redissonClient.getBucket(DistributedRuntimeConstants.sessionSteerKey(sessionId)).delete();
+                redissonClient.getList(DistributedRuntimeConstants.sessionQueueKey(sessionId)).delete();
+                redissonClient.getMapCache(DistributedRuntimeConstants.sessionQueueConsumedKey(sessionId)).delete();
+            } catch (Exception ignored) {
+                // Best-effort Redis cleanup; the durable inbox is database-backed.
+            }
         }
     }
 

@@ -138,6 +138,13 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                     .set(AgentInstance::getConfig, null)
                     .update();
         }
+        if (dto.getActiveInputMode() != null && dto.getActiveInputMode().isBlank()) {
+            // Empty string = clear the active-run input mode override (inherit)
+            lambdaUpdate()
+                    .eq(AgentInstance::getId, id)
+                    .set(AgentInstance::getActiveInputMode, null)
+                    .update();
+        }
         AgentInstance saved = getById(id);
         return instanceConverter.toVO(saved);
     }

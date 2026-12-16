@@ -101,7 +101,8 @@ class WaitResumeOutcomeTest {
                 mock(com.buukle.agent.runtime.kernel.config.LlmRequestConfigurer.class),
                 mock(com.buukle.agent.runtime.kernel.service.CompactionService.class),
                 mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class),
-                backgroundJobSpi);
+                backgroundJobSpi,
+                mock(com.buukle.agent.instance.spi.ActiveInputModeSpi.class));
     }
 
     @AfterEach
