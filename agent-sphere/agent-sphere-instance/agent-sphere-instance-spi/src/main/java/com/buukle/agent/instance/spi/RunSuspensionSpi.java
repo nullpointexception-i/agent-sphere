@@ -23,6 +23,9 @@ public interface RunSuspensionSpi {
     /** Finalizes a claimed resume after the runtime has actually assembled the resumed turn. */
     boolean markApplied(Long suspensionId, Long fence);
 
+    /** Extends the lease of a still-claimed suspension (long resume assembly such as approved tool calls). */
+    boolean renewClaim(Long suspensionId, long leaseMillis);
+
     /** Releases a failed claim back to PARKED (or fails it after retry cap). */
     boolean releaseClaim(Long suspensionId, String error);
 

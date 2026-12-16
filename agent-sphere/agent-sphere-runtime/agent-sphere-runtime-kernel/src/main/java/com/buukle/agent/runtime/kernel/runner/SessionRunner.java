@@ -360,6 +360,13 @@ public class SessionRunner {
         boolean parked = false;
         Long currentRunId = contexts().consumePendingRun(sessionId);
         RunVO currentRun = currentRunId != null ? runSpi.getRun(currentRunId) : null;
+        if (currentRun != null && (RunStatus.COMPLETED.name().equals(currentRun.getStatus())
+                || RunStatus.FAILED.name().equals(currentRun.getStatus())
+                || RunStatus.CANCELLED.name().equals(currentRun.getStatus())
+                || "TERMINAL".equals(currentRun.getExecutionPhase()))) {
+            log.info("Run {} is already terminal ({}); ignoring late wake", currentRunId, currentRun.getStatus());
+            return true;
+        }
         Long executionFence = currentRun != null ? currentRun.getExecutionFence() : null;
         // Start from the run's persisted counters (since V82). Suspension resume (clarification/wait) re-enters this method,
         // and if it still started at 0, maxLoopCount would only constrain a "single call" — the model could suspend repeatedly for unlimited extra life.
@@ -405,6 +412,17 @@ public class SessionRunner {
             return true;
         }
         boolean approvalResume = topCtx != null && topCtx.getApprovalResumeId() != null;
+        if (approvalResume && topCtx.getResumeSuspensionId() != null && runSuspensionSpi != null) {
+            // Approval resume executes the approved tool calls while assembling the resumed turn,
+            // which can take far longer than the dispatcher's default claim lease.
+            boolean renewed = runSuspensionSpi.renewClaim(topCtx.getResumeSuspensionId(),
+                    com.buukle.agent.common.constant.RunSuspensionConstants.RESUME_LEASE_RENEW_MILLIS);
+            if (!renewed) {
+                log.warn("Approval suspension claim lost before resume: runId={} suspensionId={}",
+                        currentRunId, topCtx.getResumeSuspensionId());
+                return true;
+            }
+        }
         if (!applyApprovalResume(sessionId, currentRunId, currentRun, topCtx, messages, resume)) {
             return true;
         }

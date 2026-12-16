@@ -25,4 +25,7 @@ public final class RunSuspensionConstants {
     public static final String ACTION_TOOL_APPROVAL = "TOOL_APPROVAL";
 
     public static int MAX_DISPATCH_ATTEMPTS = 5;
+
+    /** Extended lease while the resumed turn is being assembled (e.g. approved tool calls). */
+    public static long RESUME_LEASE_RENEW_MILLIS = 300_000L;
 }

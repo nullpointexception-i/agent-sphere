@@ -140,7 +140,8 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
         if (updated == 0) {
             return null;
         }
-        runMapper.update(null, new LambdaUpdateWrapper<AgentRun>()
+        LocalDateTime now = LocalDateTime.now();
+        int runUpdated = runMapper.update(null, new LambdaUpdateWrapper<AgentRun>()
                 .eq(AgentRun::getId, runId)
                 .notIn(AgentRun::getStatus, List.of("COMPLETED", "FAILED", "CANCELLED"))
                 .set(AgentRun::getExecutionPhase, "PARKED")
@@ -148,7 +149,19 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
                 .set(AgentRun::getStatus, projectedStatus)
                 .set(AgentRun::getExecutionOwner, null)
                 .set(AgentRun::getExecutionLeaseUntil, null)
-                .set(AgentRun::getUpdatedAt, LocalDateTime.now()));
+                .set(AgentRun::getUpdatedAt, now));
+        if (runUpdated == 0) {
+            // The run was cancelled/terminated before this park committed: close the batch instead of
+            // leaving a PARKED suspension the dispatcher can never claim.
+            suspensionMapper.update(null, new LambdaUpdateWrapper<AgentRunSuspension>()
+                    .eq(AgentRunSuspension::getId, susp.getId())
+                    .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_PARKED)
+                    .set(AgentRunSuspension::getState, RunSuspensionConstants.STATE_CLOSED_CANCELLED)
+                    .set(AgentRunSuspension::getCloseReason, "run not active at park")
+                    .set(AgentRunSuspension::getUpdatedAt, now));
+            cancelWaitingConditions(susp.getId(), WaitConstants.CANCELLED_STATUS, now);
+            return null;
+        }
         return susp.getId();
     }
 
@@ -198,7 +211,18 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
                 .setSql("execution_fence = COALESCE(execution_fence, 0) + 1")
                 .set(AgentRun::getUpdatedAt, now));
         if (runUpdated == 0) {
-            throw new IllegalStateException("Run is not parked: " + susp.getRunId());
+            // Stale batch (run terminal/cancelled or no longer PARKED): close it so the reconciler
+            // does not keep redelivering the same unclaimable suspension forever.
+            suspensionMapper.update(null, new LambdaUpdateWrapper<AgentRunSuspension>()
+                    .eq(AgentRunSuspension::getId, suspensionId)
+                    .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_CLAIMED)
+                    .set(AgentRunSuspension::getState, RunSuspensionConstants.STATE_CLOSED_CANCELLED)
+                    .set(AgentRunSuspension::getCloseReason, "run not parked")
+                    .set(AgentRunSuspension::getLeaseOwner, null)
+                    .set(AgentRunSuspension::getLeaseUntil, null)
+                    .set(AgentRunSuspension::getUpdatedAt, now));
+            cancelWaitingConditions(suspensionId, WaitConstants.CANCELLED_STATUS, now);
+            return null;
         }
         AgentRun run = runMapper.selectById(susp.getRunId());
         if (run != null) {
@@ -276,6 +300,35 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
 
     @Override
     @Transactional
+    public boolean renewClaim(Long suspensionId, long leaseMillis) {
+        if (suspensionId == null || leaseMillis <= 0) {
+            return false;
+        }
+        AgentRunSuspension susp = suspensionMapper.selectById(suspensionId);
+        if (susp == null || !RunSuspensionConstants.STATE_CLAIMED.equals(susp.getState())) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime leaseUntil = now.plusNanos(leaseMillis * 1_000_000L);
+        int updated = suspensionMapper.update(null, new LambdaUpdateWrapper<AgentRunSuspension>()
+                .eq(AgentRunSuspension::getId, suspensionId)
+                .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_CLAIMED)
+                .set(AgentRunSuspension::getLeaseUntil, leaseUntil)
+                .set(AgentRunSuspension::getUpdatedAt, now));
+        if (updated == 0) {
+            return false;
+        }
+        runMapper.update(null, new LambdaUpdateWrapper<AgentRun>()
+                .eq(AgentRun::getId, susp.getRunId())
+                .eq(AgentRun::getExecutionPhase, "RESUMING")
+                .eq(AgentRun::getActiveSuspensionId, suspensionId)
+                .set(AgentRun::getExecutionLeaseUntil, leaseUntil)
+                .set(AgentRun::getUpdatedAt, now));
+        return true;
+    }
+
+    @Override
+    @Transactional
     public boolean releaseClaim(Long suspensionId, String error) {
         if (suspensionId == null) return false;
         AgentRunSuspension susp = suspensionMapper.selectById(suspensionId);
@@ -324,11 +377,20 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
                 .eq(AgentRun::getExecutionPhase, "RESUMING")
                 .set(AgentRun::getExecutionPhase, "PARKED")
                 .set(AgentRun::getActiveSuspensionId, suspensionId)
-                .set(AgentRun::getStatus, RunStatus.WAITING.name())
+                .set(AgentRun::getStatus, parkedStatusForKind(susp.getKind()))
                 .set(AgentRun::getExecutionOwner, null)
                 .set(AgentRun::getExecutionLeaseUntil, null)
+                .setSql("execution_fence = COALESCE(execution_fence, 0) + 1")
                 .set(AgentRun::getUpdatedAt, now));
         return true;
+    }
+
+    private static String parkedStatusForKind(String kind) {
+        if (RunSuspensionConstants.KIND_CLARIFICATION.equals(kind)
+                || RunSuspensionConstants.KIND_TOOL_APPROVAL.equals(kind)) {
+            return RunStatus.AWAITING_USER.name();
+        }
+        return RunStatus.WAITING.name();
     }
 
     @Override
