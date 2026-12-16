@@ -58,10 +58,7 @@ public class PendingWaitWakeScheduler {
         cancel(waitId);
         ScheduledFuture<?> future = executor.schedule(
                 () -> wake(waitId), delayMs, TimeUnit.MILLISECONDS);
-        ScheduledFuture<?> prev = scheduled.put(waitId, future);
-        if (prev != null) {
-            prev.cancel(false);
-        }
+        scheduled.put(waitId, future);
     }
 
     private void wake(Long waitId) {

@@ -224,58 +224,49 @@ public class RuntimeEventListener {
         if (data.getRunId() == null) return data;
         RunVO run = runSpi.getRun(data.getRunId());
         if (run == null) return data;
-        switch (status) {
-            case PENDING, RUNNING -> {
-                // Conditional update: a terminal run must not be pulled back to running by a late PENDING/RUNNING event
-                runSpi.updateStatusIfActive(run.getId(), status.value());
+        if (status == RunStatus.PENDING || status == RunStatus.RUNNING) {
+            // Conditional update: a terminal run must not be pulled back to running by a late PENDING/RUNNING event
+            runSpi.updateStatusIfActive(run.getId(), status.value());
+        } else if (status == RunStatus.COMPLETED) {
+            run.setStatus(status.value());
+            if (data.getType() != null) run.setType(data.getType());
+            if (data.getAssistantReply() != null) run.setAssistantReply(data.getAssistantReply());
+            flushReasoning(run);
+            runSpi.updateRun(run);
+            timelineRecorder.closeAssistant(data.getSessionId(), run.getId(), TimelineState.COMPLETED.getCode());
+            data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
+                    data.getSessionId(), run.getId(), status), status);
+        } else if (status == RunStatus.FAILED) {
+            run.setStatus(status.value());
+            // Failure reason must be persisted (V87): this used to write only status and drop the
+            // event's errorMessage, while the run table had no matching column; a dead run left
+            // no reason at all and could not be diagnosed afterwards.
+            if (data.getErrorMessage() != null && !data.getErrorMessage().isBlank()) {
+                run.setErrorMessage(data.getErrorMessage());
             }
-            case COMPLETED -> {
-                run.setStatus(status.value());
-                if (data.getType() != null) run.setType(data.getType());
-                if (data.getAssistantReply() != null) run.setAssistantReply(data.getAssistantReply());
-                flushReasoning(run);
-                runSpi.updateRun(run);
-                timelineRecorder.closeAssistant(data.getSessionId(), run.getId(), TimelineState.COMPLETED.getCode());
-                data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
-                        data.getSessionId(), run.getId(), status), status);
-            }
-            case FAILED -> {
-                run.setStatus(status.value());
-                // Failure reason must be persisted (V87): this used to write only status and drop the
-                // event's errorMessage, while the run table had no matching column — a dead run left
-                // no reason at all and could not be diagnosed afterwards.
-                // Every FAILED publisher (SessionRunner single-turn failure / RuntimeOrchestrator submit-time failure /
-                // OrphanRunSweeper / failStuckWait) already puts the reason in the event; this is the only finalization point.
-                if (data.getErrorMessage() != null && !data.getErrorMessage().isBlank()) {
-                    run.setErrorMessage(data.getErrorMessage());
-                }
-                flushReasoning(run);
-                runSpi.updateRun(run);
-                timelineRecorder.closeAssistant(data.getSessionId(), run.getId(), TimelineState.FAILED.getCode());
-                data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
-                        data.getSessionId(), run.getId(), status), status);
-            }
-            case CANCELLED -> {
-                run.setStatus(status.value());
-                flushReasoning(run);
-                runSpi.updateRun(run);
-                timelineRecorder.closeAssistant(data.getSessionId(), run.getId(), TimelineState.CANCELLED.getCode());
-                data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
-                        data.getSessionId(), run.getId(), status), status);
-            }
-            case AWAITING_USER -> {
-                // Conditional update: a cancelled/terminal run must not be downgraded by a late pause event
-                runSpi.updateStatusIfActive(run.getId(), status.value());
-                data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
-                        data.getSessionId(), run.getId(), status), status);
-            }
-            case WAITING -> {
-                // wait suspension: a parked state like AWAITING_USER — update the run status and record a "waiting" timeline row;
-                // when the same run resumes later, the row is updated in place.
-                runSpi.updateStatusIfActive(run.getId(), status.value());
-                data = stampRunStatus(data, timelineRecorder.recordRunTerminal(data.getSessionId(), run.getId(), status,
-                        retryTitle(data)), status);
-            }
+            flushReasoning(run);
+            runSpi.updateRun(run);
+            timelineRecorder.closeAssistant(data.getSessionId(), run.getId(), TimelineState.FAILED.getCode());
+            data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
+                    data.getSessionId(), run.getId(), status), status);
+        } else if (status == RunStatus.CANCELLED) {
+            run.setStatus(status.value());
+            flushReasoning(run);
+            runSpi.updateRun(run);
+            timelineRecorder.closeAssistant(data.getSessionId(), run.getId(), TimelineState.CANCELLED.getCode());
+            data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
+                    data.getSessionId(), run.getId(), status), status);
+        } else if (status == RunStatus.AWAITING_USER) {
+            // Conditional update: a cancelled/terminal run must not be downgraded by a late pause event
+            runSpi.updateStatusIfActive(run.getId(), status.value());
+            data = stampRunStatus(data, timelineRecorder.recordRunTerminal(
+                    data.getSessionId(), run.getId(), status), status);
+        } else {
+            // WAITING: a parked state like AWAITING_USER; update the run status and record a "waiting" timeline row;
+            // when the same run resumes later, the row is updated in place.
+            runSpi.updateStatusIfActive(run.getId(), status.value());
+            data = stampRunStatus(data, timelineRecorder.recordRunTerminal(data.getSessionId(), run.getId(), status,
+                    retryTitle(data)), status);
         }
         return data;
     }
@@ -334,9 +325,6 @@ public class RuntimeEventListener {
         }
         boolean isReasoning = flow == FlowEventType.REASONING_TOKEN;
         boolean isContent = flow == FlowEventType.CONTENT_TOKEN;
-        if (!isReasoning && !isContent) {
-            return data;
-        }
         // Streaming output of the compaction model: goes to the compaction row and must never land in the assistant container (it would pollute this turn's reply/reasoning).
         if (isContent && RuntimeEventTypeConstant.REASONING_SUB_TYPE_COMPACTION_OUTPUT
                 .equals(data.getReasoningSubType())) {

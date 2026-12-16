@@ -66,6 +66,63 @@ class WaitResumeDispatcherTest {
     }
 
     @Test
+    void dispatch_rejectsNullIdAndIgnoresInvalidEvents() {
+        WaitResumeDispatcher dispatcher = dispatcher();
+        assertFalse(dispatcher.dispatch(null));
+        dispatcher.onRunParked(null);
+        dispatcher.onSuspensionReady(null);
+        dispatcher.onRunParked(new com.buukle.agent.common.event.RunParkedEvent(1L, 2L, null));
+        dispatcher.onSuspensionReady(new com.buukle.agent.common.event.SuspensionReadyEvent(null));
+        when(pendingWaitSpi.listReadyBySuspension(31L)).thenReturn(null);
+        when(pendingWaitSpi.listReadyBySuspension(32L)).thenReturn(List.of());
+        assertFalse(dispatcher.dispatch(31L));
+        assertFalse(dispatcher.dispatch(32L));
+        dispatcher.onRunParked(new com.buukle.agent.common.event.RunParkedEvent(1L, 2L, 33L));
+        dispatcher.onSuspensionReady(new com.buukle.agent.common.event.SuspensionReadyEvent(34L));
+        verify(pendingWaitSpi).listReadyBySuspension(33L);
+        verify(pendingWaitSpi).listReadyBySuspension(34L);
+        verify(runSuspensionSpi, never()).claimForDispatch(anyLong(), anyString(), anyLong());
+    }
+
+    @Test
+    void dispatch_returnsFalseWhenClaimReturnsNullOrReadyListThrows() {
+        PendingWaitVO wait = new PendingWaitVO();
+        wait.setId(7L);
+        wait.setSuspensionId(3L);
+        when(pendingWaitSpi.listReadyBySuspension(3L)).thenReturn(List.of(wait));
+        when(runSuspensionSpi.claimForDispatch(org.mockito.ArgumentMatchers.eq(3L), anyString(), anyLong()))
+                .thenReturn(null);
+        assertFalse(dispatcher().dispatch(3L));
+
+        when(pendingWaitSpi.listReadyBySuspension(4L)).thenThrow(new IllegalStateException("db down"));
+        assertFalse(dispatcher().dispatch(4L));
+    }
+
+    @Test
+    void dispatch_releasesClaimWhenTriggerUnreadableOrTriggerIdMissing() {
+        PendingWaitVO wait = new PendingWaitVO();
+        wait.setId(7L);
+        wait.setSuspensionId(3L);
+        RunSuspensionVO claimed = new RunSuspensionVO();
+        claimed.setId(3L);
+        claimed.setTriggerWaitId(7L);
+        when(pendingWaitSpi.listReadyBySuspension(3L)).thenReturn(List.of(wait));
+        when(runSuspensionSpi.claimForDispatch(org.mockito.ArgumentMatchers.eq(3L), anyString(), anyLong()))
+                .thenReturn(claimed);
+        when(pendingWaitSpi.getById(7L)).thenReturn(null);
+        assertFalse(dispatcher().dispatch(3L));
+        verify(runSuspensionSpi).releaseClaim(3L, "trigger condition unreadable");
+
+        RunSuspensionVO noTrigger = new RunSuspensionVO();
+        noTrigger.setId(4L);
+        when(pendingWaitSpi.listReadyBySuspension(4L)).thenReturn(List.of(wait));
+        when(runSuspensionSpi.claimForDispatch(org.mockito.ArgumentMatchers.eq(4L), anyString(), anyLong()))
+                .thenReturn(noTrigger);
+        assertFalse(dispatcher().dispatch(4L));
+        verify(runSuspensionSpi).releaseClaim(4L, "trigger condition unreadable");
+    }
+
+    @Test
     void dispatchReleasesClaimWhenApplyFails() {
         PendingWaitVO wait = new PendingWaitVO();
         wait.setId(7L);

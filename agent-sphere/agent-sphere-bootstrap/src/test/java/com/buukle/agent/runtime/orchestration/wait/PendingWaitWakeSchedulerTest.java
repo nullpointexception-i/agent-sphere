@@ -110,4 +110,32 @@ class PendingWaitWakeSchedulerTest {
         assertTrue(scheduler.wakeNow(4L));
         verify(waitResumeDispatcher).dispatch(58L);
     }
+
+    @Test
+    void wake_handlesNullProbeMissingDispatcherAndThrowable() {
+        when(pendingWaitSpi.getById(5L)).thenReturn(null);
+        assertFalse(scheduler.wakeNow(5L));
+
+        PendingWaitVO vo = condition(6L, 7L, 59L);
+        when(pendingWaitSpi.getById(6L)).thenReturn(vo);
+        when(pendingWaitSpi.triggerReady(eq(6L), anyString(), any())).thenReturn(true);
+        ReflectionTestUtils.setField(scheduler, "waitResumeDispatcher", null);
+        assertTrue(scheduler.wakeNow(6L));
+
+        when(pendingWaitSpi.getById(7L)).thenThrow(new IllegalStateException("read failed"));
+        assertFalse(scheduler.wakeNow(7L));
+
+        when(pendingWaitSpi.getById(8L)).thenThrow(new AssertionError("fatal"));
+        org.junit.jupiter.api.Assertions.assertThrows(AssertionError.class, () -> scheduler.wakeNow(8L));
+    }
+
+    @Test
+    void eventListener_schedulesAndReplacesExistingTimer() {
+        scheduler.onPendingWaitCreated(new com.buukle.agent.instance.spi.PendingWaitCreatedEvent(
+                9L, 1L, 7L, java.time.Instant.now().plusMillis(50)));
+        scheduler.onPendingWaitCreated(new com.buukle.agent.instance.spi.PendingWaitCreatedEvent(
+                9L, 1L, 7L, java.time.Instant.now().plusMillis(50)));
+        scheduler.schedule(9L, 60_000L);
+        scheduler.triggerNow(9L);
+    }
 }

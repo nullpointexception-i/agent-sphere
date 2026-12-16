@@ -12,6 +12,8 @@ import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.instance.spi.ToolApprovalGrantSpi;
+import com.buukle.agent.instance.spi.PendingWaitSpi;
+import com.buukle.agent.instance.spi.RunSuspensionSpi;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO;
 import com.buukle.agent.model.spi.ApiKeySpi;
 import com.buukle.agent.runtime.kernel.config.FallbackRouteExecutor;
@@ -36,9 +38,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.redisson.api.RMapCache;
+import org.redisson.api.RBucket;
 import org.redisson.api.RSet;
 import org.redisson.api.RedissonClient;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -51,6 +55,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -97,9 +102,18 @@ class SessionRunnerRunLoopTest {
     RedissonClient redissonClient;
     @Mock
     ChatAttachmentResolver attachmentResolver;
+    @Mock
+    PendingWaitSpi pendingWaitSpi;
+    @Mock
+    RunSuspensionSpi runSuspensionSpi;
+    @Mock
+    RBucket<Long> pendingRunBucket;
+    @Mock
+    RBucket<Boolean> pendingRunExistsBucket;
 
     SessionRunner runner;
     RSet<Object> cancelSet;
+    RMapCache<Long, KernelContext> ctxCache;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -109,7 +123,8 @@ class SessionRunnerRunLoopTest {
         lenient().when(cancelSet.contains(any())).thenReturn(false);
         lenient().when(redissonClient.getSet(anyString())).thenReturn(cancelSet);
         @SuppressWarnings("unchecked")
-        RMapCache<Long, KernelContext> ctxCache = mock(RMapCache.class);
+        RMapCache<Long, KernelContext> cache = mock(RMapCache.class);
+        ctxCache = cache;
         lenient().when(redissonClient.<Long, KernelContext>getMapCache(DistributedRuntimeConstants.KEY_CTX))
                 .thenReturn(ctxCache);
         runner = new SessionRunner(properties, runSpi, sessionSpi, kernelLlmService, apiKeySpi,
@@ -119,6 +134,8 @@ class SessionRunnerRunLoopTest {
                 new LlmRequestConfigurer(mock(SystemConfigSpi.class)),
                 mock(ToolApprovalGrantSpi.class), mock(ToolApprovalService.class),
                 new ReasoningEffortResolver(new AgentRuntimeProperties()));
+        ReflectionTestUtils.setField(runner, "pendingWaitSpi", pendingWaitSpi);
+        ReflectionTestUtils.setField(runner, "runSuspensionSpi", runSuspensionSpi);
     }
 
     // ---------- beginLoopIteration ----------
@@ -441,5 +458,206 @@ class SessionRunnerRunLoopTest {
         Method silent = completeResult.getClass().getDeclaredMethod("silentTurns");
         silent.setAccessible(true);
         return (int) silent.invoke(completeResult);
+    }
+
+    @Test
+    void finalizeRun_staleFenceAndCompletedPhaseBranches() throws Exception {
+        RunVO stale = new RunVO();
+        stale.setId(11L);
+        stale.setStatus(RunStatus.RUNNING.name());
+        stale.setExecutionFence(1L);
+        when(runSpi.isExecutionFenceCurrent(11L, 1L)).thenReturn(false);
+        Method method = SessionRunner.class.getDeclaredMethod("finalizeRun", Long.class, Long.class, RunVO.class);
+        method.setAccessible(true);
+        method.invoke(runner, 7L, 11L, stale);
+        assertEquals(RunStatus.RUNNING.name(), stale.getStatus());
+        verify(runSpi, never()).updateRun(any());
+
+        RunVO completed = new RunVO();
+        completed.setId(11L);
+        completed.setStatus(RunStatus.COMPLETED.name());
+        completed.setExecutionFence(2L);
+        when(runSpi.isExecutionFenceCurrent(11L, 2L)).thenReturn(true);
+        method.invoke(runner, 7L, 11L, completed);
+        assertEquals("TERMINAL", completed.getExecutionPhase());
+        verify(runSpi).updateRun(completed);
+
+        RunVO alreadyTerminal = new RunVO();
+        alreadyTerminal.setId(11L);
+        alreadyTerminal.setStatus(RunStatus.CANCELLED.name());
+        alreadyTerminal.setExecutionPhase("TERMINAL");
+        alreadyTerminal.setExecutionFence(2L);
+        method.invoke(runner, 7L, 11L, alreadyTerminal);
+        verify(runSpi, org.mockito.Mockito.times(1)).updateRun(completed);
+    }
+
+    @Test
+    void retryLater_suspendsParksAndPublishesEvents() throws Exception {
+        when(cancelSet.contains(any())).thenReturn(false);
+        when(pendingWaitSpi.createRetry(eq(7L), eq(11L), eq(1), any(), eq("busy"), eq(503), eq("err")))
+                .thenReturn(1L);
+        RunVO run = new RunVO();
+        run.setId(11L);
+        run.setStatus(RunStatus.RUNNING.name());
+        run.setExecutionFence(4L);
+        when(runSpi.markWaitingForRetry(11L, 1, 4L)).thenReturn(true);
+        when(runSuspensionSpi.markParked(7L, 11L, 2, RunStatus.WAITING.name())).thenReturn(99L);
+        TurnResult turn = TurnResult.retryLater("err", 503, "busy", 1);
+
+        Method method = SessionRunner.class.getDeclaredMethod("handleRetryLaterTurn",
+                Long.class, Long.class, RunVO.class, TurnResult.class, int.class);
+        method.setAccessible(true);
+        method.invoke(runner, 7L, 11L, run, turn, 2);
+
+        assertEquals(RunStatus.WAITING.name(), run.getStatus());
+        assertEquals(com.buukle.agent.runtime.kernel.constants.WaitConstants.KIND_LLM_RETRY, run.getWaitKind());
+        verify(runSuspensionSpi).markParked(7L, 11L, 2, RunStatus.WAITING.name());
+        verify(eventPublisher, org.mockito.Mockito.atLeast(2)).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void retryLater_fallbackFailureAndCancellationRaces() throws Exception {
+        RunVO run = new RunVO();
+        run.setId(11L);
+        run.setStatus(RunStatus.RUNNING.name());
+        ReflectionTestUtils.setField(runner, "pendingWaitSpi", null);
+        when(cancelSet.contains(any())).thenReturn(false);
+        TurnResult turn = TurnResult.retryLater("err", 503, "busy", 1);
+        Method method = SessionRunner.class.getDeclaredMethod("handleRetryLaterTurn",
+                Long.class, Long.class, RunVO.class, TurnResult.class, int.class);
+        method.setAccessible(true);
+        method.invoke(runner, 7L, 11L, run, turn, 1);
+        assertEquals(RunStatus.FAILED.name(), run.getStatus());
+        verify(runSpi).updateRun(run);
+
+        ReflectionTestUtils.setField(runner, "pendingWaitSpi", pendingWaitSpi);
+        RunVO cancelledBefore = new RunVO();
+        cancelledBefore.setId(11L);
+        when(cancelSet.contains(any())).thenReturn(true);
+        method.invoke(runner, 7L, 11L, cancelledBefore, turn, 1);
+        verify(pendingWaitSpi, never()).createRetry(any(), any(), any(Integer.class), any(), any(), any(), any());
+
+        when(cancelSet.contains(any())).thenReturn(false, false, true);
+        RunVO cancelledAfter = new RunVO();
+        cancelledAfter.setId(11L);
+        method.invoke(runner, 7L, 11L, cancelledAfter, turn, 1);
+        verify(pendingWaitSpi).cancelPendingByRunId(11L);
+        verify(runSuspensionSpi).cancelOpenForRun(11L, "retry suspension cancelled");
+
+        when(cancelSet.contains(any())).thenReturn(false);
+        when(pendingWaitSpi.createRetry(any(), any(), any(Integer.class), any(), any(), any(), any())).thenReturn(2L);
+        when(runSpi.markWaitingForRetry(11L, 1)).thenReturn(false);
+        RunVO aborted = new RunVO();
+        aborted.setId(11L);
+        method.invoke(runner, 7L, 11L, aborted, turn, 1);
+        verify(runSuspensionSpi).cancelOpenForRun(11L, "retry suspension aborted");
+    }
+
+    @Test
+    void runInternal_ignoresTerminalRunAndStaleResumeFence() throws Exception {
+        when(redissonClient.<Long>getBucket(anyString())).thenReturn(pendingRunBucket);
+        when(pendingRunBucket.getAndDelete()).thenReturn(11L);
+        RunVO terminal = new RunVO();
+        terminal.setId(11L);
+        terminal.setStatus(RunStatus.COMPLETED.name());
+        when(runSpi.getRun(11L)).thenReturn(terminal);
+        Method method = SessionRunner.class.getDeclaredMethod("runInternal", Long.class);
+        method.setAccessible(true);
+        assertEquals(true, method.invoke(runner, 7L));
+
+        RunVO active = new RunVO();
+        active.setId(11L);
+        active.setStatus(RunStatus.RUNNING.name());
+        active.setExecutionFence(2L);
+        when(runSpi.getRun(11L)).thenReturn(active);
+        KernelContext staleCtx = KernelContext.builder().resumeFence(1L).build();
+        when(ctxCache.get(7L)).thenReturn(staleCtx);
+        when(runSpi.isExecutionFenceCurrent(11L, 1L)).thenReturn(false);
+        assertEquals(true, method.invoke(runner, 7L));
+        verify(runSpi, never()).updateRun(active);
+    }
+
+    @Test
+    void runInternal_abortsApprovalResumeWhenClaimLost() throws Exception {
+        when(redissonClient.<Long>getBucket(anyString())).thenReturn(pendingRunBucket);
+        when(pendingRunBucket.getAndDelete()).thenReturn(11L);
+        RunVO active = new RunVO();
+        active.setId(11L);
+        active.setStatus(RunStatus.RUNNING.name());
+        active.setExecutionFence(2L);
+        when(runSpi.getRun(11L)).thenReturn(active);
+        KernelContext ctx = KernelContext.builder()
+                .approvalResumeId("a1").resumeSuspensionId(5L).resumeFence(2L).build();
+        when(ctxCache.get(7L)).thenReturn(ctx);
+        when(runSpi.isExecutionFenceCurrent(11L, 2L)).thenReturn(true);
+        when(runSuspensionSpi.renewClaim(5L,
+                com.buukle.agent.common.constant.RunSuspensionConstants.RESUME_LEASE_RENEW_MILLIS))
+                .thenReturn(false);
+        Method method = SessionRunner.class.getDeclaredMethod("runInternal", Long.class);
+        method.setAccessible(true);
+        assertEquals(true, method.invoke(runner, 7L));
+        verify(runSpi, never()).updateRun(active);
+    }
+
+    @Test
+    void retryLater_coversSessionCancelAndNullCollaboratorsAndNullParked() throws Exception {
+        TurnResult turn = TurnResult.retryLater("err", 503, "busy", 1);
+        Method method = SessionRunner.class.getDeclaredMethod("handleRetryLaterTurn",
+                Long.class, Long.class, RunVO.class, TurnResult.class, int.class);
+        method.setAccessible(true);
+
+        org.redisson.api.RSet<Object> sessionCancel = mock(org.redisson.api.RSet.class);
+        when(redissonClient.getSet(DistributedRuntimeConstants.sessionCancelKey(7L))).thenReturn(sessionCancel);
+        when(sessionCancel.contains(any())).thenReturn(true);
+        RunVO sessionCancelledRun = new RunVO();
+        sessionCancelledRun.setId(11L);
+        method.invoke(runner, 7L, 11L, sessionCancelledRun, turn, 1);
+        verify(pendingWaitSpi, never()).createRetry(any(), any(), any(Integer.class), any(), any(), any(), any());
+
+        when(redissonClient.getSet(DistributedRuntimeConstants.sessionCancelKey(7L))).thenReturn(cancelSet);
+        when(cancelSet.contains(any())).thenReturn(false, false, true);
+        ReflectionTestUtils.setField(runner, "runSuspensionSpi", null);
+        RunVO cancelledAfterNoSuspension = new RunVO();
+        cancelledAfterNoSuspension.setId(11L);
+        method.invoke(runner, 7L, 11L, cancelledAfterNoSuspension, turn, 1);
+        verify(pendingWaitSpi).cancelPendingByRunId(11L);
+
+        when(cancelSet.contains(any())).thenReturn(false);
+        when(pendingWaitSpi.createRetry(any(), any(), any(Integer.class), any(), any(), any(), any())).thenReturn(3L);
+        when(runSpi.markWaitingForRetry(11L, 1)).thenReturn(true);
+        RunVO noParked = new RunVO();
+        noParked.setId(11L);
+        method.invoke(runner, 7L, 11L, noParked, turn, 1);
+        assertEquals(RunStatus.WAITING.name(), noParked.getStatus());
+
+        ReflectionTestUtils.setField(runner, "runSuspensionSpi", runSuspensionSpi);
+        when(runSuspensionSpi.markParked(7L, 11L, 1, RunStatus.WAITING.name())).thenReturn(null);
+        RunVO nullParked = new RunVO();
+        nullParked.setId(11L);
+        when(pendingWaitSpi.createRetry(any(), any(), any(Integer.class), any(), any(), any(), any())).thenReturn(4L);
+        method.invoke(runner, 7L, 11L, nullParked, turn, 1);
+        assertEquals(RunStatus.WAITING.name(), nullParked.getStatus());
+
+        // session cancellation after createRetry (run cancel remains false)
+        org.redisson.api.RSet<Object> sessionCancelAfterRetry = mock(org.redisson.api.RSet.class);
+        when(redissonClient.getSet(DistributedRuntimeConstants.runCancelKey(11L))).thenReturn(cancelSet);
+        when(redissonClient.getSet(DistributedRuntimeConstants.sessionCancelKey(7L)))
+                .thenReturn(sessionCancelAfterRetry);
+        when(cancelSet.contains(any())).thenReturn(false);
+        when(sessionCancelAfterRetry.contains(any())).thenReturn(false, true);
+        RunVO sessionCancelledAfterRetry = new RunVO();
+        sessionCancelledAfterRetry.setId(11L);
+        method.invoke(runner, 7L, 11L, sessionCancelledAfterRetry, turn, 1);
+        verify(pendingWaitSpi, org.mockito.Mockito.atLeast(2)).cancelPendingByRunId(11L);
+
+        // markWaitingForRetry aborted without suspension SPI
+        ReflectionTestUtils.setField(runner, "runSuspensionSpi", null);
+        when(redissonClient.getSet(DistributedRuntimeConstants.sessionCancelKey(7L))).thenReturn(cancelSet);
+        when(cancelSet.contains(any())).thenReturn(false);
+        when(runSpi.markWaitingForRetry(11L, 1)).thenReturn(false);
+        RunVO abortedNoSuspension = new RunVO();
+        abortedNoSuspension.setId(11L);
+        method.invoke(runner, 7L, 11L, abortedNoSuspension, turn, 1);
+        verify(pendingWaitSpi, org.mockito.Mockito.atLeast(3)).cancelPendingByRunId(11L);
     }
 }

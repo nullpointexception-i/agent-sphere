@@ -42,6 +42,8 @@
         <mybatis-plus.version>3.5.9</mybatis-plus.version>
         <redisson.version>3.40.2</redisson.version>
         <flyway.version>10.22.0</flyway.version>
+        <jacoco.version>0.8.12</jacoco.version>
+        <embedded-postgres.version>2.1.0</embedded-postgres.version>
         <resilience4j.version>2.3.0</resilience4j.version>
         <caffeine.version>3.2.0</caffeine.version>
         <hutool.version>5.8.34</hutool.version>
@@ -726,6 +728,28 @@
             </dependency>
     </dependencies>
     <build>
+        <plugins>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
         <pluginManagement>
             <plugins>
                 <plugin>

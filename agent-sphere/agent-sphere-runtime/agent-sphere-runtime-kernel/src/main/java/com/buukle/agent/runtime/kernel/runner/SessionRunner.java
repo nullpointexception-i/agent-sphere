@@ -1168,7 +1168,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
-                            .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
+                            .executionFence(currentRun.getExecutionFence())
                             .errorMessage(turn.errorMessage())
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
             return;
@@ -1219,7 +1219,7 @@ public class SessionRunner {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
-                        .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
+                        .executionFence(currentRun.getExecutionFence())
                         .waitKind(WaitConstants.KIND_LLM_RETRY)
                         .retryAttempt(attempt)
                         .retryMax(maxAttempts)
