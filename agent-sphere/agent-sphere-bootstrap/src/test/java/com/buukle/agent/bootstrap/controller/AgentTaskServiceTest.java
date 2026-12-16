@@ -280,6 +280,32 @@ class AgentTaskServiceTest {
     }
 
     @Test
+    void submit_desktopEmbeddedBrowser_skipsExtensionVersionGate() {
+        stubIdentity();
+        given(systemConfigSpi.get(SystemConfigKeys.PLUGIN_MIN_EXTENSION_VERSION)).willReturn("1.0.171");
+        UserConnectionRegistry.ConnectionView view = new UserConnectionRegistry.ConnectionView(
+                "desktop-1", "desktop:1", "Desktop", "DESKTOP_EMBEDDED", "1.0.10", 1000L,
+                System.currentTimeMillis());
+        given(userConnectionRegistry.pick("elvin")).willReturn(new UserConnectionRegistry.Selection(
+                UserConnectionRegistry.SelectionState.OK, view, List.of(view), null));
+        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(browserInstance(2L)));
+        SessionVO session = new SessionVO();
+        session.setId(11L);
+        given(sessionSpi.createSession(any(CreateSessionDTO.class))).willReturn(session);
+        ChatMessageResponseVO chatResp = new ChatMessageResponseVO();
+        chatResp.setRunId(22L);
+        given(chatRuntimeService.chat(anyLong(), any(SendMessageDTO.class))).willReturn(chatResp);
+        given(taskMapper.insert(any(AgentTask.class))).willAnswer(inv -> {
+            inv.<AgentTask>getArgument(0).setId(1L);
+            return 1;
+        });
+
+        assertNotNull(taskService.submit(browserDto(), BROWSER_AUTH));
+
+        verify(taskMapper).insert(any(AgentTask.class));
+    }
+
+    @Test
     void submit_extensionVersionUnset_shouldSkipGate() {
         stubIdentity();
         given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(browserInstance(2L)));

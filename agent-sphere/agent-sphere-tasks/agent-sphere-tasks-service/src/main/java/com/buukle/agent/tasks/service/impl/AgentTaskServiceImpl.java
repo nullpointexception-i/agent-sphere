@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
 import com.buukle.agent.util.markdown.MarkdownRenderer;
+import com.buukle.agent.common.chrome.BrowserExecutorSource;
 import com.buukle.agent.common.chrome.UserConnectionRegistry;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.config.SystemConfigKeys;
@@ -479,6 +480,11 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         if (selection == null
                 || (selection.state() != UserConnectionRegistry.SelectionState.OK
                 && selection.state() != UserConnectionRegistry.SelectionState.DEGRADED)) {
+            return;
+        }
+        // The desktop embedded browser reports the desktop app version, not an extension version; the
+        // extension minimum-version gate must not reject browser tasks routed to it.
+        if (BrowserExecutorSource.DESKTOP_EMBEDDED.equals(selection.target().source())) {
             return;
         }
         String currentVersion = selection.target().extensionVersion();

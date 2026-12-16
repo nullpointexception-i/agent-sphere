@@ -130,6 +130,42 @@ export interface StreamEvent {
   [key: string]: unknown;
 }
 
+export interface BrowserHistoryUploadEntry {
+  clientEntryId: string;
+  url: string;
+  title?: string;
+  faviconUrl?: string;
+  visitedAt: number;
+}
+
+export interface BrowserHistoryUploadResult {
+  accepted: number;
+  skipped: string[];
+}
+
+export interface BrowserHistoryEntry {
+  id?: number;
+  clientEntryId: string;
+  url: string;
+  title?: string;
+  faviconUrl?: string;
+  visitedAt: number;
+  deviceId?: number;
+  source?: string;
+}
+
+export interface BrowserBookmark {
+  id?: number;
+  clientBookmarkId: string;
+  url: string;
+  title?: string;
+  faviconUrl?: string;
+  folder?: string;
+  sortOrder?: number;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
 export interface LocalTaskSummary {
   taskId: number;
   agentId?: number;

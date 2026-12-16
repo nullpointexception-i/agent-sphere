@@ -21,6 +21,34 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 }
 
 const bridge: DesktopBridge = {
+  tabs: {
+    list: () => ipcRenderer.invoke(IPC.tabsList),
+    active: () => ipcRenderer.invoke(IPC.tabsActive),
+    createBrowser: (options) => ipcRenderer.invoke(IPC.tabsCreateBrowser, options),
+    createLocalFile: () => ipcRenderer.invoke(IPC.tabsCreateLocalFile),
+    showAddMenu: () => ipcRenderer.invoke(IPC.tabsShowAddMenu),
+    activate: (tabId) => ipcRenderer.invoke(IPC.tabsActivate, tabId),
+    close: (tabId) => ipcRenderer.invoke(IPC.tabsClose, tabId),
+    setBrowserBounds: (bounds) => ipcRenderer.invoke(IPC.tabsSetBrowserBounds, bounds),
+    onChanged: (callback) => subscribe(IPC.eventTabs, callback),
+  },
+  browser: {
+    navigate: (tabId, url) => ipcRenderer.invoke(IPC.browserNavigate, tabId, url),
+    back: (tabId) => ipcRenderer.invoke(IPC.browserBack, tabId),
+    forward: (tabId) => ipcRenderer.invoke(IPC.browserForward, tabId),
+    reload: (tabId) => ipcRenderer.invoke(IPC.browserReload, tabId),
+    stop: (tabId) => ipcRenderer.invoke(IPC.browserStop, tabId),
+    history: (query) => ipcRenderer.invoke(IPC.browserHistory, query),
+    deleteHistory: (clientEntryId) => ipcRenderer.invoke(IPC.browserDeleteHistory, clientEntryId),
+    clearHistory: (beforeVisitedAt) => ipcRenderer.invoke(IPC.browserClearHistory, beforeVisitedAt),
+    bookmarks: (query) => ipcRenderer.invoke(IPC.browserBookmarks, query),
+    addBookmark: (entry) => ipcRenderer.invoke(IPC.browserAddBookmark, entry),
+    deleteBookmark: (clientBookmarkId) => ipcRenderer.invoke(IPC.browserDeleteBookmark, clientBookmarkId),
+  },
+  files: {
+    url: (fileId) => ipcRenderer.invoke(IPC.filesUrl, fileId),
+    open: (fileId) => ipcRenderer.invoke(IPC.filesOpen, fileId),
+  },
   info: () => ipcRenderer.invoke(IPC.info),
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
@@ -71,6 +99,7 @@ const bridge: DesktopBridge = {
   events: {
     onRuntime: (callback: (status: RuntimeStatus) => void) =>
       subscribe(IPC.eventRuntime, callback),
+    onTabs: (callback) => subscribe(IPC.eventTabs, callback),
     onApprovalOpen: (callback: () => void) =>
       subscribe(IPC.eventApprovalOpen, callback),
     onTask: (callback: (task: TaskView) => void) =>

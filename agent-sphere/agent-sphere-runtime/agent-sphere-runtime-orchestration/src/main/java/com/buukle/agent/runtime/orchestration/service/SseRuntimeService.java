@@ -1,6 +1,7 @@
 package com.buukle.agent.runtime.orchestration.service;
 
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.chrome.BrowserExecutorSource;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.TokenHasher;
@@ -33,6 +34,18 @@ public class SseRuntimeService {
         }
         return sseManager.registerUser(username, deviceId, deviceName,
                 resolveSource(AuthContext.getToken()), extensionVersion);
+    }
+
+    /** Desktop connection-token authenticated embedded browser command stream. */
+    public SseEmitter streamDesktopBrowser(String deviceId, String deviceName, String version) {
+        String username = AuthContext.getUsername();
+        if (username == null || username.isBlank()) {
+            throw new BizException(CommonErrorCode.UNAUTHORIZED);
+        }
+        String stableDeviceId = deviceId == null || deviceId.isBlank() ? username + ":desktop" : deviceId;
+        String name = deviceName == null || deviceName.isBlank() ? "Desktop Embedded Browser" : deviceName;
+        return sseManager.registerUser(username, stableDeviceId, name,
+                BrowserExecutorSource.DESKTOP_EMBEDDED, version);
     }
 
     /** Connection source surface (CONSOLE/WIDGET): shown in the device list, looked up by token hash. */

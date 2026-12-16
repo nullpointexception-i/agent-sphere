@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { app, dialog, ipcMain, shell } from 'electron';
+import { app, dialog, ipcMain, Menu, shell } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import type {
@@ -17,6 +17,7 @@ import type { SettingsStore } from '../config/settings';
 import type { ProfileStore } from '../config/profiles';
 import type { DriverRegistry } from '../runtime/drivers/registry';
 import type { RuntimeManager } from '../runtime/manager';
+import type { DesktopTabManager } from '../tabs/DesktopTabManager';
 import type { ApprovalBroker } from '../runtime/approval';
 import { IPC } from './channels';
 import { listInstalledApplications } from '../apps/registry';
@@ -138,6 +139,7 @@ export interface IpcDependencies {
   profiles: ProfileStore;
   drivers: DriverRegistry;
   runtime: RuntimeManager;
+  tabs: DesktopTabManager;
   approvals: ApprovalBroker;
   bootstrap: () => BootstrapConfig;
   info: () => DesktopInfo;
@@ -170,6 +172,7 @@ export function registerIpc(deps: IpcDependencies): void {
     }
     if (before.serverUrl !== next.serverUrl || before.webOrigin !== next.webOrigin) {
       await deps.runtime.restart();
+      await deps.tabs.restart().catch(() => undefined);
       deps.reloadWindow();
     }
     return next;
@@ -205,6 +208,7 @@ export function registerIpc(deps: IpcDependencies): void {
       serverUrl,
     );
     await deps.runtime.restart();
+    await deps.tabs.restart().catch(() => undefined);
     return deps.runtime.getStatus();
   });
 
@@ -267,6 +271,94 @@ export function registerIpc(deps: IpcDependencies): void {
 
   ipcMain.handle(IPC.logsOpen, () => deps.openLogs());
   ipcMain.handle(IPC.logsExport, () => deps.exportLogs());
+
+  // ---- desktop tabs / embedded browser ----
+  const tabIdSchema = z.string().min(1).max(100);
+  const boundsSchema = z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    width: z.number().finite().min(0),
+    height: z.number().finite().min(0),
+  });
+  ipcMain.handle(IPC.tabsList, () => deps.tabs.listTabs());
+  ipcMain.handle(IPC.tabsActive, () => deps.tabs.active());
+  ipcMain.handle(IPC.tabsCreateBrowser, (_event, raw: unknown) => {
+    const opts = (raw ?? {}) as { url?: string };
+    return deps.tabs.createBrowserTab({ url: typeof opts.url === 'string' ? opts.url : undefined });
+  });
+  ipcMain.handle(IPC.tabsCreateLocalFile, () => deps.tabs.createLocalFileTab());
+  ipcMain.handle(IPC.tabsShowAddMenu, () => {
+    const win = deps.window();
+    if (!win || win.isDestroyed()) return;
+    const labels = browserMenuLabels(deps.settings.get().language);
+    // Native menu stays above the embedded WebContentsView; a DOM dropdown would be hidden by it.
+    const menu = Menu.buildFromTemplate([
+      {
+        label: labels.newTab,
+        click: () => void deps.tabs.createBrowserTab().catch(() => undefined),
+      },
+      {
+        label: labels.openFile,
+        click: () => void deps.tabs.createLocalFileTab().catch(() => undefined),
+      },
+    ]);
+    menu.popup({ window: win });
+  });
+  ipcMain.handle(IPC.tabsActivate, (_event, raw: unknown) => deps.tabs.activateTab(tabIdSchema.parse(raw)));
+  ipcMain.handle(IPC.tabsClose, (_event, raw: unknown) => deps.tabs.closeTab(tabIdSchema.parse(raw)));
+  ipcMain.handle(IPC.tabsSetBrowserBounds, (_event, raw: unknown) =>
+    deps.tabs.setBrowserBounds(boundsSchema.parse(raw)));
+  ipcMain.handle(IPC.browserNavigate, (_event, tabId: unknown, url: unknown) =>
+    deps.tabs.navigate(tabIdSchema.parse(tabId), z.string().min(1).max(4096).parse(url)));
+  ipcMain.handle(IPC.browserBack, (_event, tabId: unknown) => deps.tabs.back(tabIdSchema.parse(tabId)));
+  ipcMain.handle(IPC.browserForward, (_event, tabId: unknown) => deps.tabs.forward(tabIdSchema.parse(tabId)));
+  ipcMain.handle(IPC.browserReload, (_event, tabId: unknown) => deps.tabs.reload(tabIdSchema.parse(tabId)));
+  ipcMain.handle(IPC.browserStop, (_event, tabId: unknown) => deps.tabs.stop(tabIdSchema.parse(tabId)));
+  const historyQuerySchema = z.object({
+    keyword: z.string().max(500).optional(),
+    deviceId: z.number().int().positive().optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+  });
+  const bookmarkQuerySchema = z.object({
+    keyword: z.string().max(500).optional(),
+    folder: z.string().max(128).optional(),
+  });
+  ipcMain.handle(IPC.browserHistory, (_event, raw: unknown) =>
+    deps.tabs.listHistory(historyQuerySchema.parse(raw ?? {})));
+  ipcMain.handle(IPC.browserDeleteHistory, (_event, raw: unknown) =>
+    deps.tabs.deleteHistory(z.string().min(1).max(100).parse(raw)));
+  ipcMain.handle(IPC.browserClearHistory, (_event, raw: unknown) =>
+    deps.tabs.clearHistory(z.number().finite().optional().parse(raw ?? undefined)));
+  ipcMain.handle(IPC.browserBookmarks, (_event, raw: unknown) =>
+    deps.tabs.listBookmarks(bookmarkQuerySchema.parse(raw ?? {})));
+  ipcMain.handle(IPC.browserAddBookmark, (_event, raw: unknown) => {
+    const entry = z.object({
+      url: z.string().min(1).max(4096),
+      title: z.string().optional(),
+      faviconUrl: z.string().optional(),
+      folder: z.string().optional(),
+      clientBookmarkId: z.string().optional(),
+    }).parse(raw);
+    return deps.tabs.addBookmark(entry);
+  });
+  ipcMain.handle(IPC.browserDeleteBookmark, (_event, raw: unknown) =>
+    deps.tabs.deleteBookmark(z.string().min(1).max(100).parse(raw)));
+  ipcMain.handle(IPC.filesUrl, (_event, raw: unknown) => {
+    const fileId = z.string().min(1).max(100).parse(raw);
+    return `as-local-file://file/${encodeURIComponent(fileId)}`;
+  });
+  ipcMain.handle(IPC.filesOpen, async (_event, raw: unknown) => {
+    const fileId = z.string().min(1).max(100).parse(raw);
+    await deps.tabs.openFileExternally(fileId);
+  });
+}
+
+function browserMenuLabels(language: DesktopSettings['language']): { newTab: string; openFile: string } {
+  const isZh = language === 'zh-CN'
+    || (language === 'system' && app.getLocale().toLowerCase().startsWith('zh'));
+  return isZh
+    ? { newTab: '新建浏览器标签页', openFile: '打开本地文件...' }
+    : { newTab: 'New browser tab', openFile: 'Open local file...' };
 }
 
 function applyLoginItem(settings: DesktopSettings): void {

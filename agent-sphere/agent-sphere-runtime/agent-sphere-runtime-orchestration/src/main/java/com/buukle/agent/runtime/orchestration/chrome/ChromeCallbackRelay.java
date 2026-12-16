@@ -18,6 +18,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Chrome callback relay: settles the durable background job on whichever replica receives the
@@ -27,6 +28,9 @@ import java.util.Locale;
 @Component
 @RequiredArgsConstructor
 public class ChromeCallbackRelay {
+
+    /** Values some clients report in {@code method}: the execution mechanism, not the browser action. */
+    private static final Set<String> EXECUTION_METHODS = Set.of("dom", "cdp", "scripting", "debugger");
 
     private final RedisEventBus eventBus;
     private final AgentToolCallRecordSpi toolCallRecordSpi;
@@ -104,12 +108,24 @@ public class ChromeCallbackRelay {
         };
     }
 
-    /** Prefer the callback method; getContent's legacy callback leaves it null, so fall back to the recovery failKey. */
+    /**
+     * Resolve the action name. The recovery failKey is authoritative because some clients report
+     * {@code method} as the execution mechanism (desktop embedded browser sends dom/cdp/scripting/
+     * debugger) instead of the action (navigate/getContent/screenshot/click...).
+     */
     private static String actionOf(ChromeCallbackDTO body, String recoveryJson) {
-        String method = body.getMethod();
-        if (method != null && !method.isBlank()) {
-            return method;
+        String recoveryAction = actionFromRecovery(recoveryJson);
+        if (!recoveryAction.isBlank()) {
+            return recoveryAction;
         }
+        String method = body.getMethod();
+        if (method == null || method.isBlank() || EXECUTION_METHODS.contains(method)) {
+            return "";
+        }
+        return method;
+    }
+
+    private static String actionFromRecovery(String recoveryJson) {
         if (recoveryJson == null || recoveryJson.isBlank()) {
             return "";
         }

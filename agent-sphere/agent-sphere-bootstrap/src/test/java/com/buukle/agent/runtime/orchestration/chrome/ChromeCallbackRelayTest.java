@@ -37,6 +37,19 @@ class ChromeCallbackRelayTest {
     }
 
     @Test
+    void getContentSummaryIgnoresDesktopExecutionMethodAndUsesRecoveryAction() {
+        ObjectNode data = JsonUtils.getMapper().createObjectNode();
+        data.put("_title", "Example Domain");
+        ChromeCallbackDTO body = new ChromeCallbackDTO();
+        body.setSuccess(true);
+        body.setMethod("dom");
+        body.setData(data);
+
+        assertEquals("Page read: Example Domain",
+                ChromeCallbackRelay.buildResultSummary(body, GET_CONTENT_RECOVERY));
+    }
+
+    @Test
     void screenshotSummaryIncludesDimensionsAndFormat() {
         ObjectNode data = JsonUtils.getMapper().createObjectNode();
         ObjectNode shot = data.putObject("screenshot");

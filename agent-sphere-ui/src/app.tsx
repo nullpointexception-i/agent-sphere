@@ -26,6 +26,7 @@ import {
 import { GlobalApprovalNotifier } from '@/components/GlobalApprovalNotifier';
 import MessageInitializer from '@/components/MessageInitializer';
 import { ApprovalViewProvider } from '@/contexts/ApprovalViewContext';
+import DesktopTabShell from '@/desktop/DesktopTabShell';
 import { ImStreamProvider } from '@/pages/workspace/chat/ImStreamProvider';
 import {
   clearStoredUser,
@@ -306,7 +307,9 @@ export function rootContainer(container: React.ReactNode) {
       <ApprovalViewProvider>
         <ImStreamProvider>
           <GlobalApprovalNotifier />
-          <ErrorBoundary>{container}</ErrorBoundary>
+          <ErrorBoundary>
+            <DesktopTabShell>{container}</DesktopTabShell>
+          </ErrorBoundary>
         </ImStreamProvider>
       </ApprovalViewProvider>
     </App>

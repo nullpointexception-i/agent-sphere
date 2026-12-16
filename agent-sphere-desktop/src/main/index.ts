@@ -3,8 +3,14 @@ import { AppController } from './app';
 import { paths } from './config/paths';
 import { initializeLogger, logger } from './logging/logger';
 import { installAppProtocol, registerAppScheme } from './protocol/appProtocol';
+import { registerLocalFileScheme } from './protocol/localFileProtocol';
 
 registerAppScheme();
+registerLocalFileScheme();
+// Hide-to-tray / minimized browser tabs must keep running agent scripts and timers.
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const gotLock = app.requestSingleInstanceLock();
 let controller: AppController | undefined;

@@ -56,8 +56,12 @@ class UserConnectionRegistryTest {
     }
 
     private void addConnection(String connectionId, String deviceId, long connectedAt) {
+        addConnection(connectionId, deviceId, connectedAt, "WIDGET");
+    }
+
+    private void addConnection(String connectionId, String deviceId, long connectedAt, String source) {
         UserConnectionRegistry.ConnectionView view = new UserConnectionRegistry.ConnectionView(
-                connectionId, deviceId, "Chrome · " + deviceId, "WIDGET", "1.0.171", connectedAt,
+                connectionId, deviceId, "Chrome · " + deviceId, source, "1.0.171", connectedAt,
                 System.currentTimeMillis());
         stored.put(connectionId, toJson(view));
     }
@@ -150,6 +154,41 @@ class UserConnectionRegistryTest {
         assertEquals(1, stored.size());
         assertEquals("c-new", registry.list(USERNAME).get(0).connectionId());
         assertEquals("1.0.171", registry.list(USERNAME).get(0).extensionVersion());
+    }
+
+    @Test
+    void desktopEmbeddedBrowserIsPreferredOverOnlineExtension() {
+        addConnection("ext", "d1", 2000L);
+        addConnection("desktop", "desktop:1", 1000L, BrowserExecutorSource.DESKTOP_EMBEDDED);
+
+        UserConnectionRegistry.Selection selection = registry.pick(USERNAME);
+
+        assertEquals(UserConnectionRegistry.SelectionState.OK, selection.state());
+        assertEquals("desktop", selection.target().connectionId());
+    }
+
+    @Test
+    void preferredDesktopWinsAmongMultipleDesktops() {
+        addConnection("desktop-new", "desktop:1", 3000L, BrowserExecutorSource.DESKTOP_EMBEDDED);
+        addConnection("desktop-old", "desktop:2", 1000L, BrowserExecutorSource.DESKTOP_EMBEDDED);
+        when(preferredBucket.get()).thenReturn("desktop:2");
+
+        UserConnectionRegistry.Selection selection = registry.pick(USERNAME);
+
+        assertEquals(UserConnectionRegistry.SelectionState.OK, selection.state());
+        assertEquals("desktop-old", selection.target().connectionId());
+    }
+
+    @Test
+    void preferredExtensionWinsOverOnlineDesktop() {
+        addConnection("ext", "d1", 2000L);
+        addConnection("desktop", "desktop:1", 1000L, BrowserExecutorSource.DESKTOP_EMBEDDED);
+        when(preferredBucket.get()).thenReturn("d1");
+
+        UserConnectionRegistry.Selection selection = registry.pick(USERNAME);
+
+        assertEquals(UserConnectionRegistry.SelectionState.OK, selection.state());
+        assertEquals("ext", selection.target().connectionId());
     }
 
     @Test

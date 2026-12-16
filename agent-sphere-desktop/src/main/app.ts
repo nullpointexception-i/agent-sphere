@@ -18,6 +18,7 @@ import { createMainWindow } from './windows/mainWindow';
 import { type TrayController, createTray } from './windows/tray';
 import { type UpdaterController, createUpdater } from './update/updater';
 import { registerIpc } from './ipc';
+import { DesktopTabManager } from './tabs/DesktopTabManager';
 import { IPC } from './ipc/channels';
 import { logger } from './logging/logger';
 
@@ -27,6 +28,7 @@ export class AppController {
   private drivers!: DriverRegistry;
   private approvals!: ApprovalBroker;
   private runtime!: RuntimeManager;
+  private tabs!: DesktopTabManager;
   private window: BrowserWindow | null = null;
   private tray: TrayController | null = null;
   private updater: UpdaterController | null = null;
@@ -89,11 +91,19 @@ export class AppController {
       (chunk) => this.send(IPC.eventChunk, chunk),
     );
 
+    this.tabs = new DesktopTabManager({
+      api,
+      settings: this.settings,
+      window: () => this.window,
+      events: (state) => this.send(IPC.eventTabs, state),
+    });
+
     registerIpc({
       settings: this.settings,
       profiles: this.profiles,
       drivers: this.drivers,
       runtime: this.runtime,
+      tabs: this.tabs,
       approvals: this.approvals,
       bootstrap: () => this.bootstrap(),
       info: () => this.info(),
@@ -134,6 +144,7 @@ export class AppController {
 
     applyLoginItem(this.settings.get().startAtLogin);
     void this.runtime.start();
+    this.tabs.start();
     logger.info(`AgentSphere Desktop ${app.getVersion()} started`);
   }
 
@@ -162,6 +173,7 @@ export class AppController {
     this.quitting = true;
     this.updater?.dispose();
     this.runtime?.dispose();
+    this.tabs?.dispose();
     this.tray?.destroy();
   }
 

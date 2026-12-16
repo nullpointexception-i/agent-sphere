@@ -1,0 +1,1228 @@
+import { app, BrowserWindow, dialog, shell, WebContentsView, type Session, type WebContents } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+import { ApiError, type LocalApiClient } from '../api/client';
+import type { BrowserBookmark, BrowserHistoryEntry } from '../api/contracts';
+import type { SettingsStore } from '../config/settings';
+import { paths } from '../config/paths';
+import { logger } from '../logging/logger';
+import type { BrowserBounds, DesktopTab } from '../../shared/types';
+import { BrowserAutomation, type BrowserCommand, type BrowserResult } from '../browser/BrowserAutomation';
+import { BrowserDataStore, type BrowserSyncOp } from '../browser/BrowserDataStore';
+import { installLocalFileProtocol, mimeForFileName } from '../protocol/localFileProtocol';
+
+interface NavHistoryLike {
+  canGoBack(): boolean;
+  canGoForward(): boolean;
+  goBack(): void;
+  goForward(): void;
+}
+
+interface ConsoleTabInternal extends DesktopTab {
+  kind: 'CONSOLE';
+}
+
+interface BrowserTabInternal extends DesktopTab {
+  kind: 'BROWSER';
+  numericId: number;
+  view?: WebContentsView;
+  targetOrigin?: string;
+  lastHistoryEntryId?: string;
+  lastHistoryUrl?: string;
+  lastHistoryAt?: number;
+}
+
+interface FileTabInternal extends DesktopTab {
+  kind: 'LOCAL_FILE';
+  fileId: string;
+  fileName: string;
+  mime: string;
+  fileKind: 'image' | 'pdf' | 'text' | 'markdown' | 'audio' | 'video' | 'binary';
+  filePath: string;
+}
+
+type AnyTab = ConsoleTabInternal | BrowserTabInternal | FileTabInternal;
+
+interface PendingFollowTab {
+  tabId: string;
+  numericId: number;
+  url: string;
+}
+
+interface CommandLease {
+  token: number;
+  startedAt: number;
+  action: string;
+}
+
+const CONSOLE_TAB: ConsoleTabInternal = {
+  id: 'console',
+  kind: 'CONSOLE',
+  title: 'Console',
+  closable: false,
+};
+
+const COMMAND_LEASE_MS = 60_000;
+const SYNC_RETRY_MS = 15_000;
+const FLUSH_DEBOUNCE_MS = 1_500;
+const HISTORY_BATCH_LIMIT = 200;
+const RISK_URL_PATTERNS = [/\/\/safe\./i, /captchaPage/i, /\/v\/intercept\//i];
+const RISK_TITLE_PATTERNS = [/验证码/, /安全中心/];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function navHistory(wc: WebContents | undefined | null): NavHistoryLike | undefined {
+  if (!wc) return undefined;
+  return (wc as unknown as { navigationHistory?: NavHistoryLike }).navigationHistory;
+}
+
+function isHttpUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function normalizeUserUrl(raw: string): string | null {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  try {
+    const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value) ? value : `https://${value}`;
+    const url = new URL(candidate);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function titleFromUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname || url;
+  } catch {
+    return url || '新标签页';
+  }
+}
+
+function fileKindFor(mime: string, fileName: string): FileTabInternal['fileKind'] {
+  if (mime.startsWith('image/')) return 'image';
+  if (mime === 'application/pdf') return 'pdf';
+  if (fileName.toLowerCase().endsWith('.md') || fileName.toLowerCase().endsWith('.markdown')) return 'markdown';
+  if (mime.startsWith('text/') || mime === 'application/json' || mime.startsWith('text/csv')) return 'text';
+  if (mime.startsWith('audio/')) return 'audio';
+  if (mime.startsWith('video/')) return 'video';
+  return 'binary';
+}
+
+function isRetryableSyncError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) return true;
+    if (error.status >= 500) return true;
+    return false;
+  }
+  // Network errors and timeouts are retryable.
+  return true;
+}
+
+export class DesktopTabManager {
+  private tabs: AnyTab[] = [{ ...CONSOLE_TAB }];
+  private activeTabId = 'console';
+  private browserBounds: BrowserBounds | null = null;
+  private readonly automation: BrowserAutomation;
+  private readonly files = new Map<string, string>();
+  private readonly riskLockedSessions = new Set<string>();
+  private readonly hardenedSessions = new WeakSet<Session>();
+  private readonly pendingFollow = new Map<string, PendingFollowTab>();
+  private storeScope = '';
+  private storePromise: Promise<BrowserDataStore>;
+  private streamController?: AbortController;
+  private streamGeneration = 0;
+  private stopped = false;
+  private tabSeq = 0;
+  private flushTimer?: NodeJS.Timeout;
+  private flushing = false;
+  private flushRequested = false;
+  private commandLease: CommandLease | null = null;
+  private leaseSeq = 0;
+
+  constructor(
+    private readonly deps: {
+      api: LocalApiClient;
+      settings: SettingsStore;
+      window: () => BrowserWindow | null;
+      events: (state: { tabs: DesktopTab[]; activeTabId: string }) => void;
+    },
+  ) {
+    this.automation = new BrowserAutomation({
+      uploadScreenshot: (base64, contentType) => deps.api.browserScreenshot(base64, contentType),
+    });
+    this.storeScope = this.scopeKey();
+    this.storePromise = this.createStore(this.storeScope);
+    installLocalFileProtocol((fileId) => this.files.get(fileId));
+  }
+
+  private scopeKey(): string {
+    const connectionId = this.deps.settings.getConnectionId();
+    return connectionId != null ? String(connectionId) : 'local';
+  }
+
+  private createStore(scope: string): Promise<BrowserDataStore> {
+    const directory = path.join(paths.userData(), 'browser', scope);
+    const store = new BrowserDataStore(directory);
+    return store.load().then(() => store);
+  }
+
+  start(): void {
+    this.stopped = false;
+    this.startStreamLoop();
+    void this.warmBookmarks();
+  }
+
+  dispose(): void {
+    this.stopped = true;
+    this.streamGeneration += 1;
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = undefined;
+    }
+    this.streamController?.abort();
+    this.streamController = undefined;
+    const win = this.deps.window();
+    for (const tab of this.tabs) {
+      if (tab.kind !== 'BROWSER') continue;
+      const view = tab.view;
+      if (!view) continue;
+      try {
+        if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+        view.webContents.close();
+      } catch {
+        // Ignore teardown failures during shutdown.
+      }
+    }
+  }
+
+  async restart(): Promise<void> {
+    this.streamController?.abort();
+    this.streamController = undefined;
+    const nextScope = this.scopeKey();
+    if (nextScope !== this.storeScope) {
+      this.storeScope = nextScope;
+      this.storePromise = this.createStore(nextScope);
+    }
+    this.startStreamLoop();
+    await this.flushQueue();
+  }
+
+  listTabs(): DesktopTab[] {
+    return this.tabs.map((tab) => this.publicTab(tab));
+  }
+
+  active(): string {
+    return this.activeTabId;
+  }
+
+  private publicTab(tab: AnyTab): DesktopTab {
+    if (tab.kind === 'BROWSER') {
+      const wc = tab.view?.webContents;
+      const nav = navHistory(wc);
+      const base: DesktopTab = {
+        id: tab.id,
+        kind: 'BROWSER',
+        title: tab.title,
+        closable: true,
+        faviconUrl: tab.faviconUrl,
+        url: tab.url,
+        loading: tab.loading,
+        canGoBack: nav ? nav.canGoBack() : Boolean(tab.canGoBack),
+        canGoForward: nav ? nav.canGoForward() : Boolean(tab.canGoForward),
+        blank: tab.blank,
+        sessionId: tab.sessionId,
+        owner: tab.owner,
+        controlledByAgent: tab.controlledByAgent,
+        groupKey: tab.groupKey,
+      };
+      return base;
+    }
+    if (tab.kind === 'LOCAL_FILE') {
+      return {
+        id: tab.id,
+        kind: 'LOCAL_FILE',
+        title: tab.title,
+        closable: true,
+        fileId: tab.fileId,
+        fileName: tab.fileName,
+        mime: tab.mime,
+        size: tab.size,
+        lastModified: tab.lastModified,
+        fileKind: tab.fileKind,
+      };
+    }
+    return { ...tab };
+  }
+
+  private emit(): void {
+    this.deps.events({ tabs: this.listTabs(), activeTabId: this.activeTabId });
+  }
+
+  private findTab(id: string): AnyTab | undefined {
+    return this.tabs.find((tab) => tab.id === id);
+  }
+
+  async createBrowserTab(options: {
+    url?: string;
+    title?: string;
+    sessionId?: number;
+    owner?: 'USER' | 'AGENT';
+    activate?: boolean;
+  } = {}): Promise<DesktopTab> {
+    const tab = this.createBrowserTabInternal({ ...options });
+    if (options.url) {
+      await this.navigate(tab.id, options.url).catch((error) => {
+        logger.warn(`new tab navigate failed: ${String(error)}`);
+      });
+    }
+    return this.publicTab(tab);
+  }
+
+  private createBrowserTabInternal(options: {
+    url?: string;
+    title?: string;
+    sessionId?: number;
+    owner?: 'USER' | 'AGENT';
+    activate?: boolean;
+    targetOrigin?: string;
+  }): BrowserTabInternal {
+    const owner = options.owner ?? 'USER';
+    const tab: BrowserTabInternal = {
+      id: randomUUID(),
+      kind: 'BROWSER',
+      numericId: ++this.tabSeq,
+      title: options.title || '新标签页',
+      closable: true,
+      url: options.url || '',
+      blank: !options.url,
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      sessionId: options.sessionId,
+      owner,
+      controlledByAgent: owner === 'AGENT',
+      groupKey: owner === 'AGENT' && options.sessionId != null ? `session:${options.sessionId}` : undefined,
+      targetOrigin: options.targetOrigin,
+    };
+    this.tabs.push(tab);
+    if (options.activate !== false) {
+      this.activeTabId = tab.id;
+      this.syncViewVisibility();
+    }
+    this.emit();
+    if (owner === 'AGENT' && options.sessionId != null) {
+      this.bindControlledTab(options.sessionId, tab);
+    }
+    return tab;
+  }
+
+  private bindControlledTab(sessionId: number, tab: BrowserTabInternal): void {
+    void this.storePromise
+      .then((store) => store.patchSessionState(sessionId, {
+        controlledTabId: tab.id,
+        controlledTabNumericId: tab.numericId,
+      }))
+      .catch(() => undefined);
+  }
+
+  async createLocalFileTab(): Promise<DesktopTab[]> {
+    const win = this.deps.window();
+    const result = await (win
+      ? dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] })
+      : dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] }));
+    if (result.canceled || !result.filePaths.length) return [];
+    const created: DesktopTab[] = [];
+    for (const filePath of result.filePaths) {
+      const info = await stat(filePath).catch(() => null);
+      if (!info || !info.isFile()) continue;
+      const fileName = path.basename(filePath);
+      const mime = mimeForFileName(fileName);
+      const fileId = randomUUID();
+      const tab: FileTabInternal = {
+        id: randomUUID(),
+        kind: 'LOCAL_FILE',
+        title: fileName,
+        closable: true,
+        fileId,
+        fileName,
+        mime,
+        size: info.size,
+        lastModified: info.mtimeMs,
+        fileKind: fileKindFor(mime, fileName),
+        filePath,
+      };
+      this.files.set(fileId, filePath);
+      this.tabs.push(tab);
+      created.push(this.publicTab(tab));
+    }
+    if (created.length) {
+      this.activeTabId = created[created.length - 1].id;
+      this.syncViewVisibility();
+      this.emit();
+    }
+    return created;
+  }
+
+  async activateTab(id: string): Promise<void> {
+    const tab = this.findTab(id);
+    if (!tab) return;
+    this.activeTabId = id;
+    this.syncViewVisibility();
+    if (tab.kind === 'BROWSER' && tab.view && !tab.view.webContents.isDestroyed()) {
+      tab.view.webContents.focus();
+    }
+    this.emit();
+  }
+
+  private syncViewVisibility(): void {
+    for (const tab of this.tabs) {
+      if (tab.kind !== 'BROWSER') continue;
+      const view = tab.view;
+      if (!view) continue;
+      const active = tab.id === this.activeTabId;
+      if (!active) {
+        view.setVisible(false);
+        continue;
+      }
+      if (this.browserBounds) {
+        view.setBounds(this.browserBounds);
+      }
+      view.setVisible(true);
+    }
+  }
+
+  async closeTab(id: string): Promise<void> {
+    if (id === 'console') return;
+    const index = this.tabs.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    const tab = this.tabs[index];
+    this.clearRiskLocksForTab(tab);
+    if (tab.kind === 'BROWSER') {
+      const view = tab.view;
+      if (view) {
+        try {
+          const win = this.deps.window();
+          if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+          view.webContents.close();
+        } catch {
+          // Ignore close races.
+        }
+      }
+    }
+    if (tab.kind === 'LOCAL_FILE') {
+      this.files.delete(tab.fileId);
+    }
+    this.tabs.splice(index, 1);
+    if (this.activeTabId === id) {
+      this.activeTabId = this.tabs[Math.max(0, index - 1)]?.id || 'console';
+    }
+    this.syncViewVisibility();
+    this.emit();
+  }
+
+  async setBrowserBounds(bounds: BrowserBounds): Promise<void> {
+    this.browserBounds = {
+      x: Math.max(0, Math.round(bounds.x)),
+      y: Math.max(0, Math.round(bounds.y)),
+      width: Math.max(0, Math.round(bounds.width)),
+      height: Math.max(0, Math.round(bounds.height)),
+    };
+    this.syncViewVisibility();
+  }
+
+  private ensureView(tab: BrowserTabInternal): WebContentsView {
+    if (tab.view) return tab.view;
+    const win = this.deps.window();
+    if (!win || win.isDestroyed()) throw new Error('main window not ready');
+    const connectionId = this.deps.settings.getConnectionId() ?? 'local';
+    const view = new WebContentsView({
+      webPreferences: {
+        partition: `persist:agentsphere-browser:${connectionId}`,
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+        spellcheck: false,
+      },
+    });
+    tab.view = view;
+    const wc = view.webContents;
+    this.hardenSession(wc.session);
+    // Keep timers/rAF running when the tab is hidden behind another tab, minimized, or in the tray.
+    wc.setBackgroundThrottling(false);
+    win.contentView.addChildView(view);
+    view.setVisible(false);
+    if (this.browserBounds) view.setBounds(this.browserBounds);
+    this.wireViewEvents(tab, view);
+    return view;
+  }
+
+  /** Embedded pages are untrusted: deny camera/microphone/geolocation/notification permission requests by default. */
+  private hardenSession(session: Session): void {
+    if (this.hardenedSessions.has(session)) return;
+    this.hardenedSessions.add(session);
+    try {
+      session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+      session.setPermissionCheckHandler(() => false);
+    } catch (error) {
+      logger.warn(`browser session hardening failed: ${String(error)}`);
+    }
+  }
+
+  private wireViewEvents(tab: BrowserTabInternal, view: WebContentsView): void {
+    const wc = view.webContents;
+    const updateNav = (): void => {
+      const nav = navHistory(wc);
+      if (nav) {
+        tab.canGoBack = nav.canGoBack();
+        tab.canGoForward = nav.canGoForward();
+      }
+    };
+    wc.on('did-start-loading', () => {
+      tab.loading = true;
+      updateNav();
+      this.emit();
+    });
+    wc.on('did-stop-loading', () => {
+      tab.loading = false;
+      updateNav();
+      this.emit();
+    });
+    wc.on('did-navigate', (_event, url) => {
+      tab.url = url;
+      tab.blank = !isHttpUrl(url);
+      if (!tab.title || tab.title === '新标签页') tab.title = wc.getTitle() || titleFromUrl(url);
+      updateNav();
+      if (isHttpUrl(url)) {
+        this.recordHistory(tab, url, wc.getTitle() || tab.title, tab.faviconUrl);
+      }
+      this.emit();
+    });
+    wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      if (!isMainFrame) return;
+      tab.url = url;
+      tab.blank = false;
+      updateNav();
+      if (isHttpUrl(url)) {
+        this.recordHistory(tab, url, wc.getTitle() || tab.title, tab.faviconUrl);
+      }
+      this.emit();
+    });
+    wc.on('page-title-updated', (event, title) => {
+      try { event.preventDefault(); } catch { /* ignore */ }
+      tab.title = title || titleFromUrl(tab.url || '');
+      this.refreshHistoryMeta(tab, tab.title, undefined);
+      this.emit();
+    });
+    wc.on('page-favicon-updated', (_event, favicons) => {
+      tab.faviconUrl = favicons?.[0];
+      this.refreshHistoryMeta(tab, undefined, tab.faviconUrl);
+      this.emit();
+    });
+    wc.on('did-fail-load', (_event, code, description, validatedUrl, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      tab.loading = false;
+      logger.warn(`browser load failed url=${validatedUrl} code=${code} desc=${description}`);
+      this.emit();
+    });
+    wc.setWindowOpenHandler(({ url }) => {
+      this.handleWindowOpen(tab, url);
+      return { action: 'deny' };
+    });
+    wc.on('will-navigate', (event, url) => {
+      if (!isHttpUrl(url)) {
+        event.preventDefault();
+      }
+    });
+    wc.on('will-redirect', (event, url) => {
+      if (!isHttpUrl(url)) {
+        event.preventDefault();
+      }
+    });
+  }
+
+  private handleWindowOpen(sourceTab: BrowserTabInternal, url: string): void {
+    if (!isHttpUrl(url)) return;
+    if (sourceTab.owner === 'AGENT' && sourceTab.sessionId != null) {
+      const sessionId = sourceTab.sessionId;
+      const key = this.sessionKey(sessionId);
+      const followTab = this.createBrowserTabInternal({
+        owner: 'AGENT',
+        sessionId,
+        title: 'Agent Browser',
+        activate: this.activeTabId === sourceTab.id,
+        targetOrigin: sourceTab.targetOrigin,
+      });
+      this.bindControlledTab(sessionId, followTab);
+      this.pendingFollow.set(key, { tabId: followTab.id, numericId: followTab.numericId, url });
+      void this.navigate(followTab.id, url).catch((error) => {
+        logger.warn(`agent follow tab navigate failed: ${String(error)}`);
+      });
+      return;
+    }
+    const userTab = this.createBrowserTabInternal({ owner: 'USER', activate: true });
+    void this.navigate(userTab.id, url).catch((error) => {
+      logger.warn(`user new tab navigate failed: ${String(error)}`);
+    });
+  }
+
+  async navigate(tabId: string, rawUrl: string): Promise<void> {
+    const tab = this.findTab(tabId);
+    if (!tab || tab.kind !== 'BROWSER') return;
+    const normalized = normalizeUserUrl(rawUrl);
+    if (!normalized) throw new Error('仅支持 http/https 地址');
+    tab.url = normalized;
+    tab.blank = false;
+    const view = this.ensureView(tab);
+    const wc = view.webContents;
+    if (tab.id === this.activeTabId) {
+      this.syncViewVisibility();
+    }
+    try {
+      await wc.loadURL(normalized);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/ERR_ABORTED/i.test(message)) throw error;
+    }
+    if (tab.id === this.activeTabId && tab.owner === 'USER' && !wc.isDestroyed()) {
+      wc.focus();
+    }
+  }
+
+  async back(tabId: string): Promise<void> {
+    const nav = navHistory(this.browserWc(tabId));
+    if (nav?.canGoBack()) nav.goBack();
+  }
+
+  async forward(tabId: string): Promise<void> {
+    const nav = navHistory(this.browserWc(tabId));
+    if (nav?.canGoForward()) nav.goForward();
+  }
+
+  async reload(tabId: string): Promise<void> {
+    this.browserWc(tabId)?.reload();
+  }
+
+  async stop(tabId: string): Promise<void> {
+    this.browserWc(tabId)?.stop();
+  }
+
+  private browserWc(tabId: string): WebContents | null {
+    const tab = this.findTab(tabId);
+    if (!tab || tab.kind !== 'BROWSER') return null;
+    return tab.view?.webContents ?? null;
+  }
+
+  async openFileExternally(fileId: string): Promise<void> {
+    const filePath = this.files.get(fileId);
+    if (filePath) await shell.openPath(filePath);
+  }
+
+  // ---------- history / bookmarks (server authoritative + local cache/queue) ----------
+
+  private recordHistory(tab: BrowserTabInternal, url: string, title?: string, faviconUrl?: string): void {
+    if (!isHttpUrl(url)) return;
+    const now = Date.now();
+    if (tab.lastHistoryEntryId && tab.lastHistoryUrl === url && now - (tab.lastHistoryAt || 0) < 800) {
+      this.refreshHistoryMeta(tab, title, faviconUrl);
+      return;
+    }
+    const entry: BrowserHistoryEntry = {
+      clientEntryId: randomUUID(),
+      url,
+      title: title || titleFromUrl(url),
+      faviconUrl,
+      visitedAt: now,
+      source: 'DESKTOP_EMBEDDED',
+    };
+    tab.lastHistoryEntryId = entry.clientEntryId;
+    tab.lastHistoryUrl = url;
+    tab.lastHistoryAt = now;
+    void this.storePromise.then((store) => {
+      store.addHistory(entry);
+      this.scheduleFlush();
+    }).catch(() => undefined);
+  }
+
+  private refreshHistoryMeta(tab: BrowserTabInternal, title?: string, faviconUrl?: string): void {
+    if (!tab.lastHistoryEntryId || tab.lastHistoryUrl !== tab.url) return;
+    const patch: { title?: string; faviconUrl?: string } = {};
+    if (title !== undefined) patch.title = title;
+    if (faviconUrl !== undefined) patch.faviconUrl = faviconUrl;
+    if (!Object.keys(patch).length) return;
+    void this.storePromise.then((store) => {
+      store.updateHistoryEntry(tab.lastHistoryEntryId as string, patch);
+      this.scheduleFlush();
+    }).catch(() => undefined);
+  }
+
+  private scheduleFlush(delayMs = FLUSH_DEBOUNCE_MS): void {
+    if (this.flushing) {
+      // A flush is in flight: make sure it runs again when it finishes instead of dropping this trigger.
+      this.flushRequested = true;
+      return;
+    }
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined;
+      void this.flushQueue();
+    }, delayMs);
+  }
+
+  /** Retry timer for a failed flush; runs even while the current flush is unwinding. */
+  private scheduleRetry(delayMs: number): void {
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined;
+      this.flushRequested = false;
+      void this.flushQueue();
+    }, delayMs);
+  }
+
+  private async flushQueue(): Promise<void> {
+    if (this.flushing) {
+      this.flushRequested = true;
+      return;
+    }
+    if (!this.deps.settings.isConfigured() || !this.deps.settings.getConnectionToken()) return;
+    this.flushing = true;
+    this.flushRequested = false;
+    try {
+      const store = await this.storePromise;
+      if (!store.pendingCount) return;
+      for (;;) {
+        const ops = store.queueSnapshot();
+        if (!ops.length) break;
+        const first = ops[0];
+        if (first.type === 'HISTORY_ADD') {
+          const batch: Array<Extract<BrowserSyncOp, { type: 'HISTORY_ADD' }>> = [];
+          for (const item of ops) {
+            if (item.type !== 'HISTORY_ADD' || batch.length >= HISTORY_BATCH_LIMIT) break;
+            batch.push(item);
+          }
+          try {
+            await this.deps.api.uploadHistory(batch.map((item) => item.entry));
+            store.removeQueueOps(batch.map((item) => item.id));
+          } catch (error) {
+            if (isRetryableSyncError(error)) {
+              logger.warn(`history upload failed (will retry): ${String(error)}`);
+              this.scheduleRetry(SYNC_RETRY_MS);
+              break;
+            }
+            store.removeQueueOps(batch.map((item) => item.id));
+          }
+          continue;
+        }
+        try {
+          await this.applySyncOp(store, first);
+          store.removeQueueOps([first.id]);
+        } catch (error) {
+          if (isRetryableSyncError(error)) {
+            logger.warn(`browser sync failed (will retry): ${String(error)}`);
+            this.scheduleRetry(SYNC_RETRY_MS);
+            break;
+          }
+          store.removeQueueOps([first.id]);
+        }
+      }
+    } finally {
+      this.flushing = false;
+      if (this.flushRequested) {
+        this.flushRequested = false;
+        this.scheduleFlush(0);
+      }
+    }
+  }
+
+  private async applySyncOp(store: BrowserDataStore, item: BrowserSyncOp): Promise<void> {
+    switch (item.type) {
+      case 'HISTORY_DELETE':
+        await this.ignoreNotFound(() => this.deps.api.deleteHistory(item.clientEntryId));
+        return;
+      case 'HISTORY_CLEAR':
+        await this.deps.api.clearHistory(item.beforeVisitedAt);
+        return;
+      case 'BOOKMARK_SAVE': {
+        const saved = await this.deps.api.saveBookmark(item.bookmark);
+        if (saved.clientBookmarkId && saved.clientBookmarkId !== item.bookmark.clientBookmarkId) {
+          store.removeBookmarkLocal(item.bookmark.clientBookmarkId);
+        }
+        store.upsertBookmark(saved);
+        return;
+      }
+      case 'BOOKMARK_DELETE':
+        await this.ignoreNotFound(() => this.deps.api.deleteBookmark(item.clientBookmarkId));
+        return;
+      case 'HISTORY_ADD':
+        return;
+    }
+  }
+
+  private async ignoreNotFound(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return;
+      throw error;
+    }
+  }
+
+  private async warmBookmarks(): Promise<void> {
+    if (!this.deps.settings.isConfigured() || !this.deps.settings.getConnectionToken()) return;
+    try {
+      const store = await this.storePromise;
+      if (store.hasPendingBookmarkOps()) return;
+      const list = await this.deps.api.listBookmarks();
+      store.setBookmarks(list);
+    } catch {
+      // Offline: keep cached bookmarks.
+    }
+  }
+
+  async listHistory(query: { keyword?: string; deviceId?: number; limit?: number } = {}): Promise<BrowserHistoryEntry[]> {
+    const store = await this.storePromise;
+    if (this.deps.settings.isConfigured() && this.deps.settings.getConnectionToken()) {
+      try {
+        const remote = await this.deps.api.listHistory(query);
+        if (!query.keyword && query.deviceId == null) {
+          store.setHistory(remote);
+        }
+        return remote;
+      } catch (error) {
+        logger.debug(`list history fallback: ${String(error)}`);
+      }
+    }
+    return this.filterLocalHistory(store.historySnapshot(), query);
+  }
+
+  private filterLocalHistory(
+    entries: BrowserHistoryEntry[],
+    query: { keyword?: string; deviceId?: number; limit?: number },
+  ): BrowserHistoryEntry[] {
+    const keyword = query.keyword?.trim().toLowerCase();
+    const filtered = entries
+      .filter((entry) => !keyword
+        || entry.url.toLowerCase().includes(keyword)
+        || (entry.title || '').toLowerCase().includes(keyword))
+      .sort((a, b) => b.visitedAt - a.visitedAt);
+    return filtered.slice(0, query.limit && query.limit > 0 ? query.limit : 100);
+  }
+
+  async deleteHistory(clientEntryId: string): Promise<void> {
+    const store = await this.storePromise;
+    store.removeHistory(clientEntryId);
+    void this.flushQueue();
+  }
+
+  async clearHistory(beforeVisitedAt?: number): Promise<void> {
+    const store = await this.storePromise;
+    store.clearHistory(beforeVisitedAt);
+    void this.flushQueue();
+  }
+
+  async listBookmarks(query: { keyword?: string; folder?: string } = {}): Promise<BrowserBookmark[]> {
+    const store = await this.storePromise;
+    if (this.deps.settings.isConfigured() && this.deps.settings.getConnectionToken()) {
+      try {
+        const remote = await this.deps.api.listBookmarks(query);
+        if (!query.keyword && !query.folder) {
+          store.setBookmarks(remote);
+        }
+        return remote;
+      } catch (error) {
+        logger.debug(`list bookmarks fallback: ${String(error)}`);
+      }
+    }
+    return this.filterLocalBookmarks(store.bookmarksSnapshot(), query);
+  }
+
+  private filterLocalBookmarks(
+    bookmarks: BrowserBookmark[],
+    query: { keyword?: string; folder?: string },
+  ): BrowserBookmark[] {
+    const keyword = query.keyword?.trim().toLowerCase();
+    const folder = query.folder?.trim();
+    return bookmarks.filter((bookmark) => {
+      if (folder && (bookmark.folder || '') !== folder) return false;
+      if (!keyword) return true;
+      return bookmark.url.toLowerCase().includes(keyword)
+        || (bookmark.title || '').toLowerCase().includes(keyword);
+    });
+  }
+
+  async addBookmark(entry: {
+    url: string;
+    title?: string;
+    faviconUrl?: string;
+    folder?: string;
+    clientBookmarkId?: string;
+  }): Promise<BrowserBookmark> {
+    const normalized = normalizeUserUrl(entry.url);
+    if (!normalized) throw new Error('仅支持收藏 http/https 地址');
+    const bookmark: BrowserBookmark = {
+      clientBookmarkId: entry.clientBookmarkId || randomUUID(),
+      url: normalized,
+      title: entry.title || titleFromUrl(normalized),
+      faviconUrl: entry.faviconUrl,
+      folder: entry.folder,
+    };
+    const store = await this.storePromise;
+    store.upsertBookmark(bookmark);
+    if (this.deps.settings.isConfigured() && this.deps.settings.getConnectionToken()) {
+      try {
+        const saved = await this.deps.api.saveBookmark(bookmark);
+        if (saved.clientBookmarkId && saved.clientBookmarkId !== bookmark.clientBookmarkId) {
+          store.removeBookmarkLocal(bookmark.clientBookmarkId);
+        }
+        store.upsertBookmark(saved);
+        return saved;
+      } catch (error) {
+        if (!isRetryableSyncError(error)) {
+          store.removeBookmarkLocal(bookmark.clientBookmarkId);
+          throw error;
+        }
+        logger.warn(`save bookmark will retry offline: ${String(error)}`);
+      }
+    }
+    store.enqueueBookmarkSave(bookmark);
+    this.scheduleFlush();
+    return bookmark;
+  }
+
+  async deleteBookmark(clientBookmarkId: string): Promise<void> {
+    const store = await this.storePromise;
+    store.removeBookmarkLocal(clientBookmarkId);
+    if (this.deps.settings.isConfigured() && this.deps.settings.getConnectionToken()) {
+      try {
+        await this.ignoreNotFound(() => this.deps.api.deleteBookmark(clientBookmarkId));
+        return;
+      } catch (error) {
+        if (!isRetryableSyncError(error)) return;
+      }
+    }
+    store.enqueueBookmarkDelete(clientBookmarkId);
+    this.scheduleFlush();
+  }
+
+  // ---------- desktop browser command stream / agent scheduling ----------
+
+  private deviceIdValue(): string {
+    return `desktop:${this.deps.settings.getConnectionId() ?? 'local'}`;
+  }
+
+  private deviceNameValue(): string {
+    const settings = this.deps.settings.get();
+    return `${settings.deviceName || settings.runtimeName || 'Desktop'} · 内置浏览器`;
+  }
+
+  private startStreamLoop(): void {
+    const generation = ++this.streamGeneration;
+    void (async () => {
+      await this.storePromise.catch(() => undefined);
+      while (!this.stopped && generation === this.streamGeneration) {
+        if (!this.deps.settings.isConfigured() || !this.deps.settings.getConnectionToken()) {
+          await sleep(2_000);
+          continue;
+        }
+        const controller = new AbortController();
+        this.streamController = controller;
+        try {
+          await this.deps.api.streamBrowser(
+            (event) => {
+              void this.onBrowserStreamEvent(event as unknown as Record<string, unknown>);
+            },
+            controller.signal,
+            this.deviceIdValue(),
+            this.deviceNameValue(),
+            app.getVersion(),
+            () => {
+              if (!controller.signal.aborted && generation === this.streamGeneration) {
+                void this.onStreamConnected();
+              }
+            },
+          );
+        } catch (error) {
+          if (!controller.signal.aborted && !this.stopped) {
+            logger.debug(`browser stream disconnected: ${String(error)}`);
+          }
+        }
+        if (this.streamController === controller) this.streamController = undefined;
+        if (this.stopped || generation !== this.streamGeneration) return;
+        await sleep(5_000);
+      }
+    })();
+  }
+
+  private async onStreamConnected(): Promise<void> {
+    await this.flushQueue();
+    void this.warmBookmarks();
+  }
+
+  private sessionKey(sessionId?: number, tabId?: number): string {
+    if (sessionId != null) return `session:${sessionId}`;
+    if (tabId != null) return `tab:${tabId}`;
+    return 'global';
+  }
+
+  /**
+   * Risk locks are scoped to a run (not the whole session): the current run must stop after a risk
+   * challenge, but a later run/retry in the same session should be allowed to try again.
+   */
+  private riskKey(command: BrowserCommand): string {
+    if (command.sessionId != null) {
+      return command.runId != null
+        ? `session:${command.sessionId}:run:${command.runId}`
+        : `session:${command.sessionId}`;
+    }
+    if (command.tabId != null) return `tab:${command.tabId}`;
+    return 'global';
+  }
+
+  private clearRiskLocksForTab(tab: AnyTab): void {
+    if (tab.kind !== 'BROWSER') return;
+    this.riskLockedSessions.delete(`tab:${tab.numericId}`);
+    if (tab.sessionId != null) {
+      const prefix = `session:${tab.sessionId}`;
+      for (const key of [...this.riskLockedSessions]) {
+        if (key === prefix || key.startsWith(`${prefix}:`)) {
+          this.riskLockedSessions.delete(key);
+        }
+      }
+    }
+  }
+
+  private async onBrowserStreamEvent(event: Record<string, unknown>): Promise<void> {
+    const eventType = typeof event.eventType === 'string' ? event.eventType : undefined;
+    if (eventType && eventType !== 'browser_operation') return;
+    const rawCommand = isRecord(event.command) ? event.command : event;
+    const command = rawCommand as unknown as BrowserCommand;
+    if (typeof command.commandId !== 'string' || !command.commandId
+      || typeof command.action !== 'string' || !command.action) {
+      return;
+    }
+    await this.executeBrowserCommand(command);
+  }
+
+  private async executeBrowserCommand(command: BrowserCommand): Promise<void> {
+    const now = Date.now();
+    if (this.commandLease && now - this.commandLease.startedAt < COMMAND_LEASE_MS) {
+      const retryAfterMs = Math.max(0, COMMAND_LEASE_MS - (now - this.commandLease.startedAt));
+      await this.sendBrowserCallback(command, {
+        success: false,
+        error: `Previous command still running (concurrency guard): ${this.commandLease.action} is still running; call getContent first`,
+        errorCategory: 'unknown',
+        data: { _runningAction: this.commandLease.action, retryAfterMs },
+      });
+      return;
+    }
+    const lease: CommandLease = {
+      token: ++this.leaseSeq,
+      startedAt: now,
+      action: command.action || '',
+    };
+    this.commandLease = lease;
+    const key = this.sessionKey(command.sessionId, command.tabId);
+    const riskKey = this.riskKey(command);
+    let tab: BrowserTabInternal | null = null;
+    try {
+      if (this.riskLockedSessions.has(riskKey)) {
+        await this.sendBrowserCallback(command, this.riskResult(tab));
+        return;
+      }
+      tab = await this.resolveAgentTab(command);
+      if (!tab) {
+        await this.sendBrowserCallback(command, {
+          success: false,
+          error: 'No target tab in the AgentSphere window',
+          errorCategory: 'no_tab',
+        });
+        return;
+      }
+      const riskBefore = this.detectRisk(tab.url || '', tab.title || '');
+      if (riskBefore) {
+        this.riskLockedSessions.add(riskKey);
+        await this.sendBrowserCallback(command, this.riskResult(tab));
+        return;
+      }
+      const view = this.ensureView(tab);
+      const wc = view.webContents;
+      this.syncViewVisibility();
+      this.pendingFollow.delete(key);
+      const activeTab = tab;
+      const result = await this.automation.execute(wc, command, {
+        targetOrigin: activeTab.targetOrigin,
+        onOrigin: (origin) => {
+          activeTab.targetOrigin = origin;
+          if (activeTab.sessionId != null) {
+            const sessionId = activeTab.sessionId;
+            void this.storePromise
+              .then((store) => store.patchSessionState(sessionId, { targetOrigin: origin }))
+              .catch(() => undefined);
+          }
+        },
+      });
+      if (!wc.isDestroyed()) {
+        const currentUrl = wc.getURL();
+        if (currentUrl) {
+          activeTab.url = currentUrl;
+          activeTab.blank = !isHttpUrl(currentUrl);
+        }
+        const currentTitle = wc.getTitle();
+        if (currentTitle) activeTab.title = currentTitle;
+      }
+      if (result.success) {
+        const riskAfter = this.detectRisk(activeTab.url || '', activeTab.title || '');
+        if (riskAfter) {
+          this.riskLockedSessions.add(riskKey);
+          Object.assign(result, this.riskResult(activeTab));
+        }
+      }
+      const follow = this.pendingFollow.get(key);
+      this.pendingFollow.delete(key);
+      if (follow) {
+        const followTab = this.findTab(follow.tabId);
+        if (result.success) {
+          const newUrl = followTab?.kind === 'BROWSER' ? followTab.url || follow.url : follow.url;
+          this.attachResultData(result, { _newTabId: follow.numericId, _newTabUrl: newUrl });
+        }
+      } else if (activeTab.owner === 'AGENT' && activeTab.sessionId != null) {
+        this.bindControlledTab(activeTab.sessionId, activeTab);
+      }
+      this.attachResultData(result, { tabId: activeTab.numericId });
+      await this.sendBrowserCallback(command, result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(`desktop browser command failed action=${command.action} error=${message}`);
+      await this.sendBrowserCallback(command, {
+        success: false,
+        error: message,
+        errorCategory: this.classifyError(message),
+      });
+    } finally {
+      if (this.commandLease?.token === lease.token) {
+        this.commandLease = null;
+      }
+    }
+  }
+
+  private async resolveAgentTab(command: BrowserCommand): Promise<BrowserTabInternal | null> {
+    const store = await this.storePromise;
+    if (command.tabId != null) {
+      const found = this.tabs.find(
+        (tab) => tab.kind === 'BROWSER' && (tab as BrowserTabInternal).numericId === command.tabId,
+      );
+      if (!found || found.kind !== 'BROWSER') return null;
+      if (found.owner !== 'AGENT') return null;
+      if (command.sessionId != null && found.sessionId != null && found.sessionId !== command.sessionId) {
+        return null;
+      }
+      return found;
+    }
+    if (command.sessionId != null) {
+      const state = store.getSessionState(command.sessionId);
+      if (state.controlledTabId) {
+        const controlled = this.findTab(state.controlledTabId);
+        if (controlled?.kind === 'BROWSER' && controlled.owner === 'AGENT'
+          && (controlled.sessionId == null || controlled.sessionId === command.sessionId)) {
+          if (!controlled.targetOrigin && state.targetOrigin) controlled.targetOrigin = state.targetOrigin;
+          return controlled;
+        }
+      }
+      const existing = [...this.tabs].reverse().find(
+        (tab) => tab.kind === 'BROWSER' && (tab as BrowserTabInternal).owner === 'AGENT'
+          && (tab as BrowserTabInternal).sessionId === command.sessionId,
+      ) as BrowserTabInternal | undefined;
+      if (existing) {
+        if (!existing.targetOrigin && state.targetOrigin) existing.targetOrigin = state.targetOrigin;
+        this.bindControlledTab(command.sessionId, existing);
+        return existing;
+      }
+    }
+    if (command.action === 'navigate') {
+      const state = command.sessionId != null ? store.getSessionState(command.sessionId) : {};
+      const tab = this.createBrowserTabInternal({
+        owner: 'AGENT',
+        sessionId: command.sessionId,
+        title: 'Agent Browser',
+        activate: false,
+        targetOrigin: state.targetOrigin,
+      });
+      if (command.sessionId != null) this.bindControlledTab(command.sessionId, tab);
+      return tab;
+    }
+    return null;
+  }
+
+  private detectRisk(url: string, title: string): boolean {
+    if (RISK_URL_PATTERNS.some((pattern) => pattern.test(url))) return true;
+    return RISK_TITLE_PATTERNS.some((pattern) => pattern.test(title));
+  }
+
+  private riskResult(tab: BrowserTabInternal | null): BrowserResult {
+    const url = tab?.url || '';
+    const title = tab?.title || '';
+    return {
+      success: false,
+      error: `Risk-control hit: the controlled page was redirected (url=${url}). End the task now (status=failed); do not retry.`,
+      errorCategory: 'risk_challenge',
+      data: { _riskChallenge: true, _url: url, _title: title },
+    };
+  }
+
+  private attachResultData(result: BrowserResult, patch: Record<string, unknown>): void {
+    if (isRecord(result.data)) {
+      result.data = { ...result.data, ...patch };
+    } else if (result.data === undefined) {
+      result.data = patch;
+    }
+  }
+
+  private classifyError(message: string): string {
+    if (/timed out|timeout/i.test(message)) return 'timeout';
+    if (/not attached|detached|destroyed/i.test(message)) return 'detached';
+    if (/content security policy|csp/i.test(message)) return 'csp_blocked';
+    if (/not found/i.test(message)) return 'not_found';
+    return 'unknown';
+  }
+
+  private async sendBrowserCallback(command: BrowserCommand, result: BrowserResult): Promise<void> {
+    const body = {
+      commandId: command.commandId,
+      ...result,
+      deviceId: this.deviceIdValue(),
+      deviceName: this.deviceNameValue(),
+      source: 'DESKTOP_EMBEDDED',
+      extensionVersion: app.getVersion(),
+      runId: command.runId ?? null,
+      callId: command.callId ?? null,
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this.deps.api.browserCallback(body);
+        return;
+      } catch (error) {
+        if (attempt === 1) {
+          logger.warn(`browser callback failed: ${String(error)}`);
+          return;
+        }
+        await sleep(400);
+      }
+    }
+  }
+}

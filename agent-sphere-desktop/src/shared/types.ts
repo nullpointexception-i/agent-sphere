@@ -248,7 +248,90 @@ export interface ConnectionTestResult {
   message?: string;
 }
 
+export interface BrowserHistoryEntry {
+  id?: number;
+  clientEntryId: string;
+  url: string;
+  title?: string;
+  faviconUrl?: string;
+  visitedAt: number;
+  deviceId?: number;
+  source?: string;
+}
+
+export interface BrowserBookmark {
+  id?: number;
+  clientBookmarkId: string;
+  url: string;
+  title?: string;
+  faviconUrl?: string;
+  folder?: string;
+  sortOrder?: number;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export type DesktopTabKind = 'CONSOLE' | 'BROWSER' | 'LOCAL_FILE';
+
+export interface DesktopTab {
+  id: string;
+  kind: DesktopTabKind;
+  title: string;
+  closable: boolean;
+  faviconUrl?: string;
+  url?: string;
+  loading?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  blank?: boolean;
+  sessionId?: number;
+  owner?: 'USER' | 'AGENT';
+  controlledByAgent?: boolean;
+  groupKey?: string;
+  fileId?: string;
+  fileName?: string;
+  mime?: string;
+  size?: number;
+  lastModified?: number;
+  fileKind?: 'image' | 'pdf' | 'text' | 'markdown' | 'audio' | 'video' | 'binary';
+}
+
+export interface BrowserBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface DesktopBridge {
+  tabs: {
+    list(): Promise<DesktopTab[]>;
+    active(): Promise<string>;
+    createBrowser(options?: { url?: string }): Promise<DesktopTab>;
+    createLocalFile(): Promise<DesktopTab[]>;
+    showAddMenu(): Promise<void>;
+    activate(tabId: string): Promise<void>;
+    close(tabId: string): Promise<void>;
+    setBrowserBounds(bounds: BrowserBounds): Promise<void>;
+    onChanged(callback: (state: { tabs: DesktopTab[]; activeTabId: string }) => void): () => void;
+  };
+  browser: {
+    navigate(tabId: string, url: string): Promise<void>;
+    back(tabId: string): Promise<void>;
+    forward(tabId: string): Promise<void>;
+    reload(tabId: string): Promise<void>;
+    stop(tabId: string): Promise<void>;
+    history(query?: { keyword?: string; deviceId?: number; limit?: number }): Promise<BrowserHistoryEntry[]>;
+    deleteHistory(clientEntryId: string): Promise<void>;
+    clearHistory(beforeVisitedAt?: number): Promise<void>;
+    bookmarks(query?: { keyword?: string; folder?: string }): Promise<BrowserBookmark[]>;
+    addBookmark(entry: { url: string; title?: string; faviconUrl?: string; folder?: string; clientBookmarkId?: string }): Promise<BrowserBookmark>;
+    deleteBookmark(clientBookmarkId: string): Promise<void>;
+  };
+  files: {
+    url(fileId: string): Promise<string>;
+    open(fileId: string): Promise<void>;
+  };
   info(): Promise<DesktopInfo>;
   settings: {
     get(): Promise<DesktopSettings>;
@@ -302,6 +385,7 @@ export interface DesktopBridge {
   };
   events: {
     onRuntime(callback: (status: RuntimeStatus) => void): () => void;
+    onTabs(callback: (state: { tabs: DesktopTab[]; activeTabId: string }) => void): () => void;
     onApprovalOpen(callback: () => void): () => void;
     onTask(callback: (task: TaskView) => void): () => void;
     onChunk(callback: (chunk: TaskChunk) => void): () => void;

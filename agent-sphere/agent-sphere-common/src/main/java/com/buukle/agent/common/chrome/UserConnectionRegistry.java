@@ -186,6 +186,22 @@ public class UserConnectionRegistry {
         if (live.isEmpty()) {
             return new Selection(SelectionState.EMPTY, null, live, preferredDeviceId);
         }
+        // An explicit device choice always wins while that connection is online, whichever source it is
+        // (a user who picked the Chrome extension must not be silently switched to the desktop browser).
+        if (preferredDeviceId != null) {
+            for (ConnectionView view : live) {
+                if (preferredDeviceId.equals(view.deviceId())) {
+                    return new Selection(SelectionState.OK, view, live, preferredDeviceId);
+                }
+            }
+        }
+        // Desktop embedded browser is preferred by default when online; extension remains the fallback.
+        List<ConnectionView> desktop = live.stream()
+                .filter(v -> BrowserExecutorSource.DESKTOP_EMBEDDED.equals(v.source()))
+                .toList();
+        if (!desktop.isEmpty()) {
+            return new Selection(SelectionState.OK, desktop.get(0), live, preferredDeviceId);
+        }
         if (live.size() == 1) {
             return new Selection(SelectionState.OK, live.get(0), live, preferredDeviceId);
         }
@@ -198,11 +214,6 @@ public class UserConnectionRegistry {
             return new Selection(SelectionState.OK, live.get(0), live, preferredDeviceId);
         }
         if (preferredDeviceId != null) {
-            for (ConnectionView view : live) {
-                if (preferredDeviceId.equals(view.deviceId())) {
-                    return new Selection(SelectionState.OK, view, live, preferredDeviceId);
-                }
-            }
             // Preferred device is offline: fall back to the newest connection and mark it degraded
             // so callers can show a hint
             return new Selection(SelectionState.DEGRADED, live.get(0), live, preferredDeviceId);
