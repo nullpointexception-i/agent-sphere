@@ -51,7 +51,7 @@ UPDATE agent_pending_wait SET status = 'WAITING' WHERE status = 'PENDING';
 
 CREATE INDEX IF NOT EXISTS idx_pending_wait_suspension_status
     ON agent_pending_wait (suspension_id, status, id)
-    WHERE delete_flag = FALSE;
+    WHERE delete_flag = 0;
 CREATE INDEX IF NOT EXISTS idx_pending_wait_status_ready
     ON agent_pending_wait (status, ready_at, id)
-    WHERE delete_flag = FALSE;
+    WHERE delete_flag = 0;
