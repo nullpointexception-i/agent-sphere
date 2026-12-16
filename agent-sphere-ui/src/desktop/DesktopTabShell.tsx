@@ -923,6 +923,9 @@ export default function DesktopTabShell({
             minHeight: 0,
             flexDirection: 'column',
             overflow: 'hidden',
+            // Console layouts use fixed headers/siders; keep them inside the content
+            // area so they never cover the desktop tab strip.
+            contain: 'layout',
           }}
         >
           {children}
