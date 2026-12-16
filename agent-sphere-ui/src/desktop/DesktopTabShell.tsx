@@ -11,7 +11,7 @@ import {
   StarOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { history, useIntl } from '@umijs/max';
+import { getIntl, history } from '@umijs/max';
 import type { InputRef } from 'antd';
 import {
   App as AntdApp,
@@ -38,7 +38,7 @@ import { comparableUrl, isAuthRoute } from './desktopTabModel';
 type PanelKind = 'history' | 'bookmarks' | null;
 
 function t(
-  intl: ReturnType<typeof useIntl>,
+  intl: ReturnType<typeof getIntl>,
   id: string,
   defaultMessage: string,
 ): string {
@@ -52,7 +52,7 @@ function errorMessage(error: unknown): string {
 
 function tabLabel(
   tab: DesktopBridgeTab,
-  intl: ReturnType<typeof useIntl>,
+  intl: ReturnType<typeof getIntl>,
 ): string {
   if (tab.kind === 'CONSOLE') {
     return t(intl, 'desktop.nav.console', 'Console');
@@ -81,7 +81,7 @@ export default function DesktopTabShell({
 }: {
   children: React.ReactNode;
 }) {
-  const intl = useIntl();
+  const intl = getIntl();
   const bridge = getDesktopBridge();
   const tabsApi = bridge?.tabs;
   const browserApi = bridge?.browser;
@@ -941,7 +941,7 @@ function LocalFileViewer({
   filesApi?: DesktopBridge['files'];
   onError: (error: unknown) => void;
 }) {
-  const intl = useIntl();
+  const intl = getIntl();
   const [fileUrl, setFileUrl] = useState('');
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
