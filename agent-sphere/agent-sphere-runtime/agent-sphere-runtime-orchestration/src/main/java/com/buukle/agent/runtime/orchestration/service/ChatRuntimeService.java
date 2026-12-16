@@ -40,6 +40,7 @@ import com.buukle.agent.instance.spi.ActiveInputModeSpi;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSpi;
+import com.buukle.agent.instance.spi.RunSuspensionSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.runtime.kernel.constants.ChatClarification;
 import com.buukle.agent.runtime.kernel.constants.RunnerConstants;
@@ -104,6 +105,8 @@ public class ChatRuntimeService {
     private final SessionUserTokenStore sessionUserTokenStore;
     private final BackgroundJobSpi backgroundJobSpi;
     private final ActiveInputModeSpi activeInputModeSpi;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RunSuspensionSpi runSuspensionSpi;
 
     public ChatMessageResponseVO chat(Long sessionId, SendMessageDTO dto) {
         log.info("Chat request: sessionId={}, message={}", sessionId, dto.getMessage());
@@ -424,11 +427,76 @@ public class ChatRuntimeService {
                 + ",\"resumed_at_ms\":" + nowMs + "}";
     }
 
-    /** Resolves the wait tool result and resume message for a wait(jobId) wake. */
+    /**
+     * Applies a suspension that the dispatcher already claimed (run is RESUMING with a fresh fence).
+     * The suspension stays CLAIMED until the runtime actually assembles the resumed turn and calls markApplied.
+     */
+    public void applySuspensionResume(com.buukle.agent.instance.dtvo.vo.RunSuspensionVO suspension,
+                                      PendingWaitVO wait) {
+        if (suspension == null || wait == null) {
+            throw new IllegalArgumentException("suspension and wait are required");
+        }
+        TenantUtil.stop();
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        AuthContext.clear();
+        Long sessionId = suspension.getSessionId();
+        Long runId = suspension.getRunId();
+        if (sessionRunner.isRunCancelled(runId) || sessionRunner.isSessionCancelled(sessionId)) {
+            if (runSuspensionSpi != null) {
+                runSuspensionSpi.cancelOpenForRun(runId, "cancelled before resume");
+            }
+            throw new IllegalStateException("run cancelled before suspension resume");
+        }
+        RunVO run = runSpi.getRun(runId);
+        if (run == null) {
+            throw new IllegalStateException("run missing for suspension resume: " + runId);
+        }
+        String createdBy = run.getCreatedBy();
+        boolean ctx = createdBy != null && !createdBy.isBlank();
+        if (run.getTenantId() != null) {
+            TenantContext.set(run.getTenantId());
+            TenantScopeHolder.start(TenantScope.tenantOnly(run.getTenantId(), createdBy));
+        }
+        if (ctx) {
+            AuthContext.setUsername(createdBy);
+        }
+        try {
+            sessionSpi.touchSession(sessionId);
+            long timeoutMs = wait.getWaitMs() == null ? 0L : wait.getWaitMs();
+            boolean jobWait = WaitConstants.KIND_JOB.equals(wait.getKind());
+            if (jobWait) {
+                JobWaitResume resume = jobWaitResume(wait);
+                boolean recorded = recordWaitToolSucceeded(wait, sessionId, runId, resume.artifact());
+                String text = recorded
+                        ? resume.message()
+                        : String.format(WaitConstants.JOB_RESUME_READ_FORMAT,
+                                wait.getReason(), wait.getReason());
+                orchestrator.asyncHandleSuspensionResume(run, sessionId, text,
+                        run.getModelRouteId(), true, List.of(),
+                        suspension.getId(), suspension.getExecutionFence());
+            } else {
+                recordWaitToolSucceeded(wait, sessionId, runId, waitResumeArtifact(wait));
+                orchestrator.asyncHandleSuspensionResume(run, sessionId,
+                        WaitConstants.WAIT_RESUME_PREFIX + timeoutMs + "ms elapsed.",
+                        run.getModelRouteId(), true, List.of(),
+                        suspension.getId(), suspension.getExecutionFence());
+            }
+            timelineRecorder.markWaitResumed(sessionId, runId, timeoutMs);
+        } finally {
+            TenantScopeHolder.clear();
+            TenantContext.clear();
+            if (ctx) {
+                AuthContext.clear();
+            }
+        }
+    }
+
     private JobWaitResume jobWaitResume(PendingWaitVO wait) {
         String jobId = wait.getReason() == null ? "" : wait.getReason();
         BackgroundJobVO job = jobId.isBlank() ? null : backgroundJobSpi.get(jobId);
-        if (job != null && !BackgroundJobStatus.isTerminalCode(job.getStatus())) {
+        if (WaitConstants.OUTCOME_TIMED_OUT.equals(wait.getOutcome())
+                || (job != null && !BackgroundJobStatus.isTerminalCode(job.getStatus()))) {
             int timeoutMs = wait.getWaitMs() == null ? 0 : wait.getWaitMs();
             return new JobWaitResume(
                     String.format(WaitConstants.JOB_TIMEOUT_RESULT_FORMAT, jobId),
@@ -1001,6 +1069,9 @@ public class ChatRuntimeService {
             if (cancelledWaits > 0) {
                 log.info("Stop run {}: cancelled {} pending wait record(s)", runId, cancelledWaits);
             }
+            if (runSuspensionSpi != null) {
+                runSuspensionSpi.cancelOpenForRun(runId, "USER_STOP");
+            }
             toolApprovalService.cancelByRunId(runId);
             publishCancelled(sessionId, runId);
         } else {
@@ -1009,6 +1080,9 @@ public class ChatRuntimeService {
             sessionRunner.cancelRun(runId);
             boolean cancelled = runSpi.cancelIfActive(runId);
             pendingWaitSpi.cancelPendingByRunId(runId);
+            if (runSuspensionSpi != null) {
+                runSuspensionSpi.cancelOpenForRun(runId, "USER_STOP");
+            }
             toolApprovalService.cancelByRunId(runId);
             if (cancelled) {
                 publishCancelled(sessionId, runId);

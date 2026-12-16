@@ -4,6 +4,7 @@ import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSpi;
+import com.buukle.agent.instance.spi.RunSuspensionSpi;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
 import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,10 @@ public class WaitingRunReconciler {
     private final ChatRuntimeService chatRuntimeService;
     private final RedissonClient redissonClient;
     private final boolean autoRecoverOnRestart;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RunSuspensionSpi runSuspensionSpi;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WaitResumeDispatcher waitResumeDispatcher;
 
     /** "Stuck" threshold: greater than MAX_WAIT_MS (10min), so a legitimately long wait is not rescued prematurely. */
     @Value("${buukle.agent.wait.reconcile-stale-minutes:11}")
@@ -64,6 +69,7 @@ public class WaitingRunReconciler {
             if (!locked) {
                 return;
             }
+            recoverSuspensions();
             LocalDateTime cutoff = LocalDateTime.now().minusMinutes(Math.max(1, staleMinutes));
             List<RunVO> stale = runSpi.findStaleByStatus(RunStatus.WAITING.name(), cutoff, BATCH_LIMIT);
             if (stale.isEmpty()) {
@@ -72,6 +78,9 @@ public class WaitingRunReconciler {
             log.warn("Waiting-run reconcile: {} stale WAITING run(s)", stale.size());
             for (RunVO run : stale) {
                 try {
+                    if (runSuspensionSpi != null && runSuspensionSpi.findOpenByRunId(run.getId()) != null) {
+                        continue; // v2 suspension state machine / dispatcher owns this run
+                    }
                     List<PendingWaitVO> pending = pendingWaitSpi.listPendingByRunId(run.getId());
                     if (!pending.isEmpty()) {
                         continue; // pending wake-ups remain -> the normal path will handle them
@@ -99,6 +108,25 @@ public class WaitingRunReconciler {
     }
 
     /** The record was consumed but the run did not resume → default settle FAILED; opt-in resume only. */
+    /** Lease-expired claims are released back to PARKED; PARKED batches with a READY condition are re-dispatched. */
+    private void recoverSuspensions() {
+        if (runSuspensionSpi == null) {
+            return;
+        }
+        try {
+            for (var expired : runSuspensionSpi.listExpiredClaims(LocalDateTime.now(), BATCH_LIMIT)) {
+                runSuspensionSpi.releaseClaim(expired.getId(), "dispatch lease expired");
+            }
+            if (waitResumeDispatcher != null) {
+                for (var parked : runSuspensionSpi.listDispatchable(BATCH_LIMIT)) {
+                    waitResumeDispatcher.dispatch(parked.getId());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Suspension recovery sweep failed: {}", e.getMessage());
+        }
+    }
+
     private void rescue(RunVO run) {
         if (!autoRecoverOnRestart) {
             chatRuntimeService.failStuckWait(run.getSessionId(), run.getId(),

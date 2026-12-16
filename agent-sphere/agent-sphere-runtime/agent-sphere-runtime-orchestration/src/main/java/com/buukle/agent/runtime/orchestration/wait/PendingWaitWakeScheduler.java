@@ -7,6 +7,7 @@ import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.instance.spi.PendingWaitCreatedEvent;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
+import com.buukle.agent.runtime.kernel.constants.WaitConstants;
 import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -43,6 +44,8 @@ public class PendingWaitWakeScheduler {
     private final PendingWaitSpi pendingWaitSpi;
     private final ChatRuntimeService chatRuntimeService;
     private final ConcurrentHashMap<Long, ScheduledFuture<?>> scheduled = new ConcurrentHashMap<>();
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WaitResumeDispatcher waitResumeDispatcher;
 
     /**
      * Daemon single-thread pool: wait recovery itself is fast (persist + emit event + submit async execution),
@@ -92,6 +95,18 @@ public class PendingWaitWakeScheduler {
     public boolean wakeNow(Long waitId) {
         clearInheritedContext();
         try {
+            PendingWaitVO probe = pendingWaitSpi.getById(waitId);
+            if (probe != null && probe.getSuspensionId() != null) {
+                String outcome = WaitConstants.KIND_JOB.equals(probe.getKind())
+                        ? WaitConstants.OUTCOME_TIMED_OUT : WaitConstants.OUTCOME_ELAPSED;
+                if (!pendingWaitSpi.triggerReady(waitId, outcome, null)) {
+                    return false;
+                }
+                if (waitResumeDispatcher != null) {
+                    waitResumeDispatcher.dispatch(probe.getSuspensionId());
+                }
+                return true;
+            }
             if (!pendingWaitSpi.claimForResume(waitId)) {
                 // Already claimed by the cron, or resumed by another path: exit quietly
                 log.debug("Wait {} already claimed; skipping wake", waitId);

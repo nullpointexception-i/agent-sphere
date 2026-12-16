@@ -159,6 +159,8 @@ public class SessionRunner {
     private com.buukle.agent.runtime.kernel.runner.prompt.FirstTurnMessageAssembler firstTurnMessageAssembler;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.buukle.agent.runtime.kernel.service.SessionContextService sessionContextService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.buukle.agent.instance.spi.RunSuspensionSpi runSuspensionSpi;
 
     private boolean sessionContextEnabled() {
         return sessionContextService != null && sessionContextService.isAvailable();
@@ -471,7 +473,7 @@ public class SessionRunner {
             loopCount++;
         }
         finalizeRun(sessionId, currentRunId, currentRun);
-        if (currentRunId != null && !messages.isEmpty()) {
+        if (!parked && currentRunId != null && !messages.isEmpty()) {
             if (sessionContextEnabled()) {
                 sessionContextService.updateTail(sessionId, currentRunId, messages, currentRunStart,
                         currentRun != null ? currentRun.getAssistantReply() : null);
@@ -709,11 +711,20 @@ public class SessionRunner {
             currentRun.setLoopCount(loopCount);
             currentRun.setStatus(suspendStatus.name());
             runSpi.updateRun(currentRun);
+            Long parkedSuspensionId = null;
+            if (suspendStatus == RunStatus.WAITING && runSuspensionSpi != null) {
+                parkedSuspensionId = runSuspensionSpi.markParked(sessionId, currentRunId, loopCount,
+                        suspendStatus.name());
+            }
             eventPublisher.publishEvent(new RuntimeEventVO(suspendStatus,
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
+            if (parkedSuspensionId != null) {
+                eventPublisher.publishEvent(new com.buukle.agent.common.event.RunParkedEvent(
+                        sessionId, currentRunId, parkedSuspensionId));
+            }
             return new ToolBatchResult(true, true);
         }
 
@@ -915,6 +926,16 @@ public class SessionRunner {
                 inputManager.markConsumed(input.queueId(), currentRunId, (long) loopCount);
             }
             refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+            if (ctx.getResumeSuspensionId() != null && runSuspensionSpi != null) {
+                boolean applied = runSuspensionSpi.markApplied(ctx.getResumeSuspensionId(), ctx.getResumeFence());
+                if (applied) {
+                    ctx.setResumeSuspensionId(null);
+                    ctx.setResumeFence(null);
+                } else {
+                    log.warn("Suspension ack failed: runId={} suspensionId={} fence={}",
+                            currentRunId, ctx.getResumeSuspensionId(), ctx.getResumeFence());
+                }
+            }
         }
 
         List<RuntimeTool> tools = ctx.getTools() != null ? ctx.getTools() : List.of();

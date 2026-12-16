@@ -1,0 +1,24 @@
+package com.buukle.agent.common.constant;
+
+/** Shared constants for the run-suspension state machine. */
+public final class RunSuspensionConstants {
+
+    private RunSuspensionConstants() {
+    }
+
+    public static final String STATE_PREPARING = "PREPARING";
+    public static final String STATE_PARKED = "PARKED";
+    public static final String STATE_CLAIMED = "CLAIMED";
+    public static final String STATE_CLOSED_RESUMED = "CLOSED_RESUMED";
+    public static final String STATE_CLOSED_CANCELLED = "CLOSED_CANCELLED";
+    public static final String STATE_CLOSED_FAILED = "CLOSED_FAILED";
+
+    public static final String KIND_WAIT = "WAIT";
+    public static final String KIND_JOB = "JOB";
+    public static final String KIND_LLM_RETRY = "LLM_RETRY";
+
+    public static final String ACTION_WAIT_TOOL_RESULT = "WAIT_TOOL_RESULT";
+    public static final String ACTION_LLM_RETRY = "LLM_RETRY";
+
+    public static int MAX_DISPATCH_ATTEMPTS = 5;
+}

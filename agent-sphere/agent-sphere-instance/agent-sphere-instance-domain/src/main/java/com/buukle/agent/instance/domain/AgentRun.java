@@ -67,6 +67,16 @@ public class AgentRun {
     private String reasoningEffort;
     /** Reasoning budget pinned for this run (Qwen thinking_budget, V118). */
     private Integer reasoningBudgetTokens;
+    /** Internal execution phase: NEW / ACTIVE / PARKED / RESUMING / CANCELLING / TERMINAL (V218). */
+    private String executionPhase;
+    /** Current open suspension id when PARKED/RESUMING (V218). */
+    private Long activeSuspensionId;
+    /** Fencing token incremented when a suspended run is resumed (V218). */
+    private Long executionFence;
+    /** Replica/worker that owns the resume lease (V218). */
+    private String executionOwner;
+    /** Resume lease expiry (V218). */
+    private LocalDateTime executionLeaseUntil;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

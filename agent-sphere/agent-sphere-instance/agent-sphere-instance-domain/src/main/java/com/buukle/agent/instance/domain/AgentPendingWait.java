@@ -33,6 +33,13 @@ public class AgentPendingWait {
     private String kind;
     /** Upstream HTTP status code that triggered LLM_RETRY (empty when there was no HTTP interaction, e.g. connect timeout). */
     private Integer errorStatus;
+    /** Owning suspension batch (V218); null only for legacy rows. */
+    private Long suspensionId;
+    /** READY outcome: SETTLED / TIMED_OUT / ELAPSED / ANSWERED / APPROVED / DENIED. */
+    private String outcome;
+    /** Immutable trigger payload captured when the condition becomes READY. */
+    private String resultJson;
+    private LocalDateTime readyAt;
     @TableField(fill = FieldFill.INSERT)
     private String createdBy;
     @TableField(fill = FieldFill.INSERT_UPDATE)

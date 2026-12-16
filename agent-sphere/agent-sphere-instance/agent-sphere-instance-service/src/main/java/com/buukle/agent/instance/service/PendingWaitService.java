@@ -5,11 +5,17 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.buukle.agent.instance.domain.AgentPendingWait;
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.repository.AgentPendingWaitMapper;
+import com.buukle.agent.common.constant.RunSuspensionConstants;
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
+import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
+import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitCreatedEvent;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
+import com.buukle.agent.instance.spi.RunSuspensionSpi;
 import com.buukle.agent.runtime.kernel.constants.WaitConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -28,6 +34,9 @@ public class PendingWaitService implements PendingWaitSpi {
 
     private final AgentPendingWaitMapper waitMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final RunSuspensionSpi runSuspensionSpi;
+    @Autowired(required = false)
+    private BackgroundJobSpi backgroundJobSpi;
 
     @Override
     public Long createPending(Long sessionId, Long runId, String callId, int waitMs) {
@@ -40,9 +49,13 @@ public class PendingWaitService implements PendingWaitSpi {
         entity.setCallId(callId);
         entity.setWaitMs(bounded);
         entity.setWakeAt(LocalDateTime.ofInstant(wakeAt, ZoneId.systemDefault()));
-        entity.setStatus(WaitConstants.PENDING_STATUS);
+        entity.setStatus(WaitConstants.WAITING_STATUS);
         entity.setAttempts(0);
         entity.setKind(WaitConstants.KIND_WAIT);
+        if (runSuspensionSpi != null) {
+            entity.setSuspensionId(runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                    RunSuspensionConstants.KIND_WAIT, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null));
+        }
         waitMapper.insert(entity);
 
         log.info("Pending wait created: id={} runId={} callId={} waitMs={} wakeAt={}",
@@ -64,15 +77,42 @@ public class PendingWaitService implements PendingWaitSpi {
         entity.setCallId(callId);
         entity.setWaitMs(bounded);
         entity.setWakeAt(LocalDateTime.ofInstant(wakeAt, ZoneId.systemDefault()));
-        entity.setStatus(WaitConstants.PENDING_STATUS);
+        entity.setStatus(WaitConstants.WAITING_STATUS);
         entity.setAttempts(0);
         entity.setKind(WaitConstants.KIND_JOB);
         // JOB waits store the target job id in reason (the column is unused for tool-time waits).
         entity.setReason(jobId);
+        if (runSuspensionSpi != null) {
+            entity.setSuspensionId(runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                    RunSuspensionConstants.KIND_JOB, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null));
+        }
         waitMapper.insert(entity);
 
         log.info("Pending job wait created: id={} runId={} callId={} jobId={} timeoutMs={} wakeAt={}",
                 entity.getId(), runId, callId, jobId, bounded, wakeAt);
+        // Re-check after insert: the job can settle between ToolExecutor's check and this insert.
+        // Mark the condition READY immediately; the park event will dispatch it (or the timeout timer no-ops).
+        if (backgroundJobSpi != null) {
+            try {
+                BackgroundJobVO job = backgroundJobSpi.get(jobId);
+                if (job != null && BackgroundJobStatus.isTerminalCode(job.getStatus())) {
+                    String result = job.getResultJson() != null ? job.getResultJson()
+                            : (job.getResultSummary() != null ? job.getResultSummary() : job.getErrorMessage());
+                    LocalDateTime now = LocalDateTime.now();
+                    waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
+                            .eq(AgentPendingWait::getId, entity.getId())
+                            .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
+                            .set(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                            .set(AgentPendingWait::getOutcome, WaitConstants.OUTCOME_SETTLED)
+                            .set(AgentPendingWait::getResultJson, result)
+                            .set(AgentPendingWait::getReadyAt, now)
+                            .set(AgentPendingWait::getUpdatedAt, now));
+                }
+            } catch (Exception e) {
+                log.warn("Post-insert job wait recheck failed: waitId={} jobId={} error={}",
+                        entity.getId(), jobId, e.getMessage());
+            }
+        }
         eventPublisher.publishEvent(
                 new PendingWaitCreatedEvent(entity.getId(), sessionId, runId, wakeAt));
         return entity.getId();
@@ -222,7 +262,38 @@ public class PendingWaitService implements PendingWaitSpi {
         return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
                         .eq(AgentPendingWait::getKind, WaitConstants.KIND_JOB)
                         .eq(AgentPendingWait::getReason, jobId)
-                        .eq(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS))
+                        .in(AgentPendingWait::getStatus, List.of(WaitConstants.WAITING_STATUS, "PENDING")))
+                .stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public boolean triggerReady(Long waitId, String outcome, String resultJson) {
+        if (waitId == null) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int updated = waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
+                .eq(AgentPendingWait::getId, waitId)
+                .isNotNull(AgentPendingWait::getSuspensionId)
+                .in(AgentPendingWait::getStatus, List.of(
+                        WaitConstants.WAITING_STATUS, "PENDING"))
+                .set(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                .set(AgentPendingWait::getOutcome, outcome)
+                .set(AgentPendingWait::getResultJson, resultJson)
+                .set(AgentPendingWait::getReadyAt, now)
+                .set(AgentPendingWait::getUpdatedAt, now));
+        return updated > 0;
+    }
+
+    @Override
+    public List<PendingWaitVO> listReadyBySuspension(Long suspensionId) {
+        if (suspensionId == null) {
+            return List.of();
+        }
+        return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
+                        .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                        .eq(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                        .orderByAsc(AgentPendingWait::getId))
                 .stream().map(this::toVO).toList();
     }
 
@@ -243,6 +314,10 @@ public class PendingWaitService implements PendingWaitSpi {
         vo.setErrorStatus(p.getErrorStatus());
         vo.setReason(p.getReason());
         vo.setLastError(p.getLastError());
+        vo.setSuspensionId(p.getSuspensionId());
+        vo.setOutcome(p.getOutcome());
+        vo.setResultJson(p.getResultJson());
+        vo.setReadyAt(p.getReadyAt());
         return vo;
     }
 

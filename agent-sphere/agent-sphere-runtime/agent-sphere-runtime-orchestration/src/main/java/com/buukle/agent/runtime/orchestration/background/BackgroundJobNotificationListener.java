@@ -2,11 +2,14 @@ package com.buukle.agent.runtime.orchestration.background;
 
 import com.buukle.agent.common.eventbus.BackgroundJobSettledMessage;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
+import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.dtvo.vo.SessionNotificationVO;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
+import com.buukle.agent.runtime.kernel.constants.WaitConstants;
 import com.buukle.agent.runtime.orchestration.wait.PendingWaitWakeScheduler;
+import com.buukle.agent.runtime.orchestration.wait.WaitResumeDispatcher;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RTopic;
@@ -32,6 +35,8 @@ public class BackgroundJobNotificationListener {
     private final BackgroundNotificationDeliveryService deliveryService;
     private final PendingWaitSpi pendingWaitSpi;
     private final PendingWaitWakeScheduler waitWakeScheduler;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WaitResumeDispatcher waitResumeDispatcher;
 
     public BackgroundJobNotificationListener(
             @Qualifier("eventBusRedissonClient") RedissonClient eventBusClient,
@@ -103,13 +108,29 @@ public class BackgroundJobNotificationListener {
         if (waits == null || waits.isEmpty()) {
             return false;
         }
+        boolean hasNewWait = waits.stream().anyMatch(w -> w != null && w.getSuspensionId() != null);
+        String resultJson = null;
+        if (hasNewWait) {
+            BackgroundJobVO job = backgroundJobSpi.get(jobId);
+            if (job != null) {
+                resultJson = job.getResultJson() != null ? job.getResultJson()
+                        : (job.getResultSummary() != null ? job.getResultSummary() : job.getErrorMessage());
+            }
+        }
         boolean woke = false;
         for (PendingWaitVO wait : waits) {
             if (wait == null || wait.getId() == null) {
                 continue;
             }
             try {
-                if (waitWakeScheduler.wakeNow(wait.getId())) {
+                if (wait.getSuspensionId() != null) {
+                    if (pendingWaitSpi.triggerReady(wait.getId(), WaitConstants.OUTCOME_SETTLED, resultJson)) {
+                        woke = true;
+                        if (waitResumeDispatcher != null) {
+                            waitResumeDispatcher.dispatch(wait.getSuspensionId());
+                        }
+                    }
+                } else if (waitWakeScheduler.wakeNow(wait.getId())) {
                     woke = true;
                 }
             } catch (Exception e) {

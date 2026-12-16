@@ -93,13 +93,29 @@ public final class WaitConstants {
                     + "guarantees the page is ready: after waking you MUST re-read the current state before acting, and "
                     + "must NOT repeat the same wait if it already elapsed.";
 
-    /** Value persisted in agent_pending_wait.status. */
-    public static final String PENDING_STATUS = "PENDING";
+    /** Value persisted in agent_pending_wait.status before the condition fires. */
+    public static final String WAITING_STATUS = "WAITING";
+    /** Legacy alias retained for callers/tests; new rows are written as WAITING. */
+    public static final String PENDING_STATUS = WAITING_STATUS;
+    /** Condition satisfied and result captured; waiting for the Dispatcher. */
+    public static final String READY_STATUS = "READY";
+    /** Condition result injected into the resumed run. */
+    public static final String CONSUMED_STATUS = "CONSUMED";
+    /** Sibling condition closed because another condition in the same suspension won. */
+    public static final String SUPERSEDED_STATUS = "SUPERSEDED";
+    /** Legacy state used by old wake-release helpers. */
     public static final String RESUMED_STATUS = "RESUMED";
     /** Cancel a suspension when the run is stopped: once set, the waker (listDue/claimForResume only accept PENDING) will not resume the run. */
     public static final String CANCELLED_STATUS = "CANCELLED";
     /** Resume retry limit exceeded: set this status and emit the run terminal event so the run is not stuck in WAITING forever. */
     public static final String FAILED_STATUS = "FAILED";
+
+    public static final String OUTCOME_SETTLED = "SETTLED";
+    public static final String OUTCOME_TIMED_OUT = "TIMED_OUT";
+    public static final String OUTCOME_ELAPSED = "ELAPSED";
+    public static final String OUTCOME_ANSWERED = "ANSWERED";
+    public static final String OUTCOME_APPROVED = "APPROVED";
+    public static final String OUTCOME_DENIED = "DENIED";
 
     /** Suspension kind: the wait builtin tool (on wake, append the tool result + a synthetic user message). */
     public static final String KIND_WAIT = com.buukle.agent.common.constant.PendingWaitKind.WAIT;

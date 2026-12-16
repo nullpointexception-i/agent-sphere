@@ -7,6 +7,7 @@ import com.buukle.agent.instance.domain.AgentPendingWait;
 import com.buukle.agent.instance.repository.AgentPendingWaitMapper;
 import com.buukle.agent.instance.service.PendingWaitService;
 import com.buukle.agent.instance.spi.PendingWaitCreatedEvent;
+import com.buukle.agent.instance.spi.RunSuspensionSpi;
 import com.buukle.agent.runtime.kernel.constants.WaitConstants;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,8 @@ class PendingWaitServiceTest {
     AgentPendingWaitMapper waitMapper;
     @Mock
     ApplicationEventPublisher eventPublisher;
+    @Mock
+    RunSuspensionSpi runSuspensionSpi;
 
     @InjectMocks
     PendingWaitService service;
@@ -208,6 +211,33 @@ class PendingWaitServiceTest {
     void listPendingByRunId_ignoresNullRunId() {
         assertTrue(service.listPendingByRunId(null).isEmpty());
         verify(waitMapper, never()).selectList(any());
+    }
+
+    @Test
+    void createJobWait_bindsPreparingSuspension() {
+        when(runSuspensionSpi.getOrCreatePreparing(1L, 2L,
+                com.buukle.agent.common.constant.RunSuspensionConstants.KIND_JOB,
+                com.buukle.agent.common.constant.RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null))
+                .thenReturn(55L);
+        when(waitMapper.insert(any(AgentPendingWait.class))).thenAnswer(inv -> {
+            ((AgentPendingWait) inv.getArgument(0)).setId(80L);
+            return 1;
+        });
+
+        service.createJobWait(1L, 2L, "call-job", "job-1", 5000);
+
+        ArgumentCaptor<AgentPendingWait> captor = ArgumentCaptor.forClass(AgentPendingWait.class);
+        verify(waitMapper).insert(captor.capture());
+        assertEquals(55L, captor.getValue().getSuspensionId());
+        assertEquals(WaitConstants.WAITING_STATUS, captor.getValue().getStatus());
+    }
+
+    @Test
+    void triggerReady_casOnlyBindRowsWithSuspension() {
+        when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
+
+        assertTrue(service.triggerReady(5L, WaitConstants.OUTCOME_SETTLED, "{\"ok\":true}"));
+        verify(waitMapper).update(any(), any(LambdaUpdateWrapper.class));
     }
 
     @Test

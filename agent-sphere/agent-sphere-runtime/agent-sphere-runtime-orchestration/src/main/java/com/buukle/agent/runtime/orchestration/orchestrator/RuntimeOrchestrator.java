@@ -115,7 +115,22 @@ public class RuntimeOrchestrator {
     @Async("runtimeAsyncExecutor")
     public void asyncHandleUserMessage(RunVO run, Long sessionId, String message, Long overrideRouteId,
                                        boolean isClarificationResume, List<PreparedAttachment> attachments) {
-        log.info("Async execution start: runId={}, sessionId={}", run.getId(), sessionId);
+        asyncHandleInternal(run, sessionId, message, overrideRouteId, isClarificationResume, attachments, null, null);
+    }
+
+    /** Resume a claimed suspension: the kernel context carries the claim id/fence so the runner can ack it. */
+    @Async("runtimeAsyncExecutor")
+    public void asyncHandleSuspensionResume(RunVO run, Long sessionId, String message, Long overrideRouteId,
+                                            boolean isClarificationResume, List<PreparedAttachment> attachments,
+                                            Long suspensionId, Long fence) {
+        asyncHandleInternal(run, sessionId, message, overrideRouteId, isClarificationResume, attachments,
+                suspensionId, fence);
+    }
+
+    private void asyncHandleInternal(RunVO run, Long sessionId, String message, Long overrideRouteId,
+                                     boolean isClarificationResume, List<PreparedAttachment> attachments,
+                                     Long suspensionId, Long fence) {
+        log.info("Async execution start: runId={}, sessionId={}, suspensionId={}", run.getId(), sessionId, suspensionId);
         try {
             ValidationResult validated = validator.validate(sessionId, overrideRouteId);
             snapshotRunRouting(run, validated);
@@ -123,6 +138,10 @@ public class RuntimeOrchestrator {
                     sessionId, validated.getAgentInstance().getId(), validated.getModelRoute().getId());
 
             KernelContext ctx = preparer.prepare(run, validated, message);
+            if (suspensionId != null) {
+                ctx.setResumeSuspensionId(suspensionId);
+                ctx.setResumeFence(fence);
+            }
             log.info("Context prepared, starting runner: runId={}", run.getId());
 
             if (run.getDelivery() != null && "queue".equals(run.getDelivery())) {
@@ -135,7 +154,8 @@ public class RuntimeOrchestrator {
 
             coordinator.wake(sessionId, ctx, run.getId());
         } catch (Exception e) {
-            log.error("Runtime execution failed: sessionId={}, runId={}", sessionId, run.getId(), e);
+            log.error("Runtime execution failed: sessionId={}, runId={}, suspensionId={}",
+                    sessionId, run.getId(), suspensionId, e);
             eventPublisher.publishEvent(new RuntimeEventVO(
                     RunStatus.FAILED,
                     RuntimeEventDataVO.builder()

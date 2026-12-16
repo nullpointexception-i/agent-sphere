@@ -34,6 +34,8 @@ public class WaitWakeTask {
     private final PendingWaitSpi pendingWaitSpi;
     private final ChatRuntimeService chatRuntimeService;
     private final RedissonClient redissonClient;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WaitResumeDispatcher waitResumeDispatcher;
 
     public WaitWakeTask(PendingWaitSpi pendingWaitSpi,
                         ChatRuntimeService chatRuntimeService,
@@ -60,6 +62,16 @@ public class WaitWakeTask {
             }
             log.info("Wait wake sweep: {} due record(s)", due.size());
             for (PendingWaitVO wait : due) {
+                if (wait.getSuspensionId() != null) {
+                    String outcome = com.buukle.agent.runtime.kernel.constants.WaitConstants.KIND_JOB.equals(wait.getKind())
+                            ? com.buukle.agent.runtime.kernel.constants.WaitConstants.OUTCOME_TIMED_OUT
+                            : com.buukle.agent.runtime.kernel.constants.WaitConstants.OUTCOME_ELAPSED;
+                    if (pendingWaitSpi.triggerReady(wait.getId(), outcome, null)
+                            && waitResumeDispatcher != null) {
+                        waitResumeDispatcher.dispatch(wait.getSuspensionId());
+                    }
+                    continue;
+                }
                 if (!pendingWaitSpi.claimForResume(wait.getId())) {
                     continue;
                 }

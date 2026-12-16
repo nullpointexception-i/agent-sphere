@@ -109,4 +109,10 @@ public interface PendingWaitSpi {
 
     /** Fetch still-PENDING job-wait records for a background job (job settled event wakes them). */
     List<PendingWaitVO> listPendingByJobId(String jobId);
+
+    /** CAS a condition to READY; only rows bound to a suspension are eligible for the new dispatcher path. */
+    boolean triggerReady(Long waitId, String outcome, String resultJson);
+
+    /** READY conditions belonging to one suspension batch (used by the resume dispatcher). */
+    List<PendingWaitVO> listReadyBySuspension(Long suspensionId);
 }

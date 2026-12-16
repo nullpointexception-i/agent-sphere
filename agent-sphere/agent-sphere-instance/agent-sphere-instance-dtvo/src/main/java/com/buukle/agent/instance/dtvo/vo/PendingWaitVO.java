@@ -28,6 +28,10 @@ public class PendingWaitVO implements Serializable {
     private String reason;
     /** Raw text of the most recent error (for display). */
     private String lastError;
+    private Long suspensionId;
+    private String outcome;
+    private String resultJson;
+    private LocalDateTime readyAt;
 
     public PendingWaitVO() {
     }

@@ -33,4 +33,8 @@ public class KernelContext implements Serializable {
     private String reasoningEffort;
     /** Reasoning budget fixed for this run (Qwen, V118). */
     private Integer reasoningBudgetTokens;
+    /** Suspension claim being resumed; acknowledged only after the resumed turn is assembled (V218). */
+    private Long resumeSuspensionId;
+    /** Execution fence of the resumed run (V218). */
+    private Long resumeFence;
 }
