@@ -71,7 +71,7 @@ class PendingWaitServiceTest {
         verify(waitMapper).insert(captor.capture());
         assertEquals(WaitConstants.MAX_WAIT_MS, captor.getValue().getWaitMs(),
                 "超过上限的 ms 应被夹到 MAX，避免无限空转窗口");
-        assertEquals(WaitConstants.PENDING_STATUS, captor.getValue().getStatus());
+        assertEquals(WaitConstants.WAITING_STATUS, captor.getValue().getStatus());
 
         verify(eventPublisher).publishEvent(any(PendingWaitCreatedEvent.class));
     }
@@ -106,105 +106,8 @@ class PendingWaitServiceTest {
         assertEquals(WaitConstants.KIND_JOB, row.getKind());
         assertEquals("job-1", row.getReason());
         assertEquals(WaitConstants.DEFAULT_JOB_WAIT_MS, row.getWaitMs());
-        assertEquals(WaitConstants.PENDING_STATUS, row.getStatus());
+        assertEquals(WaitConstants.WAITING_STATUS, row.getStatus());
         verify(eventPublisher).publishEvent(any(PendingWaitCreatedEvent.class));
-    }
-
-    @Test
-    void claimForResume_succeedsOnlyWhileRowIsPending() {
-        // First claim: the UPDATE matches 1 row
-        when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
-        assertTrue(service.claimForResume(5L));
-
-        // Second attempt (cron and timer hit simultaneously): already set to RESUMED, the UPDATE matches 0 rows
-        when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(0);
-        assertFalse(service.claimForResume(5L),
-                "CAS 失败方必须放弃 —— 否则同一个 run 会被恢复两次");
-    }
-
-    @Test
-    void claimForResume_ignoresNullId() {
-        assertFalse(service.claimForResume(null));
-        verify(waitMapper, never()).update(any(), any());
-    }
-
-    @Test
-    void claimForResume_usesSingleConditionalUpdate() {
-        when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
-
-        service.claimForResume(9L);
-
-        // It must be a single UPDATE with a status=PENDING condition, never "select then update" —
-        // the latter lets both wake paths pass the check concurrently.
-        verify(waitMapper, times(1)).update(any(), any(LambdaUpdateWrapper.class));
-        verify(waitMapper, never()).selectById(any());
-    }
-
-    @Test
-    void getById_returnsNullForMissingRecord() {
-        when(waitMapper.selectById(404L)).thenReturn(null);
-        assertEquals(null, service.getById(404L));
-    }
-
-    @Test
-    void requeueForRetry_putsResumedRowBackToPendingAndCountsAttempt() {
-        AgentPendingWait resumed = new AgentPendingWait();
-        resumed.setId(11L);
-        resumed.setStatus(WaitConstants.RESUMED_STATUS);
-        resumed.setAttempts(1);
-        when(waitMapper.selectById(11L)).thenReturn(resumed);
-        when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
-
-        assertEquals(2, service.requeueForRetry(11L, "boom"));
-
-        // It must go back to PENDING: listDue / claimForResume only accept PENDING, and a record left in RESUMED is never picked up again
-        verify(waitMapper).update(any(), any(LambdaUpdateWrapper.class));
-    }
-
-    @Test
-    void requeueForRetry_returnsMinusOneWhenRowIsNotResumed() {
-        AgentPendingWait pending = new AgentPendingWait();
-        pending.setId(12L);
-        pending.setStatus(WaitConstants.PENDING_STATUS);
-        when(waitMapper.selectById(12L)).thenReturn(pending);
-
-        assertEquals(-1, service.requeueForRetry(12L, "boom"));
-        verify(waitMapper, never()).update(any(), any());
-    }
-
-    @Test
-    void requeueForRetry_ignoresNullId() {
-        assertEquals(-1, service.requeueForRetry(null, "boom"));
-        verify(waitMapper, never()).update(any(), any());
-    }
-
-    @Test
-    void releaseClaim_putsResumedRowBackToPendingWithoutReadingIt() {
-        when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
-
-        assertTrue(service.releaseClaim(13L));
-
-        // It must be a single atomic UPDATE: reading back is exactly the failure case, so selectById cannot be relied on
-        verify(waitMapper, times(1)).update(any(), any(LambdaUpdateWrapper.class));
-        verify(waitMapper, never()).selectById(any());
-    }
-
-    @Test
-    void releaseClaim_returnsFalseWhenRowIsNotResumedOrRetriesExhausted() {
-        when(waitMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(0);
-        assertFalse(service.releaseClaim(14L));
-    }
-
-    @Test
-    void releaseClaim_ignoresNullId() {
-        assertFalse(service.releaseClaim(null));
-        verify(waitMapper, never()).update(any(), any());
-    }
-
-    @Test
-    void markTerminal_ignoresNullId() {
-        service.markTerminal(null, WaitConstants.FAILED_STATUS, "x");
-        verify(waitMapper, never()).update(any(), any());
     }
 
     @Test
@@ -247,5 +150,49 @@ class PendingWaitServiceTest {
         service.listDue(Duration.ofSeconds(2), 0);
         service.listDue(Duration.ofSeconds(2), -5);
         verify(waitMapper, times(2)).selectList(any());
+    }
+
+    @Test
+    void createPending_withJoinAll_createsOrUpgradesSuspensionPolicy() {
+        when(runSuspensionSpi.getOrCreatePreparing(1L, 2L,
+                com.buukle.agent.common.constant.RunSuspensionConstants.KIND_WAIT,
+                com.buukle.agent.common.constant.RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT,
+                null, com.buukle.agent.common.constant.RunSuspensionConstants.JOIN_ALL))
+                .thenReturn(88L);
+        when(waitMapper.insert(any(AgentPendingWait.class))).thenAnswer(inv -> {
+            ((AgentPendingWait) inv.getArgument(0)).setId(81L);
+            return 1;
+        });
+
+        service.createPending(1L, 2L, "call-all", 1000, "ALL");
+
+        ArgumentCaptor<AgentPendingWait> captor = ArgumentCaptor.forClass(AgentPendingWait.class);
+        verify(waitMapper).insert(captor.capture());
+        assertEquals(88L, captor.getValue().getSuspensionId());
+    }
+
+    @Test
+    void createJobWait_withJoinAll_createsOrUpgradesSuspensionPolicy() {
+        when(runSuspensionSpi.getOrCreatePreparing(1L, 2L,
+                com.buukle.agent.common.constant.RunSuspensionConstants.KIND_JOB,
+                com.buukle.agent.common.constant.RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT,
+                null, com.buukle.agent.common.constant.RunSuspensionConstants.JOIN_ALL))
+                .thenReturn(89L);
+        when(waitMapper.insert(any(AgentPendingWait.class))).thenAnswer(inv -> {
+            ((AgentPendingWait) inv.getArgument(0)).setId(82L);
+            return 1;
+        });
+
+        service.createJobWait(1L, 2L, "call-job-all", "job-1", 1000, "ALL");
+
+        ArgumentCaptor<AgentPendingWait> captor = ArgumentCaptor.forClass(AgentPendingWait.class);
+        verify(waitMapper).insert(captor.capture());
+        assertEquals(89L, captor.getValue().getSuspensionId());
+    }
+
+    @Test
+    void listBySuspension_ignoresNullSuspensionId() {
+        assertTrue(service.listBySuspension(null).isEmpty());
+        verify(waitMapper, never()).selectList(any());
     }
 }

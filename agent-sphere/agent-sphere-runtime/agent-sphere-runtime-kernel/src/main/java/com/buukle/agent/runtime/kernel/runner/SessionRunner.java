@@ -368,6 +368,7 @@ public class SessionRunner {
             return true;
         }
         Long executionFence = currentRun != null ? currentRun.getExecutionFence() : null;
+        KernelContext topCtx = getContext(sessionId);
         // Start from the run's persisted counters (since V82). Suspension resume (clarification/wait) re-enters this method,
         // and if it still started at 0, maxLoopCount would only constrain a "single call" — the model could suspend repeatedly for unlimited extra life.
         int loopCount = currentRun != null && currentRun.getLoopCount() != null
@@ -377,7 +378,9 @@ public class SessionRunner {
         StringBuilder allContent = new StringBuilder();
 
         // Instance-level override (highest priority): KernelContext already carries agentInstance, travels with the run's executing replica, and is naturally consistent across replicas
-        KernelContext topCtx = getContext(sessionId);
+        if (topCtx != null) {
+            topCtx.setExecutionFence(executionFence);
+        }
         Integer instanceLoopLimit = topCtx != null && topCtx.getAgentInstance() != null
                 && topCtx.getAgentInstance().getMaxLoopCount() != null
                 && topCtx.getAgentInstance().getMaxLoopCount() > 0
@@ -461,6 +464,9 @@ public class SessionRunner {
                 executionFence = currentRun.getExecutionFence();
             }
             KernelContext ctx = iteration.ctx();
+            if (ctx != null && ctx.getExecutionFence() == null) {
+                ctx.setExecutionFence(executionFence);
+            }
             currentRunStart = iteration.currentRunStart();
             hasToolCalls = iteration.hasToolCalls();
             List<RuntimeTool> tools = iteration.tools();
@@ -636,6 +642,7 @@ public class SessionRunner {
                         RuntimeEventDataVO.builder()
                                 .sessionId(sessionId)
                                 .runId(currentRunId)
+                                .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                                 .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
                 if (parkedSuspensionId != null) {
                     eventPublisher.publishEvent(new com.buukle.agent.common.event.RunParkedEvent(
@@ -651,6 +658,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                             .toolName(tc.name())
                             .displayNameCn(toolExecutor.resolveDisplayName(tc.name(), tools))
                             .displayNameEn(toolExecutor.resolveDisplayNameEn(tc.name(), tools))
@@ -669,6 +677,7 @@ public class SessionRunner {
                                          List<ChatMessageDTO> messages, StringBuilder allContent,
                                          Map<String, String> deniedReasons, int currentRunStart,
                                          int loopCount, boolean isLastLoop, int maxLoopCount) {
+        final Long toolBatchFence = currentRun != null ? currentRun.getExecutionFence() : null;
         // A delegate tool must let the outer fiber's timeout accommodate the sub-agent's budget.
         Duration batchExecutionTimeout = properties.getTool().getExecutionTimeout();
         boolean hasSubRunTool = turn.toolCalls().stream()
@@ -702,6 +711,7 @@ public class SessionRunner {
                         RuntimeEventDataVO.builder()
                                 .sessionId(sid)
                                 .runId(rid)
+                                .executionFence(toolBatchFence)
                                 .toolName(matching.name())
                                 .displayNameCn(toolExecutor.resolveDisplayName(matching.name(), tl))
                                 .displayNameEn(toolExecutor.resolveDisplayNameEn(matching.name(), tl))
@@ -720,6 +730,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sid)
                             .runId(rid)
+                            .executionFence(toolBatchFence)
                             .toolName(matching.name())
                             .displayNameCn(toolExecutor.resolveDisplayName(matching.name(), tl))
                             .displayNameEn(toolExecutor.resolveDisplayNameEn(matching.name(), tl))
@@ -759,6 +770,7 @@ public class SessionRunner {
                         RuntimeEventDataVO.builder()
                                 .sessionId(sessionId)
                                 .runId(currentRunId)
+                                .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                                 .toolName(tc.name())
                                 .displayNameCn(toolExecutor.resolveDisplayName(tc.name(), tools))
                                 .displayNameEn(toolExecutor.resolveDisplayNameEn(tc.name(), tools))
@@ -794,6 +806,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
             if (parkedSuspensionId != null) {
                 eventPublisher.publishEvent(new com.buukle.agent.common.event.RunParkedEvent(
@@ -879,6 +892,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                             .assistantReply(RunnerConstants.CANCEL_MSG)
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
         }
@@ -894,6 +908,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                             .errorMessage(RunnerConstants.RUN_LOOP_NO_TERMINAL_MSG)
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
         }
@@ -995,6 +1010,7 @@ public class SessionRunner {
         // Conditional state update: an already-cancelled/terminal run must not be dragged back to RUNNING by a late wake.
         // The old implementation called updateRun on the whole row, so cancel and suspension races overwrote each other (production run 2995).
         Long expectedFence = currentRun.getExecutionFence();
+        ctx.setExecutionFence(expectedFence);
         boolean running = expectedFence != null
                 ? runSpi.markRunning(currentRunId, loopCount, maxLoopCount, expectedFence)
                 : runSpi.markRunning(currentRunId, loopCount, maxLoopCount);
@@ -1015,6 +1031,7 @@ public class SessionRunner {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                         .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
 
         if (!hasToolCalls) {
@@ -1151,6 +1168,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                             .errorMessage(turn.errorMessage())
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
             return;
@@ -1201,6 +1219,7 @@ public class SessionRunner {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                         .waitKind(WaitConstants.KIND_LLM_RETRY)
                         .retryAttempt(attempt)
                         .retryMax(maxAttempts)
@@ -1229,6 +1248,7 @@ public class SessionRunner {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                         .errorMessage(turn.errorMessage())
                         .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
     }
@@ -1274,6 +1294,7 @@ public class SessionRunner {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                             .errorMessage("The model produced no tool call and did not call finish for "
                                     + currentSilentTurn + " consecutive turns")
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
@@ -1293,6 +1314,7 @@ public class SessionRunner {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(currentRun != null ? currentRun.getExecutionFence() : null)
                         .assistantReply(currentRun.getAssistantReply())
                         .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
         logSkillCompliance(sessionId, currentRunId);
@@ -1310,6 +1332,7 @@ public class SessionRunner {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(run.getId())
+                        .executionFence(run.getExecutionFence())
                         .errorMessage(message)
                         .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + run.getId()).build()));
     }
@@ -1481,7 +1504,7 @@ public class SessionRunner {
                 List<ModelRouteFullVO> routes = routes().resolveRoutes(sessionId, ctx);
 
                 // Image attachment request: only routes that can handle attachments are allowed, avoiding falling to a text-only model (400/silently ignored)
-                routes = routes().selectAttachmentCapableRoutes(routes, messages, sessionId, runId);
+                routes = routes().selectAttachmentCapableRoutes(routes, messages, sessionId, runId, ctx != null ? ctx.getExecutionFence() : null);
 
                 List<ModelRouteFullVO> activeRoutes = routes;
                 TurnAttemptState state = new TurnAttemptState(sessionId, runId, messages, toolDefs, tools,

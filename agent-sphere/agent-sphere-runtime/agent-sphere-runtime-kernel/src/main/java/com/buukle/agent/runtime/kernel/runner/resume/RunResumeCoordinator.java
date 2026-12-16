@@ -78,6 +78,7 @@ public class RunResumeCoordinator {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun.getExecutionFence())
                             .errorMessage(currentRun.getErrorMessage())
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
             return false;
@@ -181,6 +182,7 @@ public class RunResumeCoordinator {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(topCtx != null ? topCtx.getExecutionFence() : null)
                         .toolName(call.call().name())
                         .displayNameCn(toolExecutor.resolveDisplayName(call.call().name(), resumeTools))
                         .displayNameEn(toolExecutor.resolveDisplayNameEn(call.call().name(), resumeTools))
@@ -193,6 +195,7 @@ public class RunResumeCoordinator {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(topCtx != null ? topCtx.getExecutionFence() : null)
                             .toolName(call.call().name())
                             .displayNameCn(toolExecutor.resolveDisplayName(call.call().name(), resumeTools))
                             .displayNameEn(toolExecutor.resolveDisplayNameEn(call.call().name(), resumeTools))
@@ -211,6 +214,7 @@ public class RunResumeCoordinator {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(topCtx != null ? topCtx.getExecutionFence() : null)
                             .toolName(call.call().name())
                             .displayNameCn(toolExecutor.resolveDisplayName(call.call().name(), resumeTools))
                             .displayNameEn(toolExecutor.resolveDisplayNameEn(call.call().name(), resumeTools))

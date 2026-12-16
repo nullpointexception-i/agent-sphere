@@ -24,6 +24,8 @@ public class AgentRunSuspension {
     private Integer loopNo;
     private String kind;
     private String resumeAction;
+    /** Multi-condition join policy: ANY (default) or ALL. */
+    private String joinPolicy;
     private String state;
     private Long triggerWaitId;
     private String resumePayload;

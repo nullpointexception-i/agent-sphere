@@ -14,6 +14,10 @@ public interface RunSuspensionSpi {
     /** Creates (or reuses) the PREPARING batch for a run before its suspension tool executes. */
     Long getOrCreatePreparing(Long sessionId, Long runId, String kind, String resumeAction, Integer loopNo);
 
+    /** Creates (or reuses) the PREPARING batch and applies/upgrades its multi-condition join policy. */
+    Long getOrCreatePreparing(Long sessionId, Long runId, String kind, String resumeAction,
+                              Integer loopNo, String joinPolicy);
+
     /** Commits run PARKED + suspension PREPARING->PARKED atomically; returns suspension id or null. */
     Long markParked(Long sessionId, Long runId, int loopNo, String projectedStatus);
 

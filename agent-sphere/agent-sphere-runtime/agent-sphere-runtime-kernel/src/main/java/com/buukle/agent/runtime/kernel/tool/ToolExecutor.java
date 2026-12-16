@@ -59,6 +59,7 @@ public class ToolExecutor {
     private static final String JSON_ERROR_TARGET = "{\"error\":\"Target user cannot receive this question\"}";
     private static final String JSON_ERROR_WAIT = "{\"error\":\"Failed to process wait\"}";
     private static final String JSON_ERROR_WAIT_ARGS = "{\"error\":\"wait requires ms or jobId\"}";
+    private static final String JSON_ERROR_WAIT_JOIN = "{\"error\":\"wait join must be ANY or ALL\"}";
     private static final String JOB_NOT_FOUND = "job_not_found";
     private static final String JSON_ERROR_UNSUPPORTED_TYPE = "{\"error\":\"Unsupported capability type: ";
     private static final String JSON_ERROR_EXECUTION = "{\"error\":\"";
@@ -202,6 +203,8 @@ public class ToolExecutor {
                             ClarificationStatus.PENDING,
                             RuntimeEventDataVO.builder()
                                     .runId(runId)
+                                    .executionFence(ctx.getKernelContext() != null
+                                            ? ctx.getKernelContext().getExecutionFence() : null)
                                     .sessionId(sessionId)
                                     .prompt(title)
                                     .type(clarifyType)
@@ -265,15 +268,25 @@ public class ToolExecutor {
             if (CAPABILITY_TYPE_BUILTIN.equals(type) && WaitConstants.TOOL_NAME.equals(tc.name())) {
                 try {
                     JsonNode argsNode = JSON.readTree(args);
+                    String joinPolicy = argsNode.path(WaitConstants.JSON_JOIN)
+                            .asText(WaitConstants.JOIN_ANY).trim().toUpperCase();
+                    if (!WaitConstants.JOIN_ANY.equals(joinPolicy)
+                            && !WaitConstants.JOIN_ALL.equals(joinPolicy)) {
+                        return JSON_ERROR_WAIT_JOIN;
+                    }
                     String jobId = argsNode.path(WaitConstants.JSON_JOB_ID).asText("").trim();
                     if (!jobId.isEmpty()) {
-                        return handleJobWait(sessionId, runId, tc.id(), jobId, argsNode);
+                        return handleJobWait(sessionId, runId, tc.id(), jobId, argsNode, joinPolicy);
                     }
                     if (!argsNode.has(WaitConstants.JSON_MS)) {
                         return JSON_ERROR_WAIT_ARGS;
                     }
                     int waitMs = argsNode.get(WaitConstants.JSON_MS).asInt(WaitConstants.MIN_WAIT_MS);
-                    pendingWaitSpi.createPending(sessionId, runId, tc.id(), waitMs);
+                    if (WaitConstants.JOIN_ALL.equals(joinPolicy)) {
+                        pendingWaitSpi.createPending(sessionId, runId, tc.id(), waitMs, joinPolicy);
+                    } else {
+                        pendingWaitSpi.createPending(sessionId, runId, tc.id(), waitMs);
+                    }
                     return JSON.writeValueAsString(new ToolProtocolResultVO.Wait(
                             WaitConstants.STATUS_WAITING, waitMs));
                 } catch (Exception e) {
@@ -305,7 +318,8 @@ public class ToolExecutor {
     }
 
     /** wait(jobId): return the settled job result immediately, or suspend until the job settles or the timeout fires. */
-    private String handleJobWait(Long sessionId, Long runId, String callId, String jobId, JsonNode argsNode)
+    private String handleJobWait(Long sessionId, Long runId, String callId, String jobId, JsonNode argsNode,
+                                 String joinPolicy)
             throws Exception {
         BackgroundJobVO job = backgroundJobSpi == null ? null
                 : backgroundJobSpi.getBySessionAndJobId(sessionId, jobId);
@@ -322,7 +336,11 @@ public class ToolExecutor {
         int timeoutMs = argsNode.has(WaitConstants.JSON_MS)
                 ? argsNode.get(WaitConstants.JSON_MS).asInt(WaitConstants.DEFAULT_JOB_WAIT_MS)
                 : WaitConstants.DEFAULT_JOB_WAIT_MS;
-        pendingWaitSpi.createJobWait(sessionId, runId, callId, jobId, timeoutMs);
+        if (WaitConstants.JOIN_ALL.equals(joinPolicy)) {
+            pendingWaitSpi.createJobWait(sessionId, runId, callId, jobId, timeoutMs, joinPolicy);
+        } else {
+            pendingWaitSpi.createJobWait(sessionId, runId, callId, jobId, timeoutMs);
+        }
         return JSON.writeValueAsString(new ToolProtocolResultVO.WaitJob(
                 WaitConstants.STATUS_WAITING, timeoutMs, jobId));
     }

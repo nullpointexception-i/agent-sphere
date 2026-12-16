@@ -40,6 +40,7 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
         vo.setLoopNo(r.getLoopNo());
         vo.setKind(r.getKind());
         vo.setResumeAction(r.getResumeAction());
+        vo.setJoinPolicy(r.getJoinPolicy());
         vo.setState(r.getState());
         vo.setTriggerWaitId(r.getTriggerWaitId());
         vo.setResumePayload(r.getResumePayload());
@@ -77,13 +78,30 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
     @Override
     @Transactional
     public Long getOrCreatePreparing(Long sessionId, Long runId, String kind, String resumeAction, Integer loopNo) {
+        return getOrCreatePreparing(sessionId, runId, kind, resumeAction, loopNo, RunSuspensionConstants.JOIN_ANY);
+    }
+
+    @Override
+    @Transactional
+    public Long getOrCreatePreparing(Long sessionId, Long runId, String kind, String resumeAction,
+                                     Integer loopNo, String joinPolicy) {
         if (runId == null) return null;
+        String requestedPolicy = normalizeJoinPolicy(joinPolicy);
         AgentRunSuspension existing = suspensionMapper.selectOne(new LambdaQueryWrapper<AgentRunSuspension>()
                 .eq(AgentRunSuspension::getRunId, runId)
                 .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_PREPARING)
                 .orderByDesc(AgentRunSuspension::getId)
                 .last("LIMIT 1"));
         if (existing != null) {
+            String currentPolicy = normalizeJoinPolicy(existing.getJoinPolicy());
+            if (RunSuspensionConstants.JOIN_ALL.equals(requestedPolicy)
+                    && !RunSuspensionConstants.JOIN_ALL.equals(currentPolicy)) {
+                suspensionMapper.update(null, new LambdaUpdateWrapper<AgentRunSuspension>()
+                        .eq(AgentRunSuspension::getId, existing.getId())
+                        .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_PREPARING)
+                        .set(AgentRunSuspension::getJoinPolicy, RunSuspensionConstants.JOIN_ALL)
+                        .set(AgentRunSuspension::getUpdatedAt, LocalDateTime.now()));
+            }
             return existing.getId();
         }
         Integer resolvedLoop = loopNo;
@@ -98,6 +116,7 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
         entity.setLoopNo(resolvedLoop);
         entity.setKind(kind);
         entity.setResumeAction(resumeAction);
+        entity.setJoinPolicy(requestedPolicy);
         entity.setState(RunSuspensionConstants.STATE_PREPARING);
         entity.setAttempts(0);
         entity.setVersion(0L);
@@ -173,15 +192,42 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
         if (susp == null || !RunSuspensionConstants.STATE_PARKED.equals(susp.getState())) {
             return null;
         }
-        List<AgentPendingWait> ready = waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
-                .eq(AgentPendingWait::getSuspensionId, suspensionId)
-                .eq(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
-                .orderByAsc(AgentPendingWait::getId)
-                .last("LIMIT 1"));
-        if (ready.isEmpty()) {
-            return null;
+        Long triggerWaitId;
+        if (RunSuspensionConstants.JOIN_ALL.equals(normalizeJoinPolicy(susp.getJoinPolicy()))) {
+            List<AgentPendingWait> conditions = waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
+                    .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                    .orderByAsc(AgentPendingWait::getId));
+            if (conditions.isEmpty()) {
+                return null;
+            }
+            boolean stillWaiting = conditions.stream().anyMatch(c ->
+                    WaitConstants.WAITING_STATUS.equals(c.getStatus()));
+            if (stillWaiting) {
+                return null;
+            }
+            AgentPendingWait trigger = conditions.stream()
+                    .filter(c -> WaitConstants.READY_STATUS.equals(c.getStatus()))
+                    .filter(c -> WaitConstants.KIND_CLARIFICATION.equals(c.getKind())
+                            || WaitConstants.KIND_TOOL_APPROVAL.equals(c.getKind()))
+                    .findFirst()
+                    .orElseGet(() -> conditions.stream()
+                            .filter(c -> WaitConstants.READY_STATUS.equals(c.getStatus()))
+                            .findFirst().orElse(null));
+            if (trigger == null) {
+                return null;
+            }
+            triggerWaitId = trigger.getId();
+        } else {
+            List<AgentPendingWait> ready = waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
+                    .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                    .eq(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                    .orderByAsc(AgentPendingWait::getId)
+                    .last("LIMIT 1"));
+            if (ready.isEmpty()) {
+                return null;
+            }
+            triggerWaitId = ready.get(0).getId();
         }
-        Long triggerWaitId = ready.get(0).getId();
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime leaseUntil = now.plusNanos(leaseMillis * 1_000_000L);
         int attempts = (susp.getAttempts() == null ? 0 : susp.getAttempts()) + 1;
@@ -285,17 +331,48 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
                     .set(AgentPendingWait::getResumedAt, now)
                     .set(AgentPendingWait::getUpdatedAt, now));
         }
-        LambdaUpdateWrapper<AgentPendingWait> others = new LambdaUpdateWrapper<AgentPendingWait>()
-                .eq(AgentPendingWait::getSuspensionId, suspensionId)
-                .in(AgentPendingWait::getStatus, List.of(
-                        WaitConstants.WAITING_STATUS, WaitConstants.READY_STATUS))
-                .set(AgentPendingWait::getStatus, WaitConstants.SUPERSEDED_STATUS)
-                .set(AgentPendingWait::getUpdatedAt, now);
-        if (triggerId != null) {
-            others.ne(AgentPendingWait::getId, triggerId);
+        boolean joinAll = RunSuspensionConstants.JOIN_ALL.equals(normalizeJoinPolicy(susp.getJoinPolicy()));
+        if (joinAll) {
+            // ALL: every READY sibling result is injected into the resumed run, so mark it CONSUMED;
+            // any leftover WAITING row is defensive and closed as SUPERSEDED.
+            LambdaUpdateWrapper<AgentPendingWait> readySiblings = new LambdaUpdateWrapper<AgentPendingWait>()
+                    .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                    .eq(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                    .set(AgentPendingWait::getStatus, WaitConstants.CONSUMED_STATUS)
+                    .set(AgentPendingWait::getResumedAt, now)
+                    .set(AgentPendingWait::getUpdatedAt, now);
+            if (triggerId != null) {
+                readySiblings.ne(AgentPendingWait::getId, triggerId);
+            }
+            waitMapper.update(null, readySiblings);
+            LambdaUpdateWrapper<AgentPendingWait> waitingSiblings = new LambdaUpdateWrapper<AgentPendingWait>()
+                    .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                    .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
+                    .set(AgentPendingWait::getStatus, WaitConstants.SUPERSEDED_STATUS)
+                    .set(AgentPendingWait::getUpdatedAt, now);
+            if (triggerId != null) {
+                waitingSiblings.ne(AgentPendingWait::getId, triggerId);
+            }
+            waitMapper.update(null, waitingSiblings);
+        } else {
+            LambdaUpdateWrapper<AgentPendingWait> others = new LambdaUpdateWrapper<AgentPendingWait>()
+                    .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                    .in(AgentPendingWait::getStatus, List.of(
+                            WaitConstants.WAITING_STATUS, WaitConstants.READY_STATUS))
+                    .set(AgentPendingWait::getStatus, WaitConstants.SUPERSEDED_STATUS)
+                    .set(AgentPendingWait::getUpdatedAt, now);
+            if (triggerId != null) {
+                others.ne(AgentPendingWait::getId, triggerId);
+            }
+            waitMapper.update(null, others);
         }
-        waitMapper.update(null, others);
         return true;
+    }
+
+    private static String normalizeJoinPolicy(String policy) {
+        return RunSuspensionConstants.JOIN_ALL.equalsIgnoreCase(policy)
+                ? RunSuspensionConstants.JOIN_ALL
+                : RunSuspensionConstants.JOIN_ANY;
     }
 
     @Override

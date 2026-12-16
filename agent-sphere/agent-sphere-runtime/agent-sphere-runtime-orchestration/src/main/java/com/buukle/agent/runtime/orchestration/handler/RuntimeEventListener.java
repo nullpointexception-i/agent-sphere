@@ -34,12 +34,14 @@ import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
 import com.buukle.agent.util.TextSanitizer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class RuntimeEventListener {
@@ -126,6 +128,7 @@ public class RuntimeEventListener {
         RuntimeEventDataVO dst = RuntimeEventDataVO.builder()
                 .sessionId(src.getSessionId())
                 .runId(src.getRunId())
+                .executionFence(src.getExecutionFence())
                 .publishId(src.getPublishId())
                 .reasoningType(RuntimeEventTypeConstant.REASONING_TYPE_SYSTEM)
                 .reasoningSubType(subType)
@@ -163,6 +166,12 @@ public class RuntimeEventListener {
     public void onEvent(RuntimeEventVO event) {
         EventType eventType = event.getEventType();
         RuntimeEventDataVO data = event.getData();
+        if (data != null && data.getRunId() != null && data.getExecutionFence() != null
+                && !runSpi.isExecutionFenceCurrent(data.getRunId(), data.getExecutionFence())) {
+            log.warn("Dropping stale runtime event: type={} runId={} fence={}",
+                    eventType, data.getRunId(), data.getExecutionFence());
+            return;
+        }
 
         switch (eventType) {
             case RunStatus r -> data = handleRunLifecycle(data, r);

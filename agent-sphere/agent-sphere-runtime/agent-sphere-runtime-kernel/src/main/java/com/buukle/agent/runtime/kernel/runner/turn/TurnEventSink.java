@@ -59,6 +59,7 @@ public class TurnEventSink {
                         RuntimeEventDataVO.builder()
                                 .sessionId(s.sessionId)
                                 .runId(s.runId)
+                                .executionFence(s.ctx != null ? s.ctx.getExecutionFence() : null)
                                 .publishId(RuntimeEventTypeConstant.PUBLISH_ID_TOOL + start.id())
                                 .reasoningType(RuntimeEventTypeConstant.REASONING_TYPE_SYSTEM)
                                 .reasoningSubType(RuntimeEventTypeConstant.REASONING_SUB_TYPE_TOOL_INPUT_PREPARING)

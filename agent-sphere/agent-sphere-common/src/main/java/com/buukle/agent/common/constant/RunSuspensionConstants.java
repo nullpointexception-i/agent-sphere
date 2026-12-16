@@ -24,6 +24,11 @@ public final class RunSuspensionConstants {
     public static final String ACTION_CLARIFICATION = "CLARIFICATION_ANSWER";
     public static final String ACTION_TOOL_APPROVAL = "TOOL_APPROVAL";
 
+    /** Multi-condition join policy: first READY condition wins (default). */
+    public static final String JOIN_ANY = "ANY";
+    /** Multi-condition join policy: resume only after every condition in the batch is READY. */
+    public static final String JOIN_ALL = "ALL";
+
     public static int MAX_DISPATCH_ATTEMPTS = 5;
 
     /** Extended lease while the resumed turn is being assembled (e.g. approved tool calls). */

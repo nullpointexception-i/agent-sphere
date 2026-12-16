@@ -22,7 +22,7 @@ import java.util.List;
 /**
  * Cross-replica listener for settled background jobs.
  *
- * <p>If a run is suspended in {@code wait(jobId)} for this job, the winner of the notification claim resumes
+ * <p>If a run is suspended in {@code wait(jobId)} for this job, the winner of the notification claim dispatches
  * that run with the job result as the wait tool result and suppresses the separate notification (otherwise
  * the same result would reach the model twice). Otherwise the durable notification is delivered as before.
  */
@@ -34,7 +34,6 @@ public class BackgroundJobNotificationListener {
     private final BackgroundJobSpi backgroundJobSpi;
     private final BackgroundNotificationDeliveryService deliveryService;
     private final PendingWaitSpi pendingWaitSpi;
-    private final PendingWaitWakeScheduler waitWakeScheduler;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private WaitResumeDispatcher waitResumeDispatcher;
 
@@ -42,13 +41,11 @@ public class BackgroundJobNotificationListener {
             @Qualifier("eventBusRedissonClient") RedissonClient eventBusClient,
             BackgroundJobSpi backgroundJobSpi,
             BackgroundNotificationDeliveryService deliveryService,
-            PendingWaitSpi pendingWaitSpi,
-            PendingWaitWakeScheduler waitWakeScheduler) {
+            PendingWaitSpi pendingWaitSpi) {
         this.eventBusClient = eventBusClient;
         this.backgroundJobSpi = backgroundJobSpi;
         this.deliveryService = deliveryService;
         this.pendingWaitSpi = pendingWaitSpi;
-        this.waitWakeScheduler = waitWakeScheduler;
     }
 
     @PostConstruct
@@ -95,7 +92,7 @@ public class BackgroundJobNotificationListener {
         }
     }
 
-    /** @return true when this call claimed and resumed at least one waiting run */
+    /** @return true when this call claimed and dispatched at least one waiting run */
     private boolean wakeJobWaits(String jobId) {
         PendingWaitWakeScheduler.clearInheritedContext();
         List<PendingWaitVO> waits;
@@ -108,32 +105,25 @@ public class BackgroundJobNotificationListener {
         if (waits == null || waits.isEmpty()) {
             return false;
         }
-        boolean hasNewWait = waits.stream().anyMatch(w -> w != null && w.getSuspensionId() != null);
         String resultJson = null;
-        if (hasNewWait) {
-            BackgroundJobVO job = backgroundJobSpi.get(jobId);
-            if (job != null) {
-                resultJson = job.getResultJson() != null ? job.getResultJson()
-                        : (job.getResultSummary() != null ? job.getResultSummary() : job.getErrorMessage());
-            }
+        BackgroundJobVO job = backgroundJobSpi.get(jobId);
+        if (job != null) {
+            resultJson = job.getResultJson() != null ? job.getResultJson()
+                    : (job.getResultSummary() != null ? job.getResultSummary() : job.getErrorMessage());
         }
         boolean woke = false;
         for (PendingWaitVO wait : waits) {
-            if (wait == null || wait.getId() == null) {
+            if (wait == null || wait.getId() == null || wait.getSuspensionId() == null) {
                 continue;
             }
             try {
-                if (wait.getSuspensionId() != null) {
-                    boolean ready = WaitConstants.READY_STATUS.equals(wait.getStatus())
-                            || pendingWaitSpi.triggerReady(wait.getId(), WaitConstants.OUTCOME_SETTLED, resultJson);
-                    if (ready) {
-                        woke = true;
-                        if (waitResumeDispatcher != null) {
-                            waitResumeDispatcher.dispatch(wait.getSuspensionId());
-                        }
-                    }
-                } else if (waitWakeScheduler.wakeNow(wait.getId())) {
+                boolean ready = WaitConstants.READY_STATUS.equals(wait.getStatus())
+                        || pendingWaitSpi.triggerReady(wait.getId(), WaitConstants.OUTCOME_SETTLED, resultJson);
+                if (ready) {
                     woke = true;
+                    if (waitResumeDispatcher != null) {
+                        waitResumeDispatcher.dispatch(wait.getSuspensionId());
+                    }
                 }
             } catch (Exception e) {
                 log.warn("Wake pending job wait failed: waitId={} jobId={} error={}",

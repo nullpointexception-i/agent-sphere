@@ -65,6 +65,7 @@ public class LoopCapHandler {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(currentRun.getExecutionFence())
                         .assistantReply(fallback)
                         .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
         return true;

@@ -18,6 +18,9 @@ public interface PendingWaitSpi {
      */
     Long createPending(Long sessionId, Long runId, String callId, int waitMs);
 
+    /** Same as {@link #createPending} with an explicit suspension join policy (ANY / ALL). */
+    Long createPending(Long sessionId, Long runId, String callId, int waitMs, String joinPolicy);
+
     /**
      * Write a suspend record that waits for a background job (kind=JOB, reason=jobId).
      *
@@ -29,6 +32,9 @@ public interface PendingWaitSpi {
      * @return id of the new record
      */
     Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs);
+
+    /** Same as {@link #createJobWait} with an explicit suspension join policy (ANY / ALL). */
+    Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs, String joinPolicy);
 
     /**
      * Write a suspend-and-retry record for a transient LLM failure (kind=LLM_RETRY).
@@ -46,63 +52,14 @@ public interface PendingWaitSpi {
     Long createRetry(Long sessionId, Long runId, int attempt, java.time.LocalDateTime wakeAt,
                      String reason, Integer errorStatus, String lastError);
 
-    /**
-     * CAS claim: set the record to RESUMED and return {@code true} only when it is still PENDING.
-     *
-     * <p>Both the in-memory timer and the cron compensation call it — they may hit the same record at
-     * the same time, and only the party that claims successfully may wake the run; otherwise the same
-     * run would be resumed twice.
-     */
-    boolean claimForResume(Long waitId);
-
-    /** Compensation sweep: fetch due records that are still PENDING (ascending by wake_at). */
+    /** Compensation sweep: fetch due suspension-backed conditions still WAITING (ascending by wake_at). */
     List<PendingWaitVO> listDue(Duration overdueBy, int limit);
 
     /** Fetch one wait record by id (the detail is read back after the CAS during wake-up). */
     PendingWaitVO getById(Long waitId);
 
-    /**
-     * Cancel all still-PENDING suspend records under a run (set them to CANCELLED).
-     *
-     * <p>Called when the run is stopped: the loop has already exited and the cancellation flag has no
-     * consumer; if the suspend records are not moved out of PENDING, the waker
-     * ({@link #listDue}/{@link #claimForResume} only accept PENDING) will still try to resume the run
-     * when the time arrives.
-     *
-     * @return number of records cancelled
-     */
+    /** Cancel all open WAITING/READY/PENDING conditions under a run (set them to CANCELLED). */
     int cancelPendingByRunId(Long runId);
-
-    /**
-     * Put the record back to PENDING after a failed resume so it can be retried: only applies when the
-     * record is RESUMED; attempts +1 and last_error is recorded.
-     *
-     * <p>Wake-up is "first CAS to RESUMED, then actually resume"; if resuming throws and the record
-     * stays RESUMED, {@link #listDue}/{@link #claimForResume} only accept PENDING → cron never retries
-     * → the run stays stuck in WAITING forever. A failure must therefore put it back to PENDING (this method).
-     *
-     * @return attempts after putting it back; -1 when the put-back failed (the record is not RESUMED)
-     */
-    int requeueForRetry(Long waitId, String error);
-
-    /**
-     * Fallback for "the record cannot be read back" after claim: RESUMED → PENDING, attempts + 1.
-     *
-     * <p>The wake-up path must first {@link #claimForResume} and then read the detail back before it
-     * can resume; if the read-back fails (it once inherited another tenant on a background thread and
-     * {@code DataPermissionInterceptor} appended a {@code created_by} filter, returning null), the
-     * record stays RESUMED — and {@link #listDue}/{@link #claimForResume} only accept PENDING, so cron
-     * never picks it up and the run can only wait for the reconciliation task.
-     *
-     * <p><b>Deliberately no read-back</b>: a failed read-back is exactly the case to handle, and only a
-     * single atomic UPDATE can put it back on the queue.
-     *
-     * @return true means it has been put back to PENDING (cron can retry); false means the record is no longer RESUMED or the retry cap is reached
-     */
-    boolean releaseClaim(Long waitId);
-
-    /** Move a wait record to a terminal state (CANCELLED / FAILED), recording the reason. */
-    void markTerminal(Long waitId, String status, String error);
 
     /** Fetch still-PENDING suspend records under a run (for reconciliation; at most one). */
     List<PendingWaitVO> listPendingByRunId(Long runId);

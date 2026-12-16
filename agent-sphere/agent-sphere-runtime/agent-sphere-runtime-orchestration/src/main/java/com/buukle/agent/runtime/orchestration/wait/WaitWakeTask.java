@@ -2,7 +2,7 @@ package com.buukle.agent.runtime.orchestration.wait;
 
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
-import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
+import com.buukle.agent.runtime.kernel.constants.WaitConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RedissonClient;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,13 +13,9 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Compensation path for wait wake-up: fallback when in-memory timers are lost (replica restart/deploy).
- *
- * <p>Shares the {@code claimForResume} CAS with {@link PendingWaitWakeScheduler},
- * so even if both hit the same record it is resumed only once — no "who goes first" protocol is needed here.
- *
- * <p>In k8s the backend runs multiple replicas, so the sweep must hold a Redisson lock to avoid every replica grabbing the same batch
- * (CAS prevents duplicate resumes, but event broadcasts would still duplicate).
+ * Compensation path for suspension condition wake-up: fallback when in-memory timers are lost
+ * (replica restart/deploy). It only transitions due conditions to READY and delegates claiming to
+ * {@link WaitResumeDispatcher}, so it never races the run's park transition.
  */
 @Slf4j
 @Component
@@ -32,16 +28,13 @@ public class WaitWakeTask {
     private static final int BATCH_LIMIT = 100;
 
     private final PendingWaitSpi pendingWaitSpi;
-    private final ChatRuntimeService chatRuntimeService;
     private final RedissonClient redissonClient;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private WaitResumeDispatcher waitResumeDispatcher;
 
     public WaitWakeTask(PendingWaitSpi pendingWaitSpi,
-                        ChatRuntimeService chatRuntimeService,
                         RedissonClient redissonClient) {
         this.pendingWaitSpi = pendingWaitSpi;
-        this.chatRuntimeService = chatRuntimeService;
         this.redissonClient = redissonClient;
     }
 
@@ -62,38 +55,19 @@ public class WaitWakeTask {
             }
             log.info("Wait wake sweep: {} due record(s)", due.size());
             for (PendingWaitVO wait : due) {
-                if (wait.getSuspensionId() != null) {
-                    String outcome = com.buukle.agent.runtime.kernel.constants.WaitConstants.KIND_JOB.equals(wait.getKind())
-                            ? com.buukle.agent.runtime.kernel.constants.WaitConstants.OUTCOME_TIMED_OUT
-                            : com.buukle.agent.runtime.kernel.constants.WaitConstants.OUTCOME_ELAPSED;
+                if (wait.getSuspensionId() == null) {
+                    continue;
+                }
+                try {
+                    String outcome = WaitConstants.KIND_JOB.equals(wait.getKind())
+                            ? WaitConstants.OUTCOME_TIMED_OUT
+                            : WaitConstants.OUTCOME_ELAPSED;
                     if (pendingWaitSpi.triggerReady(wait.getId(), outcome, null)
                             && waitResumeDispatcher != null) {
                         waitResumeDispatcher.dispatch(wait.getSuspensionId());
                     }
-                    continue;
-                }
-                if (!pendingWaitSpi.claimForResume(wait.getId())) {
-                    continue;
-                }
-                try {
-                    PendingWaitVO claimed = pendingWaitSpi.getById(wait.getId());
-                    if (claimed == null) {
-                        // Claimed successfully but unreadable: restore PENDING for the next round; never stop here.
-                        log.warn("Wait {} claimed but unreadable; releasing claim", wait.getId());
-                        releaseClaim(wait.getId());
-                        continue;
-                    }
-                    chatRuntimeService.onResumeOutcome(claimed, chatRuntimeService.resumeFromWait(claimed));
-                } catch (Throwable e) {
-                    if (e instanceof InterruptedException) {
-                        Thread.currentThread().interrupt();
-                    }
-                    // One failure must not sink the batch: the remaining waits should still be woken
-                    log.error("Failed to resume pending wait {}", wait.getId(), e);
-                    requeueBestEffort(wait.getId());
-                    if (e instanceof Error error) {
-                        throw error;
-                    }
+                } catch (Exception e) {
+                    log.error("Failed to wake pending wait {}", wait.getId(), e);
                 }
             }
         } catch (InterruptedException e) {
@@ -110,30 +84,6 @@ public class WaitWakeTask {
                     log.warn("Failed to release wait wake lock", e);
                 }
             }
-        }
-    }
-
-    /** Restore the claim: restore attempts via the record first, and if unreadable restore atomically by id (no read-back needed). */
-    private void requeueBestEffort(Long waitId) {
-        try {
-            PendingWaitVO w = pendingWaitSpi.getById(waitId);
-            if (w != null) {
-                chatRuntimeService.onResumeOutcome(w, ChatRuntimeService.ResumeOutcome.ERROR);
-                return;
-            }
-        } catch (Exception e) {
-            log.error("Failed to requeue pending wait {}", waitId, e);
-        }
-        releaseClaim(waitId);
-    }
-
-    private void releaseClaim(Long waitId) {
-        try {
-            if (!pendingWaitSpi.releaseClaim(waitId)) {
-                log.warn("Wait {} could not be released (already terminal or retries exhausted)", waitId);
-            }
-        } catch (Exception e) {
-            log.error("Failed to release claim for wait {}", waitId, e);
         }
     }
 }

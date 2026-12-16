@@ -40,6 +40,11 @@ public class PendingWaitService implements PendingWaitSpi {
 
     @Override
     public Long createPending(Long sessionId, Long runId, String callId, int waitMs) {
+        return createPending(sessionId, runId, callId, waitMs, RunSuspensionConstants.JOIN_ANY);
+    }
+
+    @Override
+    public Long createPending(Long sessionId, Long runId, String callId, int waitMs, String joinPolicy) {
         int bounded = Math.max(WaitConstants.MIN_WAIT_MS, Math.min(WaitConstants.MAX_WAIT_MS, waitMs));
         Instant wakeAt = Instant.now().plusMillis(bounded);
 
@@ -53,8 +58,13 @@ public class PendingWaitService implements PendingWaitSpi {
         entity.setAttempts(0);
         entity.setKind(WaitConstants.KIND_WAIT);
         if (runSuspensionSpi != null) {
-            entity.setSuspensionId(runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
-                    RunSuspensionConstants.KIND_WAIT, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null));
+            String normalized = normalizeJoinPolicy(joinPolicy);
+            entity.setSuspensionId(RunSuspensionConstants.JOIN_ALL.equals(normalized)
+                    ? runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                            RunSuspensionConstants.KIND_WAIT, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT,
+                            null, normalized)
+                    : runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                            RunSuspensionConstants.KIND_WAIT, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null));
         }
         waitMapper.insert(entity);
 
@@ -67,6 +77,12 @@ public class PendingWaitService implements PendingWaitSpi {
 
     @Override
     public Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs) {
+        return createJobWait(sessionId, runId, callId, jobId, waitMs, RunSuspensionConstants.JOIN_ANY);
+    }
+
+    @Override
+    public Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs,
+                              String joinPolicy) {
         int requested = waitMs > 0 ? waitMs : WaitConstants.DEFAULT_JOB_WAIT_MS;
         int bounded = Math.max(WaitConstants.MIN_WAIT_MS, Math.min(WaitConstants.MAX_WAIT_MS, requested));
         Instant wakeAt = Instant.now().plusMillis(bounded);
@@ -83,8 +99,13 @@ public class PendingWaitService implements PendingWaitSpi {
         // JOB waits store the target job id in reason (the column is unused for tool-time waits).
         entity.setReason(jobId);
         if (runSuspensionSpi != null) {
-            entity.setSuspensionId(runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
-                    RunSuspensionConstants.KIND_JOB, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null));
+            String normalized = normalizeJoinPolicy(joinPolicy);
+            entity.setSuspensionId(RunSuspensionConstants.JOIN_ALL.equals(normalized)
+                    ? runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                            RunSuspensionConstants.KIND_JOB, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT,
+                            null, normalized)
+                    : runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
+                            RunSuspensionConstants.KIND_JOB, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null));
         }
         waitMapper.insert(entity);
 
@@ -148,71 +169,6 @@ public class PendingWaitService implements PendingWaitSpi {
     }
 
     @Override
-    public boolean claimForResume(Long waitId) {
-        if (waitId == null) {
-            return false;
-        }
-        // CAS: only the party that successfully flips PENDING to RESUMED may wake the run.
-        // The in-memory timer and the cron compensation can hit the same record at the same time;
-        // without this step the same run would be resumed twice.
-        int updated = waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
-                .eq(AgentPendingWait::getId, waitId)
-                .eq(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS)
-                .set(AgentPendingWait::getStatus, WaitConstants.RESUMED_STATUS)
-                .set(AgentPendingWait::getResumedAt, LocalDateTime.now()));
-        return updated > 0;
-    }
-
-    @Override
-    public int requeueForRetry(Long waitId, String error) {
-        if (waitId == null) {
-            return -1;
-        }
-        AgentPendingWait p = waitMapper.selectById(waitId);
-        if (p == null || !WaitConstants.RESUMED_STATUS.equals(p.getStatus())) {
-            return -1;
-        }
-        int attempts = (p.getAttempts() == null ? 0 : p.getAttempts()) + 1;
-        // RESUMED → PENDING: lets cron (listDue/claimForResume only accept PENDING) try again.
-        int updated = waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
-                .eq(AgentPendingWait::getId, waitId)
-                .eq(AgentPendingWait::getStatus, WaitConstants.RESUMED_STATUS)
-                .set(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS)
-                .set(AgentPendingWait::getAttempts, attempts)
-                .set(AgentPendingWait::getLastError, truncate(error)));
-        return updated > 0 ? attempts : -1;
-    }
-
-    @Override
-    public boolean releaseClaim(Long waitId) {
-        if (waitId == null) {
-            return false;
-        }
-        // Single atomic UPDATE: even when the read-back fails (exactly the case this method exists
-        // for) the record can still be put back on the queue.
-        int updated = waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
-                .eq(AgentPendingWait::getId, waitId)
-                .eq(AgentPendingWait::getStatus, WaitConstants.RESUMED_STATUS)
-                .lt(AgentPendingWait::getAttempts, WaitConstants.MAX_RESUME_ATTEMPTS)
-                .set(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS)
-                .set(AgentPendingWait::getResumedAt, null)
-                .set(AgentPendingWait::getLastError, truncate("claim released: record unreadable"))
-                .setSql("attempts = attempts + 1"));
-        return updated > 0;
-    }
-
-    @Override
-    public void markTerminal(Long waitId, String status, String error) {
-        if (waitId == null) {
-            return;
-        }
-        waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
-                .eq(AgentPendingWait::getId, waitId)
-                .set(AgentPendingWait::getStatus, status)
-                .set(AgentPendingWait::getLastError, truncate(error)));
-    }
-
-    @Override
     public PendingWaitVO getById(Long waitId) {
         if (waitId == null) {
             return null;
@@ -230,7 +186,6 @@ public class PendingWaitService implements PendingWaitSpi {
         return waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
                 .eq(AgentPendingWait::getRunId, runId)
                 .in(AgentPendingWait::getStatus, List.of(
-                        WaitConstants.PENDING_STATUS,
                         WaitConstants.WAITING_STATUS,
                         WaitConstants.READY_STATUS))
                 .set(AgentPendingWait::getStatus, WaitConstants.CANCELLED_STATUS));
@@ -243,6 +198,7 @@ public class PendingWaitService implements PendingWaitSpi {
         List<AgentPendingWait> rows = waitMapper.selectList(
                 new LambdaQueryWrapper<AgentPendingWait>()
                         .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
+                        .isNotNull(AgentPendingWait::getSuspensionId)
                         .in(AgentPendingWait::getKind, List.of(
                                 WaitConstants.KIND_WAIT, WaitConstants.KIND_JOB, WaitConstants.KIND_LLM_RETRY))
                         .le(AgentPendingWait::getWakeAt, cutoff)
@@ -258,9 +214,7 @@ public class PendingWaitService implements PendingWaitSpi {
         }
         return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
                         .eq(AgentPendingWait::getRunId, runId)
-                        .in(AgentPendingWait::getStatus, List.of(
-                                WaitConstants.PENDING_STATUS,
-                                WaitConstants.WAITING_STATUS))
+                        .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
                         .orderByDesc(AgentPendingWait::getId))
                 .stream().map(this::toVO).toList();
     }
@@ -419,5 +373,11 @@ public class PendingWaitService implements PendingWaitSpi {
             return null;
         }
         return s.length() > ERROR_MAX ? s.substring(0, ERROR_MAX) : s;
+    }
+
+    private static String normalizeJoinPolicy(String joinPolicy) {
+        return RunSuspensionConstants.JOIN_ALL.equalsIgnoreCase(joinPolicy)
+                ? RunSuspensionConstants.JOIN_ALL
+                : RunSuspensionConstants.JOIN_ANY;
     }
 }

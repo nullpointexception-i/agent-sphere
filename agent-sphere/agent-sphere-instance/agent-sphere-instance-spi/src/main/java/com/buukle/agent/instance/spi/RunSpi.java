@@ -41,12 +41,6 @@ public interface RunSpi {
     /** Fence-checked LLM_RETRY suspension write. */
     boolean markWaitingForRetry(Long runId, int attempt, Long expectedFence);
 
-    /** Roll back to WAITING (only allowed from RUNNING). */
-    boolean markWaiting(Long runId);
-
-    /** CAS resume: succeeds only for WAITING -> RUNNING and returns the updated run (null otherwise). */
-    RunVO claimForResume(Long runId);
-
     /** Update the status only when the run is not terminal (for PENDING/RUNNING/WAITING/AWAITING events). */
     boolean updateStatusIfActive(Long runId, String status);
 

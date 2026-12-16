@@ -37,4 +37,6 @@ public class KernelContext implements Serializable {
     private Long resumeSuspensionId;
     /** Execution fence of the resumed run (V218). */
     private Long resumeFence;
+    /** Active execution fence of this run, stamped on runtime events for stale-listener rejection. */
+    private Long executionFence;
 }

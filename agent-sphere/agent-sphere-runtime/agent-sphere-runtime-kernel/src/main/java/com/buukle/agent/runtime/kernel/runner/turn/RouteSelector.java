@@ -43,6 +43,12 @@ public class RouteSelector {
     public List<ModelRouteFullVO> selectAttachmentCapableRoutes(List<ModelRouteFullVO> routes,
                                                                 List<com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO> messages,
                                                                 Long sessionId, Long runId) {
+        return selectAttachmentCapableRoutes(routes, messages, sessionId, runId, null);
+    }
+
+    public List<ModelRouteFullVO> selectAttachmentCapableRoutes(List<ModelRouteFullVO> routes,
+                                                                List<com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO> messages,
+                                                                Long sessionId, Long runId, Long executionFence) {
         if (!ScreenshotObservationSupport.hasAttachmentImage(messages) || routes.isEmpty()) {
             return routes;
         }

@@ -57,6 +57,7 @@ public class FinishToolHandler {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(currentRunId)
+                            .executionFence(currentRun.getExecutionFence())
                             .toolName(other.name())
                             .displayNameCn(toolExecutor.resolveDisplayName(other.name(), tools))
                             .displayNameEn(toolExecutor.resolveDisplayNameEn(other.name(), tools))
@@ -68,6 +69,7 @@ public class FinishToolHandler {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(currentRun.getExecutionFence())
                         .toolName(finishCall.name())
                         .displayNameCn(FinishConstants.DISPLAY_NAME_CN)
                         .displayNameEn(FinishConstants.DISPLAY_NAME)
@@ -89,6 +91,7 @@ public class FinishToolHandler {
                 RuntimeEventDataVO.builder()
                         .sessionId(sessionId)
                         .runId(currentRunId)
+                        .executionFence(currentRun.getExecutionFence())
                         .assistantReply(currentRun.getAssistantReply())
                         .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
         log.info("Run {} finished by finish tool: declaredStatus={}", currentRunId, declaredStatus);

@@ -287,139 +287,6 @@ public class ChatRuntimeService {
         log.info("Async execution started for runId={}", run.getId());
     }
 
-    /**
-     * Wait due: fill in that wait tool call's result as "waited" and resume the original run.
-     *
-     * <p>Does not reuse {@link #resumeFromClarification}, because the resume semantics differ: clarification resume
-     * carries the user's answer text and rebuilds the clarification row; here there is no user input, it just completes
-     * the final result for a tool call that already returned {@code {"status":"waiting"}}, then pushes the loop forward again.
-     *
-     * <p>The caller must have won the {@code PendingWaitSpi#claimForResume} claim — the in-memory timer and
-     * the cron compensation can hit the same record at once; without the claim the same run would be resumed twice.
-     */
-    /** Wait wake outcome, used by the wake path to decide "done / mark terminal / requeue for retry". */
-    public enum ResumeOutcome { RESUMED, SKIPPED, ERROR }
-
-    /**
-     * Wait due: fill in that wait tool call's result as "waited" and resume the original run.
-     *
-     * <p><b>No longer swallows exceptions</b>: returns {@link ResumeOutcome} so the caller can decide to restore PENDING and retry on failure
-     * (see {@code requeueForRetry}) — otherwise "resume failure after claim" leaves the run stuck in WAITING forever.
-     *
-     * <p>The caller must have won the {@code PendingWaitSpi#claimForResume} claim.
-     */
-    public ResumeOutcome resumeFromWait(PendingWaitVO wait) {
-        // Only called by background wake/reconcile paths: clear tenant possibly inherited by the thread,
-        // otherwise DataPermission filters by someone else's created_by and the run reads as null.
-        TenantUtil.stop();
-        TenantScopeHolder.clear();
-        TenantContext.clear();
-        AuthContext.clear();
-        Long sessionId = wait.getSessionId();
-        Long runId = wait.getRunId();
-        boolean submitted = false;
-        try {
-            // Cancel may land just before the wake: check the cancel flag first, then CAS WAITING -> RUNNING.
-            if (sessionRunner.isRunCancelled(runId) || sessionRunner.isSessionCancelled(sessionId)) {
-                log.info("Wait resume skipped: runId={} cancelled", runId);
-                return ResumeOutcome.SKIPPED;
-            }
-            RunVO run = runSpi.claimForResume(runId);
-            if (run == null) {
-                // Already cancelled/finalized, or woken by another path: nothing to resume; let the caller mark it terminal
-                log.info("Wait resume skipped: runId={} not WAITING", runId);
-                return ResumeOutcome.SKIPPED;
-            }
-            // Re-check after the CAS: when cancel races with claim, cancel wins (the claim already set the run to RUNNING and must be reverted)
-            if (sessionRunner.isRunCancelled(runId) || sessionRunner.isSessionCancelled(sessionId)) {
-                runSpi.cancelIfActive(runId);
-                log.info("Wait resume aborted after claim: runId={} cancelled", runId);
-                return ResumeOutcome.SKIPPED;
-            }
-
-            // The resume thread (timer/cron) has no tenant context. Restore the
-            // tenant of the run so audit fields and new rows are written into the
-            // correct tenant, and so SELECTs do not read another tenant's rows.
-            String createdBy = run.getCreatedBy();
-            boolean ctx = createdBy != null && !createdBy.isBlank();
-            boolean llmRetry = WaitConstants.KIND_LLM_RETRY.equals(wait.getKind());
-            boolean jobWait = WaitConstants.KIND_JOB.equals(wait.getKind());
-            if (run.getTenantId() != null) {
-                TenantContext.set(run.getTenantId());
-                TenantScopeHolder.start(TenantScope.tenantOnly(run.getTenantId(), createdBy));
-            }
-            if (ctx) AuthContext.setUsername(createdBy);
-            try {
-                sessionSpi.touchSession(sessionId);
-                if (llmRetry) {
-                    // Retry of a transient upstream failure: no synthetic user message, no wait tool result, just re-enter the loop
-                    orchestrator.asyncResumeForRetry(run, sessionId);
-                } else if (jobWait) {
-                    JobWaitResume resume = jobWaitResume(wait);
-                    // Update the wait tool call record before submitting: the rebuilt history must carry
-                    // the job result so the resume prompt ("in the wait tool result above") is true.
-                    boolean recorded = recordWaitToolSucceeded(wait, sessionId, runId, resume.artifact());
-                    String text = recorded
-                            ? resume.message()
-                            : String.format(WaitConstants.JOB_RESUME_READ_FORMAT,
-                                    wait.getReason(), wait.getReason());
-                    orchestrator.asyncHandleUserMessage(run, sessionId, text,
-                            run.getModelRouteId(), true, List.of());
-                } else {
-                    orchestrator.asyncHandleUserMessage(run, sessionId,
-                            WaitConstants.WAIT_RESUME_PREFIX + wait.getWaitMs() + "ms elapsed.",
-                            run.getModelRouteId(), true, List.of());
-                }
-                submitted = true;
-            } finally {
-                TenantScopeHolder.clear();
-                TenantContext.clear();
-                if (ctx) AuthContext.clear();
-            }
-
-            if (!llmRetry) {
-                // Only after the resume is submitted, complete that wait tool call's result (avoiding "tool recorded as succeeded but the run did not resume").
-                // This is a display-only event and **must never be able to fail the resume** — if it threw and pushed the state back to
-                // WAITING while the async loop is already running, it would create a second loop out of nowhere (see rollbackToWaiting).
-                if (!jobWait) {
-                    recordWaitToolSucceeded(wait, sessionId, runId, waitResumeArtifact(wait));
-                }
-                long waitedMs = wait.getWaitMs() == null ? 0L : wait.getWaitMs();
-                timelineRecorder.markWaitResumed(sessionId, runId, waitedMs);
-                log.info("Wait resumed: waitId={} runId={} sessionId={} waitedMs={} kind={}",
-                        wait.getId(), runId, sessionId, wait.getWaitMs(), wait.getKind());
-            } else {
-                // Retry submitted: change the "retrying (k/N)" row back to "running", so the whole retry window does not stay on stale text.
-                // The event backfills the same row's seq/title so the frontend updates in place, without waiting for the next suspension or terminal state.
-                TimelineRecorder.RunStatusRow row = timelineRecorder.markRetryResumed(sessionId, runId);
-                if (row != null) {
-                    eventPublisher.publishEvent(new RuntimeEventVO(RunStatus.RUNNING,
-                            RuntimeEventDataVO.builder()
-                                    .sessionId(sessionId)
-                                    .runId(runId)
-                                    .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + runId)
-                                    .seq(row.seq())
-                                    .kind(TimelineKind.RUN_STATUS.getCode())
-                                    .statusTitle(row.title())
-                                    .status(RunStatus.RUNNING.value()).build()));
-                }
-                log.info("LLM retry resumed: waitId={} runId={} sessionId={} attempt={} hint={}",
-                        wait.getId(), runId, sessionId, wait.getAttempts(), wait.getReason());
-            }
-            return ResumeOutcome.RESUMED;
-        } catch (Exception e) {
-            log.warn("Wait resume failed: waitId={} runId={} submitted={}", wait.getId(), runId, submitted, e);
-            if (submitted) {
-                // Async continuation already submitted: the loop is running. Rolling back the state now would put the wait record back to PENDING, let the cron
-                // claim it and <b>submit again</b>, with two loops writing the same run concurrently. Only log ERROR and let the caller retry/mark terminal.
-                log.warn("Wait resume failed after async submit; not rolling back run {} to avoid duplicate execution", runId);
-            } else {
-                rollbackToWaiting(runId);
-            }
-            return ResumeOutcome.ERROR;
-        }
-    }
-
     /** Artifact for a time-based wait resume (unchanged historical shape). */
     private static String waitResumeArtifact(PendingWaitVO wait) {
         long nowMs = System.currentTimeMillis();
@@ -469,7 +336,7 @@ public class ChatRuntimeService {
             boolean jobWait = WaitConstants.KIND_JOB.equals(wait.getKind());
             boolean clarification = WaitConstants.KIND_CLARIFICATION.equals(wait.getKind());
             boolean toolApproval = WaitConstants.KIND_TOOL_APPROVAL.equals(wait.getKind());
-            recordSupersededWaitTools(suspension.getId(), wait, sessionId, runId);
+            recordSiblingWaitTools(suspension, wait, sessionId, runId);
             if (llmRetry) {
                 orchestrator.asyncResumeForRetry(run, sessionId,
                         suspension.getId(), suspension.getExecutionFence());
@@ -485,7 +352,7 @@ public class ChatRuntimeService {
                         suspension.getId(), suspension.getExecutionFence());
             } else if (jobWait) {
                 JobWaitResume resume = jobWaitResume(wait);
-                boolean recorded = recordWaitToolSucceeded(wait, sessionId, runId, resume.artifact());
+                boolean recorded = recordWaitToolSucceeded(wait, sessionId, runId, resume.artifact(), suspension.getExecutionFence());
                 String text = recorded
                         ? resume.message()
                         : String.format(WaitConstants.JOB_RESUME_READ_FORMAT,
@@ -494,7 +361,7 @@ public class ChatRuntimeService {
                         run.getModelRouteId(), true, List.of(),
                         suspension.getId(), suspension.getExecutionFence());
             } else {
-                recordWaitToolSucceeded(wait, sessionId, runId, waitResumeArtifact(wait));
+                recordWaitToolSucceeded(wait, sessionId, runId, waitResumeArtifact(wait), suspension.getExecutionFence());
                 orchestrator.asyncHandleSuspensionResume(run, sessionId,
                         WaitConstants.WAIT_RESUME_PREFIX + timeoutMs + "ms elapsed.",
                         run.getModelRouteId(), true, List.of(),
@@ -507,6 +374,7 @@ public class ChatRuntimeService {
                             RuntimeEventDataVO.builder()
                                     .sessionId(sessionId)
                                     .runId(runId)
+                                    .executionFence(suspension.getExecutionFence())
                                     .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + runId)
                                     .seq(row.seq())
                                     .kind(TimelineKind.RUN_STATUS.getCode())
@@ -563,18 +431,22 @@ public class ChatRuntimeService {
     }
 
     /**
-     * Completes sibling wait/job tool calls in the same suspension batch with a superseded receipt.
-     * The first READY condition wins (ANY policy); leaving the siblings at "waiting" would mislead the model.
+     * Completes sibling wait/job tool calls in the same suspension batch:
+     * ALL fills each resolved sibling's real result; ANY marks the losing siblings superseded.
      */
-    private void recordSupersededWaitTools(Long suspensionId, PendingWaitVO trigger, Long sessionId, Long runId) {
-        if (pendingWaitSpi == null || suspensionId == null || trigger == null) {
+    private void recordSiblingWaitTools(com.buukle.agent.instance.dtvo.vo.RunSuspensionVO suspension,
+                                        PendingWaitVO trigger, Long sessionId, Long runId) {
+        if (pendingWaitSpi == null || suspension == null || suspension.getId() == null || trigger == null) {
             return;
         }
+        boolean joinAll = com.buukle.agent.common.constant.RunSuspensionConstants.JOIN_ALL
+                .equalsIgnoreCase(suspension.getJoinPolicy());
         List<PendingWaitVO> conditions;
         try {
-            conditions = pendingWaitSpi.listBySuspension(suspensionId);
+            conditions = pendingWaitSpi.listBySuspension(suspension.getId());
         } catch (Exception e) {
-            log.warn("Failed to list sibling suspension conditions: suspensionId={} error={}", suspensionId, e.getMessage());
+            log.warn("Failed to list sibling suspension conditions: suspensionId={} error={}",
+                    suspension.getId(), e.getMessage());
             return;
         }
         if (conditions == null || conditions.isEmpty()) {
@@ -592,26 +464,35 @@ public class ChatRuntimeService {
                     || Objects.equals(condition.getCallId(), trigger.getCallId())) {
                 continue;
             }
+            String artifact;
+            if (joinAll && WaitConstants.READY_STATUS.equals(condition.getStatus())) {
+                artifact = WaitConstants.KIND_JOB.equals(condition.getKind())
+                        ? jobWaitResume(condition).artifact()
+                        : waitResumeArtifact(condition);
+            } else {
+                artifact = WaitConstants.SUPERSEDED_RESULT;
+            }
             try {
                 eventPublisher.publishEvent(new RuntimeEventVO(ToolCallStatus.SUCCEEDED,
                         RuntimeEventDataVO.builder()
                                 .sessionId(sessionId)
                                 .runId(runId)
+                                .executionFence(suspension.getExecutionFence())
                                 .toolName(WaitConstants.TOOL_NAME)
                                 .displayNameCn(WaitConstants.DISPLAY_NAME_CN)
                                 .displayNameEn(WaitConstants.DISPLAY_NAME)
-                                .artifact(WaitConstants.SUPERSEDED_RESULT)
+                                .artifact(artifact)
                                 .compressEnabled(true)
                                 .publishId(RuntimeEventTypeConstant.PUBLISH_ID_TOOL + condition.getCallId()).build()));
             } catch (Exception e) {
-                log.warn("Failed to record superseded wait child result: waitId={} runId={} error={}",
+                log.warn("Failed to record sibling wait child result: waitId={} runId={} error={}",
                         condition.getId(), runId, e.getMessage());
             }
         }
     }
 
     /** Record the success result of that wait tool call; failures only warn and do not affect the resume outcome. */
-    private boolean recordWaitToolSucceeded(PendingWaitVO wait, Long sessionId, Long runId, String artifact) {
+    private boolean recordWaitToolSucceeded(PendingWaitVO wait, Long sessionId, Long runId, String artifact, Long executionFence) {
         if (wait.getCallId() == null || wait.getCallId().isBlank()) {
             return false;
         }
@@ -620,6 +501,7 @@ public class ChatRuntimeService {
                     RuntimeEventDataVO.builder()
                             .sessionId(sessionId)
                             .runId(runId)
+                            .executionFence(executionFence)
                             .toolName(WaitConstants.TOOL_NAME)
                             .displayNameCn(WaitConstants.DISPLAY_NAME_CN)
                             .displayNameEn(WaitConstants.DISPLAY_NAME)
@@ -630,64 +512,6 @@ public class ChatRuntimeService {
         } catch (Exception e) {
             log.warn("Failed to record wait tool success: waitId={} runId={}", wait.getId(), runId, e);
             return false;
-        }
-    }
-
-    /**
-     * Put the run back to WAITING when resume fails.
-     *
-     * <p>{@code resumeFromWait} sets the run to RUNNING before submitting the async continuation; if it then throws,
-     * the run stays RUNNING with no loop running. The next retry is judged SKIPPED because the state is not WAITING,
-     * and {@code failStuckWait} returns immediately on the same mismatch — so the run neither resumes nor fails
-     * and stays "running" forever. The failure path must therefore roll the state back itself.
-     */
-    private void rollbackToWaiting(Long runId) {
-        try {
-            // Conditional rollback: only a run still RUNNING goes back to WAITING, so cancelled/terminal states are not overwritten
-            runSpi.markWaiting(runId);
-        } catch (Exception e) {
-            log.warn("Wait resume rollback failed: runId={}", runId, e);
-        }
-    }
-
-    /**
-     * Mark a stuck WAITING run FAILED and emit the terminal event (called when retries are exhausted / reconciliation rescue fails),
-     * so the frontend does not stay on "running" forever.
-     */
-    public void failStuckWait(Long sessionId, Long runId, String reason) {
-        RunVO run = runSpi.getRun(runId);
-        if (run == null || !RunStatus.WAITING.name().equals(run.getStatus())) {
-            return;
-        }
-        run.setStatus(RunStatus.FAILED.name());
-        runSpi.updateRun(run);
-        eventPublisher.publishEvent(new RuntimeEventVO(RunStatus.FAILED,
-                RuntimeEventDataVO.builder()
-                        .sessionId(sessionId)
-                        .runId(runId)
-                        .assistantReply("Failed to resume wait: " + reason)
-                        .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + runId).build()));
-    }
-
-    /**
-     * Handle one wake outcome: <b>never leave a record at RESUMED after a claim</b>.
-     * SKIPPED → mark terminal CANCELLED; ERROR → restore PENDING and retry, and once exhausted mark FAILED and finalize the stuck run.
-     */
-    public void onResumeOutcome(PendingWaitVO wait, ResumeOutcome outcome) {
-        if (outcome == ResumeOutcome.RESUMED) {
-            return;
-        }
-        if (outcome == ResumeOutcome.SKIPPED) {
-            pendingWaitSpi.markTerminal(wait.getId(), WaitConstants.CANCELLED_STATUS, "run not waiting");
-            return;
-        }
-        int attempts = pendingWaitSpi.requeueForRetry(wait.getId(), "resume error");
-        if (attempts < 0 || attempts >= WaitConstants.MAX_RESUME_ATTEMPTS) {
-            pendingWaitSpi.markTerminal(wait.getId(), WaitConstants.FAILED_STATUS, "resume failed after retries");
-            failStuckWait(wait.getSessionId(), wait.getRunId(),
-                    "wait resume failed after " + Math.max(attempts, 0) + " attempt(s)");
-        } else {
-            log.info("Wait requeued for retry: waitId={} attempts={}", wait.getId(), attempts);
         }
     }
 

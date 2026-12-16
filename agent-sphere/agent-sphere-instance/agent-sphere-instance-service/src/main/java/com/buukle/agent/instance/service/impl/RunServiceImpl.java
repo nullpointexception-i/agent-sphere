@@ -270,35 +270,6 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
     }
 
     @Override
-    public boolean markWaiting(Long runId) {
-        if (runId == null) {
-            return false;
-        }
-        return lambdaUpdate()
-                .eq(AgentRun::getId, runId)
-                .eq(AgentRun::getStatus, RunStatus.Codes.RUNNING)
-                .set(AgentRun::getStatus, RunStatus.Codes.WAITING)
-                .set(AgentRun::getWaitKind, null)
-                .set(AgentRun::getUpdatedAt, LocalDateTime.now())
-                .update();
-    }
-
-    @Override
-    public RunVO claimForResume(Long runId) {
-        if (runId == null) {
-            return null;
-        }
-        boolean claimed = lambdaUpdate()
-                .eq(AgentRun::getId, runId)
-                .eq(AgentRun::getStatus, RunStatus.Codes.WAITING)
-                .set(AgentRun::getStatus, RunStatus.Codes.RUNNING)
-                .set(AgentRun::getWaitKind, null)
-                .set(AgentRun::getUpdatedAt, LocalDateTime.now())
-                .update();
-        return claimed ? getRun(runId) : null;
-    }
-
-    @Override
     public boolean updateStatusIfActive(Long runId, String status) {
         if (runId == null || status == null) {
             return false;

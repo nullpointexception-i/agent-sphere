@@ -30,6 +30,10 @@ public final class WaitConstants {
     public static final String JSON_WAIT_MS = "wait_ms";
     /** wait tool argument: optional background job to wait for instead of a fixed duration. */
     public static final String JSON_JOB_ID = "jobId";
+    /** wait tool argument: join policy when several suspension tool calls happen in one turn. */
+    public static final String JSON_JOIN = "join";
+    public static final String JOIN_ANY = com.buukle.agent.common.constant.RunSuspensionConstants.JOIN_ANY;
+    public static final String JOIN_ALL = com.buukle.agent.common.constant.RunSuspensionConstants.JOIN_ALL;
     /** wait tool argument: milliseconds (required for a time wait, optional timeout for a job wait). */
     public static final String JSON_MS = "ms";
 
@@ -63,7 +67,7 @@ public final class WaitConstants {
     public static final String JOB_TIMEOUT_RESULT_FORMAT =
             "{\"status\":\"timeout\",\"jobId\":\"%s\",\"message\":\"Background job is still running\"}";
 
-    /** Sibling wait tool result filled when another condition in the same suspension batch resolved first. */
+    /** Sibling wait tool result filled when another condition in the same suspension batch resolved first (ANY policy). */
     public static final String SUPERSEDED_RESULT =
             "{\"status\":\"superseded\",\"reason\":\"another suspension condition resolved first\"}";
 
@@ -99,17 +103,13 @@ public final class WaitConstants {
 
     /** Value persisted in agent_pending_wait.status before the condition fires. */
     public static final String WAITING_STATUS = "WAITING";
-    /** Legacy alias retained for callers/tests; new rows are written as WAITING. */
-    public static final String PENDING_STATUS = WAITING_STATUS;
     /** Condition satisfied and result captured; waiting for the Dispatcher. */
     public static final String READY_STATUS = "READY";
     /** Condition result injected into the resumed run. */
     public static final String CONSUMED_STATUS = "CONSUMED";
     /** Sibling condition closed because another condition in the same suspension won. */
     public static final String SUPERSEDED_STATUS = "SUPERSEDED";
-    /** Legacy state used by old wake-release helpers. */
-    public static final String RESUMED_STATUS = "RESUMED";
-    /** Cancel a suspension when the run is stopped: once set, the waker (listDue/claimForResume only accept PENDING) will not resume the run. */
+    /** Cancel a suspension when the run is stopped. */
     public static final String CANCELLED_STATUS = "CANCELLED";
     /** Resume retry limit exceeded: set this status and emit the run terminal event so the run is not stuck in WAITING forever. */
     public static final String FAILED_STATUS = "FAILED";
@@ -128,8 +128,6 @@ public final class WaitConstants {
     public static final String KIND_CLARIFICATION = "CLARIFICATION";
     public static final String KIND_TOOL_APPROVAL = "TOOL_APPROVAL";
 
-    /** Resume retry limit for a single wait record (the cron runs every 10s, so about 5 retries within ~50s). */
-    public static final int MAX_RESUME_ATTEMPTS = 5;
 
     private WaitConstants() {
     }

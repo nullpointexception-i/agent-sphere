@@ -14,6 +14,7 @@ public class RunSuspensionVO implements Serializable {
     private Integer loopNo;
     private String kind;
     private String resumeAction;
+    private String joinPolicy;
     private String state;
     private Long triggerWaitId;
     private String resumePayload;

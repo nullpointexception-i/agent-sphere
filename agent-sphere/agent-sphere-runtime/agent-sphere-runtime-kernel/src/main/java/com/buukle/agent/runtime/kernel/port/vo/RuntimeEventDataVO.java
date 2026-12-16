@@ -104,7 +104,9 @@ public record RuntimeEventDataVO(
         /** Active-run input mode snapshot (APPEND / INTERRUPT). */
         String inputMode,
         /** Active-run input status snapshot (PENDING / DISPATCHING / CONSUMED / ...). */
-        String inputStatus) {
+        String inputStatus,
+        /** Execution fence of the run that produced this event (V218); listeners reject stale fences. */
+        Long executionFence) {
 
     // ---- Bean-style read accessors kept for existing call sites (serialization ignores them). ----
 
@@ -326,5 +328,9 @@ public record RuntimeEventDataVO(
 
     public String getInputStatus() {
         return inputStatus;
+    }
+
+    public Long getExecutionFence() {
+        return executionFence;
     }
 }

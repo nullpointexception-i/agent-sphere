@@ -7,48 +7,41 @@ import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.runtime.kernel.constants.WaitConstants;
-import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Two regression guards for the in-memory wake thread:
- *
- * <ol>
- *   <li><b>Must not inherit a tenant.</b> The pool is a lazily created long-lived single thread that inherits the
- *       {@code InheritableThreadLocal} of the thread that first called schedule. Reading wait records with a console user's {@code created_by}
- *       makes {@code DataPermissionInterceptor} filter other users' records to null, so the resume is silently skipped.</li>
- *   <li><b>Must not silently drop after claim.</b> If the record cannot be read back and is not reset to PENDING, cron never picks it up,
- *       and the run can only wait for the reconciler (in production each wait got stuck for 10+ minutes).</li>
- * </ol>
- */
 @ExtendWith(MockitoExtension.class)
 class PendingWaitWakeSchedulerTest {
 
     @Mock
     PendingWaitSpi pendingWaitSpi;
     @Mock
-    ChatRuntimeService chatRuntimeService;
+    WaitResumeDispatcher waitResumeDispatcher;
 
     PendingWaitWakeScheduler scheduler;
 
     @BeforeEach
     void setUp() {
-        scheduler = new PendingWaitWakeScheduler(pendingWaitSpi, chatRuntimeService);
+        scheduler = new PendingWaitWakeScheduler(pendingWaitSpi);
+        ReflectionTestUtils.setField(scheduler, "waitResumeDispatcher", waitResumeDispatcher);
     }
 
     @AfterEach
@@ -58,54 +51,63 @@ class PendingWaitWakeSchedulerTest {
         AuthContext.clear();
     }
 
-    private static PendingWaitVO pendingWait(long id, long runId) {
-        return new PendingWaitVO(id, 1L, runId, "call-1", 1000,
-                LocalDateTime.now(), WaitConstants.PENDING_STATUS, 0);
+    private static PendingWaitVO condition(long id, long runId, Long suspensionId) {
+        PendingWaitVO vo = new PendingWaitVO(id, 1L, runId, "call-1", 1000,
+                LocalDateTime.now(), WaitConstants.WAITING_STATUS, 0);
+        vo.setKind(WaitConstants.KIND_WAIT);
+        vo.setSuspensionId(suspensionId);
+        return vo;
     }
 
     @Test
-    void wake_clearsInheritedTenantBeforeReadingRecord() {
-        // Simulate production: the wake thread is lazily created on a tenant-bearing request thread (inheritable from the parent).
+    void wake_clearsInheritedTenantAndDispatchesReadySuspension() {
         TenantUtil.start("leaked-user");
-        PendingWaitVO vo = pendingWait(1L, 7L);
+        PendingWaitVO vo = condition(1L, 7L, 55L);
         AtomicReference<String> tenantSeenByRead = new AtomicReference<>("not-called");
-
-        when(pendingWaitSpi.claimForResume(1L)).thenReturn(true);
         when(pendingWaitSpi.getById(1L)).thenAnswer(inv -> {
             tenantSeenByRead.set(TenantUtil.get());
             return vo;
         });
-        when(chatRuntimeService.resumeFromWait(vo)).thenReturn(ChatRuntimeService.ResumeOutcome.RESUMED);
+        when(pendingWaitSpi.triggerReady(eq(1L), eq(WaitConstants.OUTCOME_ELAPSED), any()))
+                .thenReturn(true);
 
         scheduler.triggerNow(1L);
 
-        verify(chatRuntimeService, timeout(2000)).resumeFromWait(vo);
-        assertNull(tenantSeenByRead.get(),
-                "后台线程必须无租户，否则 SELECT 会被追加 created_by=<别人> 而读不到记录");
+        verify(waitResumeDispatcher, org.mockito.Mockito.timeout(2000)).dispatch(55L);
+        org.junit.jupiter.api.Assertions.assertNull(tenantSeenByRead.get(),
+                "wake thread must not inherit a tenant context");
     }
 
     @Test
-    void wake_releasesClaimWhenRecordUnreadableInsteadOfDroppingIt() {
-        when(pendingWaitSpi.claimForResume(9L)).thenReturn(true);
-        when(pendingWaitSpi.getById(9L)).thenReturn(null);
-        when(pendingWaitSpi.releaseClaim(9L)).thenReturn(true);
+    void wake_doesNotDispatchWhenConditionIsNotReady() {
+        PendingWaitVO vo = condition(2L, 7L, 56L);
+        when(pendingWaitSpi.getById(2L)).thenReturn(vo);
+        when(pendingWaitSpi.triggerReady(eq(2L), anyString(), any())).thenReturn(false);
 
-        scheduler.triggerNow(9L);
+        assertFalse(scheduler.wakeNow(2L));
 
-        verify(pendingWaitSpi, timeout(2000)).releaseClaim(9L);
-        verify(chatRuntimeService, never()).resumeFromWait(any());
+        verify(waitResumeDispatcher, never()).dispatch(anyLong());
     }
 
     @Test
-    void wake_requeuesWhenResumeThrows() {
-        PendingWaitVO vo = pendingWait(5L, 7L);
-        when(pendingWaitSpi.claimForResume(5L)).thenReturn(true);
-        when(pendingWaitSpi.getById(5L)).thenReturn(vo);
-        when(chatRuntimeService.resumeFromWait(vo)).thenThrow(new IllegalStateException("boom"));
+    void wake_ignoresLegacyRowWithoutSuspension() {
+        PendingWaitVO vo = condition(3L, 7L, null);
+        when(pendingWaitSpi.getById(3L)).thenReturn(vo);
 
-        scheduler.triggerNow(5L);
+        assertFalse(scheduler.wakeNow(3L));
+        verify(pendingWaitSpi, never()).triggerReady(anyLong(), anyString(), any());
+        verify(waitResumeDispatcher, never()).dispatch(anyLong());
+    }
 
-        verify(chatRuntimeService, timeout(2000))
-                .onResumeOutcome(vo, ChatRuntimeService.ResumeOutcome.ERROR);
+    @Test
+    void wake_jobTimeoutUsesTimedOutOutcome() {
+        PendingWaitVO vo = condition(4L, 7L, 58L);
+        vo.setKind(WaitConstants.KIND_JOB);
+        when(pendingWaitSpi.getById(4L)).thenReturn(vo);
+        when(pendingWaitSpi.triggerReady(eq(4L), eq(WaitConstants.OUTCOME_TIMED_OUT), any()))
+                .thenReturn(true);
+
+        assertTrue(scheduler.wakeNow(4L));
+        verify(waitResumeDispatcher).dispatch(58L);
     }
 }
