@@ -116,6 +116,9 @@ public interface PendingWaitSpi {
     /** READY conditions belonging to one suspension batch (used by the resume dispatcher). */
     List<PendingWaitVO> listReadyBySuspension(Long suspensionId);
 
+    /** All conditions belonging to one suspension batch (used to close sibling tool results on resume). */
+    List<PendingWaitVO> listBySuspension(Long suspensionId);
+
     Long createClarificationCondition(Long sessionId, Long runId, String callId, String clarificationId);
 
     Long createApprovalCondition(Long sessionId, Long runId, String approvalId);

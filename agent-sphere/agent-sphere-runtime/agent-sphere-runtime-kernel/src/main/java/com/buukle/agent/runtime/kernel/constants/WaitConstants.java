@@ -63,6 +63,10 @@ public final class WaitConstants {
     public static final String JOB_TIMEOUT_RESULT_FORMAT =
             "{\"status\":\"timeout\",\"jobId\":\"%s\",\"message\":\"Background job is still running\"}";
 
+    /** Sibling wait tool result filled when another condition in the same suspension batch resolved first. */
+    public static final String SUPERSEDED_RESULT =
+            "{\"status\":\"superseded\",\"reason\":\"another suspension condition resolved first\"}";
+
     /** Wait tool result recorded on wake when a settled job has no payload (rare). */
     public static final String JOB_EMPTY_RESULT_FORMAT =
             "{\"status\":\"%s\",\"jobId\":\"%s\"}";

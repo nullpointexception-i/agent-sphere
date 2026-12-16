@@ -379,6 +379,17 @@ public class PendingWaitService implements PendingWaitSpi {
                 .stream().map(this::toVO).toList();
     }
 
+    @Override
+    public List<PendingWaitVO> listBySuspension(Long suspensionId) {
+        if (suspensionId == null) {
+            return List.of();
+        }
+        return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
+                        .eq(AgentPendingWait::getSuspensionId, suspensionId)
+                        .orderByAsc(AgentPendingWait::getId))
+                .stream().map(this::toVO).toList();
+    }
+
     private PendingWaitVO toVO(AgentPendingWait p) {
         if (p == null) {
             return null;

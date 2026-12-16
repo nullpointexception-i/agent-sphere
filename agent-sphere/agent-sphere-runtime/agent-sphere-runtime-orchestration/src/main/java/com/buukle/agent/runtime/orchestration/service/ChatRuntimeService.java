@@ -78,6 +78,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -468,6 +469,7 @@ public class ChatRuntimeService {
             boolean jobWait = WaitConstants.KIND_JOB.equals(wait.getKind());
             boolean clarification = WaitConstants.KIND_CLARIFICATION.equals(wait.getKind());
             boolean toolApproval = WaitConstants.KIND_TOOL_APPROVAL.equals(wait.getKind());
+            recordSupersededWaitTools(suspension.getId(), wait, sessionId, runId);
             if (llmRetry) {
                 orchestrator.asyncResumeForRetry(run, sessionId,
                         suspension.getId(), suspension.getExecutionFence());
@@ -558,6 +560,54 @@ public class ChatRuntimeService {
     }
 
     private record JobWaitResume(String artifact, String message) {
+    }
+
+    /**
+     * Completes sibling wait/job tool calls in the same suspension batch with a superseded receipt.
+     * The first READY condition wins (ANY policy); leaving the siblings at "waiting" would mislead the model.
+     */
+    private void recordSupersededWaitTools(Long suspensionId, PendingWaitVO trigger, Long sessionId, Long runId) {
+        if (pendingWaitSpi == null || suspensionId == null || trigger == null) {
+            return;
+        }
+        List<PendingWaitVO> conditions;
+        try {
+            conditions = pendingWaitSpi.listBySuspension(suspensionId);
+        } catch (Exception e) {
+            log.warn("Failed to list sibling suspension conditions: suspensionId={} error={}", suspensionId, e.getMessage());
+            return;
+        }
+        if (conditions == null || conditions.isEmpty()) {
+            return;
+        }
+        for (PendingWaitVO condition : conditions) {
+            if (condition == null || Objects.equals(condition.getId(), trigger.getId())) {
+                continue;
+            }
+            if (!WaitConstants.KIND_WAIT.equals(condition.getKind())
+                    && !WaitConstants.KIND_JOB.equals(condition.getKind())) {
+                continue;
+            }
+            if (condition.getCallId() == null || condition.getCallId().isBlank()
+                    || Objects.equals(condition.getCallId(), trigger.getCallId())) {
+                continue;
+            }
+            try {
+                eventPublisher.publishEvent(new RuntimeEventVO(ToolCallStatus.SUCCEEDED,
+                        RuntimeEventDataVO.builder()
+                                .sessionId(sessionId)
+                                .runId(runId)
+                                .toolName(WaitConstants.TOOL_NAME)
+                                .displayNameCn(WaitConstants.DISPLAY_NAME_CN)
+                                .displayNameEn(WaitConstants.DISPLAY_NAME)
+                                .artifact(WaitConstants.SUPERSEDED_RESULT)
+                                .compressEnabled(true)
+                                .publishId(RuntimeEventTypeConstant.PUBLISH_ID_TOOL + condition.getCallId()).build()));
+            } catch (Exception e) {
+                log.warn("Failed to record superseded wait child result: waitId={} runId={} error={}",
+                        condition.getId(), runId, e.getMessage());
+            }
+        }
     }
 
     /** Record the success result of that wait tool call; failures only warn and do not affect the resume outcome. */
