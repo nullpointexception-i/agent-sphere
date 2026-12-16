@@ -23,7 +23,7 @@ public class AgentSessionContext {
     private Integer anchorIndex;
     private Long anchorRunId;
     private Long version;
-    @TableLogic
+    @TableLogic(value = "false", delval = "true")
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)
     private String createdBy;

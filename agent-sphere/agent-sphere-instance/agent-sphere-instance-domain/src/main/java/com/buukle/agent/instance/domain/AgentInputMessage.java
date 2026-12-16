@@ -43,7 +43,7 @@ public class AgentInputMessage {
     private Integer attempts;
     private String errorMessage;
     private String remark;
-    @TableLogic
+    @TableLogic(value = "false", delval = "true")
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)
     private String createdBy;
