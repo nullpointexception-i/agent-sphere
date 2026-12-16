@@ -20,6 +20,7 @@ import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.runtime.kernel.port.vo.PreparedAttachment;
 import com.buukle.agent.runtime.kernel.runner.prompt.UserMessageBuilder;
 import com.buukle.agent.runtime.kernel.runner.support.SessionInputManager;
+import com.buukle.agent.runtime.kernel.service.SessionContextService;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessagePartDTO;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
@@ -68,6 +69,9 @@ public class HistoryLoader {
     /** Optional: durable active-run input messages injected inside a run (APPEND guidance). */
     @Autowired
     private ObjectProvider<AgentInputMessageSpi> inputMessageSpiProvider;
+    /** Authoritative session-wide context (summary + tail). When present, legacy run-history replay is bypassed. */
+    @Autowired(required = false)
+    private com.buukle.agent.runtime.kernel.service.SessionContextService sessionContextService;
 
     /** A fork may chain only a couple of levels; the canonical session has no parent. */
     private static final int MAX_FORK_DEPTH = 3;
@@ -91,7 +95,38 @@ public class HistoryLoader {
      *                          and only the run-local summary prefix is added here, without replaying the tail.
      */
     public HistoryResult loadResult(Long sessionId, Long excludeRunId, boolean restoreCurrentRun) {
+        if (sessionContextService != null && sessionContextService.isAvailable()) {
+            return loadSessionContext(sessionId, excludeRunId);
+        }
         return loadResultInternal(sessionId, excludeRunId, restoreCurrentRun, 0);
+    }
+
+    /**
+     * Session-wide context: one summary + one tail, shared by new runs and resumes.
+     * Dynamic project context remains a per-turn system prefix and is not persisted in the tail.
+     */
+    private HistoryResult loadSessionContext(Long sessionId, Long excludeRunId) {
+        List<ChatMessageDTO> messages = new ArrayList<>();
+        appendProjectContext(messages, sessionId);
+        SessionContextService.Snapshot snapshot = sessionContextService.load(sessionId);
+        int currentRunStart = -1;
+        if (snapshot != null) {
+            if (snapshot.summary() != null && !snapshot.summary().isBlank()) {
+                messages.add(new ChatMessageDTO()
+                        .setRole(LlmRoles.SYSTEM)
+                        .setContent(RunnerConstants.HISTORY_SUMMARY_PREFIX + snapshot.summary()));
+            }
+            int tailBase = messages.size();
+            if (snapshot.tail() != null) {
+                messages.addAll(snapshot.tail());
+            }
+            if (excludeRunId != null && excludeRunId.equals(snapshot.anchorRunId())
+                    && snapshot.tail() != null && !snapshot.tail().isEmpty()) {
+                int idx = Math.max(0, Math.min(snapshot.anchorIndex(), snapshot.tail().size() - 1));
+                currentRunStart = tailBase + idx;
+            }
+        }
+        return new HistoryResult(messages, currentRunStart);
     }
 
     private HistoryResult loadResultInternal(Long sessionId, Long excludeRunId,

@@ -59,6 +59,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -155,6 +156,10 @@ class FinishProtocolTest {
     }
 
     private TurnResult runTurn(boolean skipCompaction) throws Exception {
+        return runTurn(skipCompaction, 0);
+    }
+
+    private TurnResult runTurn(boolean skipCompaction, int runCompactionCount) throws Exception {
         List<ChatMessageDTO> messages = new ArrayList<>();
         messages.add(new ChatMessageDTO().setRole(LlmRoles.USER).setContent("do it"));
         Method m = SessionRunner.class.getDeclaredMethod(
@@ -164,7 +169,7 @@ class FinishProtocolTest {
         m.setAccessible(true);
         return (TurnResult) m.invoke(runner, 1L, 2L, messages, List.of(), List.of(),
                 KernelContext.builder().modelRoute(route).build(), new AtomicReference<>(), skipCompaction,
-                0, 0, 0, -1000, 0, 0);
+                0, 0, runCompactionCount, -1000, 0, 0);
     }
 
     // ---------- L0: truncation / content filtering must not count as completion ----------
@@ -230,6 +235,36 @@ class FinishProtocolTest {
                 "压缩的真实结果必须回传给 caller，不能把‘触发过’当成成功");
         assertEquals(TurnOutcome.COMPLETE, runTurn(true).outcome(),
                 "压缩重试耗尽后必须绕过压缩，带超上下文直接发请求");
+    }
+
+    @Test
+    void resumedCompactedRunUsesCompactedContextWithoutRecompaction() throws Exception {
+        emit(new LLMEvent.TextDelta("done"), new LLMEvent.Finish(FinishReason.STOP, null));
+        when(compactionService.evaluate(any(), any(), any())).thenReturn(
+                new CompactionService.CompactionDecision(true, 0, 0, 0, 95_000, 100_000, 100_000));
+
+        TurnResult result = runTurn(true, 1);
+
+        assertEquals(TurnOutcome.COMPLETE, result.outcome());
+        verify(compactionService, never()).compact(any(), any(), any());
+        verify(compactionService, never()).compactRun(any(), any(), any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void compactionAllowedAgainAfterFirstCompactionWhenContextGrows() throws Exception {
+        emit(new LLMEvent.TextDelta("done"), new LLMEvent.Finish(FinishReason.STOP, null));
+        when(compactionService.evaluate(any(), any(), any())).thenReturn(
+                new CompactionService.CompactionDecision(true, 0, 0, 0, 95_000, 100_000, 100_000));
+        when(compactionService.compact(any(), any(), any())).thenReturn(CompactionOutcome.NO_HISTORY);
+        List<ChatMessageDTO> rebuilt = List.of(
+                new ChatMessageDTO().setRole(LlmRoles.USER).setContent("tail"));
+        when(compactionService.compactRun(any(), any(), any(), any(), anyInt(), any()))
+                .thenReturn(new RunCompactionResult(CompactionOutcome.COMPLETED, rebuilt, 0, 9L, 0, 0));
+
+        TurnResult result = runTurn(false, 1);
+
+        assertEquals(TurnOutcome.RUN_COMPACTED, result.outcome());
+        verify(compactionService).compactRun(any(), any(), any(), any(), anyInt(), any());
     }
 
     @Test

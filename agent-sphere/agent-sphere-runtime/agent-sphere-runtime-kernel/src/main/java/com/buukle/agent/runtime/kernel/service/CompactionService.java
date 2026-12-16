@@ -145,6 +145,14 @@ public class CompactionService {
     /** prompt_tokens calibration factor per route; in-process, TTL 24h. */
     private final Map<Long, Calibration> calibrationByRoute = new ConcurrentHashMap<>();
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SessionContextService sessionContextService;
+
+    /** True when the session-wide context store is wired (production); isolated unit tests keep legacy fallback. */
+    public boolean sessionContextEnabled() {
+        return sessionContextService != null && sessionContextService.isAvailable();
+    }
+
     /**
      * Whether compaction is needed.
      *
@@ -674,6 +682,154 @@ public class CompactionService {
      * <p>Message structure after compaction: `[system prompt][session summary][current run summary][finished history][current user + tail]`.
      * The run summary goes into the leading system area, preserving Qwen's system-at-beginning rule.
      */
+    /** Unified session-wide compaction: rolling summary + recent tail, independent of run boundaries. */
+    public RunCompactionResult compactSessionContext(Long sessionId, Long runId, KernelContext ctx,
+                                                      List<ChatMessageDTO> messages, int currentRunStart,
+                                                      List<ToolDefinitionDTO> toolDefs) {
+        if (sessionId == null || runId == null || messages == null || messages.isEmpty()
+                || currentRunStart < 0 || currentRunStart >= messages.size()) {
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+        }
+        try {
+            SessionVO session = sessionSpi.getSession(sessionId);
+            if (session == null) {
+                return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+            }
+            List<ModelRouteFullVO> routes = routeListBuilder.fromInstance(session.getAgentInstanceId());
+            return fallbackRouteExecutor.execute(routes, (i, route) -> doCompactSessionContext(
+                    sessionId, runId, session, route, messages, currentRunStart, toolDefs));
+        } catch (Exception e) {
+            log.warn("Session context compaction failed for run {}", runId, e);
+            return new RunCompactionResult(CompactionOutcome.FAILED, messages, currentRunStart, null, 0, 0);
+        }
+    }
+
+    private RunCompactionResult doCompactSessionContext(Long sessionId, Long runId, SessionVO session,
+                                                        ModelRouteFullVO route, List<ChatMessageDTO> messages,
+                                                        int currentRunStart, List<ToolDefinitionDTO> toolDefs) {
+        int workStart = -1;
+        for (int i = 0; i < messages.size(); i++) {
+            if (!LlmRoles.SYSTEM.equals(messages.get(i).getRole())) {
+                workStart = i;
+                break;
+            }
+        }
+        if (workStart < 0 || currentRunStart < workStart || currentRunStart >= messages.size()) {
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+        }
+        int userIndex = currentRunStart;
+        long maxInputTokens = resolveMaxInputTokens(route);
+        long maxOutputTokens = route.getMaxOutputTokens() != null ? route.getMaxOutputTokens()
+                : RunnerConstants.DEFAULT_MAX_OUTPUT_TOKENS;
+        var compaction = agentRuntimeProperties.getRunner().getCompaction();
+        Double calibration = calibrationFor(route.getId());
+        long toolTokens = applyCalibration(estimateToolTokens(toolDefs), calibration);
+        List<ChatMessageDTO> fixedPrefix = new ArrayList<>(messages.subList(0, workStart));
+        fixedPrefix.add(messages.get(userIndex));
+        long prefixTokens = applyCalibration(estimateMessagesTokens(fixedPrefix), calibration);
+        long summaryCap = resolveSummaryCap(maxInputTokens);
+        long budget = resolveInputBudget(maxInputTokens);
+        CompactionTarget targetInfo = resolveCompactionTarget(
+                maxInputTokens, budget, prefixTokens, toolTokens, summaryCap, compaction);
+        long target = targetInfo.target();
+        if (!targetInfo.feasible()) {
+            log.warn("Session compaction target infeasible: run={}, configured={}, fixed={}, budget={}",
+                    runId, targetInfo.configuredTarget(), targetInfo.fixedTokens(), budget);
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+        }
+        long availableForTail = target - targetInfo.fixedTokens();
+        long tailBudgetTokens = Math.min(
+                (long) (maxInputTokens * compaction.getTailRatio()), availableForTail);
+        TailSelection selection = selectRunTail(messages, userIndex, tailBudgetTokens);
+        int tailStart = selection.tailStart();
+        boolean noCurrentRunTailToSummarize = tailStart <= userIndex + 1 && userIndex <= workStart;
+        if (noCurrentRunTailToSummarize || tailStart > messages.size()) {
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+        }
+        List<ChatMessageDTO> toSummarize = new ArrayList<>();
+        // Inherited session tail before the current run anchor must be absorbed into the rolling summary too.
+        if (userIndex > workStart) {
+            toSummarize.addAll(workMessages(messages.subList(workStart, userIndex)));
+        }
+        if (tailStart > userIndex + 1) {
+            toSummarize.addAll(workMessages(messages.subList(userIndex + 1, tailStart)));
+        }
+        if (toSummarize.isEmpty()) {
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+        }
+        long inputLimit = (long) (maxInputTokens * compaction.getInputRatio());
+        int maxInputChars = Math.clamp(Math.round(inputLimit * RunnerConstants.TOKEN_ESTIMATE_DIVISOR),
+                1_000, RUN_COMPACTION_INPUT_MAX_CHARS);
+        String rendered = renderChatMessagesForCompaction(toSummarize, maxInputChars);
+        if (rendered.isBlank()) {
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+        }
+        SessionContextService.Snapshot snapshot = sessionContextService.load(sessionId);
+        String previousSummary = snapshot != null ? snapshot.summary() : null;
+        String userText = truncateField(contentText(messages.get(userIndex).getContent()),
+                RUN_COMPACTION_MESSAGE_MAX_CHARS);
+        String compactPrompt = "User request:\n" + userText + "\n\nMessages:\n" + rendered;
+        long summaryMaxLen = Math.min(summaryCap,
+                Math.min(maxOutputTokens, charsToTokens(compactPrompt.length()) * 2 / 3));
+        summaryMaxLen = Math.max(SUMMARY_MIN_TOKENS, summaryMaxLen);
+
+        String publishId = RuntimeEventTypeConstant.PUBLISH_ID_COMPACT + sessionId + ":" + UUID.randomUUID();
+        AgentCompactRecordVO record = compactRecordSpi.createRunRecord(sessionId, runId);
+        compactRecordSpi.updateRunning(record.getId());
+        String detail = "Session context merged " + toSummarize.size() + " messages";
+        publishCompaction(CompactionStatus.RUNNING, sessionId, runId, publishId, record.getId(), detail);
+        try {
+            CompactionCallResult summaryResult = generateCompleteSummary(
+                    CompactionPromptConstant.buildPrompt(previousSummary, compactPrompt, summaryMaxLen),
+                    route, sessionId, runId, publishId, summaryMaxLen, maxOutputTokens);
+            if (!isCompleteSummary(summaryResult)) {
+                String reason = incompleteReason(summaryResult);
+                compactRecordSpi.updateFailed(record.getId(), reason);
+                publishCompaction(CompactionStatus.FAILED, sessionId, runId, publishId, record.getId(), reason);
+                return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, target);
+            }
+            String summary = summaryResult.content();
+            List<ChatMessageDTO> prefix = new ArrayList<>(messages.subList(0, workStart));
+            prefix.removeIf(m -> LlmRoles.SYSTEM.equals(m.getRole())
+                    && m.getContent() instanceof String s
+                    && (s.startsWith(HistoryLoader.RUN_SUMMARY_PREFIX)
+                    || s.startsWith(RunnerConstants.HISTORY_SUMMARY_PREFIX)));
+            int insertAt = 0;
+            while (insertAt < prefix.size() && LlmRoles.SYSTEM.equals(prefix.get(insertAt).getRole())) {
+                insertAt++;
+            }
+            prefix.add(insertAt, new ChatMessageDTO()
+                    .setRole(LlmRoles.SYSTEM)
+                    .setContent(RunnerConstants.HISTORY_SUMMARY_PREFIX + summary));
+            List<ChatMessageDTO> tail = selection.tail();
+            List<ChatMessageDTO> rebuilt = new ArrayList<>(prefix);
+            int newCurrentRunStart = rebuilt.size();
+            rebuilt.addAll(tail);
+            String tailJson = sessionContextService.serializeTail(tail, 0);
+            if (!sessionContextService.commitCompaction(sessionId, runId, summary, tail, 0)) {
+                String reason = "session context update failed";
+                compactRecordSpi.updateFailed(record.getId(), reason);
+                publishCompaction(CompactionStatus.FAILED, sessionId, runId, publishId, record.getId(), reason);
+                return new RunCompactionResult(CompactionOutcome.FAILED, messages, currentRunStart, null, 0, 0);
+            }
+            long summaryTokens = charsToTokens(summary.length());
+            compactRecordSpi.completeRunCompact(record.getId(), previousSummary, summary, summaryTokens, tailJson);
+            publishCompaction(CompactionStatus.COMPLETED, sessionId, runId, publishId, record.getId(), detail);
+            long after = (long) Math.ceil((estimateMessagesTokens(rebuilt) + toolTokens) * ESTIMATE_SAFETY_RATIO);
+            log.info("Session context compaction completed: session={}, run={}, summarized={}, tail={}, "
+                            + "summaryTokens={}, postEstimate={}, target={}",
+                    sessionId, runId, toSummarize.size(), tail.size(), summaryTokens, after, target);
+            return new RunCompactionResult(CompactionOutcome.COMPLETED, rebuilt, newCurrentRunStart,
+                    record.getId(), after, target);
+        } catch (Exception e) {
+            log.warn("Session context compaction failed for run {}", runId, e);
+            String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            compactRecordSpi.updateFailed(record.getId(), reason);
+            publishCompaction(CompactionStatus.FAILED, sessionId, runId, publishId, record.getId(), reason);
+            return new RunCompactionResult(CompactionOutcome.FAILED, messages, currentRunStart, null, 0, 0);
+        }
+    }
+
     public RunCompactionResult compactRun(Long sessionId, Long runId, KernelContext ctx,
                                           List<ChatMessageDTO> messages, int currentRunStart,
                                           List<ToolDefinitionDTO> toolDefs) {

@@ -180,6 +180,28 @@ class SessionRunnerRunLoopTest {
     }
 
     @Test
+    void compactionTracker_resumeWithCompletedRunCompactionSkipsOnlyCurrentLoop() {
+        CompactionTracker tracker = new CompactionTracker(1, 3);
+        assertTrue(tracker.runCompacted());
+        assertTrue(tracker.shouldSkip(3));
+        assertFalse(tracker.shouldSkip(4), "only the restored loop is skipped; later loops may compact again");
+        tracker.resetForToolLoop();
+        assertFalse(tracker.shouldSkip(4), "a tool loop must not permanently disable compaction");
+    }
+
+    @Test
+    void compactionTracker_runCompactionBypassesOnlyTheCompactedLoop() {
+        CompactionTracker tracker = new CompactionTracker(0);
+        assertFalse(tracker.runCompacted());
+        assertFalse(tracker.shouldSkip(6));
+        tracker.onRunCompacted(7, 1L, 12);
+        assertTrue(tracker.runCompacted());
+        assertTrue(tracker.shouldSkip(7));
+        tracker.resetForToolLoop();
+        assertFalse(tracker.shouldSkip(8), "subsequent loops may compact again after context grows");
+    }
+
+    @Test
     void compactionTracker_toolLoopResetsRetriesAndKeepsDisabledSkip() {
         CompactionTracker tracker = new CompactionTracker(0);
         for (int i = 0; i < com.buukle.agent.runtime.kernel.constants.RunnerConstants

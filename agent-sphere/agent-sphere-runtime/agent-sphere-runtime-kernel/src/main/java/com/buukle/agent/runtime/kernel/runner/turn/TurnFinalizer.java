@@ -53,8 +53,48 @@ public class TurnFinalizer {
                                       AtomicReference<String> turnReasoningOut,
                                       List<ChatMessageDTO> messages, List<ToolDefinitionDTO> toolDefs,
                                       int currentRunStart) {
-        // * Compaction trigger: on a session-level failure / no history, try run-local compaction of the current run.
+        // * Compaction trigger: session-wide summary + tail compaction.
         if (compactionTriggered.get()) {
+            if (compactionService.sessionContextEnabled()) {
+                CompactionService.CompactionDecision decision = compactionDecisionRef.get();
+                int maxPerRun = properties.getRunner().getCompaction().getMaxPerRun();
+                int cooldownTurns = properties.getRunner().getCompaction().getCooldownTurns();
+                boolean hardCeiling = decision != null
+                        && decision.estimated() >= decision.maxInputTokens() * 0.9;
+                boolean coolingDown = decision != null && !hardCeiling
+                        && loopCount - lastRunCompactionLoop < cooldownTurns;
+                boolean sameLoopAlreadyCompacted = runCompactionCount > 0
+                        && lastRunCompactionLoop == loopCount;
+                if (sameLoopAlreadyCompacted && outputExhaustedRef.get()) {
+                    return TurnResult.error(RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG);
+                }
+                if (runCompactionAttempts >= 2) {
+                    if (outputExhaustedRef.get()) {
+                        return TurnResult.error(RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG);
+                    }
+                    log.warn("Compaction attempts exhausted for run {}; sending oversized context", runId);
+                } else if (runCompactionCount >= maxPerRun) {
+                    if (outputExhaustedRef.get()) {
+                        return TurnResult.error(RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG);
+                    }
+                    log.warn("Compaction count reached max-per-run ({}) for run {}; sending oversized context",
+                            maxPerRun, runId);
+                } else if (coolingDown && !outputExhaustedRef.get()) {
+                    log.info("Compaction cooling down for run {} (lastLoop={}, loop={}, cooldown={}); "
+                            + "sending current context", runId, lastRunCompactionLoop, loopCount, cooldownTurns);
+                } else {
+                    CompactionService.RunCompactionResult runResult =
+                            compactionService.compactSessionContext(sessionId, runId, ctx,
+                                    messages, currentRunStart, toolDefs);
+                    if (runResult != null && runResult.outcome() == CompactionOutcome.COMPLETED) {
+                        return TurnResult.runCompacted(runResult.messages(), runResult.currentRunStart());
+                    }
+                    if (outputExhaustedRef.get()) {
+                        return TurnResult.error(RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG);
+                    }
+                }
+                return TurnResult.compacted(CompactionOutcome.NO_PROGRESS);
+            }
             CompactionOutcome sessionOutcome = compactionService.compact(sessionId, runId, ctx);
             if (sessionOutcome == CompactionOutcome.COMPLETED) {
                 return TurnResult.compacted(sessionOutcome);

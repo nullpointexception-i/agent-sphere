@@ -79,7 +79,10 @@ public class RouteAttemptExecutor {
 
         boolean outputExhausted = requestMax < RunnerConstants.MIN_CHAT_OUTPUT_TOKENS;
         s.outputExhaustedRef.set(outputExhausted);
-        if (!s.skipCompaction && (outputExhausted || (decision != null && decision.shouldCompact()))) {
+        // A freshly compacted baseline bypasses only the soft threshold; a hard context overflow
+        // must still go through compaction (subject to max-per-run / attempts limits).
+        boolean softTrigger = decision != null && decision.shouldCompact() && !s.skipCompaction;
+        if (softTrigger || outputExhausted) {
             s.compactionTriggered.set(true);
             s.compactionDecisionRef.set(decision);
             return;

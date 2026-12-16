@@ -157,6 +157,25 @@ public class SessionRunner {
     private com.buukle.agent.runtime.kernel.runner.turn.TurnFinalizer turnFinalizer;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.buukle.agent.runtime.kernel.runner.prompt.FirstTurnMessageAssembler firstTurnMessageAssembler;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.buukle.agent.runtime.kernel.service.SessionContextService sessionContextService;
+
+    private boolean sessionContextEnabled() {
+        return sessionContextService != null && sessionContextService.isAvailable();
+    }
+
+    /** Persists the current session tail; in legacy test wiring falls back to the old run-local snapshot. */
+    private void refreshSessionTail(Long sessionId, Long currentRunId, List<ChatMessageDTO> messages,
+                                    int currentRunStart) {
+        if (currentRunId == null || messages == null || messages.isEmpty()) {
+            return;
+        }
+        if (sessionContextEnabled()) {
+            sessionContextService.updateTail(sessionId, currentRunId, messages, currentRunStart, null);
+        } else {
+            compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
+        }
+    }
 
     private com.buukle.agent.runtime.kernel.runner.prompt.FirstTurnMessageAssembler firstTurn() {
         if (firstTurnMessageAssembler == null) {
@@ -351,7 +370,7 @@ public class SessionRunner {
         LoopLimitSource loopSource = loopLimit.source();
         log.info("Run {} execution source={}, effective loop limit={}", currentRunId, loopSource, maxLoopCount);
         CompactionTracker compaction = new CompactionTracker(currentRunId != null
-                ? (int) compactionService.countCompletedRunCompactions(currentRunId) : 0);
+                ? (int) compactionService.countCompletedRunCompactions(currentRunId) : 0, loopCount);
         /** Index in messages of the current run's first in-memory message (used by compaction reassembly to keep the current run without replaying the DB). */
         int currentRunStart = -1;
         // L2: once inside the agentic flow, "no tool call this turn" is no longer a completion signal.
@@ -362,6 +381,7 @@ public class SessionRunner {
         int maxSilentTurns = Math.max(0, properties.getRunner().getMaxSilentTurns());
 
         ResumeState resume = new ResumeState(loopCount, currentRunStart, hasToolCalls, toolsEverExecuted);
+        boolean approvalResume = topCtx != null && topCtx.getApprovalResumeId() != null;
         if (!applyApprovalResume(sessionId, currentRunId, currentRun, topCtx, messages, resume)) {
             return true;
         }
@@ -371,6 +391,9 @@ public class SessionRunner {
         currentRunStart = resume.currentRunStart;
         hasToolCalls = resume.hasToolCalls;
         toolsEverExecuted = resume.toolsEverExecuted;
+        if (approvalResume && !messages.isEmpty() && currentRunId != null) {
+            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+        }
 
         loop:
         while (loopCount < maxLoopCount) {
@@ -390,7 +413,7 @@ public class SessionRunner {
 
             AtomicReference<String> turnReasoningRef = new AtomicReference<>("");
             TurnResult turn = runTurn(sessionId, currentRunId, messages, toolDefs, tools, ctx, turnReasoningRef,
-                    compaction.skip(), currentRunStart, compaction.runAttempts(),
+                    compaction.shouldSkip(loopCount), currentRunStart, compaction.runAttempts(),
                     compaction.runCount(), compaction.lastRunLoop(), loopCount,
                     currentRun.getRetryAttempt() == null ? 0 : currentRun.getRetryAttempt());
 
@@ -438,9 +461,24 @@ public class SessionRunner {
             hasToolCalls = true;
             toolsEverExecuted = true;
             silentTurns = 0;
+            if (sessionContextEnabled()) {
+                // Keep the un-summarized session tail fresh after every tool batch for crash recovery.
+                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+            } else if (compaction.runCompacted()) {
+                // Legacy run-local snapshot for isolated tests / old wiring.
+                compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
+            }
             loopCount++;
         }
         finalizeRun(sessionId, currentRunId, currentRun);
+        if (currentRunId != null && !messages.isEmpty()) {
+            if (sessionContextEnabled()) {
+                sessionContextService.updateTail(sessionId, currentRunId, messages, currentRunStart,
+                        currentRun != null ? currentRun.getAssistantReply() : null);
+            } else if (compaction.runCompacted()) {
+                compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
+            }
+        }
         return parked;
     }
 
@@ -519,7 +557,7 @@ public class SessionRunner {
             }
             if (pendingApproval) {
                 toolApprovalService.createPending(sessionId, currentRunId, allCalls);
-                compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
+                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
                 currentRun.setStatus(RunStatus.AWAITING_USER.name());
                 runSpi.updateRun(currentRun);
                 eventPublisher.publishEvent(new RuntimeEventVO(RunStatus.AWAITING_USER,
@@ -664,7 +702,10 @@ public class SessionRunner {
         if (suspendStatus != null) {
             // Suspension tools are also a tool-loop turn: increment and persist so resume uses a new turn_no.
             loopCount++;
-            compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
+            // Include the tool results before snapshotting: wait/clarification resume appends a new user
+            // message after this tail, so a dangling assistant(tool_calls) would violate tool-pairing.
+            appendToolResultMessages(turn.toolCalls(), results, messages);
+            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
             currentRun.setLoopCount(loopCount);
             currentRun.setStatus(suspendStatus.name());
             runSpi.updateRun(currentRun);
@@ -676,19 +717,7 @@ public class SessionRunner {
             return new ToolBatchResult(true, true);
         }
 
-        for (TurnToolCall tc : turn.toolCalls()) {
-            String toolResult = results.getOrDefault(tc.id(), RunnerConstants.JSON_ERROR_TOOL_LOST);
-            String toolMessage = toolResult;
-            if (tc.name().equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.TODOWRITE.getId())) {
-                // The full list is already delivered through the tail todo slot; keep the receipt short.
-                toolMessage = RunnerConstants.TODO_WRITE_ACK;
-            }
-            messages.add(new ChatMessageDTO()
-                    .setRole(LlmRoles.TOOL)
-                    .setToolCallId(tc.id())
-                    .setContent(toolMessage));
-            // The SUCCEEDED event was already published in the onEachResult callback; do not repeat it here.
-        }
+        appendToolResultMessages(turn.toolCalls(), results, messages);
 
         // Append all tool result messages first, then inject screenshot observations uniformly.
         for (TurnToolCall tc : turn.toolCalls()) {
@@ -705,6 +734,27 @@ public class SessionRunner {
             return new ToolBatchResult(true, false);
         }
         return new ToolBatchResult(false, false);
+    }
+
+    /** Appends one tool message per tool call in the turn, preserving the assistant(tool_calls) pairing. */
+    private static void appendToolResultMessages(List<TurnToolCall> toolCalls, Map<String, String> results,
+                                                  List<ChatMessageDTO> messages) {
+        if (toolCalls == null) {
+            return;
+        }
+        for (TurnToolCall tc : toolCalls) {
+            String toolResult = results.getOrDefault(tc.id(), RunnerConstants.JSON_ERROR_TOOL_LOST);
+            String toolMessage = toolResult;
+            if (tc.name().equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.TODOWRITE.getId())) {
+                // The full list is already delivered through the tail todo slot; keep the receipt short.
+                toolMessage = RunnerConstants.TODO_WRITE_ACK;
+            }
+            messages.add(new ChatMessageDTO()
+                    .setRole(LlmRoles.TOOL)
+                    .setToolCallId(tc.id())
+                    .setContent(toolMessage));
+            // The SUCCEEDED event was already published in the onEachResult callback; do not repeat it here.
+        }
     }
 
     /** Emits the uniform cancellation / missing-terminal-state finalization after the loop exits. */
@@ -864,6 +914,7 @@ public class SessionRunner {
                 // boundary where their user message enters the model context.
                 inputManager.markConsumed(input.queueId(), currentRunId, (long) loopCount);
             }
+            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
         }
 
         List<RuntimeTool> tools = ctx.getTools() != null ? ctx.getTools() : List.of();
@@ -905,7 +956,7 @@ public class SessionRunner {
         }
         switch (turn.outcome()) {
             case COMPACTED -> {
-                if (!compaction.onCompacted(turn.compactionOutcome(), currentRunId)) {
+                if (!compaction.onCompacted(turn.compactionOutcome(), currentRunId, loopCount)) {
                     return new TurnOutcomeResult(LoopAction.CONTINUE_TOOL_LOOP, silentTurns, currentRunStart);
                 }
                 log.info("Compaction completed, reassembling history (attempt {})", compaction.retries());
@@ -925,7 +976,7 @@ public class SessionRunner {
             }
             case RUN_COMPACTED -> {
                 if (turn.rebuiltMessages() == null) {
-                    compaction.onRunCompactedWithoutMessages(currentRunId);
+                    compaction.onRunCompactedWithoutMessages(currentRunId, loopCount);
                     return new TurnOutcomeResult(LoopAction.CONTINUE_TOOL_LOOP, silentTurns, currentRunStart);
                 }
                 compaction.onRunCompacted(loopCount, currentRunId, turn.rebuiltMessages().size());
@@ -937,6 +988,9 @@ public class SessionRunner {
                 return new TurnOutcomeResult(LoopAction.CONTINUE_TOOL_LOOP, silentTurns, currentRunStart);
             }
             case RETRY_LATER -> {
+                // Persist the latest un-summarized tail before suspending for retry; otherwise resume
+                // restores the stale compaction-time tail and loses work done since the last snapshot.
+                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
                 handleRetryLaterTurn(sessionId, currentRunId, currentRun, turn);
                 return new TurnOutcomeResult(LoopAction.BREAK, silentTurns, currentRunStart);
             }
