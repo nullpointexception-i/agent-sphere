@@ -40,6 +40,8 @@ public class RunConverter {
         vo.setModelRouteId(run.getModelRouteId());
         vo.setReasoningEffort(run.getReasoningEffort());
         vo.setReasoningBudgetTokens(run.getReasoningBudgetTokens());
+        vo.setExecutionPhase(run.getExecutionPhase());
+        vo.setExecutionFence(run.getExecutionFence());
         vo.setTenantId(run.getTenantId());
         vo.setCreatedBy(run.getCreatedBy());
         vo.setCreatedAt(run.getCreatedAt() != null ? run.getCreatedAt().toString() : null);
@@ -90,6 +92,8 @@ public class RunConverter {
         run.setModelRouteId(vo.getModelRouteId());
         run.setReasoningEffort(vo.getReasoningEffort());
         run.setReasoningBudgetTokens(vo.getReasoningBudgetTokens());
+        run.setExecutionPhase(vo.getExecutionPhase());
+        run.setExecutionFence(vo.getExecutionFence());
         return run;
     }
 

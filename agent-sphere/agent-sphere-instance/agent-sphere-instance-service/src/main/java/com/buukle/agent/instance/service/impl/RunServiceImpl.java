@@ -4,6 +4,7 @@ package com.buukle.agent.instance.service.impl;
 
 import com.buukle.agent.instance.dtvo.enums.RunDirection;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -26,6 +27,7 @@ import com.buukle.agent.instance.service.RunService;
 import com.buukle.agent.instance.service.converter.RunConverter;
 import com.buukle.agent.runtime.kernel.constants.ChatClarification;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -37,6 +39,7 @@ import com.buukle.agent.common.value.KeyedList;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements RunService {
@@ -56,6 +59,10 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
     public RunVO createRun(CreateRunDTO dto) {
         AgentRun run = runConverter.toDO(dto);
         save(run);
+        if (run.getExecutionFence() == null) {
+            // The DB column defaults to 0; reflect it on the returned VO so writes are fenced.
+            run.setExecutionFence(0L);
+        }
         RunVO vo = runConverter.toVO(run);
         // Mirror the persisted NOT NULL column: absent means false, never null.
         vo.setNoClarification(Boolean.TRUE.equals(dto.getNoClarification()));
@@ -175,7 +182,21 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
     }
 
     @Override
-    public void updateRun(RunVO run) {        AgentRun entity = runConverter.toDO(run);
+    public void updateRun(RunVO run) {
+        if (run == null || run.getId() == null) {
+            return;
+        }
+        AgentRun entity = runConverter.toDO(run);
+        Long fence = run.getExecutionFence();
+        if (fence != null) {
+            boolean updated = update(entity, new LambdaUpdateWrapper<AgentRun>()
+                    .eq(AgentRun::getId, run.getId())
+                    .eq(AgentRun::getExecutionFence, fence));
+            if (!updated) {
+                log.warn("Rejected stale run update: runId={} expectedFence={}", run.getId(), fence);
+            }
+            return;
+        }
         updateById(entity);
     }
 
@@ -194,11 +215,17 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
 
     @Override
     public boolean markRunning(Long runId, int loopCount, int loopLimit) {
+        return markRunning(runId, loopCount, loopLimit, null);
+    }
+
+    @Override
+    public boolean markRunning(Long runId, int loopCount, int loopLimit, Long expectedFence) {
         if (runId == null) {
             return false;
         }
         return lambdaUpdate()
                 .eq(AgentRun::getId, runId)
+                .eq(expectedFence != null, AgentRun::getExecutionFence, expectedFence)
                 .notIn(AgentRun::getStatus, TERMINAL_STATUSES)
                 .set(AgentRun::getStatus, RunStatus.Codes.RUNNING)
                 .set(AgentRun::getLoopCount, loopCount)
@@ -208,12 +235,32 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
     }
 
     @Override
+    public boolean isExecutionFenceCurrent(Long runId, Long fence) {
+        if (runId == null) {
+            return false;
+        }
+        if (fence == null) {
+            return true;
+        }
+        return lambdaQuery()
+                .eq(AgentRun::getId, runId)
+                .eq(AgentRun::getExecutionFence, fence)
+                .count() > 0;
+    }
+
+    @Override
     public boolean markWaitingForRetry(Long runId, int attempt) {
+        return markWaitingForRetry(runId, attempt, null);
+    }
+
+    @Override
+    public boolean markWaitingForRetry(Long runId, int attempt, Long expectedFence) {
         if (runId == null) {
             return false;
         }
         return lambdaUpdate()
                 .eq(AgentRun::getId, runId)
+                .eq(expectedFence != null, AgentRun::getExecutionFence, expectedFence)
                 .in(AgentRun::getStatus, List.of(RunStatus.Codes.RUNNING, RunStatus.Codes.WAITING))
                 .set(AgentRun::getStatus, RunStatus.Codes.WAITING)
                 .set(AgentRun::getRetryAttempt, attempt)
@@ -274,8 +321,45 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, AgentRun> implements 
                 .notIn(AgentRun::getStatus, TERMINAL_STATUSES)
                 .set(AgentRun::getStatus, RunStatus.Codes.CANCELLED)
                 .set(AgentRun::getWaitKind, null)
+                .set(AgentRun::getExecutionPhase, "TERMINAL")
+                .set(AgentRun::getActiveSuspensionId, null)
+                .set(AgentRun::getExecutionOwner, null)
+                .set(AgentRun::getExecutionLeaseUntil, null)
                 .set(AgentRun::getUpdatedAt, LocalDateTime.now())
                 .update();
+    }
+
+    @Override
+    public boolean markCancelling(Long runId) {
+        if (runId == null) {
+            return false;
+        }
+        return lambdaUpdate()
+                .eq(AgentRun::getId, runId)
+                .in(AgentRun::getStatus, List.of(RunStatus.Codes.PENDING, RunStatus.Codes.RUNNING))
+                .set(AgentRun::getExecutionPhase, "CANCELLING")
+                .set(AgentRun::getUpdatedAt, LocalDateTime.now())
+                .update();
+    }
+
+    @Override
+    public int finalizeStaleCancelling(LocalDateTime olderThan) {
+        if (olderThan == null) {
+            return 0;
+        }
+        boolean updated = lambdaUpdate()
+                .eq(AgentRun::getExecutionPhase, "CANCELLING")
+                .lt(AgentRun::getUpdatedAt, olderThan)
+                .notIn(AgentRun::getStatus, TERMINAL_STATUSES)
+                .set(AgentRun::getStatus, RunStatus.Codes.CANCELLED)
+                .set(AgentRun::getExecutionPhase, "TERMINAL")
+                .set(AgentRun::getActiveSuspensionId, null)
+                .set(AgentRun::getExecutionOwner, null)
+                .set(AgentRun::getExecutionLeaseUntil, null)
+                .set(AgentRun::getWaitKind, null)
+                .set(AgentRun::getUpdatedAt, LocalDateTime.now())
+                .update();
+        return updated ? 1 : 0;
     }
 
     @Override

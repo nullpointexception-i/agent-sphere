@@ -124,7 +124,9 @@ public class BackgroundJobNotificationListener {
             }
             try {
                 if (wait.getSuspensionId() != null) {
-                    if (pendingWaitSpi.triggerReady(wait.getId(), WaitConstants.OUTCOME_SETTLED, resultJson)) {
+                    boolean ready = WaitConstants.READY_STATUS.equals(wait.getStatus())
+                            || pendingWaitSpi.triggerReady(wait.getId(), WaitConstants.OUTCOME_SETTLED, resultJson);
+                    if (ready) {
                         woke = true;
                         if (waitResumeDispatcher != null) {
                             waitResumeDispatcher.dispatch(wait.getSuspensionId());

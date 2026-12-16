@@ -6,6 +6,9 @@ import com.buukle.agent.instance.dtvo.vo.SessionNotificationVO;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.runtime.orchestration.wait.PendingWaitWakeScheduler;
+import com.buukle.agent.runtime.orchestration.wait.WaitResumeDispatcher;
+import com.buukle.agent.runtime.kernel.constants.WaitConstants;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +38,8 @@ class BackgroundJobNotificationListenerTest {
     PendingWaitSpi pendingWaitSpi;
     @Mock
     PendingWaitWakeScheduler waitWakeScheduler;
+    @Mock
+    WaitResumeDispatcher waitResumeDispatcher;
 
     BackgroundJobNotificationListener listener;
 
@@ -64,6 +69,29 @@ class BackgroundJobNotificationListenerTest {
 
         verify(waitWakeScheduler).wakeNow(9L);
         verify(backgroundJobSpi).markNotificationDelivered("n-1");
+        verify(deliveryService, never()).deliver(any());
+    }
+
+    @Test
+    void alreadyReadySuspensionConditionIsDispatchedAndSuppressesTheNotification() {
+        PendingWaitVO ready = new PendingWaitVO();
+        ready.setId(10L);
+        ready.setKind("JOB");
+        ready.setReason("job-4");
+        ready.setSuspensionId(77L);
+        ready.setStatus(WaitConstants.READY_STATUS);
+        SessionNotificationVO claimed = new SessionNotificationVO();
+        claimed.setNotificationId("n-4");
+        ReflectionTestUtils.setField(listener, "waitResumeDispatcher", waitResumeDispatcher);
+        when(backgroundJobSpi.claimNotification("n-4")).thenReturn(claimed);
+        when(pendingWaitSpi.listPendingByJobId("job-4")).thenReturn(List.of(ready));
+        when(backgroundJobSpi.get("job-4")).thenReturn(new com.buukle.agent.instance.dtvo.vo.BackgroundJobVO());
+
+        listener.onSettled(new BackgroundJobSettledMessage("job-4", 1L, "n-4", "SUCCEEDED"));
+
+        verify(waitResumeDispatcher).dispatch(77L);
+        verify(pendingWaitSpi, never()).triggerReady(any(Long.class), anyString(), anyString());
+        verify(backgroundJobSpi).markNotificationDelivered("n-4");
         verify(deliveryService, never()).deliver(any());
     }
 

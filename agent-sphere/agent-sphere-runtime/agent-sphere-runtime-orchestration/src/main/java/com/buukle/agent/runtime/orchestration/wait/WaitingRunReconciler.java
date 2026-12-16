@@ -70,6 +70,14 @@ public class WaitingRunReconciler {
                 return;
             }
             recoverSuspensions();
+            try {
+                int forced = runSpi.finalizeStaleCancelling(LocalDateTime.now().minusSeconds(60));
+                if (forced > 0) {
+                    log.warn("Force-finalized {} stale CANCELLING run(s)", forced);
+                }
+            } catch (Exception e) {
+                log.warn("Stale CANCELLING reconcile failed: {}", e.getMessage());
+            }
             LocalDateTime cutoff = LocalDateTime.now().minusMinutes(Math.max(1, staleMinutes));
             List<RunVO> stale = runSpi.findStaleByStatus(RunStatus.WAITING.name(), cutoff, BATCH_LIMIT);
             if (stale.isEmpty()) {

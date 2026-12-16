@@ -68,6 +68,10 @@ public class RunVO implements Serializable {
     /** Reasoning budget pinned for this run (Qwen, V118). */
     private Integer reasoningBudgetTokens;
     private String delivery;
+    /** Internal execution phase (V218): NEW / ACTIVE / PARKED / RESUMING / CANCELLING / TERMINAL. */
+    private String executionPhase;
+    /** Fencing token incremented when a suspended run is resumed (V218). */
+    private Long executionFence;
     private Long tenantId;
     private String createdBy;
     private String createdAt;

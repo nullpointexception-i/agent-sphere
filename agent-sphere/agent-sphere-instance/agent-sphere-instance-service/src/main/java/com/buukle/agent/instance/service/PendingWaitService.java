@@ -229,7 +229,10 @@ public class PendingWaitService implements PendingWaitSpi {
         // CANCELLED this run will not be resumed.
         return waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
                 .eq(AgentPendingWait::getRunId, runId)
-                .eq(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS)
+                .in(AgentPendingWait::getStatus, List.of(
+                        WaitConstants.PENDING_STATUS,
+                        WaitConstants.WAITING_STATUS,
+                        WaitConstants.READY_STATUS))
                 .set(AgentPendingWait::getStatus, WaitConstants.CANCELLED_STATUS));
     }
 
@@ -255,7 +258,9 @@ public class PendingWaitService implements PendingWaitSpi {
         }
         return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
                         .eq(AgentPendingWait::getRunId, runId)
-                        .eq(AgentPendingWait::getStatus, WaitConstants.PENDING_STATUS)
+                        .in(AgentPendingWait::getStatus, List.of(
+                                WaitConstants.PENDING_STATUS,
+                                WaitConstants.WAITING_STATUS))
                         .orderByDesc(AgentPendingWait::getId))
                 .stream().map(this::toVO).toList();
     }
@@ -268,7 +273,8 @@ public class PendingWaitService implements PendingWaitSpi {
         return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
                         .eq(AgentPendingWait::getKind, WaitConstants.KIND_JOB)
                         .eq(AgentPendingWait::getReason, jobId)
-                        .in(AgentPendingWait::getStatus, List.of(WaitConstants.WAITING_STATUS, "PENDING")))
+                        .in(AgentPendingWait::getStatus, List.of(
+                        WaitConstants.WAITING_STATUS, "PENDING", WaitConstants.READY_STATUS)))
                 .stream().map(this::toVO).toList();
     }
 

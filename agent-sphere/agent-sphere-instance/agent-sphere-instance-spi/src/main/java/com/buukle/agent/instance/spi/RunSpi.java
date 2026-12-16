@@ -29,8 +29,17 @@ public interface RunSpi {
     /** Conditional transition to RUNNING: terminal/cancelled runs are not pulled back by a late wake-up. */
     boolean markRunning(Long runId, int loopCount, int loopLimit);
 
+    /** Fence-checked transition to RUNNING: a stale executor cannot overwrite a newer claim. */
+    boolean markRunning(Long runId, int loopCount, int loopLimit, Long expectedFence);
+
+    /** Whether the run still belongs to the given execution fence (null fence means legacy/unfenced). */
+    boolean isExecutionFenceCurrent(Long runId, Long fence);
+
     /** Conditionally suspend for LLM_RETRY: only RUNNING/WAITING may be written, so a cancellation is not overwritten. */
     boolean markWaitingForRetry(Long runId, int attempt);
+
+    /** Fence-checked LLM_RETRY suspension write. */
+    boolean markWaitingForRetry(Long runId, int attempt, Long expectedFence);
 
     /** Roll back to WAITING (only allowed from RUNNING). */
     boolean markWaiting(Long runId);
@@ -43,6 +52,12 @@ public interface RunSpi {
 
     /** Set CANCELLED only when the run is not terminal (the database decides when cancellation races a suspend). */
     boolean cancelIfActive(Long runId);
+
+    /** Persisted cancel intent for an active/pending run; the runner acknowledges it with the terminal CANCELLED write. */
+    boolean markCancelling(Long runId);
+
+    /** Force-finalize CANCELLING runs whose runner never acked (crash/stuck loop). */
+    int finalizeStaleCancelling(LocalDateTime olderThan);
 
     List<RunVO> listRunsBySessionAfterId(Long sessionId, Long afterRunId);
 

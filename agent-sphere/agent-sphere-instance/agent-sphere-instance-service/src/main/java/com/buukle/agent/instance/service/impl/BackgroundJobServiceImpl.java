@@ -6,6 +6,7 @@ import com.buukle.agent.common.constant.BackgroundJobConstants;
 import com.buukle.agent.common.eventbus.BackgroundJobSettledMessage;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
 import com.buukle.agent.instance.domain.AgentBackgroundJob;
+import com.buukle.agent.instance.domain.AgentPendingWait;
 import com.buukle.agent.instance.domain.AgentSessionNotification;
 import com.buukle.agent.instance.dtvo.dto.BackgroundJobNotificationPayload;
 import com.buukle.agent.instance.dtvo.dto.BackgroundJobResult;
@@ -17,10 +18,12 @@ import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.SessionNotificationVO;
 import com.buukle.agent.instance.repository.AgentBackgroundJobMapper;
+import com.buukle.agent.instance.repository.AgentPendingWaitMapper;
 import com.buukle.agent.instance.repository.AgentSessionNotificationMapper;
 import com.buukle.agent.instance.spi.AgentTimelineSpi;
 import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
+import com.buukle.agent.runtime.kernel.constants.WaitConstants;
 import com.buukle.agent.runtime.kernel.port.vo.BackgroundJobEventType;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
@@ -55,6 +58,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
     private static final long INSTANCE_HEARTBEAT_SECONDS = 10;
 
     private final AgentBackgroundJobMapper jobMapper;
+    private final AgentPendingWaitMapper pendingWaitMapper;
     private final AgentSessionNotificationMapper notificationMapper;
     private final AgentTimelineSpi timelineSpi;
     private final AgentToolCallRecordSpi toolCallRecordSpi;
@@ -63,6 +67,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
     private final RedissonClient eventBusRedissonClient;
 
     public BackgroundJobServiceImpl(AgentBackgroundJobMapper jobMapper,
+                                    AgentPendingWaitMapper pendingWaitMapper,
                                     AgentSessionNotificationMapper notificationMapper,
                                     AgentTimelineSpi timelineSpi,
                                     AgentToolCallRecordSpi toolCallRecordSpi,
@@ -70,6 +75,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
                                     RedissonClient redissonClient,
                                     @Qualifier("eventBusRedissonClient") RedissonClient eventBusRedissonClient) {
         this.jobMapper = jobMapper;
+        this.pendingWaitMapper = pendingWaitMapper;
         this.notificationMapper = notificationMapper;
         this.timelineSpi = timelineSpi;
         this.toolCallRecordSpi = toolCallRecordSpi;
@@ -215,6 +221,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         job.setErrorMessage(result.getErrorMessage());
         job.setFinishedAt(finished);
         job.setNotificationId(notificationId);
+        markJobWaitConditionsReady(job);
         syncToolCallArtifact(job, result);
         timelineSpi.updateBackgroundJob(job.getSessionId(), job.getJobId(),
                 timelineState(status), status, job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName());
@@ -239,6 +246,34 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         log.info("Background job settled: jobId={} status={} notificationId={}",
                 job.getJobId(), status, notificationId);
         return true;
+    }
+
+    /**
+     * Atomically turns job-wait conditions bound to a suspension READY in the same transaction as the
+     * job's terminal write. Legacy (un-suspension) rows stay PENDING and are woken by the listener.
+     */
+    private void markJobWaitConditionsReady(AgentBackgroundJob job) {
+        if (job == null || job.getJobId() == null) {
+            return;
+        }
+        String result = job.getResultJson();
+        if (result == null || result.isBlank()) {
+            result = job.getResultSummary();
+        }
+        if (result == null || result.isBlank()) {
+            result = job.getErrorMessage();
+        }
+        LocalDateTime now = LocalDateTime.now();
+        pendingWaitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
+                .eq(AgentPendingWait::getKind, WaitConstants.KIND_JOB)
+                .eq(AgentPendingWait::getReason, job.getJobId())
+                .isNotNull(AgentPendingWait::getSuspensionId)
+                .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
+                .set(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
+                .set(AgentPendingWait::getOutcome, WaitConstants.OUTCOME_SETTLED)
+                .set(AgentPendingWait::getResultJson, result)
+                .set(AgentPendingWait::getReadyAt, now)
+                .set(AgentPendingWait::getUpdatedAt, now));
     }
 
     /**
@@ -306,6 +341,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         job.setResultSummary(BackgroundJobConstants.CANCELLED_MESSAGE);
         job.setErrorCode(BackgroundJobConstants.CANCELLED_CODE);
         job.setErrorMessage(BackgroundJobConstants.CANCELLED_MESSAGE);
+        markJobWaitConditionsReady(job);
         timelineSpi.updateBackgroundJob(job.getSessionId(), job.getJobId(),
                 TimelineState.CANCELLED.getCode(), BackgroundJobStatus.CANCELLED.name(),
                 job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName());
@@ -416,6 +452,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         job.setFinishedAt(now);
         job.setErrorCode(BackgroundJobConstants.INTERRUPTED_CODE);
         job.setErrorMessage(BackgroundJobConstants.INTERRUPTED_MESSAGE);
+        markJobWaitConditionsReady(job);
         timelineSpi.updateBackgroundJob(job.getSessionId(), job.getJobId(),
                 TimelineState.FAILED.getCode(), BackgroundJobStatus.INTERRUPTED.name(),
                 job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName());

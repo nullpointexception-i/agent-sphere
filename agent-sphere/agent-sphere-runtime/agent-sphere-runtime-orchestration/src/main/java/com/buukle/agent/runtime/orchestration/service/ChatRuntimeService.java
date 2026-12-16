@@ -1130,7 +1130,12 @@ public class ChatRuntimeService {
             // RUNNING/PENDING: write the run-level cancel flag first (a live loop exits at its next checkpoint),
             // then conditionally set CANCELLED, covering the window where "the loop has exited but the run is still WAITING/RUNNING".
             sessionRunner.cancelRun(runId);
-            boolean cancelled = runSpi.cancelIfActive(runId);
+            boolean cancelling = runSpi.markCancelling(runId);
+            boolean cancelled = false;
+            if (!cancelling) {
+                // Fallback for a run that left RUNNING/PENDING just before this request (or old wiring/tests).
+                cancelled = runSpi.cancelIfActive(runId);
+            }
             pendingWaitSpi.cancelPendingByRunId(runId);
             if (runSuspensionSpi != null) {
                 runSuspensionSpi.cancelOpenForRun(runId, "USER_STOP");

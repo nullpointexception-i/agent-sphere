@@ -169,7 +169,17 @@ public class SessionRunner {
     /** Persists the current session tail; in legacy test wiring falls back to the old run-local snapshot. */
     private void refreshSessionTail(Long sessionId, Long currentRunId, List<ChatMessageDTO> messages,
                                     int currentRunStart) {
+        refreshSessionTail(sessionId, currentRunId, messages, currentRunStart, null);
+    }
+
+    /** Fence-checked session tail write: a stale executor must not overwrite the newer claim's context. */
+    private void refreshSessionTail(Long sessionId, Long currentRunId, List<ChatMessageDTO> messages,
+                                    int currentRunStart, Long expectedFence) {
         if (currentRunId == null || messages == null || messages.isEmpty()) {
+            return;
+        }
+        if (expectedFence != null && !runSpi.isExecutionFenceCurrent(currentRunId, expectedFence)) {
+            log.warn("Skip stale session tail write: runId={} fence={}", currentRunId, expectedFence);
             return;
         }
         if (sessionContextEnabled()) {
@@ -177,6 +187,10 @@ public class SessionRunner {
         } else {
             compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
         }
+    }
+
+    private boolean fenceCurrent(Long runId, Long fence) {
+        return runId == null || fence == null || runSpi.isExecutionFenceCurrent(runId, fence);
     }
 
     private com.buukle.agent.runtime.kernel.runner.prompt.FirstTurnMessageAssembler firstTurn() {
@@ -346,6 +360,7 @@ public class SessionRunner {
         boolean parked = false;
         Long currentRunId = contexts().consumePendingRun(sessionId);
         RunVO currentRun = currentRunId != null ? runSpi.getRun(currentRunId) : null;
+        Long executionFence = currentRun != null ? currentRun.getExecutionFence() : null;
         // Start from the run's persisted counters (since V82). Suspension resume (clarification/wait) re-enters this method,
         // and if it still started at 0, maxLoopCount would only constrain a "single call" — the model could suspend repeatedly for unlimited extra life.
         int loopCount = currentRun != null && currentRun.getLoopCount() != null
@@ -383,6 +398,12 @@ public class SessionRunner {
         int maxSilentTurns = Math.max(0, properties.getRunner().getMaxSilentTurns());
 
         ResumeState resume = new ResumeState(loopCount, currentRunStart, hasToolCalls, toolsEverExecuted);
+        if (topCtx != null && topCtx.getResumeFence() != null
+                && !fenceCurrent(currentRunId, topCtx.getResumeFence())) {
+            log.warn("Stale suspension resume ignored: runId={} resumeFence={} currentFence={}",
+                    currentRunId, topCtx.getResumeFence(), executionFence);
+            return true;
+        }
         boolean approvalResume = topCtx != null && topCtx.getApprovalResumeId() != null;
         if (!applyApprovalResume(sessionId, currentRunId, currentRun, topCtx, messages, resume)) {
             return true;
@@ -405,9 +426,10 @@ public class SessionRunner {
             }
         }
         if (approvalResume && !messages.isEmpty() && currentRunId != null) {
-            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart, executionFence);
         }
 
+        boolean staleFence = false;
         loop:
         while (loopCount < maxLoopCount) {
             LoopIteration iteration = beginLoopIteration(sessionId, currentRunId, currentRun, loopCount,
@@ -417,6 +439,9 @@ public class SessionRunner {
             }
             currentRunId = iteration.currentRunId();
             currentRun = iteration.currentRun();
+            if (executionFence == null && currentRun != null) {
+                executionFence = currentRun.getExecutionFence();
+            }
             KernelContext ctx = iteration.ctx();
             currentRunStart = iteration.currentRunStart();
             hasToolCalls = iteration.hasToolCalls();
@@ -430,6 +455,11 @@ public class SessionRunner {
                     compaction.runCount(), compaction.lastRunLoop(), loopCount,
                     currentRun.getRetryAttempt() == null ? 0 : currentRun.getRetryAttempt());
 
+            if (!fenceCurrent(currentRunId, executionFence)) {
+                log.warn("Stale executor detected after turn; abandoning loop: runId={} fence={}", currentRunId, executionFence);
+                staleFence = true;
+                break;
+            }
             if (isRunCancelled(currentRunId) || isSessionCancelled(sessionId)) break;
 
             TurnOutcomeResult outcomeResult = handleTurnOutcome(sessionId, currentRunId, currentRun, ctx, turn,
@@ -476,23 +506,26 @@ public class SessionRunner {
             silentTurns = 0;
             if (sessionContextEnabled()) {
                 // Keep the un-summarized session tail fresh after every tool batch for crash recovery.
-                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart, executionFence);
             } else if (compaction.runCompacted()) {
                 // Legacy run-local snapshot for isolated tests / old wiring.
                 compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
             }
             loopCount++;
         }
-        finalizeRun(sessionId, currentRunId, currentRun);
-        if (!parked && currentRunId != null && !messages.isEmpty()) {
-            if (sessionContextEnabled()) {
-                sessionContextService.updateTail(sessionId, currentRunId, messages, currentRunStart,
-                        currentRun != null ? currentRun.getAssistantReply() : null);
-            } else if (compaction.runCompacted()) {
-                compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
+        if (!staleFence) {
+            finalizeRun(sessionId, currentRunId, currentRun);
+            if (!parked && currentRunId != null && !messages.isEmpty()
+                    && fenceCurrent(currentRunId, executionFence)) {
+                if (sessionContextEnabled()) {
+                    sessionContextService.updateTail(sessionId, currentRunId, messages, currentRunStart,
+                            currentRun != null ? currentRun.getAssistantReply() : null);
+                } else if (compaction.runCompacted()) {
+                    compactionService.snapshotRunTail(currentRunId, messages, currentRunStart);
+                }
             }
         }
-        return parked;
+        return parked || staleFence;
     }
 
     private record ToolTurnPreparation(boolean parked, Map<String, String> deniedReasons) {
@@ -573,7 +606,7 @@ public class SessionRunner {
                 if (pendingWaitSpi != null && approvalId != null) {
                     pendingWaitSpi.createApprovalCondition(sessionId, currentRunId, approvalId);
                 }
-                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart, currentRun.getExecutionFence());
                 currentRun.setStatus(RunStatus.AWAITING_USER.name());
                 runSpi.updateRun(currentRun);
                 Long parkedSuspensionId = null;
@@ -730,7 +763,7 @@ public class SessionRunner {
             // Include the tool results before snapshotting: wait/clarification resume appends a new user
             // message after this tail, so a dangling assistant(tool_calls) would violate tool-pairing.
             appendToolResultMessages(turn.toolCalls(), results, messages);
-            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart, currentRun.getExecutionFence());
             currentRun.setLoopCount(loopCount);
             currentRun.setStatus(suspendStatus.name());
             runSpi.updateRun(currentRun);
@@ -793,6 +826,11 @@ public class SessionRunner {
 
     /** Emits the uniform cancellation / missing-terminal-state finalization after the loop exits. */
     private void finalizeRun(Long sessionId, Long currentRunId, RunVO currentRun) {
+        Long fence = currentRun != null ? currentRun.getExecutionFence() : null;
+        if (currentRunId != null && fence != null && !runSpi.isExecutionFenceCurrent(currentRunId, fence)) {
+            log.warn("Skip finalization by stale executor: runId={} fence={}", currentRunId, fence);
+            return;
+        }
         // Handle cancellation after the loop exits (both run-level and session-level cancellations finalize uniformly)
         boolean runCancelled = isRunCancelled(currentRunId);
         if (runCancelled) {
@@ -811,7 +849,11 @@ public class SessionRunner {
             if (pendingWaitSpi != null) {
                 pendingWaitSpi.cancelPendingByRunId(currentRunId);
             }
+            if (runSuspensionSpi != null) {
+                runSuspensionSpi.cancelOpenForRun(currentRunId, "RUN_CANCELLED");
+            }
             currentRun.setStatus(RunStatus.CANCELLED.name());
+            currentRun.setExecutionPhase("TERMINAL");
             runSpi.updateRun(currentRun);
             // Emit CANCELLED (not FAILED): consistent with the DB state, and the frontend takes the run_cancelled branch to show "cancelled".
             // The old implementation emitted FAILED, and RuntimeEventListener then overwrote the DB back to FAILED — a cancellation was recorded as a failure.
@@ -828,6 +870,7 @@ public class SessionRunner {
         if (currentRun != null && RunStatus.RUNNING.name().equals(currentRun.getStatus())) {
             log.warn("Run {} exited the loop without a terminal status; marking FAILED", currentRunId);
             currentRun.setStatus(RunStatus.FAILED.name());
+            currentRun.setExecutionPhase("TERMINAL");
             runSpi.updateRun(currentRun);
             eventPublisher.publishEvent(new RuntimeEventVO(RunStatus.FAILED,
                     RuntimeEventDataVO.builder()
@@ -835,6 +878,14 @@ public class SessionRunner {
                             .runId(currentRunId)
                             .errorMessage(RunnerConstants.RUN_LOOP_NO_TERMINAL_MSG)
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_RUN + currentRunId).build()));
+        }
+        if (currentRun != null
+                && (RunStatus.COMPLETED.name().equals(currentRun.getStatus())
+                || RunStatus.FAILED.name().equals(currentRun.getStatus())
+                || RunStatus.CANCELLED.name().equals(currentRun.getStatus()))
+                && !"TERMINAL".equals(currentRun.getExecutionPhase())) {
+            currentRun.setExecutionPhase("TERMINAL");
+            runSpi.updateRun(currentRun);
         }
     }
 
@@ -872,6 +923,11 @@ public class SessionRunner {
                                              List<ChatMessageDTO> messages, int currentRunStart,
                                              int silentTurns) {
         if (isRunCancelled(currentRunId) || isSessionCancelled(sessionId)) {
+            return LoopIteration.stopped();
+        }
+        if (currentRunId != null && currentRun != null && currentRun.getExecutionFence() != null
+                && !runSpi.isExecutionFenceCurrent(currentRunId, currentRun.getExecutionFence())) {
+            log.warn("Skip stale loop iteration: runId={} fence={}", currentRunId, currentRun.getExecutionFence());
             return LoopIteration.stopped();
         }
         log.info("------******************--------run:{}-loopCount:{}", currentRunId, loopCount);
@@ -920,7 +976,10 @@ public class SessionRunner {
 
         // Conditional state update: an already-cancelled/terminal run must not be dragged back to RUNNING by a late wake.
         // The old implementation called updateRun on the whole row, so cancel and suspension races overwrote each other (production run 2995).
-        boolean running = runSpi.markRunning(currentRunId, loopCount, maxLoopCount);
+        Long expectedFence = currentRun.getExecutionFence();
+        boolean running = expectedFence != null
+                ? runSpi.markRunning(currentRunId, loopCount, maxLoopCount, expectedFence)
+                : runSpi.markRunning(currentRunId, loopCount, maxLoopCount);
         if (!running) {
             log.info("Run {} is no longer active; stopping resumed loop", currentRunId);
             return LoopIteration.stopped();
@@ -948,7 +1007,7 @@ public class SessionRunner {
                 // boundary where their user message enters the model context.
                 inputManager.markConsumed(input.queueId(), currentRunId, (long) loopCount);
             }
-            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+            refreshSessionTail(sessionId, currentRunId, messages, currentRunStart, expectedFence);
             if (ctx.getResumeSuspensionId() != null && runSuspensionSpi != null) {
                 boolean applied = runSuspensionSpi.markApplied(ctx.getResumeSuspensionId(), ctx.getResumeFence());
                 if (applied) {
@@ -1034,7 +1093,7 @@ public class SessionRunner {
             case RETRY_LATER -> {
                 // Persist the latest un-summarized tail before suspending for retry; otherwise resume
                 // restores the stale compaction-time tail and loses work done since the last snapshot.
-                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart);
+                refreshSessionTail(sessionId, currentRunId, messages, currentRunStart, currentRun.getExecutionFence());
                 handleRetryLaterTurn(sessionId, currentRunId, currentRun, turn, loopCount);
                 return new TurnOutcomeResult(LoopAction.BREAK, silentTurns, currentRunStart);
             }
@@ -1102,7 +1161,11 @@ public class SessionRunner {
         currentRun.setWaitKind(WaitConstants.KIND_LLM_RETRY);
         currentRun.setStatus(RunStatus.WAITING.name());
         // Conditional update: an already-cancelled/terminal run must not be written back to WAITING
-        if (!runSpi.markWaitingForRetry(currentRunId, attempt)) {
+        Long retryFence = currentRun.getExecutionFence();
+        boolean retryMarked = retryFence != null
+                ? runSpi.markWaitingForRetry(currentRunId, attempt, retryFence)
+                : runSpi.markWaitingForRetry(currentRunId, attempt);
+        if (!retryMarked) {
             pendingWaitSpi.cancelPendingByRunId(currentRunId);
             if (runSuspensionSpi != null) {
                 runSuspensionSpi.cancelOpenForRun(currentRunId, "retry suspension aborted");
