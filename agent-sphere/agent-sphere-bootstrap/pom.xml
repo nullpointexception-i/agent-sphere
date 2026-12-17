@@ -7,6 +7,9 @@
         <version>1.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>agent-sphere-bootstrap</artifactId>
+    <properties>
+        <state-machine-coverage-gate.skip>false</state-machine-coverage-gate.skip>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>com.buukle.agent</groupId>
@@ -189,6 +192,7 @@
                             <goal>exec</goal>
                         </goals>
                         <configuration>
+                            <skip>${state-machine-coverage-gate.skip}</skip>
                             <executable>java</executable>
                             <arguments>
                                 <argument>${project.basedir}/src/test/resources/coverage-gate/CoverageGate.java</argument>
@@ -200,4 +204,30 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <profile>
+            <id>skip-coverage-gate-maven-test-skip</id>
+            <activation>
+                <property>
+                    <name>maven.test.skip</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <state-machine-coverage-gate.skip>true</state-machine-coverage-gate.skip>
+            </properties>
+        </profile>
+        <profile>
+            <id>skip-coverage-gate-skip-tests</id>
+            <activation>
+                <property>
+                    <name>skipTests</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <state-machine-coverage-gate.skip>true</state-machine-coverage-gate.skip>
+            </properties>
+        </profile>
+    </profiles>
 </project>
