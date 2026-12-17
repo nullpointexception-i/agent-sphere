@@ -534,7 +534,7 @@ public class HistoryLoader {
             }
             SessionInputManager.InputMessage input = new SessionInputManager.InputMessage(
                     vo.getMessageId(), vo.getText(), vo.getModelRouteId(), 0L, false,
-                    attachments, vo.getReasoningEffort());
+                    attachments, vo.getReasoningEffort(), vo.getSource());
             messages.add(UserMessageBuilder.build(input, attachmentResolver, 4));
         }
     }

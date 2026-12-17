@@ -4,7 +4,6 @@ import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.dto.ChromeExecuteContext;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.dto.ChromeJobRecoveryDTO;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeResultVO;
-import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeRunningResultVO;
 import com.buukle.agent.capability.builtin.tool.spi.CapabilityBuiltinToolSpi;
 import com.buukle.agent.capability.builtin.tool.spi.constant.BuiltinToolConstants;
 import com.buukle.agent.capability.builtin.tool.spi.dtvo.ExecuteContext;
@@ -17,6 +16,7 @@ import com.buukle.agent.common.chrome.ChromeCommandDTO;
 import com.buukle.agent.common.constant.BackgroundJobConstants;
 import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobChannel;
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.util.json.JsonUtils;
@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -37,24 +39,22 @@ import java.util.regex.Pattern;
 public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, ChromeCallbackResultSpi {
 
     private static final String DESCRIPTION = """
-            Chrome browser automation (one command at a time). Actions are asynchronous: every call
-            returns a jobId immediately and the real result arrives later as a background-result message.
-            Do NOT poll it with read_tool_result; to wait for that result call wait with this jobId
-            (the wait returns the job result as soon as it settles). The result (and any screenshot image)
-            is also delivered automatically if you end the turn.
+            Chrome browser automation (one command at a time). Actions are synchronous: every call
+            waits for the real result from the browser and returns it directly. Do not poll and do not
+            call wait for a browser command; only explicit background tasks return a jobId.
             0. After navigate, call getContent(mode=snapshot) FIRST and read `frames` + each item's `frame`; operate on the owning same-origin frame. Never blind-click a shell page.
             1. navigate(url)
             2. getContent: snapshot (visible interactive elements with stable `ref`, role/name/frame/domHash; best default), summary (inputs/buttons/forms/nav/sections/dialogs), axtree (browser accessibility tree; OBSERVATION ONLY), query(selector) (confirm active chips/dropdowns; >100 matches => tooBroad), extract(selector, fields) (read repeated cards/list blocks in ONE call), containers(selectors) (cross-frame presence map), ready(selectors, waitMs) (one-shot readiness + frames/containers). readInput(selector|ref|text, scope?) echoes current value.
-            3. click(ref|selector|text) (auto-waits; use occurrence/scope for duplicates). Read `changed`, `_selfChanged` (target itself changed), `_clickable`, `_hints`, `_url`. If changed=false and no URL change the page did NOT react — do not re-read blindly; try another approach or wait.
+            3. click(ref|selector|text) (auto-waits; use occurrence/scope for duplicates). Read `changed`, `_selfChanged` (target itself changed), `_clickable`, `_hints`, `_url`. If changed=false and no URL change the page did NOT react - do not re-read blindly; try another approach or wait.
             4. type(selector|ref, text, append?, submit?) (SPA-safe; `_echo`/`_echo_ok`; clear+retype if echo mismatch).
-            5. key(key) — Enter/Tab/Escape/Backspace/ArrowDown etc.
+            5. key(key) - Enter/Tab/Escape/Backspace/ArrowDown etc.
             6. select(selector|ref, value|label)
             7. scroll(direction, amount?) or scroll(selector|ref)
-            8. hover(selector/text) — reveal JS flyouts.
+            8. hover(selector/text) - reveal JS flyouts.
             9. upload(selector|ref, fileName, fileBase64, fileType?)
             10. Waiting: use the global `wait` tool or getContent(mode=ready, selectors, waitMs). Chrome has NO wait action.
             11. closeDialogs
-            12. executeJS — LAST RESORT (strict CSP may block). READ-ONLY ONLY; must return small JSON. Navigation writes are rejected (js_navigation_blocked). Do not retry csp_blocked/detached — re-read snapshot and use click/type.
+            12. executeJS - LAST RESORT (strict CSP may block). READ-ONLY ONLY; must return small JSON. Navigation writes are rejected (js_navigation_blocked). Do not retry csp_blocked/detached - re-read snapshot and use click/type.
               NEVER use executeJS for long-running loops, polling, sleeps, delays, or waiting.
               - Need to wait: call the global `wait` tool.
               - Need to process many items: split into small steps; each executeJS is one short single-purpose read.
@@ -65,9 +65,9 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
             15. frameId=0 addresses the TOP frame only; null broadcasts across same-origin frames.
             16. Expanding panels: hover/click trigger -> getContent(mode=ready, selectors:['[role=listbox] li'], waitMs) -> query to confirm -> click the scoped item. Never click an empty/absent li.
             17. Filters: set-then-verify each one; check active chips/container text and `_hints.count`; do not batch-set filters.
-            18. Concurrency guard: one command at a time. On a "command already running" (concurrency guard) error wait ~retryAfterMs or verify state; never burst.
-            19. Repeated-failure guard: the same action+target failing twice returns repeated_failure — switch strategy.
-            20. screenshot(scope=viewport|full, format, quality): viewport is the only clickAt target; the screenshot is delivered asynchronously with the background result, and a user image observation follows once it settles.
+            18. Concurrency guard: one command at a time per session/tab. Calls are serialized automatically; never burst parallel browser actions.
+            19. Repeated-failure guard: the same action+target failing twice returns repeated_failure - switch strategy.
+            20. screenshot(scope=viewport|full, format, quality): viewport is the only clickAt target; the screenshot image is returned with the result.
             21. clickAt(x, y): device-pixel coordinates of the LAST viewport screenshot; check `changed`/`_clickable`.
             Rules: prefer snapshot+ref; use `_hints.dialogs`/`chips`; not_found/not_interactable -> wait/ready or re-snapshot (refs may shift); never blindly retry csp/detached; click/type/hover/key use trusted CDP input; ambiguous/occluded/not_interactable/wrong_site have specific handling; check `_selfChanged` before declaring failure. When a filter returns 0, report the filter conditions; never lower the task's acceptance criteria. Results include errorCategory/method/warning.
             """;
@@ -145,6 +145,9 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
 
     /** Instance-scoped state: the Chrome tool singleton also renders callbacks. */
     private final Map<String, FailEntry> consecutiveFailures = new ConcurrentHashMap<>();
+    /** Serializes browser commands per session+tab (striped locks avoid unbounded map growth). */
+    private final ReentrantLock[] commandLocks = createCommandLocks();
+    private static final int COMMAND_LOCK_STRIPES = 64;
 
     @Autowired
     public void setBackgroundJobSpi(BackgroundJobSpi backgroundJobSpi) {
@@ -252,6 +255,27 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
         if (cec.getTimeout() != null && cec.getTimeout() > 0) {
             timeoutSeconds = Math.max(2, Math.min(MAX_COMMAND_TIMEOUT_SECONDS, cec.getTimeout()));
         }
+        ReentrantLock lock = commandLock(cec);
+        boolean acquired;
+        try {
+            acquired = lock.tryLock(Math.min(timeoutSeconds + 2, 20L), TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return cancelled(cec.getFrameId());
+        }
+        if (!acquired) {
+            return failed("Another browser command is still running for this session/tab; retry after it settles",
+                    ERROR_CATEGORY_TIMEOUT, cec.getFrameId());
+        }
+        try {
+            return executeAndAwait(cec, action, failKey, timeoutSeconds);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private ChromeResultVO executeAndAwait(ChromeExecuteContext cec, String action, String failKey,
+                                           long timeoutSeconds) {
         String jobId = UUID.randomUUID().toString();
         ChromeCommandDTO cmd = buildCommand(cec, jobId);
         ChromeJobRecoveryDTO recovery = new ChromeJobRecoveryDTO(failKey);
@@ -268,18 +292,54 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
                     .argumentsJson(JsonUtils.toJson(cec))
                     .recoveryJson(JsonUtils.toJson(recovery))
                     .timeoutSeconds(timeoutSeconds)
+                    .deliveryMode(BackgroundJobConstants.DELIVERY_MODE_SYNC)
                     .build());
             eventPublisher.publishEvent(cmd);
         } catch (Exception e) {
-            log.warn("Chrome background job dispatch failed: {} (jobId={})", action, jobId, e);
+            log.warn("Chrome command dispatch failed: {} (jobId={})", action, jobId, e);
             return failed(e.getMessage(), ERROR_CATEGORY_UNKNOWN, cec.getFrameId());
         }
 
-        ChromeRunningResultVO running = new ChromeRunningResultVO();
-        running.setStatus(BackgroundJobConstants.STATUS_RUNNING);
-        running.setJobId(jobId);
-        running.setMessage("Browser action accepted as a background task; the result is delivered automatically when it settles. To wait for it, call wait with this jobId; do not poll it with read_tool_result.");
-        return running;
+        long waitMs = Math.min(58_000L, timeoutSeconds * 1000L + 500L);
+        var settled = backgroundJobSpi.awaitTerminal(jobId, waitMs);
+        if (settled != null && BackgroundJobStatus.isTerminalCode(settled.getStatus())) {
+            String resultJson = settled.getResultJson();
+            if (resultJson != null && !resultJson.isBlank()) {
+                try {
+                    return JsonUtils.getMapper().readValue(resultJson, ChromeResultVO.class);
+                } catch (Exception parseError) {
+                    log.warn("Chrome sync result parse failed: jobId={} error={}", jobId, parseError.getMessage());
+                }
+            }
+            if (BackgroundJobStatus.SUCCEEDED.name().equals(settled.getStatus())) {
+                return ChromeResultVO.ok(null);
+            }
+            if (BackgroundJobStatus.TIMED_OUT.name().equals(settled.getStatus())) {
+                return timedOut(timeoutSeconds, cec.getFrameId());
+            }
+            if (BackgroundJobStatus.CANCELLED.name().equals(settled.getStatus())) {
+                return cancelled(cec.getFrameId());
+            }
+            String message = settled.getErrorMessage() != null && !settled.getErrorMessage().isBlank()
+                    ? settled.getErrorMessage()
+                    : "Chrome action failed";
+            return failed(message, ERROR_CATEGORY_UNKNOWN, cec.getFrameId());
+        }
+        backgroundJobSpi.cancel(jobId, "timeout");
+        return timedOut(timeoutSeconds, cec.getFrameId());
+    }
+
+    private static ReentrantLock[] createCommandLocks() {
+        ReentrantLock[] locks = new ReentrantLock[COMMAND_LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new ReentrantLock();
+        }
+        return locks;
+    }
+
+    private ReentrantLock commandLock(ChromeExecuteContext cec) {
+        String key = cec.getSessionId() + "|" + (cec.getTabId() == null ? "default" : cec.getTabId());
+        return commandLocks[Math.floorMod(key.hashCode(), COMMAND_LOCK_STRIPES)];
     }
 
     @Override

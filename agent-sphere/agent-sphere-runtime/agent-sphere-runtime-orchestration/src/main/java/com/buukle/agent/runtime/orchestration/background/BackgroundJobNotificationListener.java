@@ -2,14 +2,8 @@ package com.buukle.agent.runtime.orchestration.background;
 
 import com.buukle.agent.common.eventbus.BackgroundJobSettledMessage;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
-import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
-import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.dtvo.vo.SessionNotificationVO;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
-import com.buukle.agent.instance.spi.PendingWaitSpi;
-import com.buukle.agent.runtime.kernel.constants.WaitConstants;
-import com.buukle.agent.runtime.orchestration.wait.PendingWaitWakeScheduler;
-import com.buukle.agent.runtime.orchestration.wait.WaitResumeDispatcher;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RTopic;
@@ -17,14 +11,11 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 /**
  * Cross-replica listener for settled background jobs.
  *
- * <p>If a run is suspended in {@code wait(jobId)} for this job, the winner of the notification claim dispatches
- * that run with the job result as the wait tool result and suppresses the separate notification (otherwise
- * the same result would reach the model twice). Otherwise the durable notification is delivered as before.
+ * <p>Only explicit BACKGROUND jobs emit a notification; SYNC jobs settle without one. The winner of
+ * the notification claim delivers the durable notification exactly once.
  */
 @Slf4j
 @Component
@@ -33,19 +24,14 @@ public class BackgroundJobNotificationListener {
     private final RedissonClient eventBusClient;
     private final BackgroundJobSpi backgroundJobSpi;
     private final BackgroundNotificationDeliveryService deliveryService;
-    private final PendingWaitSpi pendingWaitSpi;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private WaitResumeDispatcher waitResumeDispatcher;
 
     public BackgroundJobNotificationListener(
             @Qualifier("eventBusRedissonClient") RedissonClient eventBusClient,
             BackgroundJobSpi backgroundJobSpi,
-            BackgroundNotificationDeliveryService deliveryService,
-            PendingWaitSpi pendingWaitSpi) {
+            BackgroundNotificationDeliveryService deliveryService) {
         this.eventBusClient = eventBusClient;
         this.backgroundJobSpi = backgroundJobSpi;
         this.deliveryService = deliveryService;
-        this.pendingWaitSpi = pendingWaitSpi;
     }
 
     @PostConstruct
@@ -65,12 +51,7 @@ public class BackgroundJobNotificationListener {
     }
 
     void onSettled(BackgroundJobSettledMessage message) {
-        if (message == null || message.getJobId() == null) {
-            return;
-        }
-        if (message.getNotificationId() == null) {
-            // Terminal without a model notification (cancel/interrupted): still wake wait(jobId) runs.
-            wakeJobWaits(message.getJobId());
+        if (message == null || message.getJobId() == null || message.getNotificationId() == null) {
             return;
         }
         SessionNotificationVO claimed = backgroundJobSpi.claimNotification(message.getNotificationId());
@@ -78,11 +59,6 @@ public class BackgroundJobNotificationListener {
             return;
         }
         try {
-            if (wakeJobWaits(message.getJobId())) {
-                // The suspended run already received the job result as its wait tool result.
-                backgroundJobSpi.markNotificationDelivered(claimed.getNotificationId());
-                return;
-            }
             deliveryService.deliver(claimed);
             backgroundJobSpi.markNotificationDelivered(claimed.getNotificationId());
         } catch (Exception e) {
@@ -90,46 +66,5 @@ public class BackgroundJobNotificationListener {
             log.warn("Background notification delivery failed: notificationId={} jobId={} error={}",
                     claimed.getNotificationId(), message.getJobId(), e.getMessage());
         }
-    }
-
-    /** @return true when this call claimed and dispatched at least one waiting run */
-    private boolean wakeJobWaits(String jobId) {
-        PendingWaitWakeScheduler.clearInheritedContext();
-        List<PendingWaitVO> waits;
-        try {
-            waits = pendingWaitSpi.listPendingByJobId(jobId);
-        } catch (Exception e) {
-            log.warn("List pending job waits failed: jobId={} error={}", jobId, e.getMessage());
-            return false;
-        }
-        if (waits == null || waits.isEmpty()) {
-            return false;
-        }
-        String resultJson = null;
-        BackgroundJobVO job = backgroundJobSpi.get(jobId);
-        if (job != null) {
-            resultJson = job.getResultJson() != null ? job.getResultJson()
-                    : (job.getResultSummary() != null ? job.getResultSummary() : job.getErrorMessage());
-        }
-        boolean woke = false;
-        for (PendingWaitVO wait : waits) {
-            if (wait == null || wait.getId() == null || wait.getSuspensionId() == null) {
-                continue;
-            }
-            try {
-                boolean ready = WaitConstants.READY_STATUS.equals(wait.getStatus())
-                        || pendingWaitSpi.triggerReady(wait.getId(), WaitConstants.OUTCOME_SETTLED, resultJson);
-                if (ready) {
-                    woke = true;
-                    if (waitResumeDispatcher != null) {
-                        waitResumeDispatcher.dispatch(wait.getSuspensionId());
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Wake pending job wait failed: waitId={} jobId={} error={}",
-                        wait.getId(), jobId, e.getMessage());
-            }
-        }
-        return woke;
     }
 }

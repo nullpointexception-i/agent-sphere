@@ -115,7 +115,9 @@ public class BackgroundNotificationDeliveryService {
             dto.setUserMessage(message);
             dto.setType(RunType.AUTO);
             dto.setRunMode(RunMode.from(session.getRunMode()).name());
+            dto.setPromptSource("BACKGROUND");
             RunVO run = runSpi.createRun(dto);
+            run.setPromptSource("BACKGROUND");
             eventPublisher.publishEvent(new RuntimeEventVO(
                     RunStatus.PENDING,
                     RuntimeEventDataVO.builder()

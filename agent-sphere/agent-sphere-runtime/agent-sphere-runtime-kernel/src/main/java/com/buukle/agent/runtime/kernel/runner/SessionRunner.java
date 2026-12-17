@@ -663,6 +663,7 @@ public class SessionRunner {
                             .displayNameCn(toolExecutor.resolveDisplayName(tc.name(), tools))
                             .displayNameEn(toolExecutor.resolveDisplayNameEn(tc.name(), tools))
                             .argumentsJson(tc.arguments())
+                            .backgroundTask(isBackgroundTool(tc.name(), tools))
                             .publishId(runPublishId).build()));
         }
         return new ToolTurnPreparation(false, deniedReasons);
@@ -737,6 +738,7 @@ public class SessionRunner {
                             .artifact(artifact)
                             .compressEnabled(compressEnabled(matching.name(), tl))
                             .argumentsJson(matching.arguments())
+                            .backgroundTask(isBackgroundTool(matching.name(), tl))
                             .publishId(RuntimeEventTypeConstant.PUBLISH_ID_TOOL + matching.id()).build()));
         });
 
@@ -832,6 +834,17 @@ public class SessionRunner {
             return new ToolBatchResult(true, false);
         }
         return new ToolBatchResult(false, false);
+    }
+
+    private static boolean isBackgroundTool(String toolName, List<RuntimeTool> tools) {
+        if (toolName == null || tools == null) {
+            return false;
+        }
+        return tools.stream()
+                .filter(tool -> toolName.equals(tool.getLlmToolName()))
+                .findFirst()
+                .map(RuntimeTool::isAsyncBackground)
+                .orElse(false);
     }
 
     /** Appends one tool message per tool call in the turn, preserving the assistant(tool_calls) pairing. */
@@ -1003,6 +1016,8 @@ public class SessionRunner {
             dto.setType(RunType.AUTO);
             dto.setUserMessage(input.text());
             dto.setReasoningEffort(input.reasoningEffort());
+            dto.setPromptSource(com.buukle.agent.instance.dtvo.enums.InputMessageSource.BACKGROUND.name()
+                    .equals(input.source()) ? "BACKGROUND" : "USER");
             currentRun = runSpi.createRun(dto);
             currentRunId = currentRun.getId();
         }

@@ -9,10 +9,7 @@ import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolExecuteCont
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolExecuteResult;
 import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolCapabilitySpi;
 import com.buukle.agent.instance.dtvo.dto.TodowriteResultDTO;
-import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
-import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.SessionTodoVO;
-import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.ClarificationSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.SessionTodoSpi;
@@ -58,9 +55,8 @@ public class ToolExecutor {
     private static final String JSON_ERROR_CLARIFICATION = "{\"error\":\"Failed to process clarification\"}";
     private static final String JSON_ERROR_TARGET = "{\"error\":\"Target user cannot receive this question\"}";
     private static final String JSON_ERROR_WAIT = "{\"error\":\"Failed to process wait\"}";
-    private static final String JSON_ERROR_WAIT_ARGS = "{\"error\":\"wait requires ms or jobId\"}";
+    private static final String JSON_ERROR_WAIT_ARGS = "{\"error\":\"wait requires ms\"}";
     private static final String JSON_ERROR_WAIT_JOIN = "{\"error\":\"wait join must be ANY or ALL\"}";
-    private static final String JOB_NOT_FOUND = "job_not_found";
     private static final String JSON_ERROR_UNSUPPORTED_TYPE = "{\"error\":\"Unsupported capability type: ";
     private static final String JSON_ERROR_EXECUTION = "{\"error\":\"";
 
@@ -80,7 +76,6 @@ public class ToolExecutor {
     private final TaskMcpCredentialStore taskMcpCredentialStore;
     /** Source of the session owner's AgentSphere token for user-scoped MCP calls. */
     private final com.buukle.agent.common.mcp.SessionUserTokenStore sessionUserTokenStore;
-    private final BackgroundJobSpi backgroundJobSpi;
 
     /** Optional: desktop local tools are only present when a runtime is configured. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -274,10 +269,6 @@ public class ToolExecutor {
                             && !WaitConstants.JOIN_ALL.equals(joinPolicy)) {
                         return JSON_ERROR_WAIT_JOIN;
                     }
-                    String jobId = argsNode.path(WaitConstants.JSON_JOB_ID).asText("").trim();
-                    if (!jobId.isEmpty()) {
-                        return handleJobWait(sessionId, runId, tc.id(), jobId, argsNode, joinPolicy);
-                    }
                     if (!argsNode.has(WaitConstants.JSON_MS)) {
                         return JSON_ERROR_WAIT_ARGS;
                     }
@@ -315,43 +306,6 @@ public class ToolExecutor {
             log.warn("Tool execution failed: tool={}", tc.name(), e);
             return JSON_ERROR_EXECUTION + e.getMessage() + "\"}";
         }
-    }
-
-    /** wait(jobId): return the settled job result immediately, or suspend until the job settles or the timeout fires. */
-    private String handleJobWait(Long sessionId, Long runId, String callId, String jobId, JsonNode argsNode,
-                                 String joinPolicy)
-            throws Exception {
-        BackgroundJobVO job = backgroundJobSpi == null ? null
-                : backgroundJobSpi.getBySessionAndJobId(sessionId, jobId);
-        if (job == null) {
-            return JSON.writeValueAsString(new ToolProtocolResultVO.JobWaitError(JOB_NOT_FOUND, jobId));
-        }
-        if (BackgroundJobStatus.isTerminalCode(job.getStatus())) {
-            String result = firstNonBlank(job.getResultJson(), job.getResultSummary(), job.getErrorMessage());
-            if (result != null) {
-                return result;
-            }
-            return JSON.writeValueAsString(new ToolProtocolResultVO.JobStatus(job.getStatus(), jobId));
-        }
-        int timeoutMs = argsNode.has(WaitConstants.JSON_MS)
-                ? argsNode.get(WaitConstants.JSON_MS).asInt(WaitConstants.DEFAULT_JOB_WAIT_MS)
-                : WaitConstants.DEFAULT_JOB_WAIT_MS;
-        if (WaitConstants.JOIN_ALL.equals(joinPolicy)) {
-            pendingWaitSpi.createJobWait(sessionId, runId, callId, jobId, timeoutMs, joinPolicy);
-        } else {
-            pendingWaitSpi.createJobWait(sessionId, runId, callId, jobId, timeoutMs);
-        }
-        return JSON.writeValueAsString(new ToolProtocolResultVO.WaitJob(
-                WaitConstants.STATUS_WAITING, timeoutMs, jobId));
-    }
-
-    private static String firstNonBlank(String... values) {
-        for (String value : values) {
-            if (value != null && !value.isBlank()) {
-                return value;
-            }
-        }
-        return null;
     }
 
     /**

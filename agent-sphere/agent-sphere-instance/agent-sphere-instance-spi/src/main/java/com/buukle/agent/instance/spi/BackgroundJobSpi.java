@@ -15,6 +15,12 @@ public interface BackgroundJobSpi {
 
     BackgroundJobVO start(BackgroundJobStartCommand command);
 
+    /**
+     * Wait until the job reaches a terminal state or the timeout expires.
+     * Used by synchronous callback-driven tools; the returned VO is always DB-authoritative.
+     */
+    BackgroundJobVO awaitTerminal(String jobId, long timeoutMillis);
+
     /** @return true when this call won the RUNNING -> terminal CAS. */
     boolean settle(BackgroundJobResult result);
 

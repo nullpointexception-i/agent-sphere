@@ -14,7 +14,6 @@ public final class RunSuspensionConstants {
     public static final String STATE_CLOSED_FAILED = "CLOSED_FAILED";
 
     public static final String KIND_WAIT = "WAIT";
-    public static final String KIND_JOB = "JOB";
     public static final String KIND_LLM_RETRY = "LLM_RETRY";
     public static final String KIND_CLARIFICATION = "CLARIFICATION";
     public static final String KIND_TOOL_APPROVAL = "TOOL_APPROVAL";

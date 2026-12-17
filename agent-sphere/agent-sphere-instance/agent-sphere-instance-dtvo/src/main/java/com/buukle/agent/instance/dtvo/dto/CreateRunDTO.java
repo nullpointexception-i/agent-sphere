@@ -28,4 +28,6 @@ public class CreateRunDTO implements Serializable {
     private List<RunAttachment> attachments;
     /** Reasoning effort: low/medium/high/max; when empty the backend computes it dynamically. */
     private String reasoningEffort;
+    /** Prompt origin (USER / BACKGROUND / SYSTEM). */
+    private String promptSource;
 }

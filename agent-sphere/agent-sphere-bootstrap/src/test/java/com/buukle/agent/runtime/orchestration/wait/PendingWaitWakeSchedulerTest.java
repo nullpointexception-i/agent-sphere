@@ -100,18 +100,6 @@ class PendingWaitWakeSchedulerTest {
     }
 
     @Test
-    void wake_jobTimeoutUsesTimedOutOutcome() {
-        PendingWaitVO vo = condition(4L, 7L, 58L);
-        vo.setKind(WaitConstants.KIND_JOB);
-        when(pendingWaitSpi.getById(4L)).thenReturn(vo);
-        when(pendingWaitSpi.triggerReady(eq(4L), eq(WaitConstants.OUTCOME_TIMED_OUT), any()))
-                .thenReturn(true);
-
-        assertTrue(scheduler.wakeNow(4L));
-        verify(waitResumeDispatcher).dispatch(58L);
-    }
-
-    @Test
     void wake_handlesNullProbeMissingDispatcherAndThrowable() {
         when(pendingWaitSpi.getById(5L)).thenReturn(null);
         assertFalse(scheduler.wakeNow(5L));

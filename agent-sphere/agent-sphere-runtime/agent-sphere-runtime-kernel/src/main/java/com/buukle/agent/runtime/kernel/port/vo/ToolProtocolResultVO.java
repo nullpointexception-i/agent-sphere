@@ -15,18 +15,6 @@ public final class ToolProtocolResultVO {
     public record Wait(String status, Integer waitMs) {
     }
 
-    /** wait(jobId) accepted: the run suspends until the job settles or the optional timeout elapses. */
-    public record WaitJob(String status, Integer waitMs, String jobId) {
-    }
-
-    /** wait(jobId) targeted a job that does not exist in this session. */
-    public record JobWaitError(String error, String jobId) {
-    }
-
-    /** A settled job without a result payload (rare); report its terminal status to the model. */
-    public record JobStatus(String status, String jobId) {
-    }
-
     private ToolProtocolResultVO() {
     }
 }

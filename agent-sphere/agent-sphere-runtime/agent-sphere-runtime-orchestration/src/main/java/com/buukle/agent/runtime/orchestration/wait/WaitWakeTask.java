@@ -59,10 +59,7 @@ public class WaitWakeTask {
                     continue;
                 }
                 try {
-                    String outcome = WaitConstants.KIND_JOB.equals(wait.getKind())
-                            ? WaitConstants.OUTCOME_TIMED_OUT
-                            : WaitConstants.OUTCOME_ELAPSED;
-                    if (pendingWaitSpi.triggerReady(wait.getId(), outcome, null)
+                    if (pendingWaitSpi.triggerReady(wait.getId(), WaitConstants.OUTCOME_ELAPSED, null)
                             && waitResumeDispatcher != null) {
                         waitResumeDispatcher.dispatch(wait.getSuspensionId());
                     }

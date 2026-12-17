@@ -1,10 +1,7 @@
 package com.buukle.agent.runtime.kernel.service;
 
-import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
-import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
-import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.runtime.kernel.constants.ToolResultReadErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,8 +23,6 @@ class ToolResultReadServiceTest {
 
     @Mock
     AgentToolCallRecordSpi toolCallRecordSpi;
-    @Mock
-    BackgroundJobSpi backgroundJobSpi;
 
     @InjectMocks
     ToolResultReadService service;
@@ -53,7 +48,6 @@ class ToolResultReadServiceTest {
     @Test
     void returnsNotFoundForUnknownCallId() throws Exception {
         when(toolCallRecordSpi.getBySessionAndCallId(9L, "missing")).thenReturn(null);
-        when(backgroundJobSpi.getBySessionAndJobId(9L, "missing")).thenReturn(null);
 
         JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"missing\"}"));
 
@@ -63,52 +57,31 @@ class ToolResultReadServiceTest {
     }
 
     @Test
-    void readsBackgroundJobResultByJobId() throws Exception {
-        BackgroundJobVO job = new BackgroundJobVO();
-        job.setJobId("job-1");
-        job.setToolName("builtin_5");
-        job.setResultJson("{\"success\":true,\"data\":{\"screenshot\":{\"fileKey\":\"shot-1\"}}}");
-        when(backgroundJobSpi.getBySessionAndJobId(9L, "job-1")).thenReturn(job);
+    void returnsEmptyArtifactAndReadFailure() throws Exception {
+        AgentToolCallRecordVO empty = new AgentToolCallRecordVO();
+        empty.setCallId("call-empty");
+        empty.setToolName("builtin_5");
+        empty.setArtifact("   ");
+        when(toolCallRecordSpi.getBySessionAndCallId(9L, "call-empty")).thenReturn(empty);
+        JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"call-empty\"}"));
+        assertEquals(ToolResultReadErrorCode.ARTIFACT_EMPTY.code(), out.path("error").asText());
 
-        JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"job-1\"}"));
-
-        assertEquals("builtin_5", out.path("toolName").asText());
-        assertTrue(out.path("content").asText().contains("shot-1"));
+        when(toolCallRecordSpi.getBySessionAndCallId(9L, "boom")).thenThrow(new IllegalStateException("boom"));
+        JsonNode failed = JSON.readTree(service.read(9L, "{\"callId\":\"boom\"}"));
+        assertEquals(ToolResultReadErrorCode.READ_FAILED.code(), failed.path("error").asText());
     }
 
     @Test
-    void returnsJobRunningWhileJobIsRunning() throws Exception {
-        BackgroundJobVO job = new BackgroundJobVO();
-        job.setJobId("job-1");
-        job.setToolName("builtin_5");
-        job.setStatus(BackgroundJobStatus.RUNNING.name());
-        when(backgroundJobSpi.getBySessionAndJobId(9L, "job-1")).thenReturn(job);
-
-        JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"job-1\"}"));
-
-        assertEquals(ToolResultReadErrorCode.JOB_RUNNING.code(), out.path("error").asText());
-        assertEquals(BackgroundJobStatus.RUNNING.name(), out.path("status").asText());
-        assertFalse(out.has("content"));
-    }
-
-    @Test
-    void mapsRunningReceiptCallIdBackToItsJob() throws Exception {
+    void readsPastEndAndClampsChunkSize() throws Exception {
         AgentToolCallRecordVO record = new AgentToolCallRecordVO();
-        record.setCallId("call-1");
+        record.setCallId("call-short");
         record.setToolName("builtin_5");
-        record.setArtifact("{\"status\":\"running\",\"jobId\":\"job-1\"}");
-        when(toolCallRecordSpi.getBySessionAndCallId(9L, "call-1")).thenReturn(record);
-        when(backgroundJobSpi.getBySessionAndJobId(9L, "call-1")).thenReturn(null);
-        BackgroundJobVO job = new BackgroundJobVO();
-        job.setJobId("job-1");
-        job.setToolName("builtin_5");
-        job.setStatus(BackgroundJobStatus.RUNNING.name());
-        when(backgroundJobSpi.getBySessionAndJobId(9L, "job-1")).thenReturn(job);
-
-        JsonNode out = JSON.readTree(service.read(9L, "{\"callId\":\"call-1\"}"));
-
-        assertEquals(ToolResultReadErrorCode.JOB_RUNNING.code(), out.path("error").asText());
-        assertFalse(out.has("content"));
+        record.setArtifact("abc");
+        when(toolCallRecordSpi.getBySessionAndCallId(9L, "call-short")).thenReturn(record);
+        JsonNode out = JSON.readTree(service.read(9L,
+                "{\"callId\":\"call-short\",\"offset\":99,\"maxChars\":1}"));
+        assertEquals("", out.path("content").asText());
+        assertFalse(out.path("truncated").asBoolean());
     }
 
     @Test

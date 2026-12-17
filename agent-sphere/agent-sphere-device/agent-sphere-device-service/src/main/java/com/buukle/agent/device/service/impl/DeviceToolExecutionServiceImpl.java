@@ -7,6 +7,7 @@ import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolExecutionRe
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolResultPayload;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
 import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolCatalogSpi;
+import com.buukle.agent.common.constant.BackgroundJobConstants;
 import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolExecutionSpi;
 import com.buukle.agent.device.domain.AgentDeviceConnection;
 import com.buukle.agent.device.domain.AgentDeviceToolRun;
@@ -106,6 +107,10 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
 
         String displayName = tool.getDisplayName() != null && !tool.getDisplayName().isBlank()
                 ? tool.getDisplayName() : tool.getName();
+        boolean asyncTool = tool.isAsync();
+        String deliveryMode = asyncTool
+                ? BackgroundJobConstants.DELIVERY_MODE_BACKGROUND
+                : BackgroundJobConstants.DELIVERY_MODE_SYNC;
         BackgroundJobVO job = backgroundJobSpi.start(BackgroundJobStartCommand.builder()
                 .jobId(commandId)
                 .sessionId(request.getSessionId())
@@ -120,6 +125,7 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
                 .toolId(tool.getId())
                 .argumentsJson(arguments)
                 .timeoutSeconds((long) timeoutSec)
+                .deliveryMode(deliveryMode)
                 .build());
 
         try {
@@ -139,7 +145,46 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
         }
         String returnedJobId = job != null && job.getJobId() != null && !job.getJobId().isBlank()
                 ? job.getJobId() : commandId;
-        return running(returnedJobId, "Local tool accepted as a background task; the result will be delivered asynchronously.");
+        if (asyncTool) {
+            return running(returnedJobId, "Background task started. The result will be delivered automatically; do not poll.");
+        }
+        return awaitSyncResult(returnedJobId, timeoutSec);
+    }
+
+    private String awaitSyncResult(String jobId, int timeoutSec) {
+        long waitMs = Math.max(1000L, Math.min((long) timeoutSec * 1000L - 250L, 55_000L));
+        BackgroundJobVO settled = backgroundJobSpi.awaitTerminal(jobId, waitMs);
+        if (settled != null && BackgroundJobStatus.isTerminalCode(settled.getStatus())) {
+            if (BackgroundJobStatus.SUCCEEDED.name().equals(settled.getStatus())) {
+                String result = firstNonBlank(settled.getResultJson(), settled.getResultSummary());
+                return result != null ? result : success("");
+            }
+            if (settled.getResultJson() != null && !settled.getResultJson().isBlank()) {
+                return settled.getResultJson();
+            }
+            if (BackgroundJobStatus.TIMED_OUT.name().equals(settled.getStatus())) {
+                return error(BackgroundJobConstants.TOOL_TIMEOUT_CODE, BackgroundJobConstants.TOOL_TIMEOUT_MESSAGE);
+            }
+            if (BackgroundJobStatus.CANCELLED.name().equals(settled.getStatus())) {
+                return error(BackgroundJobConstants.TOOL_CANCELLED_CODE, BackgroundJobConstants.TOOL_CANCELLED_MESSAGE);
+            }
+            String code = settled.getErrorCode() != null && !settled.getErrorCode().isBlank()
+                    ? settled.getErrorCode() : BackgroundJobConstants.UNKNOWN_ERROR;
+            String message = settled.getErrorMessage() != null && !settled.getErrorMessage().isBlank()
+                    ? settled.getErrorMessage() : code;
+            return error(code, message);
+        }
+        backgroundJobSpi.cancel(jobId, "timeout");
+        return error(BackgroundJobConstants.TOOL_TIMEOUT_CODE, BackgroundJobConstants.TOOL_TIMEOUT_MESSAGE);
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
     }
 
     private String connectionError(Long connectionId) {

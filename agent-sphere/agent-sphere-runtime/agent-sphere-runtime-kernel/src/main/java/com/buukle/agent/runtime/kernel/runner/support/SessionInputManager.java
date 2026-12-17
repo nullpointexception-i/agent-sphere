@@ -241,7 +241,7 @@ public class SessionInputManager {
         }
         long timestamp = System.currentTimeMillis();
         return new InputMessage(vo.getMessageId(), vo.getText(), vo.getModelRouteId(), timestamp,
-                false, attachments, vo.getReasoningEffort());
+                false, attachments, vo.getReasoningEffort(), vo.getSource());
     }
 
     private static List<RunAttachment> toRunAttachments(List<PreparedAttachment> attachments) {
@@ -257,16 +257,26 @@ public class SessionInputManager {
                                boolean isClarificationResume,
                                List<PreparedAttachment> attachments,
                                /** Reasoning effort the user selected for this message; empty means a dynamic default based on the output budget. */
-                               String reasoningEffort) {
+                               String reasoningEffort,
+                               /** Origin of the input when persisted (USER / BACKGROUND); null for transient input. */
+                               String source) {
         public InputMessage {
             attachments = attachments != null ? attachments : Collections.emptyList();
+        }
+
+        public InputMessage(String queueId, String text, Long modelRouteId, long timestamp,
+                            boolean isClarificationResume,
+                            List<PreparedAttachment> attachments,
+                            String reasoningEffort) {
+            this(queueId, text, modelRouteId, timestamp, isClarificationResume,
+                    attachments, reasoningEffort, null);
         }
 
         public InputMessage(String text, Long modelRouteId, long timestamp,
                             boolean isClarificationResume,
                             List<PreparedAttachment> attachments) {
             this(UUID.randomUUID().toString(), text, modelRouteId, timestamp,
-                    isClarificationResume, attachments, null);
+                    isClarificationResume, attachments, null, null);
         }
     }
 }

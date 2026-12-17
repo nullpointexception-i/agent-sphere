@@ -6,9 +6,6 @@ import com.buukle.agent.instance.domain.AgentPendingWait;
 import com.buukle.agent.instance.dtvo.vo.PendingWaitVO;
 import com.buukle.agent.instance.repository.AgentPendingWaitMapper;
 import com.buukle.agent.common.constant.RunSuspensionConstants;
-import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
-import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
-import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.PendingWaitCreatedEvent;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSuspensionSpi;
@@ -35,8 +32,6 @@ public class PendingWaitService implements PendingWaitSpi {
     private final AgentPendingWaitMapper waitMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final RunSuspensionSpi runSuspensionSpi;
-    @Autowired(required = false)
-    private BackgroundJobSpi backgroundJobSpi;
 
     @Override
     public Long createPending(Long sessionId, Long runId, String callId, int waitMs) {
@@ -70,70 +65,6 @@ public class PendingWaitService implements PendingWaitSpi {
 
         log.info("Pending wait created: id={} runId={} callId={} waitMs={} wakeAt={}",
                 entity.getId(), runId, callId, bounded, wakeAt);
-        eventPublisher.publishEvent(
-                new PendingWaitCreatedEvent(entity.getId(), sessionId, runId, wakeAt));
-        return entity.getId();
-    }
-
-    @Override
-    public Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs) {
-        return createJobWait(sessionId, runId, callId, jobId, waitMs, RunSuspensionConstants.JOIN_ANY);
-    }
-
-    @Override
-    public Long createJobWait(Long sessionId, Long runId, String callId, String jobId, int waitMs,
-                              String joinPolicy) {
-        int requested = waitMs > 0 ? waitMs : WaitConstants.DEFAULT_JOB_WAIT_MS;
-        int bounded = Math.max(WaitConstants.MIN_WAIT_MS, Math.min(WaitConstants.MAX_WAIT_MS, requested));
-        Instant wakeAt = Instant.now().plusMillis(bounded);
-
-        AgentPendingWait entity = new AgentPendingWait();
-        entity.setSessionId(sessionId);
-        entity.setRunId(runId);
-        entity.setCallId(callId);
-        entity.setWaitMs(bounded);
-        entity.setWakeAt(LocalDateTime.ofInstant(wakeAt, ZoneId.systemDefault()));
-        entity.setStatus(WaitConstants.WAITING_STATUS);
-        entity.setAttempts(0);
-        entity.setKind(WaitConstants.KIND_JOB);
-        // JOB waits store the target job id in reason (the column is unused for tool-time waits).
-        entity.setReason(jobId);
-        if (runSuspensionSpi != null) {
-            String normalized = normalizeJoinPolicy(joinPolicy);
-            entity.setSuspensionId(RunSuspensionConstants.JOIN_ALL.equals(normalized)
-                    ? runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
-                            RunSuspensionConstants.KIND_JOB, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT,
-                            null, normalized)
-                    : runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
-                            RunSuspensionConstants.KIND_JOB, RunSuspensionConstants.ACTION_WAIT_TOOL_RESULT, null));
-        }
-        waitMapper.insert(entity);
-
-        log.info("Pending job wait created: id={} runId={} callId={} jobId={} timeoutMs={} wakeAt={}",
-                entity.getId(), runId, callId, jobId, bounded, wakeAt);
-        // Re-check after insert: the job can settle between ToolExecutor's check and this insert.
-        // Mark the condition READY immediately; the park event will dispatch it (or the timeout timer no-ops).
-        if (backgroundJobSpi != null) {
-            try {
-                BackgroundJobVO job = backgroundJobSpi.get(jobId);
-                if (job != null && BackgroundJobStatus.isTerminalCode(job.getStatus())) {
-                    String result = job.getResultJson() != null ? job.getResultJson()
-                            : (job.getResultSummary() != null ? job.getResultSummary() : job.getErrorMessage());
-                    LocalDateTime now = LocalDateTime.now();
-                    waitMapper.update(null, new LambdaUpdateWrapper<AgentPendingWait>()
-                            .eq(AgentPendingWait::getId, entity.getId())
-                            .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
-                            .set(AgentPendingWait::getStatus, WaitConstants.READY_STATUS)
-                            .set(AgentPendingWait::getOutcome, WaitConstants.OUTCOME_SETTLED)
-                            .set(AgentPendingWait::getResultJson, result)
-                            .set(AgentPendingWait::getReadyAt, now)
-                            .set(AgentPendingWait::getUpdatedAt, now));
-                }
-            } catch (Exception e) {
-                log.warn("Post-insert job wait recheck failed: waitId={} jobId={} error={}",
-                        entity.getId(), jobId, e.getMessage());
-            }
-        }
         eventPublisher.publishEvent(
                 new PendingWaitCreatedEvent(entity.getId(), sessionId, runId, wakeAt));
         return entity.getId();
@@ -200,7 +131,7 @@ public class PendingWaitService implements PendingWaitSpi {
                         .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
                         .isNotNull(AgentPendingWait::getSuspensionId)
                         .in(AgentPendingWait::getKind, List.of(
-                                WaitConstants.KIND_WAIT, WaitConstants.KIND_JOB, WaitConstants.KIND_LLM_RETRY))
+                                WaitConstants.KIND_WAIT, WaitConstants.KIND_LLM_RETRY))
                         .le(AgentPendingWait::getWakeAt, cutoff)
                         .orderByAsc(AgentPendingWait::getWakeAt)
                         .last("LIMIT " + Math.max(1, limit)));
@@ -216,19 +147,6 @@ public class PendingWaitService implements PendingWaitSpi {
                         .eq(AgentPendingWait::getRunId, runId)
                         .eq(AgentPendingWait::getStatus, WaitConstants.WAITING_STATUS)
                         .orderByDesc(AgentPendingWait::getId))
-                .stream().map(this::toVO).toList();
-    }
-
-    @Override
-    public List<PendingWaitVO> listPendingByJobId(String jobId) {
-        if (jobId == null || jobId.isBlank()) {
-            return List.of();
-        }
-        return waitMapper.selectList(new LambdaQueryWrapper<AgentPendingWait>()
-                        .eq(AgentPendingWait::getKind, WaitConstants.KIND_JOB)
-                        .eq(AgentPendingWait::getReason, jobId)
-                        .in(AgentPendingWait::getStatus, List.of(
-                        WaitConstants.WAITING_STATUS, "PENDING", WaitConstants.READY_STATUS)))
                 .stream().map(this::toVO).toList();
     }
 

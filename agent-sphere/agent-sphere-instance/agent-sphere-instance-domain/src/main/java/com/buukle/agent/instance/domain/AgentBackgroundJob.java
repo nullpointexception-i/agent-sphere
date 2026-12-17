@@ -10,7 +10,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** One asynchronous background job created by a callback-driven tool call. */
+/** Callback correlation record for a browser/local tool call: SYNC waits internally; BACKGROUND delivers one notification. */
 @Data
 @TableName("agent_background_job")
 public class AgentBackgroundJob {
@@ -32,6 +32,7 @@ public class AgentBackgroundJob {
     private String argumentsJson;
     private String recoveryJson;
     private String status;
+    private String deliveryMode;
     private String resultJson;
     private String resultSummary;
     private String errorCode;

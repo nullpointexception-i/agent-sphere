@@ -3,6 +3,7 @@ import {
   formatDuration,
   formatWaitClock,
   formatWaitDuration,
+  isBackgroundPromptRow,
   isInternalToolRow,
   isSucceededState,
   parallelGroupKey,
@@ -44,6 +45,37 @@ describe('timelineModel', () => {
         content: { displayName: 'Ask Clarification' },
       }),
     ).toBe(true);
+    expect(
+      isInternalToolRow({ kind: 'tool', content: { toolName: 'builtin_14' } }),
+    ).toBe(true);
+    expect(
+      isInternalToolRow({
+        kind: 'tool',
+        content: { displayName: 'Read tool result' },
+      }),
+    ).toBe(true);
+  });
+
+  it('hides synthetic BACKGROUND prompt rows only', () => {
+    expect(
+      isBackgroundPromptRow({
+        kind: 'user',
+        content: { promptSource: 'BACKGROUND' },
+      }),
+    ).toBe(true);
+    expect(
+      isBackgroundPromptRow({
+        kind: 'user',
+        content: { promptSource: 'USER' },
+      }),
+    ).toBe(false);
+    expect(
+      isBackgroundPromptRow({
+        kind: 'assistant',
+        content: { promptSource: 'BACKGROUND' },
+      }),
+    ).toBe(false);
+    expect(isBackgroundPromptRow({ kind: 'user', content: {} })).toBe(false);
   });
 
   it('formats durations', () => {

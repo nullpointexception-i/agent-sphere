@@ -55,7 +55,9 @@ public enum TimelineContentKey {
     /** Active-run input lifecycle status (PENDING / DISPATCHING / ...). */
     INPUT_STATUS("inputStatus"),
     /** Cancellation/withdrawal reason (WITHDRAWN / SUPERSEDED / USER_STOP ...). */
-    CANCEL_REASON("cancelReason");
+    CANCEL_REASON("cancelReason"),
+    /** Prompt origin of a USER row (V220): USER / BACKGROUND / SYSTEM. */
+    PROMPT_SOURCE("promptSource");
 
     private final String code;
 

@@ -10,7 +10,9 @@ import com.buukle.agent.device.repository.AgentDeviceConnectionMapper;
 import com.buukle.agent.device.service.DeviceConnectionStreamService;
 import com.buukle.agent.device.service.DeviceToolRunService;
 import com.buukle.agent.device.service.impl.DeviceToolExecutionServiceImpl;
+import com.buukle.agent.common.constant.BackgroundJobConstants;
 import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
+import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,8 @@ import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,9 +46,43 @@ class LocalToolExecutionServiceTest {
     @Mock
     private BackgroundJobSpi backgroundJobSpi;
 
-    @Test
-    void executeDispatchesBackgroundJobAndReturnsRunningAck() {
+    private void stubDispatch() {
         when(catalogSpi.getTool(7L)).thenReturn(tool());
+        when(runtimeMapper.selectById(82L)).thenReturn(runtime(LocalDateTime.now()));
+        AgentDeviceToolRun run = new AgentDeviceToolRun();
+        run.setId(42L);
+        when(runService.create(any(), any(), any(), any(), any(), any(), any())).thenReturn(run);
+        when(backgroundJobSpi.start(any())).thenAnswer(inv -> {
+            BackgroundJobStartCommand cmd = inv.getArgument(0);
+            BackgroundJobVO job = new BackgroundJobVO();
+            job.setJobId(cmd.getJobId());
+            return job;
+        });
+    }
+
+    @Test
+    void executeSyncToolWaitsAndReturnsSettledResult() {
+        stubDispatch();
+        BackgroundJobVO settled = new BackgroundJobVO();
+        settled.setStatus(BackgroundJobStatus.SUCCEEDED.name());
+        settled.setResultJson("{\"status\":\"SUCCEEDED\",\"summary\":\"ok\"}");
+        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(settled);
+
+        String result = service().execute(request());
+
+        assertTrue(result.contains("\"summary\":\"ok\""), result);
+        ArgumentCaptor<BackgroundJobStartCommand> start = ArgumentCaptor.forClass(BackgroundJobStartCommand.class);
+        verify(backgroundJobSpi).start(start.capture());
+        assertEquals("LOCAL_DEVICE", start.getValue().getChannel());
+        assertEquals(BackgroundJobConstants.DELIVERY_MODE_SYNC, start.getValue().getDeliveryMode());
+        verify(streamService).publish(any(), any());
+    }
+
+    @Test
+    void executeAsyncToolReturnsRunningReceiptWithoutWaiting() {
+        LocalToolVO asyncTool = tool();
+        asyncTool.setAsync(true);
+        when(catalogSpi.getTool(7L)).thenReturn(asyncTool);
         when(runtimeMapper.selectById(82L)).thenReturn(runtime(LocalDateTime.now()));
         AgentDeviceToolRun run = new AgentDeviceToolRun();
         run.setId(42L);
@@ -61,9 +99,62 @@ class LocalToolExecutionServiceTest {
         assertTrue(result.contains("\"status\":\"RUNNING\""), result);
         ArgumentCaptor<BackgroundJobStartCommand> start = ArgumentCaptor.forClass(BackgroundJobStartCommand.class);
         verify(backgroundJobSpi).start(start.capture());
-        assertEquals("LOCAL_DEVICE", start.getValue().getChannel());
+        assertEquals(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND, start.getValue().getDeliveryMode());
         assertTrue(result.contains("\"jobId\":\"" + start.getValue().getJobId() + "\""), result);
+        verify(backgroundJobSpi, never()).awaitTerminal(anyString(), anyLong());
         verify(streamService).publish(any(), any());
+    }
+
+    @Test
+    void executeSyncTimeoutCancelsJobAndReturnsToolTimeout() {
+        stubDispatch();
+        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(null);
+
+        String result = service().execute(request());
+
+        assertTrue(result.contains(BackgroundJobConstants.TOOL_TIMEOUT_CODE), result);
+        ArgumentCaptor<BackgroundJobStartCommand> start = ArgumentCaptor.forClass(BackgroundJobStartCommand.class);
+        verify(backgroundJobSpi).start(start.capture());
+        verify(backgroundJobSpi).cancel(start.getValue().getJobId(), "timeout");
+    }
+
+    @Test
+    void executeSyncSettledFailureUsesJobErrorPayloadAndSummaryFallback() {
+        stubDispatch();
+        BackgroundJobVO failed = new BackgroundJobVO();
+        failed.setStatus(BackgroundJobStatus.FAILED.name());
+        failed.setResultJson("{\"status\":\"FAILED\",\"error\":\"bad\"}");
+        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(failed);
+        assertTrue(service().execute(request()).contains("\"bad\""));
+
+        BackgroundJobVO cancelled = new BackgroundJobVO();
+        cancelled.setStatus(BackgroundJobStatus.CANCELLED.name());
+        cancelled.setResultSummary("stopped");
+        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(cancelled);
+        assertTrue(service().execute(request()).contains(BackgroundJobConstants.TOOL_CANCELLED_CODE));
+
+        BackgroundJobVO interrupted = new BackgroundJobVO();
+        interrupted.setStatus(BackgroundJobStatus.INTERRUPTED.name());
+        interrupted.setErrorCode("SERVICE_RESTARTED");
+        interrupted.setErrorMessage("restarted");
+        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(interrupted);
+        String interruptedResult = service().execute(request());
+        assertTrue(interruptedResult.contains("SERVICE_RESTARTED"), interruptedResult);
+        assertTrue(interruptedResult.contains("restarted"), interruptedResult);
+
+        BackgroundJobVO failedNoCode = new BackgroundJobVO();
+        failedNoCode.setStatus(BackgroundJobStatus.FAILED.name());
+        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(failedNoCode);
+        assertTrue(service().execute(request()).contains(BackgroundJobConstants.UNKNOWN_ERROR));
+    }
+
+    @Test
+    void executeSyncSettledSuccessWithoutResultReturnsEmptySuccess() {
+        stubDispatch();
+        BackgroundJobVO succeeded = new BackgroundJobVO();
+        succeeded.setStatus(BackgroundJobStatus.SUCCEEDED.name());
+        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(succeeded);
+        assertTrue(service().execute(request()).contains("\"status\":\"SUCCEEDED\""));
     }
 
     @Test

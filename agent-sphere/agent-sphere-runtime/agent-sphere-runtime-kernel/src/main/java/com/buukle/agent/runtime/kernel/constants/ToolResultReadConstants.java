@@ -6,15 +6,13 @@ public final class ToolResultReadConstants {
     public static final String DISPLAY_NAME = "Read tool result";
     public static final String DISPLAY_NAME_CN = "回读工具结果";
     public static final String DESCRIPTION = """
-            Read a previously omitted tool result by its callId, or by a background-job jobId when the
-            result was produced asynchronously. Use it when a reference card replaced content you still need.
-            If the job is still running it returns error=job_running (with status); do not retry immediately,
-            the result is delivered automatically. Results are paginated: pass offset from nextOffset to
+            Read a previously omitted or truncated tool result by its callId. Use it only when a reference
+            card replaced content you still need. Results are paginated: pass offset from nextOffset to
             continue. Default maxChars=4000, hard limit=8000.
             """;
     public static final String PARAM_SCHEMA = """
             {"type":"object","properties":{
-              "callId":{"type":"string","description":"Tool call id from the omitted-result reference card, or a background job id"},
+              "callId":{"type":"string","description":"Tool call id from the omitted-result reference card"},
               "offset":{"type":"integer","minimum":0,"description":"Start character offset, default 0"},
               "maxChars":{"type":"integer","minimum":200,"maximum":8000,"description":"Chunk size, default 4000"}
             },"required":["callId"]}

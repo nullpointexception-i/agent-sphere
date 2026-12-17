@@ -77,6 +77,8 @@ public class AgentRun {
     private String executionOwner;
     /** Resume lease expiry (V218). */
     private LocalDateTime executionLeaseUntil;
+    /** Prompt origin (V220): USER / BACKGROUND / SYSTEM. */
+    private String promptSource;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

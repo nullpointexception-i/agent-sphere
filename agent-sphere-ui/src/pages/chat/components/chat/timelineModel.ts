@@ -33,6 +33,7 @@ export const RENDER_LIMIT_STEP = 200;
 // ask_clarification is shown by the clarification row.
 export const FINISH_TOOL_NAME = 'builtin_12';
 export const ASK_CLARIFICATION_TOOL_NAME = 'builtin_7';
+export const READ_TOOL_RESULT_TOOL_NAME = 'builtin_14';
 
 export function isInternalToolRow(row: any): boolean {
   if (!row || row.kind !== 'tool') {
@@ -42,10 +43,20 @@ export function isInternalToolRow(row: any): boolean {
   return (
     content?.toolName === FINISH_TOOL_NAME ||
     content?.toolName === ASK_CLARIFICATION_TOOL_NAME ||
+    content?.toolName === READ_TOOL_RESULT_TOOL_NAME ||
     content?.displayName === '完成任务' ||
     content?.displayName === 'Finish' ||
     content?.displayName === '请求澄清' ||
-    content?.displayName === 'Ask Clarification'
+    content?.displayName === 'Ask Clarification' ||
+    /回读工具结果|read tool result/i.test(content?.displayName || '')
+  );
+}
+
+/** BACKGROUND prompt rows are synthetic model input; the background card already shows the task. */
+export function isBackgroundPromptRow(row: any): boolean {
+  return (
+    row?.kind === 'user' &&
+    String(row?.content?.promptSource ?? '').toUpperCase() === 'BACKGROUND'
   );
 }
 

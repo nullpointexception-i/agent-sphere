@@ -80,8 +80,7 @@ class ToolExecutorMcpCredentialTest {
     void setUp() {
         toolExecutor = new ToolExecutor(mcpSpis, builtinSpi, cliExecutorService, sessionTodoSpi,
                 eventPublisher, clarificationSpi, pendingWaitSpi, delegateService, toolResultReadService,
-                credentialStore, org.mockito.Mockito.mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class),
-                org.mockito.Mockito.mock(com.buukle.agent.instance.spi.BackgroundJobSpi.class));
+                credentialStore, org.mockito.Mockito.mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
         org.mockito.Mockito.lenient().when(mcpSpis.get(0)).thenReturn(mcpSpi);
     }
 

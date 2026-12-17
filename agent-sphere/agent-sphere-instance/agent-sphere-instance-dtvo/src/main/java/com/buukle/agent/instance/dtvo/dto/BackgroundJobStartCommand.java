@@ -25,4 +25,6 @@ public class BackgroundJobStartCommand {
     private String recoveryJson;
     private Long timeoutSeconds;
     private String jobId;
+    /** SYNC = internal callback correlation only; BACKGROUND = visible background task with one model notification. */
+    private String deliveryMode;
 }

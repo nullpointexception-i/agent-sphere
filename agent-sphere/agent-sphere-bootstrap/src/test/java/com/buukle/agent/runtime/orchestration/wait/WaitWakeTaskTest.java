@@ -97,12 +97,10 @@ class WaitWakeTaskTest {
         stubLock(true);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
         PendingWaitVO legacy = wait(1L, WaitConstants.KIND_WAIT, null);
-        PendingWaitVO job = wait(2L, WaitConstants.KIND_JOB, 10L);
         PendingWaitVO time = wait(3L, WaitConstants.KIND_WAIT, 11L);
         PendingWaitVO failed = wait(4L, WaitConstants.KIND_WAIT, 12L);
         PendingWaitVO boom = wait(5L, WaitConstants.KIND_WAIT, 13L);
-        when(pendingWaitSpi.listDue(any(), eq(100))).thenReturn(List.of(legacy, job, time, failed, boom));
-        when(pendingWaitSpi.triggerReady(2L, WaitConstants.OUTCOME_TIMED_OUT, null)).thenReturn(true);
+        when(pendingWaitSpi.listDue(any(), eq(100))).thenReturn(List.of(legacy, time, failed, boom));
         when(pendingWaitSpi.triggerReady(3L, WaitConstants.OUTCOME_ELAPSED, null)).thenReturn(true);
         when(pendingWaitSpi.triggerReady(4L, WaitConstants.OUTCOME_ELAPSED, null)).thenReturn(false);
         when(pendingWaitSpi.triggerReady(5L, WaitConstants.OUTCOME_ELAPSED, null))
@@ -110,7 +108,6 @@ class WaitWakeTaskTest {
 
         task.sweepDueWaits();
 
-        verify(waitResumeDispatcher).dispatch(10L);
         verify(waitResumeDispatcher).dispatch(11L);
         verify(waitResumeDispatcher, never()).dispatch(12L);
         verify(waitResumeDispatcher, never()).dispatch(13L);

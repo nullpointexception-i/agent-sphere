@@ -19,6 +19,7 @@ public class BackgroundJobVO implements Serializable {
     private Long deviceId;
     private Long toolId;
     private String status;
+    private String deliveryMode;
     private String recoveryJson;
     private String resultJson;
     private String resultSummary;

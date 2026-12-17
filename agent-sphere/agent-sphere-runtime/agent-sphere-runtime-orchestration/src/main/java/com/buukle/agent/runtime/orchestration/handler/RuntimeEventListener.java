@@ -156,6 +156,7 @@ public class RuntimeEventListener {
                 .displayNameCn(name)
                 .displayNameEn(src.getDisplayNameEn())
                 .toolName(src.getToolName())
+                .backgroundTask(src.getBackgroundTask())
                 .response(text)
                 .build();
 
@@ -430,14 +431,9 @@ public class RuntimeEventListener {
                 InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.TODOWRITE.getId());
     }
 
-    /** Callback-driven tools render as a single BACKGROUND_JOB timeline card instead of a regular TOOL row. */
-    private static boolean isBackgroundJobTool(String toolName) {
-        if (toolName == null) {
-            return false;
-        }
-        return toolName.equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN
-                + BuiltinToolEnum.CHROME.getId())
-                || toolName.startsWith(InstanceCapabilityEnum.LLM_PREFIX_LOCAL);
+    /** Explicit background tools render as a single BACKGROUND_JOB card instead of a regular TOOL row. */
+    private static boolean isBackgroundJobTool(RuntimeEventDataVO data) {
+        return Boolean.TRUE.equals(data.getBackgroundTask());
     }
 
     private void handleToolCallLifecycle(RuntimeEventDataVO data, ToolCallStatus status) {
@@ -472,7 +468,7 @@ public class RuntimeEventListener {
                 AgentToolCallRecordVO vo = toolCallRecordSpi.getLatestByStepId(stepId);
                 if (vo != null) {
                     toolCallRecordSpi.updateStatus(vo.getId(), status.name(), null, null);
-                    if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data.getToolName())) {
+                    if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)) {
                         timelineRecorder.recordTool(data.getSessionId(), data.getRunId(), String.valueOf(stepId),
                                 vo.getId(), TimelineState.IN_PROGRESS.getCode(),
                                 data.getDisplayNameCn() != null ? data.getDisplayNameCn() : data.getToolName());
@@ -493,7 +489,7 @@ public class RuntimeEventListener {
                 if (compressed != null) {
                     toolCallRecordSpi.updateCompressedArtifact(vo.getId(), compressed);
                 }
-                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data.getToolName())) {
+                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)) {
                     timelineRecorder.recordTool(data.getSessionId(), data.getRunId(), String.valueOf(stepId),
                             vo.getId(), TimelineState.SUCCEEDED.getCode(),
                             data.getDisplayNameCn() != null ? data.getDisplayNameCn() : data.getToolName());
@@ -510,7 +506,7 @@ public class RuntimeEventListener {
                 if (compressed != null) {
                     toolCallRecordSpi.updateCompressedArtifact(vo.getId(), compressed);
                 }
-                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data.getToolName())) {
+                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)) {
                     timelineRecorder.recordTool(data.getSessionId(), data.getRunId(), String.valueOf(stepId),
                             vo.getId(), TimelineState.FAILED.getCode(),
                             data.getDisplayNameCn() != null ? data.getDisplayNameCn() : data.getToolName());

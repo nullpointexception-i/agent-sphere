@@ -72,6 +72,8 @@ public class RunVO implements Serializable {
     private String executionPhase;
     /** Fencing token incremented when a suspended run is resumed (V218). */
     private Long executionFence;
+    /** Prompt origin (V220): USER / BACKGROUND / SYSTEM. */
+    private String promptSource;
     private Long tenantId;
     private String createdBy;
     private String createdAt;

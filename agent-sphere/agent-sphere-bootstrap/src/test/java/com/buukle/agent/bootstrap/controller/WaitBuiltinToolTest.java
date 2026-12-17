@@ -6,9 +6,6 @@ import com.buukle.agent.capability.builtin.spi.CapabilityBuiltinSpi;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
 import com.buukle.agent.common.sub.agent.ToolRefs;
-import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
-import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
-import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.instance.spi.ClarificationSpi;
 import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.SessionTodoSpi;
@@ -71,8 +68,6 @@ class WaitBuiltinToolTest {
     DelegateService delegateService;
     @Mock
     TaskMcpCredentialStore taskMcpCredentialStore;
-    @Mock
-    BackgroundJobSpi backgroundJobSpi;
 
     private ToolExecutor toolExecutor;
 
@@ -80,8 +75,7 @@ class WaitBuiltinToolTest {
     void setUp() {
         toolExecutor = new ToolExecutor(mcpSpis, builtinSpi, cliExecutorService, sessionTodoSpi,
                 eventPublisher, clarificationSpi, pendingWaitSpi, delegateService, toolResultReadService,
-                taskMcpCredentialStore, org.mockito.Mockito.mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class),
-                backgroundJobSpi);
+                taskMcpCredentialStore, org.mockito.Mockito.mock(com.buukle.agent.common.mcp.SessionUserTokenStore.class));
     }
 
     private static RuntimeTool waitTool() {
@@ -142,76 +136,13 @@ class WaitBuiltinToolTest {
     }
 
     @Test
-    void waitWithJobId_returnsSettledJobResultImmediately() {
-        BackgroundJobVO job = new BackgroundJobVO();
-        job.setJobId("job-1");
-        job.setSessionId(SESSION_ID);
-        job.setStatus(BackgroundJobStatus.SUCCEEDED.name());
-        job.setResultJson("{\"success\":true,\"data\":{\"url\":\"https://example.com/\"}}");
-        given(backgroundJobSpi.getBySessionAndJobId(SESSION_ID, "job-1")).willReturn(job);
-
-        String result = toolExecutor.execute(
-                new TurnToolCall(CALL_ID, WaitConstants.TOOL_NAME, "{\"jobId\":\"job-1\"}"),
-                SESSION_ID, RUN_ID, List.of(waitTool()));
-
-        assertEquals(job.getResultJson(), result);
-        verify(pendingWaitSpi, never()).createJobWait(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
-    }
-
-    @Test
-    void waitWithJobId_suspendsUntilTheJobSettles() {
-        BackgroundJobVO job = new BackgroundJobVO();
-        job.setJobId("job-1");
-        job.setSessionId(SESSION_ID);
-        job.setStatus(BackgroundJobStatus.RUNNING.name());
-        given(backgroundJobSpi.getBySessionAndJobId(SESSION_ID, "job-1")).willReturn(job);
-
-        String result = toolExecutor.execute(
-                new TurnToolCall(CALL_ID, WaitConstants.TOOL_NAME, "{\"jobId\":\"job-1\"}"),
-                SESSION_ID, RUN_ID, List.of(waitTool()));
-
-        assertTrue(result.contains("\"status\":\"waiting\""), "实际: " + result);
-        assertTrue(result.contains("\"jobId\":\"job-1\""), "实际: " + result);
-        verify(pendingWaitSpi).createJobWait(SESSION_ID, RUN_ID, CALL_ID, "job-1",
-                WaitConstants.DEFAULT_JOB_WAIT_MS);
-    }
-
-    @Test
-    void waitWithJobId_usesMsAsTimeout() {
-        BackgroundJobVO job = new BackgroundJobVO();
-        job.setJobId("job-1");
-        job.setSessionId(SESSION_ID);
-        job.setStatus(BackgroundJobStatus.RUNNING.name());
-        given(backgroundJobSpi.getBySessionAndJobId(SESSION_ID, "job-1")).willReturn(job);
-
-        toolExecutor.execute(
-                new TurnToolCall(CALL_ID, WaitConstants.TOOL_NAME, "{\"jobId\":\"job-1\",\"ms\":5000}"),
-                SESSION_ID, RUN_ID, List.of(waitTool()));
-
-        verify(pendingWaitSpi).createJobWait(SESSION_ID, RUN_ID, CALL_ID, "job-1", 5000);
-    }
-
-    @Test
-    void waitWithUnknownJobId_failsWithoutSuspending() {
-        given(backgroundJobSpi.getBySessionAndJobId(SESSION_ID, "missing")).willReturn(null);
-
-        String result = toolExecutor.execute(
-                new TurnToolCall(CALL_ID, WaitConstants.TOOL_NAME, "{\"jobId\":\"missing\"}"),
-                SESSION_ID, RUN_ID, List.of(waitTool()));
-
-        assertTrue(result.contains("job_not_found"), "实际: " + result);
-        verify(pendingWaitSpi, never()).createJobWait(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
-    }
-
-    @Test
-    void waitWithoutMsOrJobId_failsWithoutSuspending() {
+    void waitWithoutMs_failsWithoutSuspending() {
         String result = toolExecutor.execute(
                 new TurnToolCall(CALL_ID, WaitConstants.TOOL_NAME, "{}"),
                 SESSION_ID, RUN_ID, List.of(waitTool()));
 
-        assertTrue(result.contains("ms or jobId"), "实际: " + result);
+        assertTrue(result.contains("wait requires ms"), "实际: " + result);
         verify(pendingWaitSpi, never()).createPending(any(), any(), any(), any(Integer.class));
-        verify(pendingWaitSpi, never()).createJobWait(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test

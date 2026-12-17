@@ -41,6 +41,7 @@ import {
   formatDuration,
   formatWaitClock,
   formatWaitDuration,
+  isBackgroundPromptRow,
   isInternalToolRow,
   isSucceededState,
   KIND_LABEL_KEY,
@@ -3691,7 +3692,7 @@ export default function TimelineList({
       { type: 'row'; row: any } | { type: 'group'; key: string; members: any[] }
     > = [];
     for (const r of rows) {
-      if (isInternalToolRow(r)) {
+      if (isInternalToolRow(r) || isBackgroundPromptRow(r)) {
         continue;
       }
       // Wait waiting/resume states are shown independently by WaitCard; drawing another run_status row would duplicate it and mislead with run-level elapsed time.

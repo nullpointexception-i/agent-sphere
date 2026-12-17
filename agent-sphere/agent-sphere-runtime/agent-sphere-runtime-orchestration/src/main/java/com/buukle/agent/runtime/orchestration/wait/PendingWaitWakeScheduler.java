@@ -76,9 +76,7 @@ public class PendingWaitWakeScheduler {
             if (probe == null || probe.getSuspensionId() == null) {
                 return false;
             }
-            String outcome = WaitConstants.KIND_JOB.equals(probe.getKind())
-                    ? WaitConstants.OUTCOME_TIMED_OUT : WaitConstants.OUTCOME_ELAPSED;
-            if (!pendingWaitSpi.triggerReady(waitId, outcome, null)) {
+            if (!pendingWaitSpi.triggerReady(waitId, WaitConstants.OUTCOME_ELAPSED, null)) {
                 return false;
             }
             if (waitResumeDispatcher != null) {

@@ -106,7 +106,9 @@ public record RuntimeEventDataVO(
         /** Active-run input status snapshot (PENDING / DISPATCHING / CONSUMED / ...). */
         String inputStatus,
         /** Execution fence of the run that produced this event (V218); listeners reject stale fences. */
-        Long executionFence) {
+        Long executionFence,
+        /** true when the tool is an explicit background task tool; its canonical card is the background task row. */
+        Boolean backgroundTask) {
 
     // ---- Bean-style read accessors kept for existing call sites (serialization ignores them). ----
 
@@ -332,5 +334,9 @@ public record RuntimeEventDataVO(
 
     public Long getExecutionFence() {
         return executionFence;
+    }
+
+    public Boolean getBackgroundTask() {
+        return backgroundTask;
     }
 }

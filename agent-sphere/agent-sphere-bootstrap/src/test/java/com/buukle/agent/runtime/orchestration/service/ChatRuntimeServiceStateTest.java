@@ -161,15 +161,10 @@ class ChatRuntimeServiceStateTest {
         RunVO run = run(7L, "WAITING");
         when(runSpi.getRun(7L)).thenReturn(run);
         when(pendingWaitSpi.listBySuspension(5L)).thenReturn(List.of());
-        PendingWaitVO jobWait = new PendingWaitVO();
-        jobWait.setId(2L);
-        jobWait.setRunId(7L);
-        jobWait.setCallId("call-job");
-        jobWait.setKind(WaitConstants.KIND_JOB);
-        jobWait.setReason("job-1");
-        jobWait.setWaitMs(1000);
-        when(backgroundJobSpi.get("job-1")).thenReturn(null);
-        service.applySuspensionResume(suspension, jobWait);
+        wait.setRunId(7L);
+        wait.setCallId("call-wait");
+        wait.setWaitMs(1000);
+        service.applySuspensionResume(suspension, wait);
         verify(orchestrator).asyncHandleSuspensionResume(eq(run), eq(1L), anyString(), eq(3L),
                 eq(true), any(), eq(5L), eq(4L));
         verify(sessionSpi).touchSession(1L);
@@ -407,65 +402,6 @@ class ChatRuntimeServiceStateTest {
     }
 
     @Test
-    void applySuspensionResume_jobWaitBranches() {
-        when(sessionRunner.isRunCancelled(7L)).thenReturn(false);
-        when(sessionRunner.isSessionCancelled(1L)).thenReturn(false);
-        RunVO run = run(7L, "WAITING");
-        run.setTenantId(9L);
-        when(runSpi.getRun(7L)).thenReturn(run);
-        RunSuspensionVO suspension = new RunSuspensionVO();
-        suspension.setId(5L);
-        suspension.setSessionId(1L);
-        suspension.setRunId(7L);
-        suspension.setExecutionFence(4L);
-        when(pendingWaitSpi.listBySuspension(5L)).thenReturn(null);
-
-        PendingWaitVO wait = new PendingWaitVO();
-        wait.setId(1L);
-        wait.setKind(WaitConstants.KIND_JOB);
-        wait.setCallId("call-job");
-        wait.setReason("job-1");
-        wait.setWaitMs(null);
-
-        when(backgroundJobSpi.get("job-1")).thenReturn(null);
-        service.applySuspensionResume(suspension, wait);
-        verify(orchestrator, org.mockito.Mockito.atLeastOnce()).asyncHandleSuspensionResume(any(), eq(1L),
-                anyString(), any(), eq(true), any(), eq(5L), eq(4L));
-
-        PendingWaitVO timedOut = new PendingWaitVO();
-        timedOut.setId(2L);
-        timedOut.setKind(WaitConstants.KIND_JOB);
-        timedOut.setCallId("call-job");
-        timedOut.setReason("job-1");
-        timedOut.setOutcome(WaitConstants.OUTCOME_TIMED_OUT);
-        timedOut.setWaitMs(1000);
-        service.applySuspensionResume(suspension, timedOut);
-
-        BackgroundJobVO running = new BackgroundJobVO();
-        running.setStatus("RUNNING");
-        when(backgroundJobSpi.get("job-1")).thenReturn(running);
-        service.applySuspensionResume(suspension, wait);
-
-        BackgroundJobVO succeeded = new BackgroundJobVO();
-        succeeded.setStatus("SUCCEEDED");
-        succeeded.setResultJson("result");
-        when(backgroundJobSpi.get("job-1")).thenReturn(succeeded);
-        service.applySuspensionResume(suspension, wait);
-
-        BackgroundJobVO summaryOnly = new BackgroundJobVO();
-        summaryOnly.setStatus("FAILED");
-        summaryOnly.setResultSummary("summary");
-        when(backgroundJobSpi.get("job-1")).thenReturn(summaryOnly);
-        service.applySuspensionResume(suspension, wait);
-
-        BackgroundJobVO errorOnly = new BackgroundJobVO();
-        errorOnly.setStatus("CANCELLED");
-        errorOnly.setErrorMessage("error");
-        when(backgroundJobSpi.get("job-1")).thenReturn(errorOnly);
-        service.applySuspensionResume(suspension, wait);
-    }
-
-    @Test
     void applySuspensionResume_siblingWaitBranchesAndEventFailures() {
         when(sessionRunner.isRunCancelled(7L)).thenReturn(false);
         when(sessionRunner.isSessionCancelled(1L)).thenReturn(false);
@@ -492,11 +428,11 @@ class ChatRuntimeServiceStateTest {
         clr.setKind(WaitConstants.KIND_CLARIFICATION);
         PendingWaitVO blankCall = new PendingWaitVO();
         blankCall.setId(4L);
-        blankCall.setKind(WaitConstants.KIND_JOB);
+        blankCall.setKind(WaitConstants.KIND_WAIT);
         blankCall.setCallId(" ");
         PendingWaitVO sameCall = new PendingWaitVO();
         sameCall.setId(5L);
-        sameCall.setKind(WaitConstants.KIND_JOB);
+        sameCall.setKind(WaitConstants.KIND_WAIT);
         sameCall.setCallId("call-trigger");
         when(pendingWaitSpi.listBySuspension(5L)).thenReturn(java.util.Arrays.asList(
                 null, trigger, sibling, clr, blankCall, sameCall));

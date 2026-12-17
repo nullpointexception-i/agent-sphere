@@ -28,6 +28,8 @@ public class RuntimeTool implements Serializable {
     private boolean compressEnabled;
     /** true = execute on a user device instead of this JVM. */
     private boolean local;
+    /** true = explicit background task tool (async manifest); rendered as one background task card. */
+    private boolean asyncBackground;
     /** READ / WRITE / READ_WRITE. */
     private String accessMode;
     /** L1 / L2. */

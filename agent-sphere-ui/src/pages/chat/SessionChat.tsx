@@ -13,7 +13,7 @@ import SetModelRouteModal from '@/components/SetModelRouteModal';
 import { API_PATHS } from '@/constants/endpoints';
 import { PERM } from '@/constants/permissions';
 import { SESSION_TYPE } from '@/constants/session';
-import { BACKGROUND_JOB_TERMINAL_STATUSES, STATUS } from '@/constants/status';
+import { STATUS } from '@/constants/status';
 import { TIMELINE_STATE } from '@/constants/timeline';
 import { TIMING } from '@/constants/timing';
 import {
@@ -351,6 +351,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         // Clarification-answer run: the reply is already shown in the clarification card, so skip a separate user bubble
         if (
           !r.clarificationResponse &&
+          r.promptSource !== 'BACKGROUND' &&
           r.userMessage &&
           r.userMessage !== '{}' &&
           r.userMessage.trim()
@@ -1409,11 +1410,10 @@ export function SessionChat(props: SessionChatProps = {}) {
                   };
                 }),
               );
-              if (BACKGROUND_JOB_TERMINAL_STATUSES.has(jobStatus)) {
-                // The live event only carries the summary; reload the persisted card so the result
-                // artifact (for example a screenshot fileKey) renders without waiting for a manual refresh.
-                refreshTailCoalesced(sid);
-              }
+              // Reload the persisted card in place: creates it if the start event arrived before
+              // the tail page, and backfills the result artifact (for example a screenshot fileKey)
+              // once the job is terminal.
+              refreshTailCoalesced(sid);
               return;
             }
 
@@ -1518,6 +1518,14 @@ export function SessionChat(props: SessionChatProps = {}) {
               tlSubType === 'run_awaiting_user'
             ) {
               setPreparingTool(null);
+              if (
+                tlSubType === 'tool_call_started' ||
+                tlSubType === 'tool_call_in_progress'
+              ) {
+                // Sync tools record a regular RUNNING timeline card; pull the tail so it appears
+                // before the terminal event updates the same row in place.
+                refreshTailCoalesced(sid);
+              }
             }
 
             // Run runtime/terminal state: top-level fallback for unlocking/setting, not relying on the

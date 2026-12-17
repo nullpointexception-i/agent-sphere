@@ -532,6 +532,9 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                         AgentRun r = runs.get(row.getRefRunId() != null ? row.getRefRunId() : row.getRunId());
                         if (r != null) {
                             content.put(TimelineContentKey.TEXT.getCode(), cap(r.getUserMessage(), CONTENT_CAP));
+                            if (r.getPromptSource() != null && !r.getPromptSource().isBlank()) {
+                                content.put(TimelineContentKey.PROMPT_SOURCE.getCode(), r.getPromptSource());
+                            }
                             if (r.getAttachments() != null && !r.getAttachments().isBlank()) {
                                 content.put(TimelineContentKey.IMAGES.getCode(), parseAttachments(r.getAttachments()));
                             }

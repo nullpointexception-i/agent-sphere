@@ -42,6 +42,7 @@ public class RunConverter {
         vo.setReasoningBudgetTokens(run.getReasoningBudgetTokens());
         vo.setExecutionPhase(run.getExecutionPhase());
         vo.setExecutionFence(run.getExecutionFence());
+        vo.setPromptSource(run.getPromptSource());
         vo.setTenantId(run.getTenantId());
         vo.setCreatedBy(run.getCreatedBy());
         vo.setCreatedAt(run.getCreatedAt() != null ? run.getCreatedAt().toString() : null);
@@ -61,6 +62,8 @@ public class RunConverter {
         // Column is NOT NULL: normalize an absent DTO value to false at creation time.
         run.setNoClarification(Boolean.TRUE.equals(dto.getNoClarification()));
         run.setReasoningEffort(dto.getReasoningEffort());
+        run.setPromptSource(dto.getPromptSource() != null && !dto.getPromptSource().isBlank()
+                ? dto.getPromptSource() : "USER");
         return run;
     }
 
@@ -94,6 +97,7 @@ public class RunConverter {
         run.setReasoningBudgetTokens(vo.getReasoningBudgetTokens());
         run.setExecutionPhase(vo.getExecutionPhase());
         run.setExecutionFence(vo.getExecutionFence());
+        run.setPromptSource(vo.getPromptSource());
         return run;
     }
 

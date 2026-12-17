@@ -22,10 +22,8 @@ import com.buukle.agent.instance.dtvo.dto.CreateRunDTO;
 import com.buukle.agent.instance.dtvo.dto.ResolveClarificationsDTO;
 import com.buukle.agent.instance.dtvo.dto.SendMessageDTO;
 import com.buukle.agent.instance.dtvo.enums.ToolApprovalState;
-import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.enums.TimelineKind;
 import com.buukle.agent.instance.dtvo.enums.TimelineState;
-import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.ClarificationAnswerPayloadVO;
 import com.buukle.agent.instance.dtvo.vo.ClarificationVO;
 import com.buukle.agent.instance.dtvo.vo.ActiveInputModeVO;
@@ -333,7 +331,6 @@ public class ChatRuntimeService {
             sessionSpi.touchSession(sessionId);
             long timeoutMs = wait.getWaitMs() == null ? 0L : wait.getWaitMs();
             boolean llmRetry = WaitConstants.KIND_LLM_RETRY.equals(wait.getKind());
-            boolean jobWait = WaitConstants.KIND_JOB.equals(wait.getKind());
             boolean clarification = WaitConstants.KIND_CLARIFICATION.equals(wait.getKind());
             boolean toolApproval = WaitConstants.KIND_TOOL_APPROVAL.equals(wait.getKind());
             recordSiblingWaitTools(suspension, wait, sessionId, runId);
@@ -349,16 +346,6 @@ public class ChatRuntimeService {
             } else if (toolApproval) {
                 String approvalId = wait.getReason() == null ? "" : wait.getReason();
                 orchestrator.asyncResumeToolApproval(run, sessionId, approvalId,
-                        suspension.getId(), suspension.getExecutionFence());
-            } else if (jobWait) {
-                JobWaitResume resume = jobWaitResume(wait);
-                boolean recorded = recordWaitToolSucceeded(wait, sessionId, runId, resume.artifact(), suspension.getExecutionFence());
-                String text = recorded
-                        ? resume.message()
-                        : String.format(WaitConstants.JOB_RESUME_READ_FORMAT,
-                                wait.getReason(), wait.getReason());
-                orchestrator.asyncHandleSuspensionResume(run, sessionId, text,
-                        run.getModelRouteId(), true, List.of(),
                         suspension.getId(), suspension.getExecutionFence());
             } else {
                 recordWaitToolSucceeded(wait, sessionId, runId, waitResumeArtifact(wait), suspension.getExecutionFence());
@@ -393,43 +380,6 @@ public class ChatRuntimeService {
         }
     }
 
-    private JobWaitResume jobWaitResume(PendingWaitVO wait) {
-        String jobId = wait.getReason() == null ? "" : wait.getReason();
-        BackgroundJobVO job = jobId.isBlank() ? null : backgroundJobSpi.get(jobId);
-        if (WaitConstants.OUTCOME_TIMED_OUT.equals(wait.getOutcome())
-                || (job != null && !BackgroundJobStatus.isTerminalCode(job.getStatus()))) {
-            int timeoutMs = wait.getWaitMs() == null ? 0 : wait.getWaitMs();
-            return new JobWaitResume(
-                    String.format(WaitConstants.JOB_TIMEOUT_RESULT_FORMAT, jobId),
-                    String.format(WaitConstants.JOB_RESUME_TIMEOUT_FORMAT, jobId, timeoutMs));
-        }
-        if (job == null) {
-            return new JobWaitResume(
-                    String.format(WaitConstants.JOB_EMPTY_RESULT_FORMAT,
-                            WaitConstants.UNKNOWN_JOB_STATUS, jobId),
-                    String.format(WaitConstants.JOB_RESUME_READ_FORMAT, jobId, jobId));
-        }
-        String result = firstNonBlank(job.getResultJson(), job.getResultSummary(), job.getErrorMessage());
-        String message = String.format(WaitConstants.JOB_RESUME_SETTLED_FORMAT, jobId, job.getStatus());
-        if (result == null) {
-            return new JobWaitResume(
-                    String.format(WaitConstants.JOB_EMPTY_RESULT_FORMAT, job.getStatus(), jobId), message);
-        }
-        return new JobWaitResume(result, message);
-    }
-
-    private static String firstNonBlank(String... values) {
-        for (String value : values) {
-            if (value != null && !value.isBlank()) {
-                return value;
-            }
-        }
-        return null;
-    }
-
-    private record JobWaitResume(String artifact, String message) {
-    }
-
     /**
      * Completes sibling wait/job tool calls in the same suspension batch:
      * ALL fills each resolved sibling's real result; ANY marks the losing siblings superseded.
@@ -456,22 +406,16 @@ public class ChatRuntimeService {
             if (condition == null || Objects.equals(condition.getId(), trigger.getId())) {
                 continue;
             }
-            if (!WaitConstants.KIND_WAIT.equals(condition.getKind())
-                    && !WaitConstants.KIND_JOB.equals(condition.getKind())) {
+            if (!WaitConstants.KIND_WAIT.equals(condition.getKind())) {
                 continue;
             }
             if (condition.getCallId() == null || condition.getCallId().isBlank()
                     || Objects.equals(condition.getCallId(), trigger.getCallId())) {
                 continue;
             }
-            String artifact;
-            if (joinAll && WaitConstants.READY_STATUS.equals(condition.getStatus())) {
-                artifact = WaitConstants.KIND_JOB.equals(condition.getKind())
-                        ? jobWaitResume(condition).artifact()
-                        : waitResumeArtifact(condition);
-            } else {
-                artifact = WaitConstants.SUPERSEDED_RESULT;
-            }
+            String artifact = joinAll && WaitConstants.READY_STATUS.equals(condition.getStatus())
+                    ? waitResumeArtifact(condition)
+                    : WaitConstants.SUPERSEDED_RESULT;
             try {
                 eventPublisher.publishEvent(new RuntimeEventVO(ToolCallStatus.SUCCEEDED,
                         RuntimeEventDataVO.builder()

@@ -29,7 +29,7 @@ public class AgentPendingWait {
     private Integer attempts;
     /** Reason for the most recent resume failure (V86). */
     private String lastError;
-    /** Suspend type (V115): WAIT=wait tool; LLM_RETRY=retry after a transient upstream failure; JOB=wait(jobId), reason stores the jobId. */
+    /** Suspend type (V115): WAIT=wait tool; LLM_RETRY=retry after a transient upstream failure. */
     private String kind;
     /** Upstream HTTP status code that triggered LLM_RETRY (empty when there was no HTTP interaction, e.g. connect timeout). */
     private Integer errorStatus;
