@@ -1,6 +1,7 @@
 import { SendOutlined } from '@ant-design/icons';
 import type { RefObject } from 'react';
 import type { MentionSuggestController } from '@/components/mention/useMentionSuggest';
+import { RunningStopButton } from '@/components/RunningStopButton';
 import { tw } from '../i18n';
 import { MentionPicker } from './MentionPicker';
 
@@ -10,6 +11,9 @@ export interface MessageComposerProps {
   composerRef: RefObject<HTMLTextAreaElement | null>;
   mention: MentionSuggestController;
   sending: boolean;
+  running?: boolean;
+  stopping?: boolean;
+  onStop?: () => void;
   agentPaused: boolean;
   onSend: () => void;
   styles: Record<string, string>;
@@ -22,6 +26,9 @@ export function MessageComposer({
   composerRef,
   mention,
   sending,
+  running = false,
+  stopping = false,
+  onStop,
   agentPaused,
   onSend,
   styles,
@@ -67,18 +74,28 @@ export function MessageComposer({
         onHover={mention.setActiveIndex}
         onSelect={mention.applyCandidate}
       />
-      <button
-        type="button"
-        className={`${styles.composerSend} ${
-          !text.trim() || sending || agentPaused
-            ? styles.composerSendDisabled
-            : ''
-        }`}
-        onClick={onSend}
-      >
-        <SendOutlined />
-        <span style={{ marginLeft: 6 }}>{tw('chat.send', 'Send')}</span>
-      </button>
+      {running ? (
+        <RunningStopButton
+          className={styles.composerStop}
+          size={46}
+          stopping={stopping}
+          title={tw('chat.stopRun', 'Stop current run')}
+          onClick={onStop}
+        />
+      ) : (
+        <button
+          type="button"
+          className={`${styles.composerSend} ${
+            !text.trim() || sending || agentPaused
+              ? styles.composerSendDisabled
+              : ''
+          }`}
+          onClick={onSend}
+        >
+          <SendOutlined />
+          <span style={{ marginLeft: 6 }}>{tw('chat.send', 'Send')}</span>
+        </button>
+      )}
     </div>
   );
 }

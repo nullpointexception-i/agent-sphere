@@ -349,6 +349,21 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     }
 
     @Override
+    public List<Long> listSessionIdsByThread(Long threadId) {
+        if (threadId == null) {
+            return List.of();
+        }
+        return lambdaQuery()
+                .eq(AgentSession::getThreadId, threadId)
+                .select(AgentSession::getId)
+                .list()
+                .stream()
+                .map(AgentSession::getId)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    @Override
     public SessionVO findProjectRouterSession(Long threadId, String createdBy) {
         if (threadId == null || createdBy == null || createdBy.isBlank()) {
             return null;

@@ -11,6 +11,7 @@ export const AGENT_STREAM_PHASE = {
   AWAITING: 'awaiting',
   DONE: 'done',
   FAILED: 'failed',
+  CANCELLED: 'cancelled',
 } as const;
 
 export type AgentStreamPhase =
@@ -25,6 +26,7 @@ export const STREAM_EVENT_PHASE = {
 
 export interface AgentStreamState {
   conversationId: number;
+  sessionId?: number;
   runId?: number;
   agentId?: number;
   taskId?: number;
@@ -200,13 +202,26 @@ export function failAgentStream(conversationId: number, message: string) {
   notify(conversationId);
 }
 
+export function cancelAgentStream(
+  conversationId: number,
+  errorMessage?: string,
+) {
+  const state = currentState(conversationId);
+  if (!state || state.finalized) return;
+  store.states.set(conversationId, {
+    ...state,
+    phase: AGENT_STREAM_PHASE.CANCELLED,
+    finalized: true,
+    errorMessage,
+  });
+  notify(conversationId);
+}
+
 function phaseFromEvent(state: AgentStreamState, event: ImStreamPayload) {
   const status = event.streamStatus;
-  if (
-    status === TIMELINE_STATE.TOOL_FAILED ||
-    status === TIMELINE_STATE.TOOL_CANCELLED
-  )
-    return AGENT_STREAM_PHASE.FAILED;
+  if (status === TIMELINE_STATE.TOOL_FAILED) return AGENT_STREAM_PHASE.FAILED;
+  if (status === TIMELINE_STATE.TOOL_CANCELLED)
+    return AGENT_STREAM_PHASE.CANCELLED;
   if (status === TIMELINE_STATE.TOOL_COMPLETED) return AGENT_STREAM_PHASE.DONE;
   // Router parked on a clarification/approval: keep the bubble as "waiting for
   // the user"; the resumed run re-emits STARTED and later phases take over.
@@ -253,6 +268,7 @@ export function applyAgentStreamEvent(event: ImStreamPayload) {
   const phase = phaseFromEvent(existing, event);
   const next: AgentStreamState = {
     ...existing,
+    sessionId: event.sessionId ?? existing.sessionId,
     runId: event.runId ?? existing.runId,
     agentId: event.agentId ?? existing.agentId,
     phase,
@@ -281,11 +297,11 @@ export function applyAgentStreamEvent(event: ImStreamPayload) {
         next.serverReply = '';
         next.localReply = '';
       }
-    } else if (
-      status === TIMELINE_STATE.TOOL_FAILED ||
-      status === TIMELINE_STATE.TOOL_CANCELLED
-    ) {
+    } else if (status === TIMELINE_STATE.TOOL_FAILED) {
       next.errorMessage = event.errorMessage ?? undefined;
+      next.finalized = true;
+    } else if (status === TIMELINE_STATE.TOOL_CANCELLED) {
+      next.finalized = true;
     }
   }
 
@@ -315,10 +331,15 @@ export function useAgentStream(conversationId: number) {
 
   useEffect(() => {
     // Prune finalized streams once the authoritative message has been merged.
-    if (state?.finalized && state.phase === AGENT_STREAM_PHASE.DONE) {
+    if (
+      state?.finalized &&
+      (state.phase === AGENT_STREAM_PHASE.DONE ||
+        state.phase === AGENT_STREAM_PHASE.CANCELLED)
+    ) {
+      const finishedPhase = state.phase;
       const timer = window.setTimeout(() => {
         const current = currentState(conversationId);
-        if (current?.finalized && current.phase === AGENT_STREAM_PHASE.DONE) {
+        if (current?.finalized && current.phase === finishedPhase) {
           store.states.delete(conversationId);
           notify(conversationId);
         }

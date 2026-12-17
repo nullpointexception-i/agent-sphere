@@ -38,6 +38,7 @@ import {
   AGENT_STREAM_PHASE,
   appendLocalChunk,
   beginAgentStream,
+  cancelAgentStream,
   failAgentStream,
   finalizeAgentStream,
   peekAgentStream,
@@ -83,6 +84,8 @@ export function ConversationPane({
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState(initialDraft || '');
   const [sending, setSending] = useState(false);
+  const [remoteRunActive, setRemoteRunActive] = useState(false);
+  const [stoppingRun, setStoppingRun] = useState(false);
   const [agentPaused, setAgentPaused] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [setting, setSetting] = useState<ImConversationSetting | null>(null);
@@ -324,6 +327,34 @@ export function ConversationPane({
     load(!first);
   }, [conversationId, refreshKey]);
 
+  // Reconcile the backend's authoritative active state when the conversation is opened, refreshed
+  // or the SSE stream reconnects; local stream state alone misses runs that started before mount.
+  useEffect(() => {
+    let alive = true;
+    setRemoteRunActive(false);
+    setStoppingRun(false);
+    imApi
+      .runState(conversationId)
+      .then((state) => {
+        if (alive) setRemoteRunActive(Boolean(state?.active));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [conversationId, refreshKey]);
+
+  useEffect(() => {
+    if (
+      agentStream?.finalized &&
+      (agentStream.phase === AGENT_STREAM_PHASE.DONE ||
+        agentStream.phase === AGENT_STREAM_PHASE.FAILED ||
+        agentStream.phase === AGENT_STREAM_PHASE.CANCELLED)
+    ) {
+      setRemoteRunActive(false);
+    }
+  }, [agentStream?.finalized, agentStream?.phase]);
+
   // Regular user sessions have no digital-avatar participant: clean up any residual streaming bubble state.
   useEffect(() => {
     if (participants.length === 0) return;
@@ -365,7 +396,27 @@ export function ConversationPane({
       return;
     }
     const { type, data } = streamEvent;
+    if (type === 'conversation_cleared') {
+      setMessages([]);
+      setPendingMessages([]);
+      setOlderCursor(undefined);
+      setHasOlder(false);
+      resetAgentStream(conversationId);
+      imApi
+        .conversation(conversationId)
+        .then((current) => {
+          if (current) setConversation(current);
+        })
+        .catch(() => {});
+      return;
+    }
     if (type === 'sse_reconnected') {
+      // Reconcile active-run state as well: a terminal stream event lost during the gap would
+      // otherwise leave the composer stuck in "running".
+      imApi
+        .runState(conversationId)
+        .then((state) => setRemoteRunActive(Boolean(state?.active)))
+        .catch(() => {});
       // The connection was dropped (or the tab surfaced again): fetch whatever
       // messages arrived during the gap, since the server never replays them.
       const lastSeq = messagesRef.current[messagesRef.current.length - 1]?.seq;
@@ -499,6 +550,36 @@ export function ConversationPane({
     }, 30000);
     return () => window.clearTimeout(timer);
   }, [agentStream?.phase, agentStream?.runId, conversationId]);
+
+  const localRunActive = Boolean(
+    agentStream &&
+      !agentStream.finalized &&
+      agentStream.phase !== AGENT_STREAM_PHASE.DONE &&
+      agentStream.phase !== AGENT_STREAM_PHASE.FAILED &&
+      agentStream.phase !== AGENT_STREAM_PHASE.CANCELLED,
+  );
+  const runActive = localRunActive || remoteRunActive;
+
+  const stopRun = async () => {
+    if (stoppingRun) return;
+    setStoppingRun(true);
+    try {
+      await imApi.stopRun(conversationId);
+      setRemoteRunActive(false);
+      const current = peekAgentStream(conversationId);
+      if (current && !current.finalized) {
+        cancelAgentStream(conversationId);
+      }
+    } catch {
+      message.error(tw('chat.stopFailed', 'Failed to stop, please retry'));
+      imApi
+        .runState(conversationId)
+        .then((state) => setRemoteRunActive(Boolean(state?.active)))
+        .catch(() => {});
+    } finally {
+      setStoppingRun(false);
+    }
+  };
 
   const send = () => {
     const value = text.trim();
@@ -1131,6 +1212,9 @@ export function ConversationPane({
         composerRef={composerRef}
         mention={mention}
         sending={sending}
+        running={runActive || stoppingRun}
+        stopping={stoppingRun}
+        onStop={() => void stopRun()}
         agentPaused={agentPaused}
         onSend={send}
         styles={styles}

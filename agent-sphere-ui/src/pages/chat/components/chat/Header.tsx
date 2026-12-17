@@ -2,6 +2,8 @@ import {
   CheckOutlined,
   DownOutlined,
   ExportOutlined,
+  PlusOutlined,
+  ThunderboltOutlined,
   ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
@@ -29,6 +31,12 @@ interface HeaderProps {
   backgroundableCount?: number;
   backgroundingAll?: boolean;
   onBackgroundAll?: () => void;
+  /** Minimal surface: keep model/reasoning but replace console actions with new-chat/Console. */
+  minimal?: boolean;
+  onNewChat?: () => void;
+  onOpenConsole?: () => void;
+  /** Console surface: navigate to the standalone minimal chat while keeping the session. */
+  onSwitchToLite?: () => void;
 }
 
 export default function Header({
@@ -47,6 +55,10 @@ export default function Header({
   backgroundableCount = 0,
   backgroundingAll = false,
   onBackgroundAll,
+  minimal = false,
+  onNewChat,
+  onOpenConsole,
+  onSwitchToLite,
 }: HeaderProps) {
   const intl = useIntl();
   const { message } = App.useApp();
@@ -341,13 +353,52 @@ export default function Header({
             </Button>
           </Tooltip>
         )}
-        {!hideSessionPanel && !sessionPanelOpen && (
-          <Button size="small" icon={<ToolOutlined />} onClick={onTogglePanel}>
-            {intl.formatMessage({
-              id: 'pages.chat.sessionPanel',
-              defaultMessage: 'Session Panel',
-            })}
-          </Button>
+        {minimal ? (
+          <>
+            {onNewChat && (
+              <Button size="small" icon={<PlusOutlined />} onClick={onNewChat}>
+                {intl.formatMessage({
+                  id: 'pages.chat.lite.newChat',
+                  defaultMessage: 'New chat',
+                })}
+              </Button>
+            )}
+            {onOpenConsole && (
+              <Button size="small" onClick={onOpenConsole}>
+                {intl.formatMessage({
+                  id: 'pages.chat.lite.console',
+                  defaultMessage: 'Console',
+                })}
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            {onSwitchToLite && (
+              <Button
+                size="small"
+                icon={<ThunderboltOutlined />}
+                onClick={onSwitchToLite}
+              >
+                {intl.formatMessage({
+                  id: 'pages.chat.lite.switchToLite',
+                  defaultMessage: 'Lite mode',
+                })}
+              </Button>
+            )}
+            {!hideSessionPanel && !sessionPanelOpen && (
+              <Button
+                size="small"
+                icon={<ToolOutlined />}
+                onClick={onTogglePanel}
+              >
+                {intl.formatMessage({
+                  id: 'pages.chat.sessionPanel',
+                  defaultMessage: 'Session Panel',
+                })}
+              </Button>
+            )}
+          </>
         )}
       </div>
     </div>

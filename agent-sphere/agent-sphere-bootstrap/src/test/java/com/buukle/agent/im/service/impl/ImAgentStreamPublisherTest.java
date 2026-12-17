@@ -54,6 +54,7 @@ class ImAgentStreamPublisherTest {
         assertEquals(ImStreamEventType.AGENT_STREAM, event.getType());
         assertEquals(44L, event.getConversationId());
         assertEquals(15L, event.getThreadId());
+        assertEquals(5L, event.getSessionId());
         assertEquals(7L, event.getRunId());
         assertEquals(AgentStreamPhase.REPLY, event.getPhase());
         assertEquals("你好", event.getDelta());

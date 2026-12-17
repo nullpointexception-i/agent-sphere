@@ -10,5 +10,6 @@ public class ConversationSettingVO implements Serializable {
     private Boolean pinned;
     private Boolean muted;
     private Boolean hidden;
+    private Long clearedSeq;
     private String remark;
 }

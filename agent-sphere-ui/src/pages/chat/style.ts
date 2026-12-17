@@ -35,6 +35,58 @@ export const useStyles = createStyles(({ css, token }) => ({
     min-height: 0;
   `,
 
+  /** Standalone minimal chat surface (layout: false route). */
+  minimalRoot: css`
+    width: 100%;
+    height: 100vh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: ${token.colorBgContainer};
+  `,
+
+  minimalLayout: css`
+    height: 100%;
+    flex-direction: column;
+    border-radius: 0;
+    box-shadow: none;
+  `,
+
+  minimalTopbar: css`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    flex-shrink: 0;
+    background: ${token.colorBgContainer};
+  `,
+
+  minimalBrand: css`
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: ${token.colorText};
+  `,
+
+  landingArea: css`
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  `,
+
+  landingSwitch: css`
+    position: absolute;
+    top: ${token.paddingSM}px;
+    right: ${token.paddingSM}px;
+    z-index: 2;
+  `,
+
   sidebarWrapper: css`
     display: flex;
     position: relative;
@@ -148,6 +200,98 @@ export const useStyles = createStyles(({ css, token }) => ({
     }
   `,
 
+  backgroundDock: css`
+    position: absolute;
+    left: 16px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    max-width: min(460px, calc(100% - 32px));
+  `,
+  backgroundDockPill: css`
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #2b2b2d;
+    color: #f5f5f5;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1.35;
+    font-family: inherit;
+    &:hover {
+      background: #343437;
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+  `,
+  backgroundDockSummary: css`
+    min-width: 0;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  `,
+  backgroundDockPanel: css`
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    max-height: 240px;
+    overflow-y: auto;
+  `,
+  backgroundDockRow: css`
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #2b2b2d;
+    color: #f5f5f5;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    font-size: 13px;
+    line-height: 1.35;
+    .as-job-dock-icon {
+      flex: 0 0 auto;
+      color: inherit;
+      font-size: 14px;
+    }
+  `,
+  backgroundDockRowSummary: css`
+    flex: 1;
+    min-width: 0;
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  `,
+  backgroundDockStop: css`
+    flex: 0 0 auto;
+    height: 24px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #f5f5f5;
+    font-size: 12px;
+    font-family: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    &:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  `,
   footer: css`
     padding: ${token.paddingMD}px;
     border-top: 1px solid ${token.colorBorderSecondary};

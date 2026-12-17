@@ -1,12 +1,15 @@
 import {
   BarChartOutlined,
   CheckSquareOutlined,
+  InfoCircleOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
-import { Divider, Empty, Tabs, Tag } from 'antd';
+import { Divider, Empty, Tabs, Tag, Tooltip } from 'antd';
+import { type ReactNode, useEffect, useState } from 'react';
 import { TODO_STATUS } from '@/constants/timeline';
 import { cacheHitRate, contextUsagePercent, formatTokens } from '../Usage';
+import ContextCompositionModal from './ContextCompositionModal';
 
 interface TodoItem {
   content: string;
@@ -33,6 +36,7 @@ interface ToolStats {
 interface SessionPanelProps {
   open: boolean;
   onClose: () => void;
+  sessionId?: number | null;
   todos: TodoItem[];
   toolStats?: ToolStats | null;
   sessionUsage?: any;
@@ -77,18 +81,37 @@ function StatRow({ label, value }: { label: string; value: number }) {
   );
 }
 
-function UsageRow({ label, value }: { label: string; value: string }) {
+function UsageRow({
+  label,
+  value,
+  suffix,
+}: {
+  label: string;
+  value: string;
+  suffix?: ReactNode;
+}) {
   return (
     <div
       style={{
         display: 'flex',
         justifyContent: 'space-between',
+        alignItems: 'center',
         gap: 12,
         padding: '2px 0',
         fontSize: 12,
       }}
     >
-      <span style={{ color: '#8c8c8c' }}>{label}</span>
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          color: '#8c8c8c',
+        }}
+      >
+        {label}
+        {suffix}
+      </span>
       <span style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</span>
     </div>
   );
@@ -97,12 +120,23 @@ function UsageRow({ label, value }: { label: string; value: string }) {
 export default function SessionPanel({
   open,
   onClose,
+  sessionId,
   todos,
   toolStats,
   sessionUsage,
   maxInputTokens,
 }: SessionPanelProps) {
   const intl = useIntl();
+  const [contextModalOpen, setContextModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) setContextModalOpen(false);
+  }, [open]);
+
+  useEffect(() => {
+    setContextModalOpen(false);
+  }, [sessionId]);
+
   if (!open) return null;
 
   const stats = toolStats || {};
@@ -349,6 +383,30 @@ export default function SessionPanel({
                       defaultMessage: 'Current context',
                     })}
                     value={contextPercent != null ? `${contextPercent}%` : '-'}
+                    suffix={
+                      sessionId != null ? (
+                        <Tooltip
+                          title={intl.formatMessage({
+                            id: 'pages.chat.sessionPanel.viewContextDetails',
+                            defaultMessage: 'View context breakdown',
+                          })}
+                        >
+                          <InfoCircleOutlined
+                            role="button"
+                            aria-label={intl.formatMessage({
+                              id: 'pages.chat.sessionPanel.viewContextDetails',
+                              defaultMessage: 'View context breakdown',
+                            })}
+                            onClick={() => setContextModalOpen(true)}
+                            style={{
+                              fontSize: 12,
+                              color: '#1677ff',
+                              cursor: 'pointer',
+                            }}
+                          />
+                        </Tooltip>
+                      ) : null
+                    }
                   />
                 </div>
               ),
@@ -421,6 +479,13 @@ export default function SessionPanel({
           ]}
         />
       </div>
+      <ContextCompositionModal
+        open={contextModalOpen}
+        sessionId={sessionId}
+        maxInputTokens={maxInputTokens}
+        refreshKey={sessionUsage}
+        onClose={() => setContextModalOpen(false)}
+      />
     </div>
   );
 }

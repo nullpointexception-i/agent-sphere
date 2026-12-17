@@ -3,6 +3,7 @@ import {
   appendLocalChunk,
   applyAgentStreamEvent,
   beginAgentStream,
+  cancelAgentStream,
   failAgentStream,
   finalizeAgentStream,
   peekAgentStream,
@@ -274,5 +275,36 @@ describe('agentStreamStore', () => {
     const state = peekAgentStream(CONVERSATION);
     expect(state?.taskId).toBe(32);
     expect(state?.reply).toBe('新任务');
+  });
+
+  it('marks a cancelled run as finalized and keeps sessionId', () => {
+    beginAgentStream(CONVERSATION);
+
+    applyAgentStreamEvent(
+      streamEvent({
+        phase: 'status',
+        streamStatus: 'cancelled',
+        runId: 7,
+        sessionId: 5,
+      }),
+    );
+
+    const state = peekAgentStream(CONVERSATION);
+    expect(state?.phase).toBe('cancelled');
+    expect(state?.finalized).toBe(true);
+    expect(state?.sessionId).toBe(5);
+    expect(state?.errorMessage).toBeUndefined();
+  });
+
+  it('cancelAgentStream finalizes the current stream synchronously', () => {
+    beginAgentStream(CONVERSATION);
+    applyAgentStreamEvent(
+      streamEvent({ phase: 'reply', delta: 'partial', runId: 7, streamSeq: 1 }),
+    );
+
+    cancelAgentStream(CONVERSATION);
+
+    expect(peekAgentStream(CONVERSATION)?.phase).toBe('cancelled');
+    expect(peekAgentStream(CONVERSATION)?.finalized).toBe(true);
   });
 });

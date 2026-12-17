@@ -27,6 +27,24 @@ class EventTypeDeserializerTest {
     }
 
     @Test
+    void usageEventRoundTripsThroughJson() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        RuntimeEventDataVO data = RuntimeEventDataVO.builder()
+                .sessionId(1L)
+                .runId(2L)
+                .build();
+        RuntimeEventVO source = new RuntimeEventVO(
+                com.buukle.agent.runtime.kernel.port.vo.UsageEventType.USAGE_UPDATED, data);
+
+        String json = mapper.writeValueAsString(source);
+        RuntimeEventVO restored = mapper.readValue(json, RuntimeEventVO.class);
+
+        assertEquals(com.buukle.agent.runtime.kernel.port.vo.UsageEventType.USAGE_UPDATED,
+                restored.getEventType());
+        assertEquals(1L, restored.getData().getSessionId());
+    }
+
+    @Test
     void inputMessageEventRoundTripsThroughJson() throws Exception {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         RuntimeEventDataVO data = RuntimeEventDataVO.builder()

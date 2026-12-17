@@ -299,7 +299,7 @@ class ImMessageServiceImplTest {
     void search_returnsMatchesInAscendingSeqOrder() {
         ImMessage first = message(1L, 1L, "hello one");
         ImMessage second = message(2L, 2L, "hello two");
-        when(messageMapper.search(eq(10L), eq("hello"), isNull(), eq(3)))
+        when(messageMapper.search(eq(10L), eq("hello"), isNull(), eq(0L), eq(3)))
                 .thenReturn(List.of(second, first));
 
         ImMessagePageVO page = service.search(10L, "hello", null, 2);

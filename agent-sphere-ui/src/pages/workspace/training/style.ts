@@ -5,7 +5,7 @@ export const useStyles = createStyles(({ css }) => ({
     position: fixed;
     inset: 24px;
     width: min(1440px, calc(100vw - 48px));
-    height: min(900px, calc(100vh - 48px));
+    height: min(900px, calc(var(--as-desktop-content-height, 100vh) - 48px));
     margin: auto;
     z-index: 100;
     border-radius: 16px;

@@ -7,6 +7,7 @@ import com.buukle.agent.common.util.BaseController;
 import com.buukle.agent.instance.spi.AgentLlmInteractionRecordSpi;
 import com.buukle.agent.instance.spi.AgentTimelineSpi;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
+import com.buukle.agent.instance.service.ContextCompositionService;
 import com.buukle.agent.instance.service.support.SessionAccessGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +27,7 @@ public class SessionTimelineController extends BaseController {
     private final AgentLlmInteractionRecordSpi interactionRecordSpi;
     private final SessionAccessGuard sessionAccessGuard;
     private final BackgroundJobSpi backgroundJobSpi;
+    private final ContextCompositionService contextCompositionService;
 
     /** Unified flattened Timeline list: keyset pagination (beforeSeq scrolls back / afterSeq catches up after disconnects / empty = latest page). */
     @GetMapping("/{sessionId}/timeline")
@@ -45,5 +47,12 @@ public class SessionTimelineController extends BaseController {
     public ResponseEntity<?> usage(@PathVariable Long sessionId) {
         sessionAccessGuard.requireReadable(sessionId);
         return ok(interactionRecordSpi.usageSummary(sessionId));
+    }
+
+    /** Token composition of the session's current context window (Usage tab detail modal). */
+    @GetMapping("/{sessionId}/context-composition")
+    public ResponseEntity<?> contextComposition(@PathVariable Long sessionId) {
+        sessionAccessGuard.requireReadable(sessionId);
+        return ok(contextCompositionService.compose(sessionId));
     }
 }

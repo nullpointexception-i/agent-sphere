@@ -287,6 +287,7 @@ export function registerIpc(deps: IpcDependencies): void {
     return deps.tabs.createBrowserTab({ url: typeof opts.url === 'string' ? opts.url : undefined });
   });
   ipcMain.handle(IPC.tabsCreateLocalFile, () => deps.tabs.createLocalFileTab());
+  ipcMain.handle(IPC.tabsCreateLocalDirectory, () => deps.tabs.createLocalDirectoryTab());
   ipcMain.handle(IPC.tabsShowAddMenu, () => {
     const win = deps.window();
     if (!win || win.isDestroyed()) return;
@@ -298,8 +299,8 @@ export function registerIpc(deps: IpcDependencies): void {
         click: () => void deps.tabs.createBrowserTab().catch(() => undefined),
       },
       {
-        label: labels.openFile,
-        click: () => void deps.tabs.createLocalFileTab().catch(() => undefined),
+        label: labels.openDirectory,
+        click: () => void deps.tabs.createLocalDirectoryTab().catch(() => undefined),
       },
     ]);
     menu.popup({ window: win });
@@ -351,14 +352,29 @@ export function registerIpc(deps: IpcDependencies): void {
     const fileId = z.string().min(1).max(100).parse(raw);
     await deps.tabs.openFileExternally(fileId);
   });
+  const directoryQuerySchema = z.object({
+    directoryId: z.string().min(1).max(100),
+    relativePath: z.string().max(4_096).optional(),
+  });
+  ipcMain.handle(IPC.filesListDirectory, (_event, raw: unknown) => {
+    const query = directoryQuerySchema.parse(raw ?? {});
+    return deps.tabs.listDirectory(query.directoryId, query.relativePath);
+  });
+  ipcMain.handle(IPC.filesSearchDirectory, (_event, raw: unknown) => {
+    const query = z.object({
+      directoryId: z.string().min(1).max(100),
+      keyword: z.string().min(1).max(200),
+    }).parse(raw ?? {});
+    return deps.tabs.searchDirectory(query.directoryId, query.keyword);
+  });
 }
 
-function browserMenuLabels(language: DesktopSettings['language']): { newTab: string; openFile: string } {
+function browserMenuLabels(language: DesktopSettings['language']): { newTab: string; openDirectory: string } {
   const isZh = language === 'zh-CN'
     || (language === 'system' && app.getLocale().toLowerCase().startsWith('zh'));
   return isZh
-    ? { newTab: '新建浏览器标签页', openFile: '打开本地文件...' }
-    : { newTab: 'New browser tab', openFile: 'Open local file...' };
+    ? { newTab: '新建浏览器标签页', openDirectory: '打开本地目录...' }
+    : { newTab: 'New browser tab', openDirectory: 'Open local directory...' };
 }
 
 function applyLoginItem(settings: DesktopSettings): void {

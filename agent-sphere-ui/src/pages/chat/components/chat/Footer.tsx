@@ -3,12 +3,14 @@ import {
   CloseOutlined,
   FullscreenOutlined,
   PictureOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import { Sender } from '@ant-design/x';
 import type { SenderRef } from '@ant-design/x/es/sender/interface';
 import { useIntl } from '@umijs/max';
-import { message, Segmented, Select, Tooltip } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { message, Popover, Segmented, Select, Tooltip } from 'antd';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { RunningStopButton } from '@/components/RunningStopButton';
 import { agentApi } from '@/services/agentSphere/api';
 import { useVoiceInput } from './useVoiceInput';
 
@@ -21,6 +23,8 @@ interface FooterProps {
   onDeviceConnectionChange?: (value?: number) => void;
   hasPendingClarifications?: boolean;
   hasPendingToolApproval?: boolean;
+  running?: boolean;
+  stopping?: boolean;
   onSendMessage: (attachmentKeys?: string[]) => void;
   onCancel: () => void;
   onExpandOpen: () => void;
@@ -50,6 +54,8 @@ export default function Footer({
   onDeviceConnectionChange,
   hasPendingClarifications,
   hasPendingToolApproval,
+  running = false,
+  stopping = false,
   onSendMessage,
   onCancel,
   onExpandOpen,
@@ -70,6 +76,7 @@ export default function Footer({
   const [historyRunId, setHistoryRunId] = useState<number | null>(null);
   const [savedInput, setSavedInput] = useState('');
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -299,6 +306,137 @@ export default function Footer({
     onSendMessage(keys);
   };
 
+  const hasOfflineDevice = deviceConnections.some(
+    (device: any) => !device.online,
+  );
+  const settingsDirty =
+    runMode === 'READ_ONLY' ||
+    activeInputMode === 'INTERRUPT' ||
+    hasOfflineDevice;
+  const sectionLabelStyle: CSSProperties = {
+    fontSize: 12,
+    color: '#8c8c8c',
+    marginBottom: 6,
+  };
+  const settingsContent = (
+    <div
+      style={{
+        width: 280,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
+      }}
+    >
+      <div>
+        <div style={sectionLabelStyle}>
+          {intl.formatMessage({
+            id: 'pages.chat.inputSettings.runMode',
+            defaultMessage: 'Run mode',
+          })}
+        </div>
+        <Segmented
+          size="small"
+          block
+          value={runMode}
+          disabled={!!consoleBlocked}
+          onChange={(v) => onRunModeChange?.(v as 'WRITE' | 'READ_ONLY')}
+          options={[
+            {
+              label: intl.formatMessage({
+                id: 'pages.chat.runMode.write',
+                defaultMessage: 'Write',
+              }),
+              value: 'WRITE',
+            },
+            {
+              label: intl.formatMessage({
+                id: 'pages.chat.runMode.readOnly',
+                defaultMessage: 'Read only',
+              }),
+              value: 'READ_ONLY',
+            },
+          ]}
+        />
+      </div>
+      <div>
+        <div style={sectionLabelStyle}>
+          {intl.formatMessage({
+            id: 'pages.chat.inputSettings.activeInputMode',
+            defaultMessage: 'New messages during an active run',
+          })}
+        </div>
+        <Select
+          size="small"
+          allowClear
+          style={{ width: '100%' }}
+          value={activeInputMode}
+          disabled={!!consoleBlocked}
+          placeholder={intl.formatMessage(
+            {
+              id: 'pages.chat.activeInputMode.inherit',
+              defaultMessage: 'Active run: {mode}',
+            },
+            {
+              mode: intl.formatMessage({
+                id: `pages.chat.activeInputMode.${(effectiveActiveInputMode || 'APPEND').toLowerCase()}`,
+                defaultMessage:
+                  (effectiveActiveInputMode || 'APPEND') === 'INTERRUPT'
+                    ? 'Interrupt'
+                    : 'Append',
+              }),
+            },
+          )}
+          onChange={(v: string | undefined) =>
+            onActiveInputModeChange?.(v as 'APPEND' | 'INTERRUPT' | undefined)
+          }
+          options={[
+            {
+              value: 'APPEND',
+              label: intl.formatMessage({
+                id: 'pages.chat.activeInputMode.append',
+                defaultMessage: 'Append guidance',
+              }),
+            },
+            {
+              value: 'INTERRUPT',
+              label: intl.formatMessage({
+                id: 'pages.chat.activeInputMode.interrupt',
+                defaultMessage: 'Interrupt current run',
+              }),
+            },
+          ]}
+        />
+      </div>
+      {deviceConnections.length > 0 ? (
+        <div>
+          <div style={sectionLabelStyle}>
+            {intl.formatMessage({
+              id: 'pages.chat.deviceConnection',
+              defaultMessage: 'Device connection',
+            })}
+          </div>
+          <Select
+            size="small"
+            style={{ width: '100%' }}
+            allowClear
+            value={deviceConnectionId}
+            placeholder={intl.formatMessage({
+              id: 'pages.chat.deviceConnectionAuto',
+              defaultMessage: 'Auto select',
+            })}
+            onChange={(value?: number) => onDeviceConnectionChange?.(value)}
+            options={deviceConnections.map((device: any) => ({
+              value: device.id,
+              label: `${device.name || `#${device.id}`}${
+                device.online ? ' · online' : ' · offline'
+              }`,
+            }))}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <div
       style={{
@@ -366,113 +504,6 @@ export default function Footer({
           ))}
         </div>
       )}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap',
-        }}
-      >
-        <Segmented
-          size="small"
-          value={runMode}
-          disabled={!!consoleBlocked}
-          onChange={(v) => onRunModeChange?.(v as 'WRITE' | 'READ_ONLY')}
-          options={[
-            {
-              label: intl.formatMessage({
-                id: 'pages.chat.runMode.write',
-                defaultMessage: 'Write',
-              }),
-              value: 'WRITE',
-            },
-            {
-              label: intl.formatMessage({
-                id: 'pages.chat.runMode.readOnly',
-                defaultMessage: 'Read only',
-              }),
-              value: 'READ_ONLY',
-            },
-          ]}
-        />
-        <Select
-          size="small"
-          allowClear
-          style={{ width: 170 }}
-          value={activeInputMode}
-          disabled={!!consoleBlocked}
-          placeholder={intl.formatMessage(
-            {
-              id: 'pages.chat.activeInputMode.inherit',
-              defaultMessage: 'Active run: {mode}',
-            },
-            {
-              mode: intl.formatMessage({
-                id: `pages.chat.activeInputMode.${(effectiveActiveInputMode || 'APPEND').toLowerCase()}`,
-                defaultMessage:
-                  (effectiveActiveInputMode || 'APPEND') === 'INTERRUPT'
-                    ? 'Interrupt'
-                    : 'Append',
-              }),
-            },
-          )}
-          onChange={(v: string | undefined) =>
-            onActiveInputModeChange?.(v as 'APPEND' | 'INTERRUPT' | undefined)
-          }
-          options={[
-            {
-              value: 'APPEND',
-              label: intl.formatMessage({
-                id: 'pages.chat.activeInputMode.append',
-                defaultMessage: 'Append guidance',
-              }),
-            },
-            {
-              value: 'INTERRUPT',
-              label: intl.formatMessage({
-                id: 'pages.chat.activeInputMode.interrupt',
-                defaultMessage: 'Interrupt current run',
-              }),
-            },
-          ]}
-        />
-      </div>
-      {deviceConnections.length > 0 ? (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <span style={{ color: '#8c8c8c', fontSize: 12 }}>
-            {intl.formatMessage({
-              id: 'pages.chat.deviceConnection',
-              defaultMessage: 'Device connection',
-            })}
-          </span>
-          <Select
-            size="small"
-            style={{ width: 260 }}
-            allowClear
-            value={deviceConnectionId}
-            placeholder={intl.formatMessage({
-              id: 'pages.chat.deviceConnectionAuto',
-              defaultMessage: 'Auto select',
-            })}
-            onChange={(value?: number) => onDeviceConnectionChange?.(value)}
-            options={deviceConnections.map((device: any) => ({
-              value: device.id,
-              label: `${device.name || `#${device.id}`}${
-                device.online ? ' · online' : ' · offline'
-              }`,
-            }))}
-          />
-        </div>
-      ) : null}
       {consoleBlocked ? (
         <div
           style={{
@@ -576,7 +607,62 @@ export default function Footer({
                   onClick={onExpandOpen}
                 />
               </Tooltip>
-              {oriNode}
+              <Popover
+                content={settingsContent}
+                trigger="click"
+                placement="topRight"
+                open={settingsOpen}
+                onOpenChange={setSettingsOpen}
+              >
+                <span
+                  title={intl.formatMessage({
+                    id: 'pages.chat.inputSettings',
+                    defaultMessage: 'Input settings',
+                  })}
+                  style={{
+                    position: 'relative',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <SettingOutlined
+                    style={{
+                      fontSize: 16,
+                      color: settingsDirty ? '#1677ff' : '#8c8c8c',
+                    }}
+                  />
+                  {settingsDirty ? (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -2,
+                        right: -3,
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: '#fa541c',
+                      }}
+                    />
+                  ) : null}
+                </span>
+              </Popover>
+              {running ? (
+                <>
+                  <span style={{ display: 'none' }}>{oriNode}</span>
+                  <RunningStopButton
+                    size={28}
+                    stopping={stopping}
+                    title={intl.formatMessage({
+                      id: 'pages.chat.stopRun',
+                      defaultMessage: 'Stop current run',
+                    })}
+                    onClick={onCancel}
+                  />
+                </>
+              ) : (
+                oriNode
+              )}
             </span>
           )}
           styles={{

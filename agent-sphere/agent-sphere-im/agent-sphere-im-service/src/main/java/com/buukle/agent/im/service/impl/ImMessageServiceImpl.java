@@ -24,6 +24,7 @@ import com.buukle.agent.common.notification.NotificationTypes;
 import com.buukle.agent.common.notification.UserNotificationCommand;
 import com.buukle.agent.common.notification.UserNotificationPort;
 import com.buukle.agent.im.domain.ImConversation;
+import com.buukle.agent.im.domain.ImConversationSetting;
 import com.buukle.agent.im.domain.ImMessage;
 import com.buukle.agent.im.domain.ImParticipant;
 import com.buukle.agent.im.domain.ImReadCursor;
@@ -316,10 +317,12 @@ public class ImMessageServiceImpl implements ImMessageService {
 
     @Override
     public ImMessagePageVO page(Long conversationId, Long beforeSeq, Long afterSeq, int limit) {
-        assertMember(conversationId, currentUserId());
+        Long userId = currentUserId();
+        assertMember(conversationId, userId);
+        long clearedSeq = clearedSeqFor(conversationId, userId);
         int size = normalizeLimit(limit);
         boolean ascending = afterSeq != null && afterSeq > 0;
-        List<ImMessage> messages = fetch(conversationId, beforeSeq, afterSeq, size + 1, ascending);
+        List<ImMessage> messages = fetch(conversationId, beforeSeq, afterSeq, size + 1, ascending, clearedSeq);
         boolean hasMore = messages.size() > size;
         if (hasMore) {
             messages = new java.util.ArrayList<>(messages.subList(0, size));
@@ -345,16 +348,18 @@ public class ImMessageServiceImpl implements ImMessageService {
 
     @Override
     public ImMessagePageVO search(Long conversationId, String keyword, Long beforeSeq, int limit) {
-        assertMember(conversationId, currentUserId());
+        Long userId = currentUserId();
+        assertMember(conversationId, userId);
         if (keyword == null || keyword.isBlank()) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "keyword is required");
         }
         String trimmed = keyword.trim();
         String normalized = trimmed.length() > MAX_SEARCH_KEYWORD_CHARS
                 ? trimmed.substring(0, MAX_SEARCH_KEYWORD_CHARS) : trimmed;
+        long clearedSeq = clearedSeqFor(conversationId, userId);
         int size = normalizeLimit(limit);
         List<ImMessage> messages = systemRead(() -> messageMapper.search(
-                conversationId, normalized, beforeSeq, size + 1));
+                conversationId, normalized, beforeSeq, clearedSeq, size + 1));
         boolean hasMore = messages.size() > size;
         if (hasMore) {
             messages = new java.util.ArrayList<>(messages.subList(0, size));
@@ -373,9 +378,10 @@ public class ImMessageServiceImpl implements ImMessageService {
     }
 
     private List<ImMessage> fetch(Long conversationId, Long beforeSeq, Long afterSeq,
-                                  int limit, boolean ascending) {
+                                  int limit, boolean ascending, long clearedSeq) {
         var query = Wrappers.<ImMessage>lambdaQuery()
-                .eq(ImMessage::getConversationId, conversationId);
+                .eq(ImMessage::getConversationId, conversationId)
+                .gt(ImMessage::getSeq, clearedSeq);
         if (beforeSeq != null && beforeSeq > 0) {
             query.lt(ImMessage::getSeq, beforeSeq);
         }
@@ -389,6 +395,18 @@ public class ImMessageServiceImpl implements ImMessageService {
         }
         query.last("LIMIT " + limit);
         return systemRead(() -> messageMapper.selectList(query));
+    }
+
+    private long clearedSeqFor(Long conversationId, Long userId) {
+        if (conversationId == null || userId == null) {
+            return 0L;
+        }
+        ImConversationSetting setting = systemRead(() -> settingMapper.selectOne(
+                Wrappers.<ImConversationSetting>lambdaQuery()
+                        .eq(ImConversationSetting::getConversationId, conversationId)
+                        .eq(ImConversationSetting::getUserId, userId)
+                        .last("LIMIT 1")));
+        return setting == null || setting.getClearedSeq() == null ? 0L : setting.getClearedSeq();
     }
 
     private static int normalizeLimit(int limit) {

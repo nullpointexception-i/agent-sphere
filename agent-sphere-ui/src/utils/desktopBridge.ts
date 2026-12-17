@@ -145,7 +145,11 @@ export interface DesktopBridgeApproval {
   allowPermanent?: boolean;
 }
 
-export type DesktopBridgeTabKind = 'CONSOLE' | 'BROWSER' | 'LOCAL_FILE';
+export type DesktopBridgeTabKind =
+  | 'CONSOLE'
+  | 'BROWSER'
+  | 'LOCAL_FILE'
+  | 'LOCAL_DIRECTORY';
 export type DesktopBridgeFileKind =
   | 'image'
   | 'pdf'
@@ -170,6 +174,20 @@ export interface DesktopBridgeTab {
   owner?: 'USER' | 'AGENT';
   controlledByAgent?: boolean;
   groupKey?: string;
+  fileId?: string;
+  fileName?: string;
+  mime?: string;
+  size?: number;
+  lastModified?: number;
+  fileKind?: DesktopBridgeFileKind;
+  directoryId?: string;
+  directoryName?: string;
+}
+
+export interface DesktopBridgeDirectoryEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
   fileId?: string;
   fileName?: string;
   mime?: string;
@@ -225,6 +243,7 @@ export interface DesktopBridge {
     active(): Promise<string>;
     createBrowser(options?: { url?: string }): Promise<DesktopBridgeTab>;
     createLocalFile(): Promise<DesktopBridgeTab[]>;
+    createLocalDirectory(): Promise<DesktopBridgeTab | null>;
     showAddMenu?(): Promise<void>;
     activate(tabId: string): Promise<void>;
     close(tabId: string): Promise<void>;
@@ -262,6 +281,14 @@ export interface DesktopBridge {
   files?: {
     url(fileId: string): Promise<string>;
     open?(fileId: string): Promise<void>;
+    listDirectory(
+      directoryId: string,
+      relativePath?: string,
+    ): Promise<DesktopBridgeDirectoryEntry[]>;
+    searchDirectory(
+      directoryId: string,
+      keyword: string,
+    ): Promise<DesktopBridgeDirectoryEntry[]>;
   };
   settings: {
     get(): Promise<DesktopBridgeSettings>;

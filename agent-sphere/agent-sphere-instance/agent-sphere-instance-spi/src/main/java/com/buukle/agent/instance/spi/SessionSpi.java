@@ -27,6 +27,9 @@ public interface SessionSpi {
     /** The agent's own ROUTER session for a thread, or null. */
     SessionVO findRouterSession(Long threadId, Long superAgentId);
 
+    /** All sessions bound to an agent thread (router, group router, forks, project sessions). */
+    List<Long> listSessionIdsByThread(Long threadId);
+
     /** The user's project-assistant session in a project thread, or null. */
     SessionVO findProjectRouterSession(Long threadId, String createdBy);
 

@@ -68,6 +68,8 @@ class ConversationSummaryDisplayTest {
     ObjectProvider<EntityAccessGuard> entityAccessGuardProvider;
     @Mock
     ObjectProvider<EntityAgentDirectorySpi> entityAgentDirectoryProvider;
+    @Mock
+    ObjectProvider<com.buukle.agent.superagent.spi.ImConversationRunPort> runPortProvider;
 
     ImConversationServiceImpl service;
 
@@ -76,7 +78,7 @@ class ConversationSummaryDisplayTest {
         service = new ImConversationServiceImpl(conversationMapper, participantMapper,
                 messageMapper, readCursorMapper, settingMapper, userSpi, ssoIdentitySpi,
                 streamService, directoryPortProvider, groupChatBootstrapProvider,
-                entityAccessGuardProvider, entityAgentDirectoryProvider);
+                entityAccessGuardProvider, entityAgentDirectoryProvider, runPortProvider);
         AuthContext.setUserId(SELF_ID);
         AuthContext.setUsername("bole_7");
         AuthContext.setDisplayName("elvin");

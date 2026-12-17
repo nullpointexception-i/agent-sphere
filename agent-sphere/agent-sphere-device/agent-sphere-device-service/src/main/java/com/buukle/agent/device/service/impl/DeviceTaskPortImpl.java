@@ -1,6 +1,10 @@
 package com.buukle.agent.device.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.buukle.agent.channel.spi.AgentStreamEvent;
+import com.buukle.agent.channel.spi.AgentStreamPhase;
+import com.buukle.agent.channel.spi.AgentStreamPort;
+import com.buukle.agent.channel.spi.AgentStreamStatus;
 import com.buukle.agent.device.domain.AgentDeviceTask;
 import com.buukle.agent.device.domain.AgentDeviceTaskDelivery;
 import com.buukle.agent.device.dtvo.enums.DeviceTaskStatus;
@@ -13,6 +17,7 @@ import com.buukle.agent.device.spi.DeviceTaskPort;
 import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -28,9 +33,17 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class DeviceTaskPortImpl implements DeviceTaskPort {
 
+    private static final List<String> ACTIVE_STATUSES = List.of(
+            DeviceTaskStatus.PENDING,
+            DeviceTaskStatus.CLAIMED,
+            DeviceTaskStatus.RUNNING);
+    private static final String ERROR_CANCELLED = "CANCELLED";
+    private static final String CANCELLED_BY_USER = "cancelled by user";
+
     private final AgentDeviceTaskMapper taskMapper;
     private final AgentDeviceTaskDeliveryMapper deliveryMapper;
     private final DeviceConnectionStreamService streamService;
+    private final ObjectProvider<AgentStreamPort> streamPortProvider;
 
     @Override
     @Transactional
@@ -86,6 +99,68 @@ public class DeviceTaskPortImpl implements DeviceTaskPort {
                                 DeviceTaskStatus.PENDING, DeviceTaskStatus.RUNNING)
                         .last("LIMIT 1"));
         return task == null ? Optional.empty() : Optional.of(task.getId());
+    }
+
+    @Override
+    public Optional<Long> findActiveByThread(Long threadId) {
+        if (threadId == null) {
+            return Optional.empty();
+        }
+        AgentDeviceTask task = taskMapper.selectOne(
+                Wrappers.<AgentDeviceTask>lambdaQuery()
+                        .eq(AgentDeviceTask::getThreadId, threadId)
+                        .in(AgentDeviceTask::getStatus, ACTIVE_STATUSES)
+                        .orderByDesc(AgentDeviceTask::getId)
+                        .last("LIMIT 1"));
+        return task == null ? Optional.empty() : Optional.of(task.getId());
+    }
+
+    @Override
+    @Transactional
+    public void cancelActiveByThread(Long threadId) {
+        if (threadId == null) {
+            return;
+        }
+        List<AgentDeviceTask> tasks = taskMapper.selectList(
+                Wrappers.<AgentDeviceTask>lambdaQuery()
+                        .eq(AgentDeviceTask::getThreadId, threadId)
+                        .in(AgentDeviceTask::getStatus, ACTIVE_STATUSES));
+        for (AgentDeviceTask task : tasks) {
+            task.setStatus(DeviceTaskStatus.CANCELLED);
+            task.setErrorCode(ERROR_CANCELLED);
+            task.setErrorMessage(CANCELLED_BY_USER);
+            task.setFinishedAt(LocalDateTime.now());
+            task.setLeaseToken(null);
+            task.setLeaseUntil(null);
+            taskMapper.updateById(task);
+            deliveryMapper.markFailed(task.getId(), CANCELLED_BY_USER);
+            publishCancelled(task);
+        }
+    }
+
+    private void publishCancelled(AgentDeviceTask task) {
+        AgentStreamPort port = streamPortProvider.getIfAvailable();
+        if (port == null) {
+            return;
+        }
+        try {
+            port.publish(new AgentStreamEvent(
+                    task.getThreadId(),
+                    null,
+                    task.getId(),
+                    task.getSuperAgentId(),
+                    AgentStreamPhase.STATUS,
+                    "",
+                    AgentStreamStatus.CANCELLED,
+                    null,
+                    null,
+                    CANCELLED_BY_USER,
+                    task.getLastSeq(),
+                    System.currentTimeMillis()));
+        } catch (Exception e) {
+            log.debug("Device task stream cancellation publish failed: task={}, error={}",
+                    task.getId(), e.getMessage());
+        }
     }
 
     @Override

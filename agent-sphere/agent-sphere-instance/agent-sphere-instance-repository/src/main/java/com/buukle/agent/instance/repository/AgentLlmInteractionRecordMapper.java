@@ -2,6 +2,7 @@ package com.buukle.agent.instance.repository;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.buukle.agent.instance.domain.AgentLlmInteractionRecord;
+import com.buukle.agent.instance.domain.vo.ContextPromptPointVO;
 import com.buukle.agent.instance.domain.vo.RunUsagePointVO;
 import com.buukle.agent.instance.domain.vo.RunUsageVO;
 import com.buukle.agent.instance.domain.vo.SessionUsageVO;
@@ -102,6 +103,40 @@ public interface AgentLlmInteractionRecordMapper extends BaseMapper<AgentLlmInte
             """)
     Long selectLatestPromptTokens(@Param("sessionId") Long sessionId,
                                   @Param("interactionType") String interactionType);
+
+    /** Latest main Agent CHAT_REPLY interaction carrying a request body (context composition source). */
+    @Select("""
+            SELECT id, run_id, session_id, turn_no, model_name, request_body, prompt_tokens, created_at
+            FROM agent_llm_interaction_record
+            WHERE session_id = #{sessionId}
+              AND interaction_type = #{interactionType}
+              AND sub_agent_run_id IS NULL
+              AND delete_flag = 0
+              AND prompt_tokens IS NOT NULL
+              AND request_body IS NOT NULL
+              AND request_body <> ''
+            ORDER BY id DESC
+            LIMIT 1
+            """)
+    AgentLlmInteractionRecord selectLatestContextRecord(@Param("sessionId") Long sessionId,
+                                                        @Param("interactionType") String interactionType);
+
+    /** Recent main Agent prompt token points (newest first; caller reverses for chronological display). */
+    @Select("""
+            SELECT id, run_id, turn_no, prompt_tokens,
+                   TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at
+            FROM agent_llm_interaction_record
+            WHERE session_id = #{sessionId}
+              AND interaction_type = #{interactionType}
+              AND sub_agent_run_id IS NULL
+              AND delete_flag = 0
+              AND prompt_tokens IS NOT NULL
+            ORDER BY id DESC
+            LIMIT #{limit}
+            """)
+    List<ContextPromptPointVO> selectRecentContextPromptPoints(@Param("sessionId") Long sessionId,
+                                                               @Param("interactionType") String interactionType,
+                                                               @Param("limit") int limit);
 
     /** Daily usage of one Super-Agent grouped by session type (cost attribution view). */
     @Select("""

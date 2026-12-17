@@ -70,6 +70,17 @@ export default {
   'workspace.conversation.deleteContent':
     'This only removes the chat from your list. Other members are not affected.',
   'workspace.conversation.deleted': 'Deleted',
+  'workspace.conversation.hide': 'Hide',
+  'workspace.conversation.hideTitle': 'Hide "{name}"?',
+  'workspace.conversation.hideContent':
+    'This only hides the chat from your list. Other members are not affected.',
+  'workspace.conversation.hidden': 'Hidden',
+  'workspace.conversation.clearHistory': 'Clear history',
+  'workspace.conversation.clearHistoryTitle': 'Clear chat history?',
+  'workspace.conversation.clearHistoryContent':
+    'Past messages will no longer be shown to you. Other group members are not affected.',
+  'workspace.conversation.cleared': 'Chat history cleared',
+  'workspace.conversation.clearFailed': 'Failed to clear chat history',
   'workspace.conversation.self': 'Myself',
 
   'workspace.avatars.title': 'My avatars',
@@ -316,6 +327,9 @@ export default {
   'workspace.chat.messageRecalled': '[Message recalled]',
   'workspace.chat.inputPlaceholder': 'Type a message...',
   'workspace.chat.send': 'Send',
+  'workspace.chat.stopRun': 'Stop current run',
+  'workspace.chat.stopFailed': 'Failed to stop, please retry',
+  'workspace.chat.agentStopped': 'Stopped',
   'workspace.chat.pinnedFallback': '[Message]',
   'workspace.chat.deleteMessageTitle': 'Delete this message?',
   'workspace.chat.deleteMessageContent':

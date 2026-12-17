@@ -337,6 +337,20 @@ export default [
     component: './workspace',
   },
   {
+    path: '/chat-lite',
+    layout: false,
+    routes: [
+      {
+        path: '/chat-lite',
+        component: './chat-lite',
+      },
+      {
+        path: '/chat-lite/:sessionId',
+        component: './chat-lite',
+      },
+    ],
+  },
+  {
     path: '/',
     redirect: '/workspace',
   },

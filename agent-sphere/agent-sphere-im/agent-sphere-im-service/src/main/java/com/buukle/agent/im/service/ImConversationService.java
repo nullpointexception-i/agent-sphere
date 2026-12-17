@@ -10,6 +10,7 @@ import com.buukle.agent.im.dtvo.vo.ConversationAgentVO;
 import com.buukle.agent.im.dtvo.vo.ConversationPageVO;
 import com.buukle.agent.im.dtvo.vo.ConversationSettingVO;
 import com.buukle.agent.im.dtvo.vo.ConversationVO;
+import com.buukle.agent.im.dtvo.vo.ImConversationRunStateVO;
 import com.buukle.agent.im.dtvo.vo.ParticipantVO;
 
 import java.util.List;
@@ -35,6 +36,15 @@ public interface ImConversationService {
 
     /** Internal lookup: conversation id bound to an IM thread (no membership check). */
     Long findConversationIdByThread(Long threadId);
+
+    /** Active run/task of this conversation's thread (member-scoped). */
+    ImConversationRunStateVO runState(Long conversationId);
+
+    /** Stops every active run/task and queued work owned by this conversation's thread (member-scoped). */
+    void stopRun(Long conversationId);
+
+    /** Hides messages up to the current sequence for the current user only; other members keep history. */
+    void clearHistory(Long conversationId);
 
     ConversationVO updateMeta(Long conversationId, String title, String purpose);
 

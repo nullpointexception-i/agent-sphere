@@ -99,6 +99,18 @@ public interface AgentEventDeliveryMapper extends BaseMapper<AgentEventDelivery>
                                                 @Param("threadId") Long threadId,
                                                 @Param("limit") int limit);
 
+    /** Cancels all still-pending/claimed deliveries of one agent thread (user stop). */
+    @Update("""
+            UPDATE agent_event_delivery d
+            SET status = 'FAILED', remark = #{remark}, next_retry_at = NULL, updated_at = now()
+            FROM agent_event e
+            WHERE d.event_id = e.id
+              AND e.thread_id = #{threadId}
+              AND d.status IN ('PENDING', 'CLAIMED')
+              AND d.delete_flag = FALSE
+            """)
+    int cancelPendingByThread(@Param("threadId") Long threadId, @Param("remark") String remark);
+
     /** Recovers deliveries whose dispatcher died after claiming them. */
     @Update("""
             UPDATE agent_event_delivery

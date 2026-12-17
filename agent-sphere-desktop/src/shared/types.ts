@@ -271,7 +271,8 @@ export interface BrowserBookmark {
   updatedAt?: number;
 }
 
-export type DesktopTabKind = 'CONSOLE' | 'BROWSER' | 'LOCAL_FILE';
+export type DesktopTabKind = 'CONSOLE' | 'BROWSER' | 'LOCAL_FILE' | 'LOCAL_DIRECTORY';
+export type DesktopFileKind = 'image' | 'pdf' | 'text' | 'markdown' | 'audio' | 'video' | 'binary';
 
 export interface DesktopTab {
   id: string;
@@ -293,7 +294,22 @@ export interface DesktopTab {
   mime?: string;
   size?: number;
   lastModified?: number;
-  fileKind?: 'image' | 'pdf' | 'text' | 'markdown' | 'audio' | 'video' | 'binary';
+  fileKind?: DesktopFileKind;
+  directoryId?: string;
+  directoryName?: string;
+}
+
+export interface DesktopDirectoryEntry {
+  name: string;
+  /** Path relative to the opened directory root, using forward slashes. */
+  path: string;
+  isDirectory: boolean;
+  fileId?: string;
+  fileName?: string;
+  mime?: string;
+  size?: number;
+  lastModified?: number;
+  fileKind?: DesktopFileKind;
 }
 
 export interface BrowserBounds {
@@ -309,6 +325,7 @@ export interface DesktopBridge {
     active(): Promise<string>;
     createBrowser(options?: { url?: string }): Promise<DesktopTab>;
     createLocalFile(): Promise<DesktopTab[]>;
+    createLocalDirectory(): Promise<DesktopTab | null>;
     showAddMenu(): Promise<void>;
     activate(tabId: string): Promise<void>;
     close(tabId: string): Promise<void>;
@@ -331,6 +348,8 @@ export interface DesktopBridge {
   files: {
     url(fileId: string): Promise<string>;
     open(fileId: string): Promise<void>;
+    listDirectory(directoryId: string, relativePath?: string): Promise<DesktopDirectoryEntry[]>;
+    searchDirectory(directoryId: string, keyword: string): Promise<DesktopDirectoryEntry[]>;
   };
   info(): Promise<DesktopInfo>;
   settings: {

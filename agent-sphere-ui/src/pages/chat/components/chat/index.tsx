@@ -9,6 +9,8 @@ import ClarificationDrawer, {
 import ToolApprovalDrawer, {
   type ToolApprovalBatch,
 } from '../ToolApprovalDrawer';
+import { BackgroundJobDock } from './BackgroundJobDock';
+import { isChatRunActive } from './chatRunModel';
 import Footer from './Footer';
 import Header from './Header';
 import type { SubAgentLiveMap, SubAgentTimelineItem } from './subAgentTypes';
@@ -40,6 +42,8 @@ interface ChatMainProps {
   inputValue: string;
   onInputValueChange: (v: string) => void;
   sending: boolean;
+  runActive?: boolean;
+  stopping?: boolean;
   /** Desktop devices available for local tools. */
   deviceConnections?: any[];
   deviceConnectionId?: number;
@@ -82,6 +86,9 @@ interface ChatMainProps {
   backgroundableCount?: number;
   backgroundingAll?: boolean;
   onBackgroundAll?: () => void;
+  runningBackgroundJobs?: any[];
+  stoppingBackgroundJobIds?: Record<string, boolean>;
+  onStopBackgroundJob?: (jobId: string) => void;
   /**
    * Training surface drives a Worker instance whose console switch is intentionally off; the server
    * allows the owner through, so the UX lock must be lifted here as well.
@@ -91,6 +98,11 @@ interface ChatMainProps {
   hideSessionPanel?: boolean;
   /** Embedded in a drawer: hide the page header but keep the chat stage/scroll. */
   embedded?: boolean;
+  /** Minimal standalone surface: slim header actions without console panel entry. */
+  minimal?: boolean;
+  onNewChat?: () => void;
+  onOpenConsole?: () => void;
+  onSwitchToLite?: () => void;
   /** Internal sessions (router/worker/group router) are view-only. */
   readOnly?: boolean;
 }
@@ -117,6 +129,8 @@ export default function ChatMain({
   inputValue,
   onInputValueChange,
   sending,
+  runActive,
+  stopping = false,
   deviceConnections = [],
   deviceConnectionId,
   onDeviceConnectionChange,
@@ -145,9 +159,16 @@ export default function ChatMain({
   backgroundableCount = 0,
   backgroundingAll = false,
   onBackgroundAll,
+  runningBackgroundJobs = [],
+  stoppingBackgroundJobIds = {},
+  onStopBackgroundJob,
   trainingMode = false,
   hideSessionPanel = false,
   embedded = false,
+  minimal = false,
+  onNewChat,
+  onOpenConsole,
+  onSwitchToLite,
   readOnly = false,
 }: ChatMainProps) {
   const sessionKey = currentSession?.id || '';
@@ -161,6 +182,16 @@ export default function ChatMain({
   const hasMessages =
     messages.some((m: any) => m.content && m.content !== '{}') ||
     timeline.length > 0;
+
+  // Running background jobs live in the floating bottom-left dock instead of the message flow;
+  // settled cards remain in the timeline as the result/history record.
+  const visibleTimeline = timeline.filter((row: any) => {
+    if (row?.kind !== 'background_job') return true;
+    const status = String(
+      row?.content?.status ?? row?.content?.state ?? row?.state ?? '',
+    ).toUpperCase();
+    return status !== 'RUNNING';
+  });
 
   // A single scroll container (.messages) owns message scrolling:
   // - stickRef continuously records "is the user near the bottom" on scroll (position before
@@ -270,6 +301,14 @@ export default function ChatMain({
     inputValue,
     onInputValueChange,
     sending,
+    running:
+      runActive ??
+      isChatRunActive({
+        sending,
+        runStatus: runtimeState?.runStatus,
+        runId: runtimeState?.runId,
+      }),
+    stopping,
     deviceConnections,
     deviceConnectionId,
     onDeviceConnectionChange,
@@ -307,6 +346,10 @@ export default function ChatMain({
           backgroundableCount={backgroundableCount}
           backgroundingAll={backgroundingAll}
           onBackgroundAll={onBackgroundAll}
+          minimal={minimal}
+          onNewChat={onNewChat}
+          onOpenConsole={onOpenConsole}
+          onSwitchToLite={onSwitchToLite}
         />
       )}
       {readOnly && (
@@ -341,7 +384,7 @@ export default function ChatMain({
               style={{ width: '100%', minWidth: 0, flexShrink: 0 }}
             >
               <TimelineList
-                rows={timeline}
+                rows={visibleTimeline}
                 hasMore={timelineHasMore}
                 sessionId={currentSession?.id}
                 onLoadOlder={onLoadOlderTimeline}
@@ -460,6 +503,13 @@ export default function ChatMain({
             <Footer {...footerProps} />
           </div>
         )}
+        <BackgroundJobDock
+          jobs={runningBackgroundJobs}
+          stoppingJobIds={stoppingBackgroundJobIds}
+          onStop={onStopBackgroundJob}
+          bottomOffset={footerHeight}
+          canStop={!readOnly}
+        />
         <ToolApprovalDrawer
           open={!!toolApprovalBatch}
           batch={toolApprovalBatch || null}

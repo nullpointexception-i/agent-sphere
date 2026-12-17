@@ -34,6 +34,7 @@ import com.buukle.agent.im.dtvo.vo.ConversationPageVO;
 import com.buukle.agent.im.dtvo.vo.ConversationSettingVO;
 import com.buukle.agent.im.dtvo.vo.ConversationSummaryVO;
 import com.buukle.agent.im.dtvo.vo.ConversationVO;
+import com.buukle.agent.im.dtvo.vo.ImConversationRunStateVO;
 import com.buukle.agent.im.dtvo.vo.ImStreamEvent;
 import com.buukle.agent.im.dtvo.vo.MessageVO;
 import com.buukle.agent.im.dtvo.vo.ParticipantVO;
@@ -55,6 +56,8 @@ import com.buukle.agent.superagent.spi.EntityAgentDirectorySpi;
 import com.buukle.agent.superagent.spi.EntityConversationPurpose;
 import com.buukle.agent.superagent.spi.EntityTypes;
 import com.buukle.agent.superagent.spi.GroupChatBootstrapSpi;
+import com.buukle.agent.superagent.spi.ImConversationRunPort;
+import com.buukle.agent.superagent.spi.ImConversationRunSnapshot;
 import com.buukle.agent.superagent.spi.SuperAgentDirectorySpi;
 import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
@@ -108,6 +111,7 @@ public class ImConversationServiceImpl implements ImConversationService {
     private final ObjectProvider<GroupChatBootstrapSpi> groupChatBootstrapProvider;
     private final ObjectProvider<EntityAccessGuard> entityAccessGuardProvider;
     private final ObjectProvider<EntityAgentDirectorySpi> entityAgentDirectoryProvider;
+    private final ObjectProvider<ImConversationRunPort> runPortProvider;
 
     @Override
     @Transactional
@@ -320,10 +324,11 @@ public class ImConversationServiceImpl implements ImConversationService {
             summary.setRemark(setting == null ? null : setting.getRemark());
             long lastSeq = conversation.getLastSeq() == null ? 0L : conversation.getLastSeq();
             long readSeq = readSeqs.getOrDefault(conversation.getId(), 0L);
-            summary.setUnread(Math.max(0L, lastSeq - readSeq));
+            long clearedSeq = clearedSeq(setting);
+            summary.setUnread(Math.max(0L, lastSeq - Math.max(readSeq, clearedSeq)));
             Long lastMessageId = conversation.getLastMessageId();
             ImMessage lastMessage = lastMessageId == null ? null : lastMessages.get(lastMessageId);
-            if (lastMessage != null) {
+            if (lastMessage != null && (lastMessage.getSeq() == null || lastMessage.getSeq() > clearedSeq)) {
                 summary.setLastMessage(toMessageVO(lastMessage));
             }
 
@@ -358,6 +363,94 @@ public class ImConversationServiceImpl implements ImConversationService {
                         .eq(ImConversation::getThreadId, threadId)
                         .last("LIMIT 1")));
         return conversation == null ? null : conversation.getId();
+    }
+
+    @Override
+    public ImConversationRunStateVO runState(Long conversationId) {
+        Long userId = currentUserId();
+        ImConversation conversation = requireConversation(conversationId);
+        assertMember(conversationId, userId);
+        ImConversationRunStateVO vo = new ImConversationRunStateVO();
+        if (conversation.getThreadId() == null) {
+            vo.setActive(false);
+            return vo;
+        }
+        ImConversationRunPort port = runPortProvider.getIfAvailable();
+        if (port == null) {
+            vo.setActive(false);
+            return vo;
+        }
+        ImConversationRunSnapshot snapshot = port.activeRun(conversation.getThreadId());
+        if (snapshot == null) {
+            vo.setActive(false);
+            return vo;
+        }
+        vo.setActive(snapshot.active());
+        vo.setSessionId(snapshot.sessionId());
+        vo.setRunId(snapshot.runId());
+        vo.setAgentId(snapshot.agentId());
+        vo.setTaskId(snapshot.taskId());
+        return vo;
+    }
+
+    @Override
+    public void stopRun(Long conversationId) {
+        Long userId = currentUserId();
+        ImConversation conversation = requireConversation(conversationId);
+        assertMember(conversationId, userId);
+        if (conversation.getThreadId() == null) {
+            return;
+        }
+        ImConversationRunPort port = runPortProvider.getIfAvailable();
+        if (port != null) {
+            port.stopActiveRuns(conversation.getThreadId());
+        }
+    }
+
+    @Override
+    @Transactional
+    public void clearHistory(Long conversationId) {
+        Long userId = currentUserId();
+        ImConversation conversation = requireConversation(conversationId);
+        assertMember(conversationId, userId);
+        long lastSeq = conversation.getLastSeq() == null ? 0L : conversation.getLastSeq();
+        ImConversationSetting setting = findSetting(conversationId, userId);
+        if (setting == null) {
+            setting = new ImConversationSetting();
+            setting.setConversationId(conversationId);
+            setting.setUserId(userId);
+            setting.setPinned(false);
+            setting.setMuted(false);
+            setting.setClearedSeq(lastSeq);
+            setting.setStatus(ImConversationStatus.ACTIVE);
+            settingMapper.insert(setting);
+        } else {
+            setting.setClearedSeq(lastSeq);
+            settingMapper.updateById(setting);
+        }
+        ImReadCursor cursor = readCursorMapper.selectOne(Wrappers.<ImReadCursor>lambdaQuery()
+                .eq(ImReadCursor::getConversationId, conversationId)
+                .eq(ImReadCursor::getUserId, userId)
+                .eq(ImReadCursor::getDeviceId, DEFAULT_DEVICE)
+                .last("LIMIT 1"));
+        if (cursor == null) {
+            cursor = new ImReadCursor();
+            cursor.setConversationId(conversationId);
+            cursor.setUserId(userId);
+            cursor.setDeviceId(DEFAULT_DEVICE);
+            cursor.setLastReadSeq(lastSeq);
+            readCursorMapper.insert(cursor);
+        } else if (cursor.getLastReadSeq() == null || cursor.getLastReadSeq() < lastSeq) {
+            cursor.setLastReadSeq(lastSeq);
+            readCursorMapper.updateById(cursor);
+        }
+        publishToUserAfterCommit(userId, ImStreamEvent.builder()
+                .type(ImStreamEventType.CONVERSATION_CLEARED)
+                .conversationId(conversationId)
+                .seq(lastSeq)
+                .unread(0L)
+                .timestamp(System.currentTimeMillis())
+                .build());
     }
 
     @Override
@@ -1140,19 +1233,21 @@ public class ImConversationServiceImpl implements ImConversationService {
         vo.setPinned(isPinned(setting));
         vo.setMuted(setting != null && Boolean.TRUE.equals(setting.getMuted()));
         vo.setRemark(setting == null ? null : setting.getRemark());
+        long clearedSeq = clearedSeq(setting);
         if (conversation.getLastMessageId() != null) {
             ImMessage last = systemRead(() -> messageMapper.selectById(conversation.getLastMessageId()));
-            if (last != null) {
+            if (last != null && (last.getSeq() == null || last.getSeq() > clearedSeq)) {
                 vo.setLastMessage(toMessageVO(last));
             }
         }
         if (conversation.getPinnedMessageId() != null) {
             ImMessage pinned = systemRead(() -> messageMapper.selectById(conversation.getPinnedMessageId()));
-            if (pinned != null && !ImMessageStatus.RECALLED.equals(pinned.getStatus())) {
+            if (pinned != null && !ImMessageStatus.RECALLED.equals(pinned.getStatus())
+                    && (pinned.getSeq() == null || pinned.getSeq() > clearedSeq)) {
                 vo.setPinnedMessage(toMessageVO(pinned));
             }
         }
-        vo.setUnread(unread(conversation, userId));
+        vo.setUnread(unread(conversation, userId, clearedSeq));
         List<ImParticipant> participants = systemRead(() -> participantMapper.selectList(
                 Wrappers.<ImParticipant>lambdaQuery()
                         .eq(ImParticipant::getConversationId, conversation.getId())
@@ -1229,8 +1324,13 @@ public class ImConversationServiceImpl implements ImConversationService {
         vo.setPinned(isPinned(setting));
         vo.setMuted(setting != null && Boolean.TRUE.equals(setting.getMuted()));
         vo.setHidden(setting != null && Boolean.TRUE.equals(setting.getHidden()));
+        vo.setClearedSeq(clearedSeq(setting));
         vo.setRemark(setting == null ? null : setting.getRemark());
         return vo;
+    }
+
+    private static long clearedSeq(ImConversationSetting setting) {
+        return setting == null || setting.getClearedSeq() == null ? 0L : setting.getClearedSeq();
     }
 
     private void publishToMembersAfterCommit(Long conversationId, ImStreamEvent event) {
@@ -1335,7 +1435,7 @@ public class ImConversationServiceImpl implements ImConversationService {
         }
     }
 
-    private long unread(ImConversation conversation, Long userId) {
+    private long unread(ImConversation conversation, Long userId, long clearedSeq) {
         long lastSeq = conversation.getLastSeq() == null ? 0L : conversation.getLastSeq();
         ImReadCursor cursor = readCursorMapper.selectOne(Wrappers.<ImReadCursor>lambdaQuery()
                 .eq(ImReadCursor::getConversationId, conversation.getId())
@@ -1343,7 +1443,7 @@ public class ImConversationServiceImpl implements ImConversationService {
                 .eq(ImReadCursor::getDeviceId, DEFAULT_DEVICE)
                 .last("LIMIT 1"));
         long read = cursor == null || cursor.getLastReadSeq() == null ? 0L : cursor.getLastReadSeq();
-        return Math.max(0L, lastSeq - read);
+        return Math.max(0L, lastSeq - Math.max(read, clearedSeq));
     }
 
     private MessageVO toMessageVO(ImMessage message) {

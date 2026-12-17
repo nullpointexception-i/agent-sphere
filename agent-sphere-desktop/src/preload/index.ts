@@ -26,6 +26,7 @@ const bridge: DesktopBridge = {
     active: () => ipcRenderer.invoke(IPC.tabsActive),
     createBrowser: (options) => ipcRenderer.invoke(IPC.tabsCreateBrowser, options),
     createLocalFile: () => ipcRenderer.invoke(IPC.tabsCreateLocalFile),
+    createLocalDirectory: () => ipcRenderer.invoke(IPC.tabsCreateLocalDirectory),
     showAddMenu: () => ipcRenderer.invoke(IPC.tabsShowAddMenu),
     activate: (tabId) => ipcRenderer.invoke(IPC.tabsActivate, tabId),
     close: (tabId) => ipcRenderer.invoke(IPC.tabsClose, tabId),
@@ -48,6 +49,10 @@ const bridge: DesktopBridge = {
   files: {
     url: (fileId) => ipcRenderer.invoke(IPC.filesUrl, fileId),
     open: (fileId) => ipcRenderer.invoke(IPC.filesOpen, fileId),
+    listDirectory: (directoryId, relativePath) =>
+      ipcRenderer.invoke(IPC.filesListDirectory, { directoryId, relativePath }),
+    searchDirectory: (directoryId, keyword) =>
+      ipcRenderer.invoke(IPC.filesSearchDirectory, { directoryId, keyword }),
   },
   info: () => ipcRenderer.invoke(IPC.info),
   settings: {

@@ -10,10 +10,14 @@ import com.buukle.agent.model.dtvo.dto.TokenUsage;
 import com.buukle.agent.runtime.kernel.model.invoke.LlmInteractionEvent;
 import com.buukle.agent.runtime.kernel.model.invoke.LlmInteractionMeta;
 import com.buukle.agent.runtime.kernel.model.invoke.LlmInteractionType;
+import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
+import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventVO;
+import com.buukle.agent.runtime.kernel.port.vo.UsageEventType;
 import com.buukle.agent.runtime.kernel.service.CompactionService;
 import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +30,7 @@ public class LlmInteractionPersistListener {
     private final RunSpi runSpi;
     private final TimelineRecorder timelineRecorder;
     private final CompactionService compactionService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @EventListener
     public void handle(LlmInteractionEvent event) {
@@ -97,6 +102,16 @@ public class LlmInteractionPersistListener {
             recordId = interactionRecordSpi.createRecord(vo);
         }
         afterPersist(meta, recordId, event.isSuccess());
+        if (usage != null && meta.getSessionId() != null) {
+            // Lightweight refresh signal: clients re-fetch the authoritative session usage aggregate.
+            eventPublisher.publishEvent(new RuntimeEventVO(
+                    UsageEventType.USAGE_UPDATED,
+                    RuntimeEventDataVO.builder()
+                            .sessionId(meta.getSessionId())
+                            .runId(meta.getRunId())
+                            .subAgentRunId(event.getSubAgentRunId())
+                            .build()));
+        }
         log.debug("LLM interaction recorded: runId={}, type={}, duration={}ms, success={}, "
                         + "promptTokens={}, completionTokens={}, totalTokens={}",
                 meta.getRunId(), meta.getInteractionType().name(), event.getDurationMs(), event.isSuccess(),

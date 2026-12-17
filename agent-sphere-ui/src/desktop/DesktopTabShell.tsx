@@ -3,10 +3,13 @@ import {
   ArrowRightOutlined,
   BookOutlined,
   CloseOutlined,
+  DownOutlined,
   FileOutlined,
+  FolderOutlined,
   HistoryOutlined,
   PlusOutlined,
   ReloadOutlined,
+  RightOutlined,
   StarFilled,
   StarOutlined,
   StopOutlined,
@@ -29,6 +32,7 @@ import type {
   DesktopBridge,
   DesktopBridgeBookmark,
   DesktopBridgeBounds,
+  DesktopBridgeDirectoryEntry,
   DesktopBridgeHistoryEntry,
   DesktopBridgeTab,
 } from '@/utils/desktopBridge';
@@ -36,6 +40,10 @@ import { getDesktopBridge } from '@/utils/desktopBridge';
 import { comparableUrl, isAuthRoute } from './desktopTabModel';
 
 type PanelKind = 'history' | 'bookmarks' | null;
+
+/** Height of the desktop tab strip; console pages size against the remaining area. */
+const TAB_BAR_HEIGHT = 38;
+const DESKTOP_CONTENT_HEIGHT_VAR = '--as-desktop-content-height';
 
 function t(
   intl: ReturnType<typeof getIntl>,
@@ -56,6 +64,12 @@ function tabLabel(
 ): string {
   if (tab.kind === 'CONSOLE') {
     return t(intl, 'desktop.nav.console', 'Console');
+  }
+  if (tab.kind === 'LOCAL_DIRECTORY') {
+    return (
+      tab.directoryName ||
+      t(intl, 'desktop.browser.localDirectory', 'Local folder')
+    );
   }
   if (tab.kind === 'LOCAL_FILE') {
     return tab.fileName || t(intl, 'desktop.browser.localFile', 'Local file');
@@ -118,6 +132,8 @@ export default function DesktopTabShell({
   );
   const activeBrowser = activeTab?.kind === 'BROWSER' ? activeTab : null;
   const activeFile = activeTab?.kind === 'LOCAL_FILE' ? activeTab : null;
+  const activeDirectory =
+    activeTab?.kind === 'LOCAL_DIRECTORY' ? activeTab : null;
 
   useEffect(() => {
     if (!enabled || !tabsApi) return;
@@ -321,18 +337,21 @@ export default function DesktopTabShell({
 
   return (
     <div
-      style={{
-        height: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        background: '#f5f5f7',
-      }}
+      style={
+        {
+          height: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          background: '#f5f5f7',
+          [DESKTOP_CONTENT_HEIGHT_VAR]: `calc(100vh - ${TAB_BAR_HEIGHT}px)`,
+        } as React.CSSProperties
+      }
     >
       <div
         style={
           {
-            height: 38,
+            height: TAB_BAR_HEIGHT,
             flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
@@ -371,6 +390,9 @@ export default function DesktopTabShell({
                   fontSize: 12,
                 }}
               >
+                {tab.kind === 'LOCAL_DIRECTORY' && (
+                  <FolderOutlined style={{ fontSize: 12 }} />
+                )}
                 {tab.kind === 'LOCAL_FILE' && (
                   <FileOutlined style={{ fontSize: 12 }} />
                 )}
@@ -424,7 +446,7 @@ export default function DesktopTabShell({
             title={t(
               intl,
               'desktop.browser.addMenu',
-              'New tab or open local file',
+              'New tab or open local folder',
             )}
             onClick={() =>
               void showAddMenu().catch((error) =>
@@ -452,18 +474,20 @@ export default function DesktopTabShell({
                   ),
                 },
                 {
-                  key: 'file',
+                  key: 'directory',
                   label: t(
                     intl,
-                    'desktop.browser.openLocalFile',
-                    'Open local file...',
+                    'desktop.browser.openLocalDirectory',
+                    'Open local folder...',
                   ),
                 },
               ],
               onClick: async ({ key }) => {
                 try {
                   if (key === 'browser') await tabsApi.createBrowser();
-                  if (key === 'file') await tabsApi.createLocalFile();
+                  if (key === 'directory') {
+                    await tabsApi.createLocalDirectory();
+                  }
                 } catch (error) {
                   message.error(errorMessage(error));
                 }
@@ -916,6 +940,15 @@ export default function DesktopTabShell({
           />
         )}
 
+        {activeDirectory && (
+          <DirectoryExplorer
+            key={activeDirectory.id}
+            tab={activeDirectory}
+            filesApi={filesApi}
+            onError={(error) => message.error(errorMessage(error))}
+          />
+        )}
+
         <div
           style={{
             display: consoleVisible ? 'flex' : 'none',
@@ -930,6 +963,446 @@ export default function DesktopTabShell({
         >
           {children}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DirectoryExplorer({
+  tab,
+  filesApi,
+  onError,
+}: {
+  tab: DesktopBridgeTab;
+  filesApi?: DesktopBridge['files'];
+  onError: (error: unknown) => void;
+}) {
+  const intl = getIntl();
+  const directoryId = tab.directoryId;
+  const [rootEntries, setRootEntries] = useState<DesktopBridgeDirectoryEntry[]>(
+    [],
+  );
+  const [loadingRoot, setLoadingRoot] = useState(true);
+  const [children, setChildren] = useState<
+    Record<string, DesktopBridgeDirectoryEntry[]>
+  >({});
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [loadingPaths, setLoadingPaths] = useState<Record<string, boolean>>({});
+  const [keyword, setKeyword] = useState('');
+  const [searchResults, setSearchResults] = useState<
+    DesktopBridgeDirectoryEntry[]
+  >([]);
+  const [searching, setSearching] = useState(false);
+  const searchSeqRef = useRef(0);
+  const [selected, setSelected] = useState<DesktopBridgeDirectoryEntry | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let alive = true;
+    setRootEntries([]);
+    setChildren({});
+    setExpanded({});
+    setSelected(null);
+    if (!filesApi || !directoryId) {
+      setLoadingRoot(false);
+      return;
+    }
+    setLoadingRoot(true);
+    void filesApi
+      .listDirectory(directoryId)
+      .then((rows) => {
+        if (alive) setRootEntries(rows || []);
+      })
+      .catch((error) => {
+        if (alive) onError(error);
+      })
+      .finally(() => {
+        if (alive) setLoadingRoot(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [directoryId, filesApi]);
+
+  useEffect(() => {
+    const query = keyword.trim();
+    const seq = ++searchSeqRef.current;
+    if (!query || !filesApi?.searchDirectory || !directoryId) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      void filesApi
+        .searchDirectory(directoryId, query)
+        .then((rows) => {
+          if (seq === searchSeqRef.current) setSearchResults(rows || []);
+        })
+        .catch((error) => {
+          if (seq === searchSeqRef.current) onError(error);
+        })
+        .finally(() => {
+          if (seq === searchSeqRef.current) setSearching(false);
+        });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [keyword, directoryId, filesApi]);
+
+  const loadChildren = async (path: string) => {
+    if (!filesApi?.listDirectory || !directoryId || children[path]) return;
+    setLoadingPaths((prev) => ({ ...prev, [path]: true }));
+    try {
+      const rows = await filesApi.listDirectory(directoryId, path);
+      setChildren((prev) => ({ ...prev, [path]: rows || [] }));
+    } catch (error) {
+      onError(error);
+    } finally {
+      setLoadingPaths((prev) => ({ ...prev, [path]: false }));
+    }
+  };
+
+  const toggleDirectory = (entry: DesktopBridgeDirectoryEntry) => {
+    const next = !expanded[entry.path];
+    setExpanded((prev) => ({ ...prev, [entry.path]: next }));
+    if (next) void loadChildren(entry.path);
+  };
+
+  const renderEntries = (
+    entries: DesktopBridgeDirectoryEntry[],
+    depth: number,
+  ): React.ReactNode =>
+    entries.map((entry) => {
+      const isExpanded = Boolean(expanded[entry.path]);
+      const isSelected = !entry.isDirectory && selected?.path === entry.path;
+      const childEntries = children[entry.path];
+      return (
+        <div key={entry.path}>
+          <div
+            title={entry.path}
+            onClick={() =>
+              entry.isDirectory ? toggleDirectory(entry) : setSelected(entry)
+            }
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '3px 6px',
+              paddingLeft: 8 + depth * 14,
+              borderRadius: 4,
+              cursor: 'pointer',
+              fontSize: 12,
+              background: isSelected ? '#e6f4ff' : undefined,
+              color: isSelected ? '#1677ff' : '#262626',
+            }}
+          >
+            {entry.isDirectory ? (
+              isExpanded ? (
+                <DownOutlined style={{ fontSize: 10 }} />
+              ) : (
+                <RightOutlined style={{ fontSize: 10 }} />
+              )
+            ) : (
+              <span style={{ width: 10, flexShrink: 0 }} />
+            )}
+            {entry.isDirectory ? (
+              <FolderOutlined style={{ fontSize: 13, color: '#faad14' }} />
+            ) : (
+              <FileOutlined style={{ fontSize: 13, color: '#8c8c8c' }} />
+            )}
+            <span
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {entry.name}
+            </span>
+          </div>
+          {entry.isDirectory && isExpanded ? (
+            loadingPaths[entry.path] ? (
+              <div
+                style={{
+                  paddingLeft: 28 + depth * 14,
+                  paddingTop: 2,
+                  paddingBottom: 2,
+                  fontSize: 11,
+                  color: '#8c8c8c',
+                }}
+              >
+                {t(intl, 'desktop.browser.localFile.loading', 'Loading')}
+              </div>
+            ) : childEntries && childEntries.length > 0 ? (
+              renderEntries(childEntries, depth + 1)
+            ) : (
+              <div
+                style={{
+                  paddingLeft: 28 + depth * 14,
+                  paddingTop: 2,
+                  paddingBottom: 2,
+                  fontSize: 11,
+                  color: '#8c8c8c',
+                }}
+              >
+                {t(
+                  intl,
+                  'desktop.browser.directory.empty',
+                  'This folder is empty',
+                )}
+              </div>
+            )
+          ) : null}
+        </div>
+      );
+    });
+
+  const selectedTab: DesktopBridgeTab | null = selected?.fileId
+    ? {
+        ...tab,
+        title: selected.name,
+        fileId: selected.fileId,
+        fileName: selected.fileName || selected.name,
+        mime: selected.mime,
+        size: selected.size,
+        lastModified: selected.lastModified,
+        fileKind: selected.fileKind,
+      }
+    : null;
+
+  const directoryUnavailable = !filesApi?.listDirectory || !directoryId;
+  const query = keyword.trim();
+
+  return (
+    <div
+      style={{
+        flex: 1,
+        minHeight: 0,
+        minWidth: 0,
+        display: 'flex',
+        overflow: 'hidden',
+        background: '#fff',
+      }}
+    >
+      <div
+        style={{
+          width: 280,
+          flexShrink: 0,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          borderRight: '1px solid #e8e8e8',
+          background: '#fafafa',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '10px 12px 6px',
+            fontSize: 13,
+            fontWeight: 600,
+            color: '#262626',
+          }}
+        >
+          <FolderOutlined />
+          <span
+            title={tab.directoryName}
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {tab.directoryName ||
+              t(intl, 'desktop.browser.localDirectory', 'Local folder')}
+          </span>
+        </div>
+        <div style={{ padding: '0 10px 8px' }}>
+          <Input
+            size="small"
+            allowClear
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder={t(
+              intl,
+              'desktop.browser.directory.filter',
+              'Filter files',
+            )}
+          />
+        </div>
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflow: 'auto',
+            padding: '0 6px 8px',
+          }}
+        >
+          {directoryUnavailable ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={t(
+                intl,
+                'desktop.browser.directory.unavailable',
+                'Cannot read local folder',
+              )}
+              style={{ marginTop: 24 }}
+            />
+          ) : query ? (
+            searching ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t(
+                  intl,
+                  'desktop.browser.localFile.loading',
+                  'Loading',
+                )}
+                style={{ marginTop: 24 }}
+              />
+            ) : searchResults.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t(
+                  intl,
+                  'desktop.browser.directory.noMatches',
+                  'No matching files',
+                )}
+                style={{ marginTop: 24 }}
+              />
+            ) : (
+              searchResults.map((entry) => {
+                const isSelected = selected?.path === entry.path;
+                return (
+                  <div
+                    key={entry.path}
+                    title={entry.path}
+                    onClick={() => setSelected(entry)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '4px 6px',
+                      borderRadius: 4,
+                      cursor: 'pointer',
+                      background: isSelected ? '#e6f4ff' : undefined,
+                      color: isSelected ? '#1677ff' : '#262626',
+                    }}
+                  >
+                    <FileOutlined style={{ fontSize: 13, color: '#8c8c8c' }} />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {entry.name}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 10,
+                          color: '#8c8c8c',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {entry.path}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )
+          ) : loadingRoot ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={t(
+                intl,
+                'desktop.browser.localFile.loading',
+                'Loading',
+              )}
+              style={{ marginTop: 24 }}
+            />
+          ) : rootEntries.length === 0 ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={t(
+                intl,
+                'desktop.browser.directory.empty',
+                'This folder is empty',
+              )}
+              style={{ marginTop: 24 }}
+            />
+          ) : (
+            renderEntries(rootEntries, 0)
+          )}
+        </div>
+      </div>
+
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {selectedTab ? (
+          <LocalFileViewer
+            key={selectedTab.fileId}
+            tab={selectedTab}
+            filesApi={filesApi}
+            onError={onError}
+          />
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: '#fff',
+            }}
+          >
+            <Empty
+              image={
+                <FolderOutlined style={{ fontSize: 42, color: '#bfbfbf' }} />
+              }
+              description={
+                <div>
+                  <div
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 500,
+                      color: '#595959',
+                      marginBottom: 4,
+                    }}
+                  >
+                    {t(
+                      intl,
+                      'desktop.browser.directory.openFileTitle',
+                      'Open file',
+                    )}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+                    {t(
+                      intl,
+                      'desktop.browser.directory.selectFile',
+                      'Select a file to open',
+                    )}
+                  </div>
+                </div>
+              }
+            />
+          </div>
+        )}
       </div>
     </div>
   );

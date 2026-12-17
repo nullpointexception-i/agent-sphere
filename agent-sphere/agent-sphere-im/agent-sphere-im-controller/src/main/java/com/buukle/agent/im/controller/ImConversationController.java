@@ -90,6 +90,28 @@ public class ImConversationController extends BaseController {
         return ok(conversationService.agents(id));
     }
 
+    @RequirePermission(PermissionCodes.IM_CONVERSATION_READ)
+    @GetMapping("/{id}/run")
+    public ResponseEntity<?> runState(@PathVariable Long id) {
+        return ok(conversationService.runState(id));
+    }
+
+    @AuditLog(action = "STOP_RUN", resourceType = "ImConversation", resourceId = "#id")
+    @RequirePermission(PermissionCodes.IM_MESSAGE_SEND)
+    @PostMapping("/{id}/run/stop")
+    public ResponseEntity<?> stopRun(@PathVariable Long id) {
+        conversationService.stopRun(id);
+        return ok();
+    }
+
+    @AuditLog(action = "CLEAR_HISTORY", resourceType = "ImConversation", resourceId = "#id")
+    @RequirePermission(PermissionCodes.IM_CONVERSATION_UPDATE)
+    @PostMapping("/{id}/clear-history")
+    public ResponseEntity<?> clearHistory(@PathVariable Long id) {
+        conversationService.clearHistory(id);
+        return ok();
+    }
+
     @AuditLog(action = "ADD_PARTICIPANT", resourceType = "ImConversation", resourceId = "#id")
     @RequirePermission(PermissionCodes.IM_MEMBER_MANAGE)
     @PostMapping("/{id}/participants")

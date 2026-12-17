@@ -321,6 +321,8 @@ export const agentApi = {
     },
     usage: (id: number) =>
       request<any>(`${BASE}/instance/sessions/${id}/usage`),
+    contextComposition: (id: number) =>
+      request<any>(`${BASE}/instance/sessions/${id}/context-composition`),
     stopBackgroundJob: (sessionId: number, jobId: string) =>
       request<any>(
         `${BASE}/instance/sessions/${sessionId}/background-jobs/${encodeURIComponent(jobId)}/stop`,

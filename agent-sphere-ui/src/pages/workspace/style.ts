@@ -14,6 +14,7 @@ export const useStyles = createStyles(({ css }) => ({
     box-sizing: border-box;
   `,
   backdropDesktop: css`
+    min-height: var(--as-desktop-content-height, 100vh);
     padding: 0;
     background: #f7f6fb;
   `,
@@ -32,7 +33,7 @@ export const useStyles = createStyles(({ css }) => ({
   appDesktop: css`
     width: 100%;
     max-width: none;
-    height: 100vh;
+    height: var(--as-desktop-content-height, 100vh);
     min-height: 0;
     border-radius: 0;
     box-shadow: none;
@@ -40,6 +41,7 @@ export const useStyles = createStyles(({ css }) => ({
   rail: css`
     width: 78px;
     flex: 0 0 78px;
+    min-height: 0;
     background: #fbfaff;
     border-right: 1px solid #eeeaf8;
     display: flex;
@@ -47,6 +49,12 @@ export const useStyles = createStyles(({ css }) => ({
     align-items: center;
     padding: 16px 8px 14px;
     gap: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
   `,
   railLogo: css`
     width: 42px;
@@ -88,6 +96,7 @@ export const useStyles = createStyles(({ css }) => ({
   `,
   railSpacer: css`
     flex: 1;
+    min-height: 0;
   `,
   railAvatar: css`
     flex: 0 0 auto;

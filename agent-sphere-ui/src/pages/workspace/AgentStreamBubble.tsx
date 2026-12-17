@@ -13,6 +13,9 @@ function streamStatusLabel(state: AgentStreamState) {
       ? `${tw('chat.agentStreamFailed', 'Reply failed')} · ${state.errorMessage}`
       : tw('chat.agentStreamFailed', 'Reply failed');
   }
+  if (state.phase === AGENT_STREAM_PHASE.CANCELLED) {
+    return tw('chat.agentStopped', 'Stopped');
+  }
   if (state.phase === AGENT_STREAM_PHASE.WAITING) {
     return tw('chat.agentWaiting', 'Processing…');
   }
@@ -153,7 +156,11 @@ export const AgentStreamBubble = memo(function AgentStreamBubble({
   if (hidden) {
     return null;
   }
-  if (state.phase === AGENT_STREAM_PHASE.DONE && !state.thinking) {
+  if (
+    (state.phase === AGENT_STREAM_PHASE.DONE ||
+      state.phase === AGENT_STREAM_PHASE.CANCELLED) &&
+    !state.thinking
+  ) {
     return null;
   }
 
@@ -163,6 +170,7 @@ export const AgentStreamBubble = memo(function AgentStreamBubble({
   const showPlaceholder =
     !state.reply &&
     state.phase !== AGENT_STREAM_PHASE.FAILED &&
+    state.phase !== AGENT_STREAM_PHASE.CANCELLED &&
     state.phase !== 'done';
   const awaiting = state.phase === AGENT_STREAM_PHASE.AWAITING;
 

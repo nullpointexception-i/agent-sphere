@@ -68,6 +68,17 @@ export default {
   'workspace.conversation.deleteContent':
     '删除后该会话会从你的聊天列表移除，聊天记录不会影响其他成员。',
   'workspace.conversation.deleted': '已删除',
+  'workspace.conversation.hide': '不再显示',
+  'workspace.conversation.hideTitle': '不再显示「{name}」？',
+  'workspace.conversation.hideContent':
+    '该会话会从你的聊天列表隐藏，不影响群聊其他成员。',
+  'workspace.conversation.hidden': '已隐藏',
+  'workspace.conversation.clearHistory': '清空聊天记录',
+  'workspace.conversation.clearHistoryTitle': '清空聊天记录？',
+  'workspace.conversation.clearHistoryContent':
+    '仅对你生效，下次打开将不再显示之前的消息，不影响群聊其他成员。',
+  'workspace.conversation.cleared': '聊天记录已清空',
+  'workspace.conversation.clearFailed': '清空聊天记录失败',
   'workspace.conversation.self': '自己',
 
   'workspace.avatars.title': '我的数字分身',
@@ -295,6 +306,9 @@ export default {
   'workspace.chat.messageRecalled': '[消息已撤回]',
   'workspace.chat.inputPlaceholder': '输入消息...',
   'workspace.chat.send': '发送',
+  'workspace.chat.stopRun': '停止当前运行',
+  'workspace.chat.stopFailed': '停止失败，请重试',
+  'workspace.chat.agentStopped': '已停止',
   'workspace.chat.pinnedFallback': '[消息]',
   'workspace.chat.deleteMessageTitle': '删除这条消息？',
   'workspace.chat.deleteMessageContent':

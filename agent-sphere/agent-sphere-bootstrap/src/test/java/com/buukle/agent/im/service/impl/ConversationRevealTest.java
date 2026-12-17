@@ -93,6 +93,9 @@ class ConversationRevealTest {
     @Mock
     SuperAgentDirectorySpi directory;
 
+    @Mock
+    ObjectProvider<com.buukle.agent.superagent.spi.ImConversationRunPort> runPortProvider;
+
     private ImConversationServiceImpl service;
 
     @BeforeAll
@@ -112,7 +115,7 @@ class ConversationRevealTest {
                 conversationMapper, participantMapper, messageMapper, readCursorMapper,
                 settingMapper, userSpi, ssoIdentitySpi, streamService,
                 directoryProvider, bootstrapProvider, entityAccessGuardProvider,
-                entityAgentDirectoryProvider);
+                entityAgentDirectoryProvider, runPortProvider);
         AuthContext.setUserId(USER_ID);
         AuthContext.setUsername("alice");
         given(directoryProvider.getIfAvailable()).willReturn(directory);

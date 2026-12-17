@@ -636,6 +636,13 @@ export const useChatStyles = createStyles(({ css }) => ({
       background: #7c6cff;
     }
   `,
+  composerStop: css`
+    flex: 0 0 auto;
+    color: #6c5ce7;
+    &:hover {
+      background: #f5f2ff;
+    }
+  `,
   settingsScrim: css`
     position: absolute;
     inset: 0;

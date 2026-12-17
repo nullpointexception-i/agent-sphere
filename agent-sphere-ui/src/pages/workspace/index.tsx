@@ -1157,6 +1157,17 @@ function ChatTab({
       return;
     }
 
+    if (type === 'conversation_cleared') {
+      setConversations((previous) =>
+        previous.map((item) =>
+          item.id === id
+            ? { ...item, unread: 0, lastMessage: undefined }
+            : item,
+        ),
+      );
+      return;
+    }
+
     if (type === 'conversation_hidden') {
       setConversations((previous) => previous.filter((item) => item.id !== id));
       if (activeIdRef.current === id) {
@@ -1324,25 +1335,53 @@ function ChatTab({
 
   const removeConversation = (conversation: ImConversation) => {
     modal.confirm({
-      title: tw('conversation.deleteTitle', 'Delete "{name}"?', {
+      title: tw('conversation.hideTitle', 'Hide "{name}"?', {
         name: conversationDisplayName(conversation, me),
       }),
       content: tw(
-        'conversation.deleteContent',
-        'This only removes the chat from your list. Other members are not affected.',
+        'conversation.hideContent',
+        'This only hides the chat from your list. Other members are not affected.',
       ),
-      okText: tw('common.delete', 'Delete'),
-      okType: 'danger',
+      okText: tw('conversation.hide', 'Hide'),
       cancelText: tw('common.cancel', 'Cancel'),
       onOk: async () => {
-        await imApi.deleteConversation(conversation.id);
+        await imApi.hideConversation(conversation.id);
         setConversations((previous) =>
           previous.filter((item) => item.id !== conversation.id),
         );
         if (activeIdRef.current === conversation.id) {
           onCloseChat();
         }
-        message.success(tw('conversation.deleted', 'Deleted'));
+        message.success(tw('conversation.hidden', 'Hidden'));
+      },
+    });
+  };
+
+  const clearConversation = (conversation: ImConversation) => {
+    modal.confirm({
+      title: tw('conversation.clearHistoryTitle', 'Clear chat history?'),
+      content: tw(
+        'conversation.clearHistoryContent',
+        'Past messages will no longer be shown to you. Other group members are not affected.',
+      ),
+      okText: tw('conversation.clearHistory', 'Clear history'),
+      cancelText: tw('common.cancel', 'Cancel'),
+      onOk: async () => {
+        try {
+          await imApi.clearHistory(conversation.id);
+          setConversations((previous) =>
+            previous.map((item) =>
+              item.id === conversation.id
+                ? { ...item, unread: 0, lastMessage: undefined }
+                : item,
+            ),
+          );
+          message.success(tw('conversation.cleared', 'Chat history cleared'));
+        } catch {
+          message.error(
+            tw('conversation.clearFailed', 'Failed to clear chat history'),
+          );
+        }
       },
     });
   };
@@ -1353,8 +1392,10 @@ function ChatTab({
   ) => {
     if (key === 'pin' || key === 'unpin') {
       pinConversation(conversation);
-    } else if (key === 'delete') {
+    } else if (key === 'hide') {
       removeConversation(conversation);
+    } else if (key === 'clear') {
+      clearConversation(conversation);
     }
   };
 
@@ -1590,9 +1631,15 @@ function ChatTab({
                         },
                         { type: 'divider' },
                         {
-                          key: 'delete',
-                          label: tw('common.delete', 'Delete'),
-                          danger: true,
+                          key: 'clear',
+                          label: tw(
+                            'conversation.clearHistory',
+                            'Clear history',
+                          ),
+                        },
+                        {
+                          key: 'hide',
+                          label: tw('conversation.hide', 'Hide'),
                         },
                       ],
                       onClick: ({ key }) =>

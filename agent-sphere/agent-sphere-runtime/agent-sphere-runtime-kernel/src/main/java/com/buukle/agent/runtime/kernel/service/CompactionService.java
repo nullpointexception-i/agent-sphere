@@ -71,9 +71,9 @@ public class CompactionService {
     /** Estimation safety factor: Chinese/JSON character density varies a lot, so keep a 10% margin to avoid "estimate below the threshold but actually over the context". */
     private static final double ESTIMATE_SAFETY_RATIO = 1.1;
     /** Tool schemas / pure JSON are mostly ASCII, with a much higher chars/token than Chinese prose; using 1.8 would badly over-estimate. */
-    private static final double JSON_TOKEN_ESTIMATE_DIVISOR = 3.5;
+    public static final double JSON_TOKEN_ESTIMATE_DIVISOR = 3.5;
     /** Conservative token cost of a single image (base64 is not parsed; estimated at the high end for common multimodal routes). */
-    private static final long IMAGE_PART_TOKENS = 1000L;
+    public static final long IMAGE_PART_TOKENS = 1000L;
     /** Minimum margin reserved for output within the input budget (tokens). */
     private static final long MIN_OUTPUT_MARGIN_TOKENS = 512L;
     /** Margin ratio reserved for output within the input budget (of max_input). */

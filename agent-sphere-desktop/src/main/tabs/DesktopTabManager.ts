@@ -1,13 +1,14 @@
 import { app, BrowserWindow, dialog, shell, WebContentsView, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { stat } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { ApiError, type LocalApiClient } from '../api/client';
 import type { BrowserBookmark, BrowserHistoryEntry } from '../api/contracts';
 import type { SettingsStore } from '../config/settings';
 import { paths } from '../config/paths';
 import { logger } from '../logging/logger';
-import type { BrowserBounds, DesktopTab } from '../../shared/types';
+import type { BrowserBounds, DesktopDirectoryEntry, DesktopTab } from '../../shared/types';
 import { BrowserAutomation, type BrowserCommand, type BrowserResult } from '../browser/BrowserAutomation';
 import { BrowserDataStore, type BrowserSyncOp } from '../browser/BrowserDataStore';
 import { installLocalFileProtocol, mimeForFileName } from '../protocol/localFileProtocol';
@@ -42,7 +43,18 @@ interface FileTabInternal extends DesktopTab {
   filePath: string;
 }
 
-type AnyTab = ConsoleTabInternal | BrowserTabInternal | FileTabInternal;
+interface DirectoryTabInternal extends DesktopTab {
+  kind: 'LOCAL_DIRECTORY';
+  directoryId: string;
+  directoryName: string;
+}
+
+interface DirectoryRecord {
+  rootPath: string;
+  fileIds: Map<string, string>;
+}
+
+type AnyTab = ConsoleTabInternal | BrowserTabInternal | FileTabInternal | DirectoryTabInternal;
 
 interface PendingFollowTab {
   tabId: string;
@@ -69,6 +81,10 @@ const FLUSH_DEBOUNCE_MS = 1_500;
 const HISTORY_BATCH_LIMIT = 200;
 const RISK_URL_PATTERNS = [/\/\/safe\./i, /captchaPage/i, /\/v\/intercept\//i];
 const RISK_TITLE_PATTERNS = [/验证码/, /安全中心/];
+const MAX_DIRECTORY_ENTRIES = 2_000;
+const MAX_SEARCH_DIRS = 500;
+const MAX_SEARCH_RESULTS = 200;
+const DIRECTORY_SEARCH_SKIP = new Set(['.git', 'node_modules', 'dist', 'build', 'target']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -140,6 +156,7 @@ export class DesktopTabManager {
   private browserBounds: BrowserBounds | null = null;
   private readonly automation: BrowserAutomation;
   private readonly files = new Map<string, string>();
+  private readonly directories = new Map<string, DirectoryRecord>();
   private readonly riskLockedSessions = new Set<string>();
   private readonly hardenedSessions = new WeakSet<Session>();
   private readonly pendingFollow = new Map<string, PendingFollowTab>();
@@ -267,6 +284,16 @@ export class DesktopTabManager {
         fileKind: tab.fileKind,
       };
     }
+    if (tab.kind === 'LOCAL_DIRECTORY') {
+      return {
+        id: tab.id,
+        kind: 'LOCAL_DIRECTORY',
+        title: tab.title,
+        closable: true,
+        directoryId: tab.directoryId,
+        directoryName: tab.directoryName,
+      };
+    }
     return { ...tab };
   }
 
@@ -379,6 +406,140 @@ export class DesktopTabManager {
     return created;
   }
 
+  async createLocalDirectoryTab(): Promise<DesktopTab | null> {
+    const win = this.deps.window();
+    const result = await (win
+      ? dialog.showOpenDialog(win, { properties: ['openDirectory'] })
+      : dialog.showOpenDialog({ properties: ['openDirectory'] }));
+    if (result.canceled || !result.filePaths.length) return null;
+    const rootPath = path.resolve(result.filePaths[0]);
+    const info = await stat(rootPath).catch(() => null);
+    if (!info || !info.isDirectory()) return null;
+    const directoryId = randomUUID();
+    const directoryName = path.basename(rootPath) || rootPath;
+    this.directories.set(directoryId, { rootPath, fileIds: new Map() });
+    const tab: DirectoryTabInternal = {
+      id: randomUUID(),
+      kind: 'LOCAL_DIRECTORY',
+      title: directoryName,
+      closable: true,
+      directoryId,
+      directoryName,
+    };
+    this.tabs.push(tab);
+    this.activeTabId = tab.id;
+    this.syncViewVisibility();
+    this.emit();
+    return this.publicTab(tab);
+  }
+
+  async listDirectory(directoryId: string, relativePath?: string): Promise<DesktopDirectoryEntry[]> {
+    const record = this.requireDirectory(directoryId);
+    const relative = this.normalizeDirectoryRelative(relativePath);
+    const target = this.resolveDirectoryTarget(record, relative);
+    const dirents = await readdir(target, { withFileTypes: true }).catch(() => [] as Dirent[]);
+    const entries: DesktopDirectoryEntry[] = [];
+    for (const dirent of dirents) {
+      if (entries.length >= MAX_DIRECTORY_ENTRIES) break;
+      const entry = await this.buildDirectoryEntry(record, target, relative, dirent);
+      if (entry) entries.push(entry);
+    }
+    entries.sort((a, b) =>
+      Number(b.isDirectory) - Number(a.isDirectory)
+      || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+    return entries;
+  }
+
+  async searchDirectory(directoryId: string, keyword: string): Promise<DesktopDirectoryEntry[]> {
+    const record = this.requireDirectory(directoryId);
+    const query = keyword.trim().toLowerCase();
+    if (!query) return [];
+    const queue: Array<{ abs: string; rel: string }> = [{ abs: record.rootPath, rel: '' }];
+    const results: DesktopDirectoryEntry[] = [];
+    let visited = 0;
+    while (queue.length > 0 && visited < MAX_SEARCH_DIRS && results.length < MAX_SEARCH_RESULTS) {
+      const current = queue.shift();
+      if (!current) break;
+      visited += 1;
+      const dirents = await readdir(current.abs, { withFileTypes: true }).catch(() => [] as Dirent[]);
+      dirents.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+      for (const dirent of dirents) {
+        if (results.length >= MAX_SEARCH_RESULTS) break;
+        if (dirent.isDirectory()) {
+          if (DIRECTORY_SEARCH_SKIP.has(dirent.name)) continue;
+          const relative = current.rel ? `${current.rel}/${dirent.name}` : dirent.name;
+          queue.push({ abs: path.join(current.abs, dirent.name), rel: relative });
+          continue;
+        }
+        if (!dirent.isFile() || !dirent.name.toLowerCase().includes(query)) continue;
+        const entry = await this.buildDirectoryEntry(record, current.abs, current.rel, dirent);
+        if (entry) results.push(entry);
+      }
+    }
+    return results;
+  }
+
+  private requireDirectory(directoryId: string): DirectoryRecord {
+    const record = this.directories.get(directoryId);
+    if (!record) throw new Error('Directory not found');
+    return record;
+  }
+
+  private normalizeDirectoryRelative(relativePath?: string): string {
+    const normalized = String(relativePath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!normalized) return '';
+    const segments = normalized.split('/');
+    if (segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+      throw new Error('Invalid directory path');
+    }
+    return normalized;
+  }
+
+  private resolveDirectoryTarget(record: DirectoryRecord, relative: string): string {
+    const target = relative ? path.resolve(record.rootPath, relative) : record.rootPath;
+    const rootPrefix = record.rootPath.endsWith(path.sep)
+      ? record.rootPath
+      : `${record.rootPath}${path.sep}`;
+    if (target !== record.rootPath && !target.startsWith(rootPrefix)) {
+      throw new Error('Invalid directory path');
+    }
+    return target;
+  }
+
+  private async buildDirectoryEntry(
+    record: DirectoryRecord,
+    parentAbs: string,
+    parentRelative: string,
+    dirent: Dirent,
+  ): Promise<DesktopDirectoryEntry | null> {
+    const relativePath = parentRelative ? `${parentRelative}/${dirent.name}` : dirent.name;
+    if (dirent.isDirectory()) {
+      return { name: dirent.name, path: relativePath, isDirectory: true };
+    }
+    if (!dirent.isFile()) return null;
+    const filePath = path.join(parentAbs, dirent.name);
+    const info = await stat(filePath).catch(() => null);
+    if (!info || !info.isFile()) return null;
+    let fileId = record.fileIds.get(relativePath);
+    if (!fileId) {
+      fileId = randomUUID();
+      record.fileIds.set(relativePath, fileId);
+      this.files.set(fileId, filePath);
+    }
+    const mime = mimeForFileName(dirent.name);
+    return {
+      name: dirent.name,
+      path: relativePath,
+      isDirectory: false,
+      fileId,
+      fileName: dirent.name,
+      mime,
+      size: info.size,
+      lastModified: info.mtimeMs,
+      fileKind: fileKindFor(mime, dirent.name),
+    };
+  }
+
   async activateTab(id: string): Promise<void> {
     const tab = this.findTab(id);
     if (!tab) return;
@@ -427,6 +588,13 @@ export class DesktopTabManager {
     }
     if (tab.kind === 'LOCAL_FILE') {
       this.files.delete(tab.fileId);
+    }
+    if (tab.kind === 'LOCAL_DIRECTORY') {
+      const record = this.directories.get(tab.directoryId);
+      if (record) {
+        for (const fileId of record.fileIds.values()) this.files.delete(fileId);
+        this.directories.delete(tab.directoryId);
+      }
     }
     this.tabs.splice(index, 1);
     if (this.activeTabId === id) {

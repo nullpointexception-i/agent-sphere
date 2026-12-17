@@ -20,6 +20,7 @@ public interface ImMessageMapper extends BaseMapper<ImMessage> {
               <if test="beforeSeq != null">
               AND seq &lt; #{beforeSeq}
               </if>
+              AND seq &gt; #{minSeq}
               AND (
                 COALESCE(content-&gt;&gt;'text', '') ILIKE CONCAT('%', #{keyword}, '%')
                 OR COALESCE(content-&gt;&gt;'fileName', '') ILIKE CONCAT('%', #{keyword}, '%')
@@ -31,5 +32,6 @@ public interface ImMessageMapper extends BaseMapper<ImMessage> {
     List<ImMessage> search(@Param("conversationId") Long conversationId,
                            @Param("keyword") String keyword,
                            @Param("beforeSeq") Long beforeSeq,
+                           @Param("minSeq") Long minSeq,
                            @Param("limit") int limit);
 }

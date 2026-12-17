@@ -9,5 +9,11 @@ public interface DeviceTaskPort {
 
     Optional<Long> findActiveByBusiness(String businessType, Long businessId);
 
+    /** Latest active (PENDING/CLAIMED/RUNNING) device task for one agent thread, if any. */
+    Optional<Long> findActiveByThread(Long threadId);
+
+    /** Cancels all active device tasks of one agent thread and publishes stream cancellation. */
+    void cancelActiveByThread(Long threadId);
+
     void cancelBySession(Long sessionId);
 }

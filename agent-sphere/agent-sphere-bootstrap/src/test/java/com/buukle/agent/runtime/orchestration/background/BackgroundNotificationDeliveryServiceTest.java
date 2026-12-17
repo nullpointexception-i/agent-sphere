@@ -116,7 +116,7 @@ class BackgroundNotificationDeliveryServiceTest {
     }
 
     @Test
-    void idleCancellationQueuesQuietlyWithoutStartingRun() {
+    void idleCancellationStartsBackgroundRunToNotifySession() {
         RunSpi runSpi = mock(RunSpi.class);
         SessionSpi sessionSpi = mock(SessionSpi.class);
         SessionInputManager inputManager = mock(SessionInputManager.class);
@@ -128,8 +128,12 @@ class BackgroundNotificationDeliveryServiceTest {
         session.setId(1L);
         session.setTenantId(7L);
         session.setCreatedBy("user-1");
-        when(sessionSpi.getSessionShared(1L)).thenReturn(session);
+        session.setRunMode("WRITE");
+        when(sessionSpi.getSession(1L)).thenReturn(session);
         when(runSpi.findActiveRun(1L)).thenReturn(null);
+        RunVO created = new RunVO();
+        created.setId(98L);
+        when(runSpi.createRun(any())).thenReturn(created);
 
         BackgroundJobNotificationPayload payload = BackgroundJobNotificationPayload.builder()
                 .jobId("job-1")
@@ -145,10 +149,53 @@ class BackgroundNotificationDeliveryServiceTest {
 
         service.deliver(notification);
 
+        ArgumentCaptor<CreateRunDTO> dto = ArgumentCaptor.forClass(CreateRunDTO.class);
+        verify(runSpi).createRun(dto.capture());
+        assertEquals("BACKGROUND", dto.getValue().getPromptSource());
+        assertTrue(dto.getValue().getUserMessage().contains("job-1"));
+        assertTrue(dto.getValue().getUserMessage().contains("CANCELLED"));
+        verify(orchestrator).asyncHandleUserMessage(eq(created), eq(1L), any(), any(), eq(false), any());
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        AuthContext.clear();
+    }
+
+    @Test
+    void activeRunCancellationQueuesIntoActiveInbox() {
+        RunSpi runSpi = mock(RunSpi.class);
+        SessionSpi sessionSpi = mock(SessionSpi.class);
+        SessionInputManager inputManager = mock(SessionInputManager.class);
+        RuntimeOrchestrator orchestrator = mock(RuntimeOrchestrator.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        BackgroundNotificationDeliveryService service = new BackgroundNotificationDeliveryService(
+                runSpi, sessionSpi, inputManager, orchestrator, publisher);
+        SessionVO session = new SessionVO();
+        session.setId(1L);
+        session.setTenantId(7L);
+        session.setCreatedBy("user-1");
+        when(sessionSpi.getSessionShared(1L)).thenReturn(session);
+        RunVO active = new RunVO();
+        active.setId(5L);
+        when(runSpi.findActiveRun(1L)).thenReturn(active);
+
+        BackgroundJobNotificationPayload payload = BackgroundJobNotificationPayload.builder()
+                .jobId("job-1")
+                .sessionId(1L)
+                .toolName("video_generate")
+                .status("CANCELLED")
+                .resultSummary("Background task stopped by user")
+                .build();
+        SessionNotificationVO notification = new SessionNotificationVO();
+        notification.setNotificationId("n-cancel-active");
+        notification.setSessionId(1L);
+        notification.setPayloadJson(JsonUtils.toJson(payload));
+
+        service.deliver(notification);
+
+        verify(inputManager).queue(eq(1L), contains("job-1"), isNull(), eq(false), any(), isNull());
         verify(runSpi, never()).createRun(any());
         verify(orchestrator, never()).asyncHandleUserMessage(any(), any(), any(), any(), anyBoolean());
         verify(orchestrator, never()).asyncHandleUserMessage(any(), any(), any(), any(), anyBoolean(), any());
-        verify(inputManager).queue(eq(1L), contains("job-1"), isNull(), eq(false), any(), isNull());
         TenantScopeHolder.clear();
         TenantContext.clear();
         AuthContext.clear();

@@ -63,6 +63,15 @@ export interface ImConversationSetting {
   remark?: string;
 }
 
+/** Active run/task snapshot of a conversation thread. */
+export interface ImConversationRunState {
+  active: boolean;
+  sessionId?: number;
+  runId?: number;
+  agentId?: number;
+  taskId?: number;
+}
+
 /** Per-call decision for a Router tool-approval card. */
 export interface SessionInputDecision {
   callId: string;
@@ -166,6 +175,12 @@ export const imApi = {
     request<any[]>(`${BASE}/im/conversations/${id}/participants`),
   agents: (id: number) =>
     request<ConversationAgent[]>(`${BASE}/im/conversations/${id}/agents`),
+  runState: (id: number) =>
+    request<ImConversationRunState>(`${BASE}/im/conversations/${id}/run`),
+  stopRun: (id: number) =>
+    request<void>(`${BASE}/im/conversations/${id}/run/stop`, {
+      method: 'POST',
+    }),
   addParticipant: (
     id: number,
     data: { participantType: string; participantId: number; role?: string; displayName?: string },
@@ -320,8 +335,12 @@ export const imApi = {
       method: 'PATCH',
       params: data,
     }),
-  deleteConversation: (id: number) =>
+  hideConversation: (id: number) =>
     request<void>(`${BASE}/im/conversations/${id}`, { method: 'DELETE' }),
+  clearHistory: (id: number) =>
+    request<void>(`${BASE}/im/conversations/${id}/clear-history`, {
+      method: 'POST',
+    }),
   setting: (id: number) =>
     request<ImConversationSetting>(`${BASE}/im/conversations/${id}/setting`),
   updateSetting: (

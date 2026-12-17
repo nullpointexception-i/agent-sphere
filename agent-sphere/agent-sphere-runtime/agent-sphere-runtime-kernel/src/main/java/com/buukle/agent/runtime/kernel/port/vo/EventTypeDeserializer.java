@@ -35,7 +35,8 @@ public class EventTypeDeserializer extends JsonDeserializer<EventType> {
                 ClarificationStatus.class,
                 ToolApprovalEvent.class,
                 BackgroundJobEventType.class,
-                InputMessageEventType.class);
+                InputMessageEventType.class,
+                UsageEventType.class);
         for (Class<? extends Enum<?>> type : types) {
             for (Object constant : type.getEnumConstants()) {
                 EventType eventType = (EventType) constant;

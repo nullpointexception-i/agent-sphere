@@ -1,4 +1,9 @@
-import { LeftOutlined, RightOutlined } from '@ant-design/icons';
+import {
+  LeftOutlined,
+  RightOutlined,
+  RobotOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import {
   history,
@@ -7,7 +12,7 @@ import {
   useNavigate,
   useParams,
 } from '@umijs/max';
-import { App } from 'antd';
+import { App, Button } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SetModelRouteModal from '@/components/SetModelRouteModal';
 import { API_PATHS } from '@/constants/endpoints';
@@ -27,8 +32,20 @@ import { agentApi } from '@/services/agentSphere/api';
 import { getToken } from '@/utils/auth';
 import { localizeApiError } from '@/utils/errorMessage';
 import { connectSse } from '@/utils/sse';
+import {
+  buildChatSurfacePath,
+  buildSessionPath,
+  CHAT_SURFACE_BASE_PATH,
+  type ChatSurface,
+} from './chatSurfaceModel';
 import type { ClarificationBatch } from './components/ClarificationDrawer';
 import ChatMain from './components/chat';
+import {
+  normalizeRunningBackgroundJobs,
+  removeBackgroundJob,
+} from './components/chat/backgroundJobModel';
+import { isChatRunActive } from './components/chat/chatRunModel';
+import { runOverviewRefreshTargets } from './components/chat/runOverviewModel';
 import { stripSubAgentSentinel } from './components/chat/subAgentMarker';
 import type { SubAgentLiveMap } from './components/chat/subAgentTypes';
 import { toBackgroundJobRow } from './components/chat/timelineModel';
@@ -121,6 +138,10 @@ export interface SessionChatProps {
   trainingMode?: boolean;
   /** Embedded in a drawer: also hide the chat header. */
   embedded?: boolean;
+  /** Visual surface: console keeps full chrome; minimal renders only landing + active chat. */
+  surface?: ChatSurface;
+  /** Route base path for session navigation; defaults by surface. */
+  basePath?: string;
   /** Notifies the host when the runtime SSE connects or drops. */
   onSseStatusChange?: (connected: boolean) => void;
 }
@@ -131,6 +152,9 @@ export function SessionChat(props: SessionChatProps = {}) {
     props.sessionId != null ? String(props.sessionId) : routeSessionId;
   const trainingMode = Boolean(props.trainingMode);
   const embedded = Boolean(props.embedded);
+  const surface = props.surface ?? 'console';
+  const minimal = surface === 'minimal';
+  const basePath = props.basePath ?? CHAT_SURFACE_BASE_PATH[surface];
   const navigate = useNavigate();
   const location = useLocation();
   const intl = useIntl();
@@ -189,6 +213,7 @@ export function SessionChat(props: SessionChatProps = {}) {
   const newestSeqRef = useRef<number | null>(null);
   const [inputValue, setInputValue] = useState('');
   const [sending, setSending] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [runtimeState, setRuntimeState] = useState<any>(null);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [sseConnected, setSseConnected] = useState(false);
@@ -207,6 +232,10 @@ export function SessionChat(props: SessionChatProps = {}) {
     useState<ClarificationBatch | null>(null);
   const [clarificationSubmitting, setClarificationSubmitting] = useState(false);
   const [backgroundingAll, setBackgroundingAll] = useState(false);
+  const [runningBackgroundJobs, setRunningBackgroundJobs] = useState<any[]>([]);
+  const [stoppingBackgroundJobIds, setStoppingBackgroundJobIds] = useState<
+    Record<string, boolean>
+  >({});
   const [instances, setInstances] = useState<any[]>([]);
   const [chosenInstance, setChosenInstance] = useState('');
   const [currentInstanceObj, setCurrentInstanceObj] = useState<any>(null);
@@ -232,12 +261,13 @@ export function SessionChat(props: SessionChatProps = {}) {
 
   /** Reset the right pane when the user switches conversation scope / role. */
   const resetChatView = () => {
-    navigate('/chat');
+    navigate(basePath);
     setCurrentSession(null);
     setMessages([]);
     setTimeline([]);
     setTimelineHasMore(false);
     setSending(false);
+    setStopping(false);
     setRuntimeState(null);
     setToolApprovalBatch(null);
     setClarificationBatch(null);
@@ -249,6 +279,8 @@ export function SessionChat(props: SessionChatProps = {}) {
     setSessionPanelOpen(false);
     setTodos([]);
     setToolCalls([]);
+    setRunningBackgroundJobs([]);
+    setStoppingBackgroundJobIds({});
   };
 
   const historyPageRef = useRef(1);
@@ -260,6 +292,9 @@ export function SessionChat(props: SessionChatProps = {}) {
   const runUserMessageRef = useRef<Map<number, string>>(new Map());
   const currentRunIdRef = useRef<number | null>(null);
   const stopFallbackRef = useRef<number | null>(null);
+  const backgroundJobsRequestSeqRef = useRef(0);
+  const usageRequestSeqRef = useRef(0);
+  const toolStatsRequestSeqRef = useRef(0);
   const pendingMsgConsumedRef = useRef(false);
   // Clarifications already answered locally: prevents a subsequent refreshLatest from overwriting the optimistic state with the server's stale PENDING value.
   // The key must be runId + clarificationId, not runId alone — the backend's
@@ -716,6 +751,12 @@ export function SessionChat(props: SessionChatProps = {}) {
   refreshStateRef.current = refreshRuntimeState;
   const refreshTailRef = useRef(refreshTail);
   refreshTailRef.current = refreshTail;
+  const refreshBackgroundJobsRef = useRef(refreshBackgroundJobs);
+  refreshBackgroundJobsRef.current = refreshBackgroundJobs;
+  const refreshUsageRef = useRef(refreshSessionUsage);
+  refreshUsageRef.current = refreshSessionUsage;
+  const refreshToolStatsRef = useRef(refreshToolStats);
+  refreshToolStatsRef.current = refreshToolStats;
 
   const refreshLatestCoalesced = useRef(
     createCoalescedTask((sid: number) => refreshLatestRef.current(sid), 100),
@@ -725,6 +766,18 @@ export function SessionChat(props: SessionChatProps = {}) {
   ).current;
   const refreshTailCoalesced = useRef(
     createCoalescedTask((sid: number) => refreshTailRef.current(sid), 150),
+  ).current;
+  const refreshBackgroundJobsCoalesced = useRef(
+    createCoalescedTask(
+      (sid: number) => refreshBackgroundJobsRef.current(sid),
+      150,
+    ),
+  ).current;
+  const refreshUsageCoalesced = useRef(
+    createCoalescedTask((sid: number) => refreshUsageRef.current(sid), 200),
+  ).current;
+  const refreshToolStatsCoalesced = useRef(
+    createCoalescedTask((sid: number) => refreshToolStatsRef.current(sid), 200),
   ).current;
 
   // Fetch the authoritative runtime state once when the tab returns to the foreground: there is no background polling, so avoid leaving the send lock at a stale value.
@@ -737,29 +790,47 @@ export function SessionChat(props: SessionChatProps = {}) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [refreshStateCoalesced]);
 
-  // Session-level usage: fetch the SUM after a run reaches terminal state, driving the bottom usage bar of the chat area
-  const refreshSessionUsage = async (sid: number) => {
+  // Session-level usage: fetched when SSE reports new LLM interaction usage (and on run end).
+  async function refreshSessionUsage(sid: number) {
     if (!sid) return;
+    const seq = ++usageRequestSeqRef.current;
     try {
       const u = await agentApi.sessions.usage(sid);
+      if (seq !== usageRequestSeqRef.current) return;
       setSessionUsage(u);
     } catch {
       // ignore
     }
-  };
+  }
 
-  const refreshToolStats = async (sid: number) => {
+  async function refreshToolStats(sid: number) {
     if (!sid) return;
+    const seq = ++toolStatsRequestSeqRef.current;
     try {
       const stats = await agentApi.sessions.toolStats(
         sid,
         currentRunIdRef.current,
       );
+      if (seq !== toolStatsRequestSeqRef.current) return;
       setToolStats(stats);
     } catch {
       // ignore
     }
-  };
+  }
+
+  async function refreshBackgroundJobs(sid: number) {
+    if (!sid) return;
+    const seq = ++backgroundJobsRequestSeqRef.current;
+    try {
+      const rows = await agentApi.sessions.backgroundJobs(sid, {
+        deliveryMode: 'BACKGROUND',
+      });
+      if (seq !== backgroundJobsRequestSeqRef.current) return;
+      setRunningBackgroundJobs(normalizeRunningBackgroundJobs(rows));
+    } catch {
+      // keep the last known dock snapshot; the next SSE/reconnect refresh recovers
+    }
+  }
 
   const refreshQueue = async (_sid: number) => {
     // Active-run input is rendered as Timeline rows (PENDING state); the legacy queue bar stays empty.
@@ -803,10 +874,14 @@ export function SessionChat(props: SessionChatProps = {}) {
 
   useEffect(() => {
     setToolStats(null);
+    backgroundJobsRequestSeqRef.current += 1;
+    setRunningBackgroundJobs([]);
+    setStoppingBackgroundJobIds({});
     if (currentSession?.id) {
       void refreshSessionUsage(currentSession.id);
       void refreshToolStats(currentSession.id);
       void refreshQueue(currentSession.id);
+      void refreshBackgroundJobs(currentSession.id);
     }
   }, [currentSession?.id]);
 
@@ -818,6 +893,7 @@ export function SessionChat(props: SessionChatProps = {}) {
   useEffect(() => {
     if (sessionPanelOpen && currentSession?.id) {
       void refreshToolStats(currentSession.id);
+      refreshUsageCoalesced(currentSession.id);
     }
   }, [sessionPanelOpen, currentSession?.id]);
 
@@ -887,7 +963,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         (event as CustomEvent<{ sessionId?: number }>).detail?.sessionId,
       );
       if (sid && currentSessionIdRef.current === sid) {
-        void refreshSessionUsage(sid);
+        refreshUsageCoalesced(sid);
       }
     };
     window.addEventListener(SESSION_USAGE_REFRESH_EVENT, handler);
@@ -963,6 +1039,7 @@ export function SessionChat(props: SessionChatProps = {}) {
           }),
         );
         refreshTailCoalesced(sid);
+        refreshBackgroundJobsCoalesced(sid);
       } catch {
         refreshTailCoalesced(sid);
         message.warning(
@@ -973,7 +1050,13 @@ export function SessionChat(props: SessionChatProps = {}) {
         );
       }
     },
-    [currentSession?.id, intl, message, refreshTailCoalesced],
+    [
+      currentSession?.id,
+      intl,
+      message,
+      refreshTailCoalesced,
+      refreshBackgroundJobsCoalesced,
+    ],
   );
 
   const handleBackgroundAll = useCallback(async () => {
@@ -1004,6 +1087,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         );
       }
       refreshTailCoalesced(sid);
+      refreshBackgroundJobsCoalesced(sid);
     } catch {
       refreshTailCoalesced(sid);
       message.warning(
@@ -1021,7 +1105,63 @@ export function SessionChat(props: SessionChatProps = {}) {
     intl,
     message,
     refreshTailCoalesced,
+    refreshBackgroundJobsCoalesced,
   ]);
+
+  const handleStopBackgroundJob = useCallback(
+    async (jobId: string) => {
+      const sid = currentSession?.id;
+      if (!sid || !jobId || stoppingBackgroundJobIds[jobId]) return;
+      setStoppingBackgroundJobIds((prev) => ({ ...prev, [jobId]: true }));
+      try {
+        await agentApi.sessions.stopBackgroundJob(sid, jobId);
+        setRunningBackgroundJobs((prev) => removeBackgroundJob(prev, jobId));
+        setTimeline((prev) =>
+          prev.map((row: any) => {
+            if (row?.kind !== 'background_job') return row;
+            if (String(row.refJobId ?? row.content?.jobId ?? '') !== jobId) {
+              return row;
+            }
+            return {
+              ...row,
+              state: TIMELINE_STATE.CANCELLED,
+              content: {
+                ...(row.content || {}),
+                status: 'CANCELLED',
+                state: TIMELINE_STATE.CANCELLED,
+                canStop: false,
+              },
+            };
+          }),
+        );
+        refreshBackgroundJobsCoalesced(sid);
+        refreshTailCoalesced(sid);
+      } catch (e: any) {
+        message.error(
+          e?.message ||
+            intl.formatMessage({
+              id: 'pages.chat.backgroundJob.stopFailed',
+              defaultMessage: 'Failed to stop task',
+            }),
+        );
+        refreshBackgroundJobsCoalesced(sid);
+      } finally {
+        setStoppingBackgroundJobIds((prev) => {
+          const next = { ...prev };
+          delete next[jobId];
+          return next;
+        });
+      }
+    },
+    [
+      currentSession?.id,
+      stoppingBackgroundJobIds,
+      intl,
+      message,
+      refreshBackgroundJobsCoalesced,
+      refreshTailCoalesced,
+    ],
+  );
 
   // Sub-agent live steps: built incrementally from SSE events (purely driven, no polling / throttled
   // endpoint pulls).
@@ -1439,6 +1579,9 @@ export function SessionChat(props: SessionChatProps = {}) {
           void refreshPendingToolApproval(sid);
           void refreshPendingClarifications(sid);
           refreshStateCoalesced(sid);
+          refreshBackgroundJobsCoalesced(sid);
+          refreshToolStatsCoalesced(sid);
+          refreshUsageCoalesced(sid);
         },
         onMessage: (payload) => {
           if (sseStoppedRef.current) return;
@@ -1449,6 +1592,22 @@ export function SessionChat(props: SessionChatProps = {}) {
 
             // Session guard: ignore events from other sessions, preventing a still-streaming old session from polluting the current messages/timeline (cross-talk/duplicates)
             if (currentSessionIdRef.current !== sid) return;
+
+            // Track the current run early so overview refreshes use the right runId.
+            const overviewRunId = Number(d?.runId);
+            if (Number.isFinite(overviewRunId)) {
+              currentRunIdRef.current = overviewRunId;
+            }
+            const overviewTargets = runOverviewRefreshTargets({
+              eventType: evtType,
+              subType: String(d?.reasoningSubType || d?.status || ''),
+            });
+            if (overviewTargets.includes('toolStats')) {
+              refreshToolStatsCoalesced(sid);
+            }
+            if (overviewTargets.includes('usage')) {
+              refreshUsageCoalesced(sid);
+            }
 
             if (evtType === 'input_message_updated') {
               refreshTailCoalesced(sid);
@@ -1506,6 +1665,7 @@ export function SessionChat(props: SessionChatProps = {}) {
               // the tail page, and backfills the result artifact (for example a screenshot fileKey)
               // once the job is terminal.
               refreshTailCoalesced(sid);
+              refreshBackgroundJobsCoalesced(sid);
               return;
             }
 
@@ -1766,7 +1926,7 @@ export function SessionChat(props: SessionChatProps = {}) {
               tlSubType === 'run_failed' ||
               tlSubType === 'run_cancelled'
             ) {
-              void refreshSessionUsage(sid);
+              refreshUsageCoalesced(sid);
             }
 
             // Always track the current runId (including runs started by the task system) so stop hits the right run
@@ -1794,8 +1954,9 @@ export function SessionChat(props: SessionChatProps = {}) {
                     : subType === 'tool_call_succeeded'
                       ? 'succeeded'
                       : 'failed';
-                if (currentSession?.id)
-                  void refreshToolStats(currentSession.id);
+                if (currentSession?.id) {
+                  refreshToolStatsCoalesced(sid);
+                }
                 setToolCalls((prev) =>
                   prev.map((tc) =>
                     tc._publishId === publishId
@@ -1911,8 +2072,9 @@ export function SessionChat(props: SessionChatProps = {}) {
                 const name =
                   d?.displayNameCn || d?.displayName || d?.toolName || '';
                 const nameEn = d?.displayNameEn || name;
-                if (currentSession?.id)
-                  void refreshToolStats(currentSession.id);
+                if (currentSession?.id) {
+                  refreshToolStatsCoalesced(sid);
+                }
                 setToolCalls((prev) => [
                   ...prev,
                   {
@@ -1926,7 +2088,7 @@ export function SessionChat(props: SessionChatProps = {}) {
                   },
                 ]);
                 setSending(true);
-                setSessionPanelOpen(true);
+                if (!minimal) setSessionPanelOpen(true);
                 return;
               }
 
@@ -1939,8 +2101,10 @@ export function SessionChat(props: SessionChatProps = {}) {
                 setSending(false);
                 refreshStateCoalesced(sid);
                 void refreshReasoningRef.current(sid);
-                if (currentSession?.id)
-                  void refreshToolStats(currentSession.id);
+                if (currentSession?.id) {
+                  refreshToolStatsCoalesced(sid);
+                  refreshUsageCoalesced(sid);
+                }
                 if (subType === 'run_awaiting_user') {
                   void refreshPendingToolApproval(sid);
                   void refreshPendingClarifications(sid);
@@ -2098,7 +2262,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         }
         setMessages([{ role: 'user', content: pendingMsg, ts: Date.now() }]);
         setSending(true);
-        setSessionPanelOpen(true);
+        if (!minimal) setSessionPanelOpen(true);
         if (modelRoute) setSelectedModelRouteId(Number(modelRoute));
         const landingRunId = sessionStorage.getItem('landingRunId');
         if (landingRunId) {
@@ -2153,7 +2317,7 @@ export function SessionChat(props: SessionChatProps = {}) {
             .get(sid)
             .then(setCurrentSession)
             .catch(() => {
-              if (!trainingMode) navigate('/chat', { replace: true });
+              if (!trainingMode) navigate(basePath, { replace: true });
             });
         }
         setSelectedModelRouteId(undefined);
@@ -2169,7 +2333,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         setTodos([]);
         setToolCalls([]);
         setPreparingTool(null);
-        if (!trainingMode) setSessionPanelOpen(true);
+        if (!trainingMode && !minimal) setSessionPanelOpen(true);
         // Unified Timeline: reset and load the first and last page (each page is controlled by backend keyset paging)
         setTimeline([]);
         oldestSeqRef.current = null;
@@ -2408,7 +2572,7 @@ export function SessionChat(props: SessionChatProps = {}) {
           'landingModelRouteId',
           String(selectedModelRouteId),
         );
-      history.push(`/chat/${vo.id}`);
+      history.push(buildSessionPath(basePath, vo.id));
     } catch (e: any) {
       setSending(false);
       const errMsg = localizeApiError(
@@ -2425,7 +2589,7 @@ export function SessionChat(props: SessionChatProps = {}) {
       if (currentSession?.id === id) {
         setCurrentSession(null);
         setMessages([]);
-        navigate('/chat', { replace: true });
+        navigate(basePath, { replace: true });
       }
     } catch {}
     setSessions((prev) => prev.filter((s: any) => s.id !== id));
@@ -2449,7 +2613,7 @@ export function SessionChat(props: SessionChatProps = {}) {
     if (currentSession && ids.includes(currentSession.id)) {
       setCurrentSession(null);
       setMessages([]);
-      navigate('/chat');
+      navigate(basePath);
     }
   };
 
@@ -2470,16 +2634,50 @@ export function SessionChat(props: SessionChatProps = {}) {
       .catch(() => {});
   }, []);
 
+  const chatRunActive = isChatRunActive({
+    sending,
+    runStatus: runtimeState?.runStatus,
+    runId: runtimeState?.runId,
+  });
+
+  useEffect(() => {
+    if (!chatRunActive) {
+      setStopping(false);
+    }
+  }, [chatRunActive]);
+
   const content = (
     <>
       <div
         className={
-          trainingMode
-            ? `${styles.layout} ${styles.trainingLayout}`
-            : styles.layout
+          minimal
+            ? `${styles.layout} ${styles.minimalLayout}`
+            : trainingMode
+              ? `${styles.layout} ${styles.trainingLayout}`
+              : styles.layout
         }
       >
-        {!trainingMode ? (
+        {minimal && !currentSession ? (
+          <div className={styles.minimalTopbar}>
+            <span className={styles.minimalBrand}>
+              <RobotOutlined />
+              {intl.formatMessage({
+                id: 'pages.chat.lite.title',
+                defaultMessage: 'Agent chat',
+              })}
+            </span>
+            <Button
+              size="small"
+              onClick={() => navigate(buildChatSurfacePath('console'))}
+            >
+              {intl.formatMessage({
+                id: 'pages.chat.lite.console',
+                defaultMessage: 'Console',
+              })}
+            </Button>
+          </div>
+        ) : null}
+        {!trainingMode && !minimal ? (
           <div className={styles.sidebarWrapper}>
             <div
               className={`${styles.sidebar} ${sidebarCollapsed ? styles.sidebarCollapsed : ''}`}
@@ -2489,11 +2687,11 @@ export function SessionChat(props: SessionChatProps = {}) {
                 currentSession={currentSession}
                 hasMoreSessions={hasMoreSessions}
                 onLoadMore={() => loadSessions(sessionOffset)}
-                onSelect={(id) => navigate(`/chat/${id}`)}
+                onSelect={(id) => navigate(buildSessionPath(basePath, id))}
                 onDelete={deleteSession}
                 onRename={handleSessionRename}
                 onBatchDelete={handleBatchDelete}
-                onNewChat={() => navigate('/chat')}
+                onNewChat={() => navigate(basePath)}
                 conversationScope={conversationScope}
                 onConversationScopeChange={(next) => {
                   persistChatPreference(CHAT_SCOPE_STORAGE_KEY, next);
@@ -2528,7 +2726,20 @@ export function SessionChat(props: SessionChatProps = {}) {
               instances={instances}
               trainingMode={trainingMode}
               embedded={embedded}
-              hideSessionPanel={trainingMode}
+              minimal={minimal}
+              hideSessionPanel={trainingMode || minimal}
+              onNewChat={() => navigate(basePath)}
+              onOpenConsole={() =>
+                navigate(buildChatSurfacePath('console', currentSession?.id))
+              }
+              onSwitchToLite={
+                !trainingMode && !minimal
+                  ? () =>
+                      navigate(
+                        buildChatSurfacePath('minimal', currentSession?.id),
+                      )
+                  : undefined
+              }
               readOnly={
                 !!currentSession &&
                 (currentSession.readOnly ??
@@ -2555,6 +2766,8 @@ export function SessionChat(props: SessionChatProps = {}) {
               inputValue={inputValue}
               onInputValueChange={setInputValue}
               sending={sending}
+              runActive={chatRunActive}
+              stopping={stopping}
               deviceConnections={deviceConnections}
               deviceConnectionId={deviceConnectionId}
               onDeviceConnectionChange={changeDeviceConnection}
@@ -2578,6 +2791,7 @@ export function SessionChat(props: SessionChatProps = {}) {
                   }
                 }
                 cancelPendingClarificationsLocally();
+                setStopping(true);
                 // sending is not optimistically unlocked: wait for the run's terminal event to restore it; an 8s fallback covers a backend that never emits a terminal state
                 if (stopFallbackRef.current) {
                   clearTimeout(stopFallbackRef.current);
@@ -2585,11 +2799,13 @@ export function SessionChat(props: SessionChatProps = {}) {
                 stopFallbackRef.current = window.setTimeout(() => {
                   stopFallbackRef.current = null;
                   setSending(false);
+                  setStopping(false);
                 }, 8000);
                 if (currentSession?.id) {
                   agentApi.runs
                     .sessionStop(currentSession.id)
                     .catch((e: any) => {
+                      setStopping(false);
                       // No longer silently swallow errors: a failed session ownership check (FORBIDDEN), etc., would make "stop" appear to do nothing.
                       console.warn('session stop failed', e);
                       message.error(
@@ -2634,6 +2850,9 @@ export function SessionChat(props: SessionChatProps = {}) {
               backgroundableCount={backgroundableCount}
               backgroundingAll={backgroundingAll}
               onBackgroundAll={handleBackgroundAll}
+              runningBackgroundJobs={runningBackgroundJobs}
+              stoppingBackgroundJobIds={stoppingBackgroundJobIds}
+              onStopBackgroundJob={handleStopBackgroundJob}
               toolApprovalBatch={toolApprovalBatch}
               toolApprovalSubmitting={toolApprovalSubmitting}
               onResolveToolApproval={resolveToolApproval}
@@ -2655,7 +2874,7 @@ export function SessionChat(props: SessionChatProps = {}) {
                 }
               }}
             />
-          ) : trainingMode ? (
+          ) : trainingMode || (minimal && Boolean(sessionId)) ? (
             <div
               style={{
                 flex: 1,
@@ -2672,34 +2891,51 @@ export function SessionChat(props: SessionChatProps = {}) {
               })}
             </div>
           ) : (
-            <Landing
-              instances={instances}
-              chosenInstance={chosenInstance}
-              currentInstanceObj={currentInstanceObj}
-              onInstanceChange={(inst: any) => {
-                if (!inst || !inst.modelRouteId) return;
-                setChosenInstance(String(inst.id));
-                setSelectedModelRouteId(inst.modelRouteId);
-                setCurrentInstanceObj(inst);
-              }}
-              inputValue={inputValue}
-              onInputValueChange={setInputValue}
-              sending={sending}
-              onStartSession={landingCreateSession}
-              onOpenInstanceDrawer={() => setInstanceDrawerOpen(true)}
-              onCreateInstance={() =>
-                navigate('/instances', { state: { openCreate: true } })
-              }
-              onConfigureModelRoute={(inst: any) => {
-                setConfigModelInstance(inst);
-              }}
-            />
+            <div className={styles.landingArea}>
+              <Landing
+                instances={instances}
+                chosenInstance={chosenInstance}
+                currentInstanceObj={currentInstanceObj}
+                onInstanceChange={(inst: any) => {
+                  if (!inst || !inst.modelRouteId) return;
+                  setChosenInstance(String(inst.id));
+                  setSelectedModelRouteId(inst.modelRouteId);
+                  setCurrentInstanceObj(inst);
+                }}
+                inputValue={inputValue}
+                onInputValueChange={setInputValue}
+                sending={sending}
+                onStartSession={landingCreateSession}
+                onOpenInstanceDrawer={() => setInstanceDrawerOpen(true)}
+                onCreateInstance={() =>
+                  navigate('/instances', { state: { openCreate: true } })
+                }
+                onConfigureModelRoute={(inst: any) => {
+                  setConfigModelInstance(inst);
+                }}
+              />
+              {!minimal ? (
+                <div className={styles.landingSwitch}>
+                  <Button
+                    size="small"
+                    icon={<ThunderboltOutlined />}
+                    onClick={() => navigate(buildChatSurfacePath('minimal'))}
+                  >
+                    {intl.formatMessage({
+                      id: 'pages.chat.lite.switchToLite',
+                      defaultMessage: 'Lite mode',
+                    })}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           )}
         </div>
-        {!trainingMode ? (
+        {!trainingMode && !minimal ? (
           <SessionPanel
             open={sessionPanelOpen}
             onClose={() => setSessionPanelOpen(false)}
+            sessionId={currentSession?.id}
             todos={todos}
             toolStats={toolStats}
             sessionUsage={sessionUsage}
@@ -2744,6 +2980,10 @@ export function SessionChat(props: SessionChatProps = {}) {
       />
     </>
   );
+
+  if (minimal) {
+    return <div className={styles.minimalRoot}>{content}</div>;
+  }
 
   if (trainingMode) {
     return (

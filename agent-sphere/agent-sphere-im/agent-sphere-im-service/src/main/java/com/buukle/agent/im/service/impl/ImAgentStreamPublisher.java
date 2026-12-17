@@ -53,6 +53,7 @@ public class ImAgentStreamPublisher implements AgentStreamPort {
                 .type(ImStreamEventType.AGENT_STREAM)
                 .conversationId(target.conversationId())
                 .threadId(event.threadId())
+                .sessionId(event.sessionId())
                 .runId(event.runId())
                 .agentId(event.agentId())
                 .phase(event.phase())

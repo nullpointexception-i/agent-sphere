@@ -230,9 +230,10 @@ export default {
   'desktop.browser.agentTab': 'Agent browser',
   'desktop.browser.newTab': 'New tab',
   'desktop.browser.localFile': 'Local file',
-  'desktop.browser.addMenu': 'New tab or open local file',
+  'desktop.browser.localDirectory': 'Local folder',
+  'desktop.browser.addMenu': 'New tab or open local folder',
   'desktop.browser.newBrowserTab': 'New browser tab',
-  'desktop.browser.openLocalFile': 'Open local file...',
+  'desktop.browser.openLocalDirectory': 'Open local folder...',
   'desktop.browser.addressPlaceholder':
     'Enter an http/https URL and press Enter',
   'desktop.browser.navigatePlaceholder': 'Enter a URL',
@@ -261,4 +262,10 @@ export default {
   'desktop.browser.localFile.binaryHint':
     'Preview is not supported for this file type; open it with a system app',
   'desktop.browser.localFile.openExternal': 'Open with system app',
+  'desktop.browser.directory.filter': 'Filter files',
+  'desktop.browser.directory.openFileTitle': 'Open file',
+  'desktop.browser.directory.selectFile': 'Select a file to open',
+  'desktop.browser.directory.empty': 'This folder is empty',
+  'desktop.browser.directory.noMatches': 'No matching files',
+  'desktop.browser.directory.unavailable': 'Cannot read local folder',
 };

@@ -223,9 +223,10 @@ export default {
   'desktop.browser.agentTab': 'Agent 浏览器',
   'desktop.browser.newTab': '新标签页',
   'desktop.browser.localFile': '本地文件',
-  'desktop.browser.addMenu': '新建标签页或打开本地文件',
+  'desktop.browser.localDirectory': '本地目录',
+  'desktop.browser.addMenu': '新建标签页或打开本地目录',
   'desktop.browser.newBrowserTab': '新建浏览器标签页',
-  'desktop.browser.openLocalFile': '打开本地文件...',
+  'desktop.browser.openLocalDirectory': '打开本地目录...',
   'desktop.browser.addressPlaceholder': '输入 http/https 地址并回车',
   'desktop.browser.navigatePlaceholder': '输入网址',
   'desktop.browser.open': '打开',
@@ -253,4 +254,10 @@ export default {
   'desktop.browser.localFile.binaryHint':
     '暂不支持预览此类型文件，请用系统应用打开',
   'desktop.browser.localFile.openExternal': '用系统应用打开',
+  'desktop.browser.directory.filter': '筛选文件',
+  'desktop.browser.directory.openFileTitle': '打开文件',
+  'desktop.browser.directory.selectFile': '选择要打开的文件',
+  'desktop.browser.directory.empty': '此目录为空',
+  'desktop.browser.directory.noMatches': '没有匹配的文件',
+  'desktop.browser.directory.unavailable': '无法读取本地目录',
 };

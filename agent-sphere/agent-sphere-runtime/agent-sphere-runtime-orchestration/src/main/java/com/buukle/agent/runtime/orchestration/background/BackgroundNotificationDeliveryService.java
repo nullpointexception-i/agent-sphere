@@ -66,12 +66,9 @@ public class BackgroundNotificationDeliveryService {
             // never start a second run context here.
             return;
         }
-        if ("CANCELLED".equalsIgnoreCase(payload.getStatus())) {
-            // User-initiated stop is a terminal state for the card, but must not wake an idle
-            // session with a brand-new AI run just to report the cancellation.
-            queueForActiveSession(sessionId, message, attachments);
-            return;
-        }
+        // Manual stop is a durable notification too: an idle session should receive the cancellation
+        // promptly instead of waiting for the next user message (internal teardown uses quiet cancel
+        // and never reaches this delivery path).
         submitNewRun(notification, payload, message, sessionId, attachments);
     }
 
