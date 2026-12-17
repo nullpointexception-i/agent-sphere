@@ -332,6 +332,11 @@ class RunSuspensionServiceImplTest {
         assertEquals(12L, claimed.getTriggerWaitId());
 
         when(waitMapper.selectList(any())).thenReturn(List.of(
+                condition(11L, WaitConstants.KIND_WAIT, WaitConstants.READY_STATUS),
+                condition(13L, WaitConstants.KIND_CLARIFICATION, WaitConstants.READY_STATUS)));
+        assertEquals(13L, service.claimForDispatch(3L, "replica", 60_000L).getTriggerWaitId());
+
+        when(waitMapper.selectList(any())).thenReturn(List.of(
                 condition(11L, WaitConstants.KIND_WAIT, WaitConstants.READY_STATUS)));
         assertNotNull(service.claimForDispatch(3L, "replica", 60_000L));
     }
