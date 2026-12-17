@@ -23,6 +23,7 @@ import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobChannel;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
+import com.buukle.agent.instance.dtvo.vo.SyncWaitOutcome;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -146,14 +147,21 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
         String returnedJobId = job != null && job.getJobId() != null && !job.getJobId().isBlank()
                 ? job.getJobId() : commandId;
         if (asyncTool) {
-            return running(returnedJobId, "Background task started. The result will be delivered automatically; do not poll.");
+            return running(returnedJobId, BackgroundJobConstants.DETACHED_RECEIPT_MESSAGE);
         }
         return awaitSyncResult(returnedJobId, timeoutSec);
     }
 
     private String awaitSyncResult(String jobId, int timeoutSec) {
         long waitMs = Math.max(1000L, Math.min((long) timeoutSec * 1000L - 250L, 55_000L));
-        BackgroundJobVO settled = backgroundJobSpi.awaitTerminal(jobId, waitMs);
+        SyncWaitOutcome outcome = backgroundJobSpi.awaitSyncOutcome(jobId, waitMs);
+        if (outcome instanceof SyncWaitOutcome.Detached) {
+            return running(jobId, BackgroundJobConstants.DETACHED_RECEIPT_MESSAGE);
+        }
+        if (outcome instanceof SyncWaitOutcome.TimedOut) {
+            return error(BackgroundJobConstants.TOOL_TIMEOUT_CODE, BackgroundJobConstants.TOOL_TIMEOUT_MESSAGE);
+        }
+        BackgroundJobVO settled = outcome instanceof SyncWaitOutcome.Terminal terminal ? terminal.job() : null;
         if (settled != null && BackgroundJobStatus.isTerminalCode(settled.getStatus())) {
             if (BackgroundJobStatus.SUCCEEDED.name().equals(settled.getStatus())) {
                 String result = firstNonBlank(settled.getResultJson(), settled.getResultSummary());
@@ -174,7 +182,6 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
                     ? settled.getErrorMessage() : code;
             return error(code, message);
         }
-        backgroundJobSpi.cancel(jobId, "timeout");
         return error(BackgroundJobConstants.TOOL_TIMEOUT_CODE, BackgroundJobConstants.TOOL_TIMEOUT_MESSAGE);
     }
 

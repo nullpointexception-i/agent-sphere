@@ -33,6 +33,7 @@ public class AgentBackgroundJob {
     private String recoveryJson;
     private String status;
     private String deliveryMode;
+    private LocalDateTime backgroundedAt;
     private String resultJson;
     private String resultSummary;
     private String errorCode;

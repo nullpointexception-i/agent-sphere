@@ -41,6 +41,7 @@ public class AgentToolCallRecordServiceImpl implements AgentToolCallRecordSpi {
         vo.setDeviceId(r.getDeviceId());
         vo.setDeviceName(r.getDeviceName());
         vo.setExecSource(r.getExecSource());
+        vo.setBackgroundTask(Boolean.TRUE.equals(r.getBackgroundTask()));
         if (r.getCreatedAt() != null) {
             vo.setCreatedAt(r.getCreatedAt().format(DATE_FMT));
             // A second-level string is not precise enough for pairing (the next turn may start within
@@ -95,6 +96,24 @@ public class AgentToolCallRecordServiceImpl implements AgentToolCallRecordSpi {
         r.setId(id);
         r.setCompressedArtifact(compressedArtifact);
         mapper.updateById(r);
+    }
+
+    @Override
+    public void markBackgroundTask(Long id) {
+        if (id == null) {
+            return;
+        }
+        mapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<AgentToolCallRecord>()
+                .eq(AgentToolCallRecord::getId, id)
+                .set(AgentToolCallRecord::getBackgroundTask, true));
+    }
+
+    @Override
+    public AgentToolCallRecordVO getById(Long id) {
+        if (id == null) {
+            return null;
+        }
+        return toVO(mapper.selectById(id));
     }
 
     @Override

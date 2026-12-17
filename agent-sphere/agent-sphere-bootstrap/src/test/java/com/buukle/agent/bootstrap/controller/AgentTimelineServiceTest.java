@@ -97,6 +97,38 @@ class AgentTimelineServiceTest {
     }
 
     @Test
+    void resolveContent_runningCallbackTool_exposesCallIdAndBackgroundableFlag() throws Exception {
+        AgentToolCallRecord rec = new AgentToolCallRecord();
+        rec.setCallId("call-1");
+        rec.setToolName("builtin_5");
+        rec.setStatus("RUNNING");
+        rec.setBackgroundTask(false);
+        given(toolCallMapper.selectById(99L)).willReturn(rec);
+
+        AgentTimeline row = new AgentTimeline();
+        row.setKind("tool");
+        row.setRefToolCallId(99L);
+
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO content = invokeResolveContent(row);
+
+        assertEquals("call-1", content.get(TimelineContentKey.CALL_ID.getCode()));
+        assertEquals(true, content.get(TimelineContentKey.BACKGROUNDABLE.getCode()));
+        assertEquals(false, content.get(TimelineContentKey.BACKGROUNDED.getCode()));
+
+        rec.setBackgroundTask(true);
+        given(toolCallMapper.selectById(99L)).willReturn(rec);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO backgrounded = invokeResolveContent(row);
+        assertEquals(false, backgrounded.get(TimelineContentKey.BACKGROUNDABLE.getCode()));
+        assertEquals(true, backgrounded.get(TimelineContentKey.BACKGROUNDED.getCode()));
+
+        rec.setBackgroundTask(false);
+        rec.setToolName("builtin_12");
+        given(toolCallMapper.selectById(99L)).willReturn(rec);
+        com.buukle.agent.instance.dtvo.vo.TimelineContentVO other = invokeResolveContent(row);
+        assertEquals(false, other.get(TimelineContentKey.BACKGROUNDABLE.getCode()));
+    }
+
+    @Test
     void resolveContent_clarification_includesOptionsDescriptionAndResponse() throws Exception {
         AgentPendingClarification rec = new AgentPendingClarification();
         rec.setClarificationId("c-1");

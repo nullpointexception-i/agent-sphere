@@ -17,6 +17,8 @@ public final class DistributedRuntimeConstants {
     public static final String TOPIC_CHROME_CALLBACK = "runtime.chrome.callback";
     /** Cross-replica notification wake for settled background jobs. */
     public static final String TOPIC_BACKGROUND_JOB_SETTLED = "runtime.background-job.settled";
+    /** Cross-replica wake for running sync jobs converted to background observation. */
+    public static final String TOPIC_BACKGROUND_JOB_DETACHED = "runtime.background-job.detached";
 
     /** Per-replica liveness key (short TTL) used to classify orphaned background jobs after restart. */
     public static final String KEY_INSTANCE_ALIVE_PREFIX = KEY_PREFIX + "instance:alive:";

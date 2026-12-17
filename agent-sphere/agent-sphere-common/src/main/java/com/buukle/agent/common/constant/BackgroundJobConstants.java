@@ -22,8 +22,11 @@ public final class BackgroundJobConstants {
     public static final String DELIVERY_MODE_BACKGROUND = "BACKGROUND";
     /** Internal callback correlation rows used only by synchronous tool waits (no timeline, no notification). */
     public static final String DELIVERY_MODE_SYNC = "SYNC";
-    /** Immediate tool receipt status when a callback-driven task has been dispatched. */
+    /** Immediate tool receipt status when a callback-driven task has been dispatched or detached. */
     public static final String STATUS_RUNNING = "running";
+    /** Model-facing receipt emitted when a running sync tool is moved to background observation. */
+    public static final String DETACHED_RECEIPT_MESSAGE =
+            "Task moved to background. The result will be delivered automatically; do not poll.";
 
     private BackgroundJobConstants() {
     }

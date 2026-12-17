@@ -11,6 +11,7 @@ import {
   DislikeFilled,
   DislikeOutlined,
   DownOutlined,
+  ExportOutlined,
   FileTextOutlined,
   GlobalOutlined,
   LikeFilled,
@@ -143,6 +144,8 @@ interface TimelineListProps {
     remainingMs: number;
   } | null;
   onWithdrawQueued?: (messageId: string) => void;
+  /** Move a running sync tool card to background observation. */
+  onBackgroundTool?: (row: any) => Promise<void> | void;
 }
 
 /** Assistant RUNNING state: a bouncing dot (not rendered, simply gone, in terminal states). */
@@ -1172,8 +1175,9 @@ function ToolCardBody({ row }: any) {
   );
 }
 
-function ToolCard({ row }: any) {
+function ToolCard({ row, onBackgroundTool }: any) {
   const intl = useIntl();
+  const [backgrounding, setBackgrounding] = useState(false);
   const duration = row?.content?.meta?.durationMs;
   const reason = toolCallReason(row?.content || {});
   const content = row?.content || {};
@@ -1181,9 +1185,38 @@ function ToolCard({ row }: any) {
     content.toolName === 'builtin_10' ||
     content.displayName === '等待' ||
     content.displayName === 'Wait';
+  const canBackground =
+    Boolean(content.backgroundable) &&
+    !content.backgrounded &&
+    !isWait &&
+    typeof onBackgroundTool === 'function';
+  const moveToBackground = async () => {
+    if (backgrounding) return;
+    setBackgrounding(true);
+    try {
+      await onBackgroundTool(row);
+    } finally {
+      setBackgrounding(false);
+    }
+  };
   return (
     <div>
       <ToolCardBody row={row} />
+      {canBackground && (
+        <div style={{ marginTop: 6 }}>
+          <Button
+            size="small"
+            icon={<ExportOutlined />}
+            loading={backgrounding}
+            onClick={() => void moveToBackground()}
+          >
+            {intl.formatMessage({
+              id: 'pages.chat.backgroundJob.move',
+              defaultMessage: 'Run in background',
+            })}
+          </Button>
+        </div>
+      )}
       {reason && (
         <div
           title={reason}
@@ -3307,6 +3340,7 @@ function RowCardImpl({
   onRespondClarify,
   onCancelClarification,
   onOpenToolApproval,
+  onBackgroundTool,
   loadSubAgentSteps,
   subAgentLive,
   retryState,
@@ -3460,7 +3494,7 @@ function RowCardImpl({
       case 'background_job':
         return <BackgroundJobCard row={row} sessionId={sessionId} />;
       case 'tool':
-        return <ToolCard row={row} />;
+        return <ToolCard row={row} onBackgroundTool={onBackgroundTool} />;
       case 'tool_approval':
         return <ToolApprovalCard row={row} onOpen={onOpenToolApproval} />;
       case 'clarification':
@@ -3643,6 +3677,7 @@ const RowCard = memo(RowCardImpl, (prev: any, next: any) => {
   if (prev.onCancelClarification !== next.onCancelClarification) return false;
   if (prev.onWithdrawQueued !== next.onWithdrawQueued) return false;
   if (prev.onOpenToolApproval !== next.onOpenToolApproval) return false;
+  if (prev.onBackgroundTool !== next.onBackgroundTool) return false;
   if (prev.loadSubAgentSteps !== next.loadSubAgentSteps) return false;
   if (prev.retryState?.runId !== next.retryState?.runId) return false;
   if (prev.retryState?.attempt !== next.retryState?.attempt) return false;
@@ -3669,6 +3704,7 @@ export default function TimelineList({
   preparingTool,
   retryState,
   onWithdrawQueued,
+  onBackgroundTool,
 }: TimelineListProps) {
   const intl = useIntl();
   // Merge parallel sub-agents in the same batch (shared parentToolCallId and ≥2 of them) into horizontal tabs;
@@ -3780,6 +3816,7 @@ export default function TimelineList({
             onRespondClarify={onRespondClarify}
             onCancelClarification={onCancelClarification}
             onOpenToolApproval={onOpenToolApproval}
+            onBackgroundTool={onBackgroundTool}
             onWithdrawQueued={onWithdrawQueued}
             loadSubAgentSteps={loadSubAgentSteps}
             subAgentLive={subAgentLive}

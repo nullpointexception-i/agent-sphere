@@ -57,7 +57,13 @@ public enum TimelineContentKey {
     /** Cancellation/withdrawal reason (WITHDRAWN / SUPERSEDED / USER_STOP ...). */
     CANCEL_REASON("cancelReason"),
     /** Prompt origin of a USER row (V220): USER / BACKGROUND / SYSTEM. */
-    PROMPT_SOURCE("promptSource");
+    PROMPT_SOURCE("promptSource"),
+    /** Running sync callback tool can be moved to background observation. */
+    BACKGROUNDABLE("backgroundable"),
+    /** Tool call was moved to background observation. */
+    BACKGROUNDED("backgrounded"),
+    /** Tool-call record primary key (used by the card background action). */
+    TOOL_CALL_RECORD_ID("toolCallRecordId");
 
     private final String code;
 

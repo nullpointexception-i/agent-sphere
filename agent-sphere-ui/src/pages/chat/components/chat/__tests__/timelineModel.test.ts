@@ -11,6 +11,7 @@ import {
   parseWaitView,
   prettyJsonSafe,
   subAgentMemberKey,
+  toBackgroundJobRow,
   toFiniteNumber,
 } from '../timelineModel';
 
@@ -76,6 +77,38 @@ describe('timelineModel', () => {
       }),
     ).toBe(false);
     expect(isBackgroundPromptRow({ kind: 'user', content: {} })).toBe(false);
+  });
+
+  it('morphs a running tool row into its background card in place', () => {
+    const row = {
+      seq: 7,
+      kind: 'tool',
+      refToolCallId: 11,
+      state: 'IN_PROGRESS',
+      content: {
+        toolName: 'builtin_5',
+        displayName: 'Chrome',
+        callId: 'call-1',
+        backgroundable: true,
+        args: '{}',
+      },
+    };
+    const morphed = toBackgroundJobRow(row, {
+      jobId: 'job-1',
+      status: 'RUNNING',
+      callId: 'call-1',
+      toolName: 'builtin_5',
+      displayNameCn: '浏览器',
+      startedAt: '2026-12-17T10:00:00',
+    });
+    expect(morphed.seq).toBe(7);
+    expect(morphed.kind).toBe('background_job');
+    expect(morphed.refJobId).toBe('job-1');
+    expect(morphed.state).toBe('RUNNING');
+    expect(morphed.content.jobId).toBe('job-1');
+    expect(morphed.content.status).toBe('RUNNING');
+    expect(morphed.content.canStop).toBe(true);
+    expect(morphed.content.args).toBe('{}');
   });
 
   it('formats durations', () => {

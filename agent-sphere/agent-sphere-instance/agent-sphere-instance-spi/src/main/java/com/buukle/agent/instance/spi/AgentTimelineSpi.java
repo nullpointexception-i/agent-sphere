@@ -78,6 +78,13 @@ public interface AgentTimelineSpi {
     void updateBackgroundJob(Long sessionId, String refJobId, String state, String subtype, String title);
 
     /**
+     * Convert the running TOOL row of a tool call into its BACKGROUND_JOB card in place (same seq).
+     * Falls back to creating a new background job row when the TOOL row is absent.
+     */
+    void promoteToolRowToBackgroundJob(Long sessionId, Long runId, Long refToolCallId, String refJobId,
+                                       String state, String subtype, String title);
+
+    /**
      * Keyset paging read: beforeSeq=scroll back (older), afterSeq=reconnect catch-up (newer), both empty=latest page;
      * returns the page (with bodies already resolved from ref).
      */

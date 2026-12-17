@@ -4,6 +4,7 @@ import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.dto.ChromeExecuteContext;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.dto.ChromeJobRecoveryDTO;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeResultVO;
+import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeRunningResultVO;
 import com.buukle.agent.capability.builtin.tool.spi.CapabilityBuiltinToolSpi;
 import com.buukle.agent.capability.builtin.tool.spi.constant.BuiltinToolConstants;
 import com.buukle.agent.capability.builtin.tool.spi.dtvo.ExecuteContext;
@@ -18,6 +19,7 @@ import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobChannel;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
+import com.buukle.agent.instance.dtvo.vo.SyncWaitOutcome;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import com.buukle.agent.util.json.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -274,8 +276,8 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
         }
     }
 
-    private ChromeResultVO executeAndAwait(ChromeExecuteContext cec, String action, String failKey,
-                                           long timeoutSeconds) {
+    private ExecuteResult executeAndAwait(ChromeExecuteContext cec, String action, String failKey,
+                                          long timeoutSeconds) {
         String jobId = UUID.randomUUID().toString();
         ChromeCommandDTO cmd = buildCommand(cec, jobId);
         ChromeJobRecoveryDTO recovery = new ChromeJobRecoveryDTO(failKey);
@@ -301,7 +303,18 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
         }
 
         long waitMs = Math.min(58_000L, timeoutSeconds * 1000L + 500L);
-        var settled = backgroundJobSpi.awaitTerminal(jobId, waitMs);
+        SyncWaitOutcome outcome = backgroundJobSpi.awaitSyncOutcome(jobId, waitMs);
+        if (outcome instanceof SyncWaitOutcome.Detached) {
+            ChromeRunningResultVO running = new ChromeRunningResultVO();
+            running.setStatus(BackgroundJobConstants.STATUS_RUNNING);
+            running.setJobId(jobId);
+            running.setMessage(BackgroundJobConstants.DETACHED_RECEIPT_MESSAGE);
+            return running;
+        }
+        if (outcome instanceof SyncWaitOutcome.TimedOut) {
+            return timedOut(timeoutSeconds, cec.getFrameId());
+        }
+        var settled = outcome instanceof SyncWaitOutcome.Terminal terminal ? terminal.job() : null;
         if (settled != null && BackgroundJobStatus.isTerminalCode(settled.getStatus())) {
             String resultJson = settled.getResultJson();
             if (resultJson != null && !resultJson.isBlank()) {
@@ -325,7 +338,6 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
                     : "Chrome action failed";
             return failed(message, ERROR_CATEGORY_UNKNOWN, cec.getFrameId());
         }
-        backgroundJobSpi.cancel(jobId, "timeout");
         return timedOut(timeoutSeconds, cec.getFrameId());
     }
 

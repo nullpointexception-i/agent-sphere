@@ -60,6 +60,29 @@ export function isBackgroundPromptRow(row: any): boolean {
   );
 }
 
+/** Morph a running sync tool row into its background-task card in place (same seq). */
+export function toBackgroundJobRow(row: any, job: any): any {
+  const content = row?.content || {};
+  const jobId = job?.jobId ?? content.jobId;
+  return {
+    ...row,
+    kind: 'background_job',
+    refJobId: jobId,
+    state: 'RUNNING',
+    content: {
+      ...content,
+      jobId,
+      status: job?.status || 'RUNNING',
+      state: 'RUNNING',
+      canStop: true,
+      displayName: job?.displayNameCn || content.displayName,
+      callId: job?.callId ?? content.callId,
+      toolName: job?.toolName ?? content.toolName,
+      startedAt: job?.startedAt || content.startedAt,
+    },
+  };
+}
+
 export function formatDuration(ms?: number) {
   if (ms == null || Number.isNaN(ms) || ms < 0) return '';
   if (ms < 1000) return '<1s';

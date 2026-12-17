@@ -76,6 +76,12 @@ interface ChatMainProps {
   onCancelClarifications?: () => void;
   queuedMessages?: any[];
   onWithdrawQueued?: (queueId: string) => void;
+  /** Move a running sync tool call to background observation. */
+  onBackgroundTool?: (row: any) => Promise<void> | void;
+  /** Number of running foreground callback tools available to move to background. */
+  backgroundableCount?: number;
+  backgroundingAll?: boolean;
+  onBackgroundAll?: () => void;
   /**
    * Training surface drives a Worker instance whose console switch is intentionally off; the server
    * allows the owner through, so the UX lock must be lifted here as well.
@@ -135,6 +141,10 @@ export default function ChatMain({
   onCancelClarifications,
   queuedMessages = [],
   onWithdrawQueued,
+  onBackgroundTool,
+  backgroundableCount = 0,
+  backgroundingAll = false,
+  onBackgroundAll,
   trainingMode = false,
   hideSessionPanel = false,
   embedded = false,
@@ -294,6 +304,9 @@ export default function ChatMain({
           sessionPanelOpen={sessionPanelOpen}
           onTogglePanel={onTogglePanel}
           hideSessionPanel={hideSessionPanel}
+          backgroundableCount={backgroundableCount}
+          backgroundingAll={backgroundingAll}
+          onBackgroundAll={onBackgroundAll}
         />
       )}
       {readOnly && (
@@ -341,6 +354,7 @@ export default function ChatMain({
                   })
                 }
                 onWithdrawQueued={onWithdrawQueued}
+                onBackgroundTool={onBackgroundTool}
                 loadSubAgentSteps={loadSubAgentSteps}
                 subAgentLive={subAgentLive}
                 preparingTool={preparingTool}

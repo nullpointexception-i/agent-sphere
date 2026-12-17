@@ -31,6 +31,7 @@ import type { ClarificationBatch } from './components/ClarificationDrawer';
 import ChatMain from './components/chat';
 import { stripSubAgentSentinel } from './components/chat/subAgentMarker';
 import type { SubAgentLiveMap } from './components/chat/subAgentTypes';
+import { toBackgroundJobRow } from './components/chat/timelineModel';
 import ExpandModal from './components/ExpandModal';
 import InstanceDrawer from './components/InstanceDrawer';
 import Landing from './components/Landing';
@@ -205,6 +206,7 @@ export function SessionChat(props: SessionChatProps = {}) {
   const [clarificationBatch, setClarificationBatch] =
     useState<ClarificationBatch | null>(null);
   const [clarificationSubmitting, setClarificationSubmitting] = useState(false);
+  const [backgroundingAll, setBackgroundingAll] = useState(false);
   const [instances, setInstances] = useState<any[]>([]);
   const [chosenInstance, setChosenInstance] = useState('');
   const [currentInstanceObj, setCurrentInstanceObj] = useState<any>(null);
@@ -930,6 +932,96 @@ export function SessionChat(props: SessionChatProps = {}) {
       void refreshLatest(currentSession.id);
     }
   };
+
+  const backgroundableCount = timeline.filter(
+    (r: any) =>
+      r?.kind === 'tool' &&
+      r?.content?.backgroundable &&
+      !r?.content?.backgrounded,
+  ).length;
+
+  const handleBackgroundTool = useCallback(
+    async (row: any) => {
+      const sid = currentSession?.id;
+      const recordId = Number(
+        row?.refToolCallId ?? row?.content?.toolCallRecordId,
+      );
+      if (!sid || !Number.isFinite(recordId) || recordId <= 0) return;
+      try {
+        const job = await agentApi.sessions.backgroundToolCall(sid, recordId);
+        setTimeline((prev) =>
+          prev.map((r: any) =>
+            r.seq === row.seq && r.kind === 'tool'
+              ? toBackgroundJobRow(r, job)
+              : r,
+          ),
+        );
+        message.success(
+          intl.formatMessage({
+            id: 'pages.chat.backgroundJob.moved',
+            defaultMessage: 'Moved to background',
+          }),
+        );
+        refreshTailCoalesced(sid);
+      } catch {
+        refreshTailCoalesced(sid);
+        message.warning(
+          intl.formatMessage({
+            id: 'pages.chat.backgroundJob.moveConflict',
+            defaultMessage: 'The tool has already finished',
+          }),
+        );
+      }
+    },
+    [currentSession?.id, intl, message, refreshTailCoalesced],
+  );
+
+  const handleBackgroundAll = useCallback(async () => {
+    const sid = currentSession?.id;
+    if (!sid || backgroundingAll) return;
+    setBackgroundingAll(true);
+    try {
+      const res = await agentApi.sessions.backgroundSessionJobs(sid);
+      const jobs = Array.isArray(res?.jobs) ? res.jobs : [];
+      if (jobs.length > 0) {
+        setTimeline((prev) =>
+          prev.map((r: any) => {
+            if (r?.kind !== 'tool') return r;
+            const callId = r?.content?.callId;
+            if (!callId) return r;
+            const job = jobs.find((j: any) => j?.callId === callId);
+            return job ? toBackgroundJobRow(r, job) : r;
+          }),
+        );
+        message.success(
+          intl.formatMessage(
+            {
+              id: 'pages.chat.backgroundJob.movedAllCount',
+              defaultMessage: '{count} tool(s) moved to background',
+            },
+            { count: jobs.length },
+          ),
+        );
+      }
+      refreshTailCoalesced(sid);
+    } catch {
+      refreshTailCoalesced(sid);
+      message.warning(
+        intl.formatMessage({
+          id: 'pages.chat.backgroundJob.moveConflict',
+          defaultMessage: 'The tool has already finished',
+        }),
+      );
+    } finally {
+      setBackgroundingAll(false);
+    }
+  }, [
+    currentSession?.id,
+    backgroundingAll,
+    intl,
+    message,
+    refreshTailCoalesced,
+  ]);
 
   // Sub-agent live steps: built incrementally from SSE events (purely driven, no polling / throttled
   // endpoint pulls).
@@ -2538,6 +2630,10 @@ export function SessionChat(props: SessionChatProps = {}) {
               onActiveInputModeChange={handleActiveInputModeChange}
               queuedMessages={queuedMessages}
               onWithdrawQueued={withdrawQueued}
+              onBackgroundTool={handleBackgroundTool}
+              backgroundableCount={backgroundableCount}
+              backgroundingAll={backgroundingAll}
+              onBackgroundAll={handleBackgroundAll}
               toolApprovalBatch={toolApprovalBatch}
               toolApprovalSubmitting={toolApprovalSubmitting}
               onResolveToolApproval={resolveToolApproval}

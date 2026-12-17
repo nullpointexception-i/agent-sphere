@@ -61,35 +61,45 @@ public class BackgroundNotificationDeliveryService {
         Long sessionId = notification.getSessionId();
         RunVO active = runSpi.findActiveRun(sessionId);
         if (active != null) {
-            // The listener thread has no request context; rebuild the session tenant before the
-            // durable inbox insert so audit/tenant columns and queries match the session.
-            TenantUtil.stop();
-            TenantScopeHolder.clear();
-            TenantContext.clear();
-            AuthContext.clear();
-            try {
-                SessionVO session = sessionSpi.getSessionShared(sessionId);
-                if (session != null) {
-                    String createdBy = session.getCreatedBy();
-                    if (session.getTenantId() != null) {
-                        TenantContext.set(session.getTenantId());
-                        TenantScopeHolder.start(TenantScope.tenantOnly(session.getTenantId(), createdBy));
-                    }
-                    if (createdBy != null && !createdBy.isBlank()) {
-                        AuthContext.setUsername(createdBy);
-                    }
-                }
-                inputManager.queue(sessionId, message, null, false, attachments, null);
-            } finally {
-                TenantScopeHolder.clear();
-                TenantContext.clear();
-                AuthContext.clear();
-            }
+            queueForActiveSession(sessionId, message, attachments);
             // An active run picks queued input at its next boundary (or the wait wake resumes it);
             // never start a second run context here.
             return;
         }
+        if ("CANCELLED".equalsIgnoreCase(payload.getStatus())) {
+            // User-initiated stop is a terminal state for the card, but must not wake an idle
+            // session with a brand-new AI run just to report the cancellation.
+            queueForActiveSession(sessionId, message, attachments);
+            return;
+        }
         submitNewRun(notification, payload, message, sessionId, attachments);
+    }
+
+    private void queueForActiveSession(Long sessionId, String message, List<PreparedAttachment> attachments) {
+        // The listener thread has no request context; rebuild the session tenant before the
+        // durable inbox insert so audit/tenant columns and queries match the session.
+        TenantUtil.stop();
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        AuthContext.clear();
+        try {
+            SessionVO session = sessionSpi.getSessionShared(sessionId);
+            if (session != null) {
+                String createdBy = session.getCreatedBy();
+                if (session.getTenantId() != null) {
+                    TenantContext.set(session.getTenantId());
+                    TenantScopeHolder.start(TenantScope.tenantOnly(session.getTenantId(), createdBy));
+                }
+                if (createdBy != null && !createdBy.isBlank()) {
+                    AuthContext.setUsername(createdBy);
+                }
+            }
+            inputManager.queue(sessionId, message, null, false, attachments, null);
+        } finally {
+            TenantScopeHolder.clear();
+            TenantContext.clear();
+            AuthContext.clear();
+        }
     }
 
     private void submitNewRun(SessionNotificationVO notification, BackgroundJobNotificationPayload payload,

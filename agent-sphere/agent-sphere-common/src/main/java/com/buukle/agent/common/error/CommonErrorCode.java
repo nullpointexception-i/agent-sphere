@@ -20,6 +20,7 @@ public enum CommonErrorCode implements ErrorCode {
     SESSION_SURFACE_DISABLED("A0301", "This entry point cannot start a session", "Use another entry point or ask an administrator to enable it"),
     RATE_LIMITED("A0400", "Rate limit exceeded", "Retry later"),
     RESOURCE_NOT_FOUND("A0404", "Resource not found", "The requested resource does not exist"),
+    CONFLICT("A0409", "Resource state conflict", "Refresh the page and retry"),
     INTERNAL_ERROR("B0500", "Internal server error", "Retry later"),
     SERVICE_UNAVAILABLE("B0503", "Service unavailable", "The service is temporarily unavailable; retry later");
 

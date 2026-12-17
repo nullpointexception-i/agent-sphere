@@ -5,6 +5,7 @@ package com.buukle.agent.instance.service.impl;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
@@ -18,6 +19,7 @@ import com.buukle.agent.instance.domain.AgentTimeline;
 import com.buukle.agent.instance.domain.AgentToolApproval;
 import com.buukle.agent.instance.domain.AgentToolCallRecord;
 import com.buukle.agent.instance.dtvo.dto.TimelineRefQuery;
+import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
 import com.buukle.agent.instance.dtvo.enums.TimelineContentKey;
 import com.buukle.agent.instance.dtvo.enums.TimelineKind;
 import com.buukle.agent.instance.dtvo.enums.TimelineState;
@@ -209,6 +211,54 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                     .set(title != null && !title.isBlank(), AgentTimeline::getTitle, cap(title, TITLE_CAP)));
         } catch (Exception e) {
             log.warn("Timeline background job update failed (session={} jobId={}): {}", sessionId, refJobId, e.getMessage());
+        }
+    }
+
+    @Override
+    public void promoteToolRowToBackgroundJob(Long sessionId, Long runId, Long refToolCallId, String refJobId,
+                                              String state, String subtype, String title) {
+        if (sessionId == null || runId == null || refJobId == null || refJobId.isBlank()) {
+            return;
+        }
+        try {
+            AgentTimeline existingJob = getOne(new LambdaQueryWrapper<AgentTimeline>()
+                    .eq(AgentTimeline::getSessionId, sessionId)
+                    .eq(AgentTimeline::getKind, TimelineKind.BACKGROUND_JOB.getCode())
+                    .eq(AgentTimeline::getRefJobId, refJobId)
+                    .last("LIMIT 1"), false);
+            if (existingJob != null) {
+                return;
+            }
+            AgentTimeline toolRow = null;
+            if (refToolCallId != null) {
+                toolRow = getOne(new LambdaQueryWrapper<AgentTimeline>()
+                        .eq(AgentTimeline::getSessionId, sessionId)
+                        .eq(AgentTimeline::getRunId, runId)
+                        .eq(AgentTimeline::getKind, TimelineKind.TOOL.getCode())
+                        .eq(AgentTimeline::getRefToolCallId, refToolCallId)
+                        .orderByDesc(AgentTimeline::getSeq)
+                        .last("LIMIT 1"), false);
+            }
+            String resolvedState = state != null && !state.isBlank() ? state : TimelineState.RUNNING.getCode();
+            String resolvedTitle = cap(title, TITLE_CAP);
+            if (toolRow != null) {
+                update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<AgentTimeline>()
+                        .eq(AgentTimeline::getId, toolRow.getId())
+                        .eq(AgentTimeline::getKind, TimelineKind.TOOL.getCode())
+                        .set(AgentTimeline::getKind, TimelineKind.BACKGROUND_JOB.getCode())
+                        .set(AgentTimeline::getRefJobId, refJobId)
+                        .set(AgentTimeline::getState, resolvedState)
+                        .set(AgentTimeline::getSubtype, subtype)
+                        .set(AgentTimeline::getTitle, resolvedTitle)
+                        .set(AgentTimeline::getStatus, STATUS_ACTIVE));
+            } else {
+                recordBackgroundJob(sessionId, runId, resolvedState, subtype, resolvedTitle, refToolCallId, refJobId);
+            }
+        } catch (DuplicateKeyException e) {
+            // Another request already created the background card; the unique ref_job_id index settled it.
+        } catch (Exception e) {
+            log.warn("Timeline tool-to-background promotion failed (session={} jobId={}): {}",
+                    sessionId, refJobId, e.getMessage());
         }
     }
 
@@ -596,6 +646,15 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                             content.put(TimelineContentKey.DISPLAY_NAME_EN.getCode(), rec.getDisplayNameEn() != null ? rec.getDisplayNameEn() : rec.getToolName());
                             content.put(TimelineContentKey.TOOL_NAME.getCode(), rec.getToolName());
                             content.put(TimelineContentKey.STATUS.getCode(), rec.getStatus());
+                            content.put(TimelineContentKey.TOOL_CALL_RECORD_ID.getCode(), rec.getId());
+                            if (rec.getCallId() != null) {
+                                content.put(TimelineContentKey.CALL_ID.getCode(), rec.getCallId());
+                            }
+                            boolean backgroundTask = Boolean.TRUE.equals(rec.getBackgroundTask());
+                            content.put(TimelineContentKey.BACKGROUNDED.getCode(), backgroundTask);
+                            content.put(TimelineContentKey.BACKGROUNDABLE.getCode(),
+                                    !backgroundTask && isBackgroundableTool(rec.getToolName())
+                                            && "RUNNING".equalsIgnoreCase(rec.getStatus()));
                             if (rec.getArgumentsJson() != null) content.put(TimelineContentKey.ARGS.getCode(), cap(rec.getCompressedArguments() != null ? rec.getCompressedArguments() : rec.getArgumentsJson(), CONTENT_CAP));
                             if (rec.getArtifact() != null) {
                                 content.put(TimelineContentKey.ARTIFACT.getCode(), cap(rec.getCompressedArtifact() != null ? rec.getCompressedArtifact() : rec.getArtifact(), CONTENT_CAP));
@@ -840,6 +899,14 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
             case "FAILED", "TIMED_OUT", "INTERRUPTED" -> TimelineState.FAILED.getCode();
             default -> TimelineState.RUNNING.getCode();
         };
+    }
+
+    private static boolean isBackgroundableTool(String toolName) {
+        if (toolName == null) {
+            return false;
+        }
+        return toolName.equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.CHROME.getId())
+                || toolName.startsWith(InstanceCapabilityEnum.LLM_PREFIX_LOCAL);
     }
 
     private static String mapToolState(String status) {        if (status == null) {

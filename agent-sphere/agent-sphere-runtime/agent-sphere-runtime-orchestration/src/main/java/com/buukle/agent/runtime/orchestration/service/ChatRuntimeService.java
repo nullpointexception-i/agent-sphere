@@ -870,7 +870,7 @@ public class ChatRuntimeService {
         // late callbacks are ignored by the job CAS).
         try {
             for (com.buukle.agent.instance.dtvo.vo.BackgroundJobVO job : backgroundJobSpi.listRunningBySession(sessionId)) {
-                backgroundJobSpi.cancel(job.getJobId(), AuthContext.getUsername());
+                backgroundJobSpi.cancelQuiet(job.getJobId(), AuthContext.getUsername());
             }
         } catch (Exception e) {
             log.warn("Cancel running background jobs failed for session {}: {}", sessionId, e.getMessage());
@@ -1061,6 +1061,9 @@ public class ChatRuntimeService {
             createRunDTO.setNoClarification(claimed.getNoClarification());
             createRunDTO.setAttachments(claimed.getAttachments() != null ? claimed.getAttachments() : List.of());
             createRunDTO.setReasoningEffort(claimed.getReasoningEffort());
+            createRunDTO.setPromptSource(
+                    com.buukle.agent.instance.dtvo.enums.InputMessageSource.BACKGROUND.name()
+                            .equalsIgnoreCase(claimed.getSource()) ? "BACKGROUND" : "USER");
             RunVO run = runSpi.createRun(createRunDTO);
             eventPublisher.publishEvent(new RuntimeEventVO(
                     RunStatus.PENDING,

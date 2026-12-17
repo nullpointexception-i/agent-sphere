@@ -15,6 +15,11 @@ public interface AgentToolCallRecordSpi {
 
     void updateCompressedArtifact(Long id, String compressedArtifact);
 
+    /** Mark a tool call as moved to background observation. */
+    void markBackgroundTask(Long id);
+
+    AgentToolCallRecordVO getById(Long id);
+
     /**
      * Record which browser device executed this tool call (device info reported back by the extension callback).
      *

@@ -468,7 +468,8 @@ public class RuntimeEventListener {
                 AgentToolCallRecordVO vo = toolCallRecordSpi.getLatestByStepId(stepId);
                 if (vo != null) {
                     toolCallRecordSpi.updateStatus(vo.getId(), status.name(), null, null);
-                    if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)) {
+                    if (data.getSubAgentRunId() == null
+                            && !isBackgroundJobTool(data) && !Boolean.TRUE.equals(vo.getBackgroundTask())) {
                         timelineRecorder.recordTool(data.getSessionId(), data.getRunId(), String.valueOf(stepId),
                                 vo.getId(), TimelineState.IN_PROGRESS.getCode(),
                                 data.getDisplayNameCn() != null ? data.getDisplayNameCn() : data.getToolName());
@@ -489,10 +490,13 @@ public class RuntimeEventListener {
                 if (compressed != null) {
                     toolCallRecordSpi.updateCompressedArtifact(vo.getId(), compressed);
                 }
-                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)) {
+                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)
+                        && !Boolean.TRUE.equals(vo.getBackgroundTask())) {
                     timelineRecorder.recordTool(data.getSessionId(), data.getRunId(), String.valueOf(stepId),
                             vo.getId(), TimelineState.SUCCEEDED.getCode(),
                             data.getDisplayNameCn() != null ? data.getDisplayNameCn() : data.getToolName());
+                    timelineRecorder.removeTool(data.getRunId(), String.valueOf(stepId));
+                } else if (data.getSubAgentRunId() == null) {
                     timelineRecorder.removeTool(data.getRunId(), String.valueOf(stepId));
                 }
             }
@@ -506,10 +510,13 @@ public class RuntimeEventListener {
                 if (compressed != null) {
                     toolCallRecordSpi.updateCompressedArtifact(vo.getId(), compressed);
                 }
-                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)) {
+                if (data.getSubAgentRunId() == null && !isBackgroundJobTool(data)
+                        && !Boolean.TRUE.equals(vo.getBackgroundTask())) {
                     timelineRecorder.recordTool(data.getSessionId(), data.getRunId(), String.valueOf(stepId),
                             vo.getId(), TimelineState.FAILED.getCode(),
                             data.getDisplayNameCn() != null ? data.getDisplayNameCn() : data.getToolName());
+                    timelineRecorder.removeTool(data.getRunId(), String.valueOf(stepId));
+                } else if (data.getSubAgentRunId() == null) {
                     timelineRecorder.removeTool(data.getRunId(), String.valueOf(stepId));
                 }
             }

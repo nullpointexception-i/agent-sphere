@@ -22,7 +22,9 @@ public class GlobalExceptionHandler {
         log.warn("BizException: code={}, message={}", e.getErrorCode(), e.getMessage());
         HttpStatus status = CommonErrorCode.FORBIDDEN.getCode().equals(e.getErrorCode())
                 ? HttpStatus.FORBIDDEN
-                : HttpStatus.BAD_REQUEST;
+                : CommonErrorCode.CONFLICT.getCode().equals(e.getErrorCode())
+                    ? HttpStatus.CONFLICT
+                    : HttpStatus.BAD_REQUEST;
         return ResponseEntity.status(status)
                 .body(new ErrorResponse(e.getErrorCode(), e.getErrorNamespace(), e.getMessage(), e.getUserTip()));
     }

@@ -3,12 +3,14 @@ package com.buukle.agent.bootstrap.controller;
 import com.buukle.agent.capability.builtin.tool.chrome.CapabilityBuiltinToolChrome;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.dto.ChromeExecuteContext;
 import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeResultVO;
+import com.buukle.agent.capability.builtin.tool.chrome.dtvo.vo.ChromeRunningResultVO;
 import com.buukle.agent.common.chrome.ChromeCallbackDTO;
-import com.buukle.agent.common.constant.BackgroundJobConstants;
 import com.buukle.agent.common.chrome.ChromeCommandDTO;
+import com.buukle.agent.common.constant.BackgroundJobConstants;
 import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
+import com.buukle.agent.instance.dtvo.vo.SyncWaitOutcome;
 import com.buukle.agent.instance.spi.BackgroundJobSpi;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,10 +20,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,7 +54,8 @@ class CapabilityBuiltinToolChromeTest {
         BackgroundJobVO settled = new BackgroundJobVO();
         settled.setStatus(BackgroundJobStatus.SUCCEEDED.name());
         settled.setResultJson("{\"success\":true,\"data\":{\"url\":\"https://example.com/\"}}");
-        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(settled);
+        when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))
+                .thenReturn(new SyncWaitOutcome.Terminal(settled));
     }
 
     private ChromeExecuteContext exec(String action, String selector) {
@@ -89,8 +94,7 @@ class CapabilityBuiltinToolChromeTest {
     @Test
     void validCommand_startsSyncJobWaitsAndReturnsChromeResult() {
         Object result = tool.execute(exec("click", "#submit"));
-        assertTrue(result instanceof ChromeResultVO);
-        ChromeResultVO vo = (ChromeResultVO) result;
+        ChromeResultVO vo = assertInstanceOf(ChromeResultVO.class, result);
         assertTrue(vo.isSuccess());
 
         ArgumentCaptor<BackgroundJobStartCommand> start = ArgumentCaptor.forClass(BackgroundJobStartCommand.class);
@@ -99,22 +103,36 @@ class CapabilityBuiltinToolChromeTest {
         assertEquals("call-1", start.getValue().getCallId());
         assertEquals(BackgroundJobConstants.DELIVERY_MODE_SYNC, start.getValue().getDeliveryMode());
         verify(publisher).publishEvent(any(ChromeCommandDTO.class));
-        verify(backgroundJobSpi).awaitTerminal(org.mockito.ArgumentMatchers.eq(start.getValue().getJobId()), anyLong());
+        verify(backgroundJobSpi).awaitSyncOutcome(eq(start.getValue().getJobId()), anyLong());
     }
 
     @Test
-    void syncWaitTimeoutCancelsJobAndReturnsTimeoutError() {
-        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(null);
+    void detachedJobReturnsRunningReceiptWithoutCancel() {
+        when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))
+                .thenReturn(new SyncWaitOutcome.Detached(null));
 
         Object result = tool.execute(exec("click", "#submit"));
 
-        assertTrue(result instanceof ChromeResultVO);
-        ChromeResultVO vo = (ChromeResultVO) result;
-        assertFalse(vo.isSuccess());
-        assertEquals("timeout", vo.getErrorCategory());
+        ChromeRunningResultVO running = assertInstanceOf(ChromeRunningResultVO.class, result);
+        assertEquals(BackgroundJobConstants.STATUS_RUNNING, running.getStatus());
+        assertEquals(BackgroundJobConstants.DETACHED_RECEIPT_MESSAGE, running.getMessage());
         ArgumentCaptor<BackgroundJobStartCommand> start = ArgumentCaptor.forClass(BackgroundJobStartCommand.class);
         verify(backgroundJobSpi).start(start.capture());
-        verify(backgroundJobSpi).cancel(start.getValue().getJobId(), "timeout");
+        assertEquals(start.getValue().getJobId(), running.getJobId());
+        verify(backgroundJobSpi, never()).cancel(anyString(), anyString());
+    }
+
+    @Test
+    void syncWaitTimeoutReturnsTimeoutErrorWithoutCancel() {
+        when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))
+                .thenReturn(new SyncWaitOutcome.TimedOut(null));
+
+        Object result = tool.execute(exec("click", "#submit"));
+
+        ChromeResultVO vo = assertInstanceOf(ChromeResultVO.class, result);
+        assertFalse(vo.isSuccess());
+        assertEquals("timeout", vo.getErrorCategory());
+        verify(backgroundJobSpi, never()).cancel(anyString(), anyString());
     }
 
     @Test
@@ -122,23 +140,26 @@ class CapabilityBuiltinToolChromeTest {
         BackgroundJobVO failed = new BackgroundJobVO();
         failed.setStatus(BackgroundJobStatus.FAILED.name());
         failed.setErrorMessage("boom");
-        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(failed);
-        ChromeResultVO failure = (ChromeResultVO) tool.execute(exec("click", "#submit"));
+        when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))
+                .thenReturn(new SyncWaitOutcome.Terminal(failed));
+        ChromeResultVO failure = assertInstanceOf(ChromeResultVO.class, tool.execute(exec("click", "#submit")));
         assertFalse(failure.isSuccess());
         assertEquals("boom", failure.getErrorMessage());
         assertEquals("unknown", failure.getErrorCategory());
 
         BackgroundJobVO cancelled = new BackgroundJobVO();
         cancelled.setStatus(BackgroundJobStatus.CANCELLED.name());
-        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(cancelled);
-        ChromeResultVO stopped = (ChromeResultVO) tool.execute(exec("click", "#submit"));
+        when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))
+                .thenReturn(new SyncWaitOutcome.Terminal(cancelled));
+        ChromeResultVO stopped = assertInstanceOf(ChromeResultVO.class, tool.execute(exec("click", "#submit")));
         assertFalse(stopped.isSuccess());
         assertEquals("cancelled", stopped.getErrorCategory());
 
         BackgroundJobVO timedOut = new BackgroundJobVO();
         timedOut.setStatus(BackgroundJobStatus.TIMED_OUT.name());
-        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(timedOut);
-        ChromeResultVO timeout = (ChromeResultVO) tool.execute(exec("click", "#submit"));
+        when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))
+                .thenReturn(new SyncWaitOutcome.Terminal(timedOut));
+        ChromeResultVO timeout = assertInstanceOf(ChromeResultVO.class, tool.execute(exec("click", "#submit")));
         assertFalse(timeout.isSuccess());
         assertEquals("timeout", timeout.getErrorCategory());
     }
@@ -147,8 +168,9 @@ class CapabilityBuiltinToolChromeTest {
     void syncSettledSuccessWithoutResultReturnsOk() {
         BackgroundJobVO succeeded = new BackgroundJobVO();
         succeeded.setStatus(BackgroundJobStatus.SUCCEEDED.name());
-        when(backgroundJobSpi.awaitTerminal(anyString(), anyLong())).thenReturn(succeeded);
-        ChromeResultVO ok = (ChromeResultVO) tool.execute(exec("click", "#submit"));
+        when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))
+                .thenReturn(new SyncWaitOutcome.Terminal(succeeded));
+        ChromeResultVO ok = assertInstanceOf(ChromeResultVO.class, tool.execute(exec("click", "#submit")));
         assertTrue(ok.isSuccess());
     }
 
@@ -156,7 +178,7 @@ class CapabilityBuiltinToolChromeTest {
     void dispatchFailureReturnsFailedResult() {
         org.mockito.Mockito.doThrow(new IllegalStateException("dispatch down"))
                 .when(backgroundJobSpi).start(any());
-        ChromeResultVO vo = (ChromeResultVO) tool.execute(exec("click", "#submit"));
+        ChromeResultVO vo = assertInstanceOf(ChromeResultVO.class, tool.execute(exec("click", "#submit")));
         assertFalse(vo.isSuccess());
         assertTrue(vo.getErrorMessage().contains("dispatch down"));
     }

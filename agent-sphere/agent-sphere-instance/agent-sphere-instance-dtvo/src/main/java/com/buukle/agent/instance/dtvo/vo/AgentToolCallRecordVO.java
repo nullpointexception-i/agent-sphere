@@ -28,6 +28,8 @@ public class AgentToolCallRecordVO implements Serializable {
     private String deviceName;
     /** Executing surface: CONSOLE / WIDGET. */
     private String execSource;
+    /** True once a running sync callback tool was moved to background observation. */
+    private Boolean backgroundTask;
     private String createdAt;
     /** Epoch milliseconds of createdAt (millisecond precision; only for historical rebuild pairing, not for display). */
     private Long createdAtMillis;

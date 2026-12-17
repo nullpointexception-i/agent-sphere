@@ -100,6 +100,18 @@ public class DeviceToolRunServiceImpl implements DeviceToolRunService {
     }
 
     @Override
+    public AgentDeviceToolRun findByRunAndCallId(Long runId, String callId) {
+        if (runId == null || callId == null || callId.isBlank()) {
+            return null;
+        }
+        return runMapper.selectOne(Wrappers.<AgentDeviceToolRun>lambdaQuery()
+                .eq(AgentDeviceToolRun::getRunId, runId)
+                .eq(AgentDeviceToolRun::getCallId, callId)
+                .orderByDesc(AgentDeviceToolRun::getId)
+                .last("LIMIT 1"));
+    }
+
+    @Override
     public List<AgentDeviceToolRun> list(Long sessionId, Long connectionId) {
         var query = Wrappers.<AgentDeviceToolRun>lambdaQuery()
                 .orderByDesc(AgentDeviceToolRun::getId)

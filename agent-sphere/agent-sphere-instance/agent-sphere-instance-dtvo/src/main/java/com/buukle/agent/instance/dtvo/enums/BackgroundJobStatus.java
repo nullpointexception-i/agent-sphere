@@ -14,7 +14,7 @@ public enum BackgroundJobStatus {
     }
 
     public boolean notifiesModel() {
-        return this == SUCCEEDED || this == FAILED || this == TIMED_OUT;
+        return this == SUCCEEDED || this == FAILED || this == TIMED_OUT || this == CANCELLED;
     }
 
     public static boolean isTerminalCode(String code) {

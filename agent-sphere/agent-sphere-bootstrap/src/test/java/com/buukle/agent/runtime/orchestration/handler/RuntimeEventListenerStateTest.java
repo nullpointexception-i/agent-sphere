@@ -6,6 +6,7 @@ import com.buukle.agent.common.event.EventType;
 import com.buukle.agent.common.event.UserInLoopRecordStatus;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
 import com.buukle.agent.instance.dtvo.enums.TimelineState;
+import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
@@ -413,5 +414,30 @@ class RuntimeEventListenerStateTest {
 
         listener.onEvent(new RuntimeEventVO(RunStatus.PENDING, RuntimeEventDataVO.builder().build()));
         verify(timelineRecorder, never()).recordRunTerminal(any(), any(), any(RunStatus.class));
+    }
+
+    @Test
+    void convertedBackgroundToolSkipsRegularToolTimelineUpdates() {
+        AgentToolCallRecordVO vo = new AgentToolCallRecordVO();
+        vo.setId(99L);
+        vo.setBackgroundTask(true);
+        RuntimeEventDataVO data = RuntimeEventDataVO.builder()
+                .sessionId(1L)
+                .runId(9L)
+                .toolName("builtin_5")
+                .displayNameCn("Chrome")
+                .publishId(RuntimeEventTypeConstant.PUBLISH_ID_TOOL + "call-1")
+                .build();
+
+        when(toolCallRecordSpi.getLatestByStepId(anyLong())).thenReturn(vo);
+        listener.onEvent(new RuntimeEventVO(ToolCallStatus.RUNNING, data));
+        listener.onEvent(new RuntimeEventVO(ToolCallStatus.SUCCEEDED,
+                data.toBuilder().artifact("{\"status\":\"running\"}").build()));
+
+        verify(timelineRecorder, never()).recordTool(any(), any(), any(), any(), any(), any());
+        verify(timelineRecorder, org.mockito.Mockito.atLeastOnce())
+                .removeTool(eq(9L), anyString());
+        verify(toolCallRecordSpi, org.mockito.Mockito.atLeastOnce())
+                .updateStatus(eq(99L), anyString(), any(), any());
     }
 }

@@ -1,6 +1,7 @@
 import {
   CheckOutlined,
   DownOutlined,
+  ExportOutlined,
   ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
@@ -24,6 +25,10 @@ interface HeaderProps {
   onTogglePanel: () => void;
   /** Training mode has no session panel; hide the toggle entirely. */
   hideSessionPanel?: boolean;
+  /** Number of running sync callback tools that can be moved to background observation. */
+  backgroundableCount?: number;
+  backgroundingAll?: boolean;
+  onBackgroundAll?: () => void;
 }
 
 export default function Header({
@@ -39,6 +44,9 @@ export default function Header({
   sessionPanelOpen,
   onTogglePanel,
   hideSessionPanel = false,
+  backgroundableCount = 0,
+  backgroundingAll = false,
+  onBackgroundAll,
 }: HeaderProps) {
   const intl = useIntl();
   const { message } = App.useApp();
@@ -309,6 +317,30 @@ export default function Header({
           alignItems: 'center',
         }}
       >
+        {backgroundableCount > 0 && onBackgroundAll && (
+          <Tooltip
+            title={intl.formatMessage({
+              id: 'pages.chat.backgroundJob.moveAllHint',
+              defaultMessage:
+                'Move all running browser and desktop tools to the background',
+            })}
+          >
+            <Button
+              size="small"
+              icon={<ExportOutlined />}
+              loading={backgroundingAll}
+              onClick={onBackgroundAll}
+            >
+              {intl.formatMessage(
+                {
+                  id: 'pages.chat.backgroundJob.moveAll',
+                  defaultMessage: 'Run all in background ({count})',
+                },
+                { count: backgroundableCount },
+              )}
+            </Button>
+          </Tooltip>
+        )}
         {!hideSessionPanel && !sessionPanelOpen && (
           <Button size="small" icon={<ToolOutlined />} onClick={onTogglePanel}>
             {intl.formatMessage({

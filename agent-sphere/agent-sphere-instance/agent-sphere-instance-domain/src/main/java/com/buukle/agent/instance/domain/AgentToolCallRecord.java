@@ -34,6 +34,8 @@ public class AgentToolCallRecord {
     private String deviceName;
     /** Executing surface: CONSOLE / WIDGET. */
     private String execSource;
+    /** True once a running sync callback tool was moved to background observation. */
+    private Boolean backgroundTask;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

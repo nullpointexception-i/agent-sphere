@@ -326,8 +326,32 @@ export const agentApi = {
         `${BASE}/instance/sessions/${sessionId}/background-jobs/${encodeURIComponent(jobId)}/stop`,
         { method: 'POST' },
       ),
-    backgroundJobs: (sessionId: number) =>
-      request<any[]>(`${BASE}/instance/sessions/${sessionId}/background-jobs`),
+    backgroundJobs: (
+      sessionId: number,
+      params: { status?: string; deliveryMode?: string } = {},
+    ) => {
+      const query = [
+        params.status ? `status=${encodeURIComponent(params.status)}` : '',
+        params.deliveryMode
+          ? `deliveryMode=${encodeURIComponent(params.deliveryMode)}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('&');
+      return request<any[]>(
+        `${BASE}/instance/sessions/${sessionId}/background-jobs${query ? `?${query}` : ''}`,
+      );
+    },
+    backgroundToolCall: (sessionId: number, toolCallRecordId: number) =>
+      request<any>(
+        `${BASE}/instance/sessions/${sessionId}/tool-calls/${toolCallRecordId}/background`,
+        { method: 'POST' },
+      ),
+    backgroundSessionJobs: (sessionId: number) =>
+      request<{ converted: number; jobs: any[] }>(
+        `${BASE}/instance/sessions/${sessionId}/background`,
+        { method: 'POST' },
+      ),
     getDocuments: (id: number, page = 1, size = 20) =>
       request<any>(`${BASE}/artifacts/documents?sessionId=${id}&page=${page}&size=${size}`),
     clarify: (sessionId: number, runId: number, response: string, clarificationId?: string) =>

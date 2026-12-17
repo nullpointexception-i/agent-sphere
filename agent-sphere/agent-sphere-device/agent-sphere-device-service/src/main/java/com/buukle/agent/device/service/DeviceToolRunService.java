@@ -17,6 +17,9 @@ public interface DeviceToolRunService {
 
     AgentDeviceToolRun getByJobId(String jobId);
 
+    /** Locate the local run of an agent run + tool call id (used for best-effort remote cancel). */
+    AgentDeviceToolRun findByRunAndCallId(Long runId, String callId);
+
     AgentDeviceToolRun get(Long id);
 
     void cancel(Long id);
