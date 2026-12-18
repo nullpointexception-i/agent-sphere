@@ -88,7 +88,7 @@ interface ChatMainProps {
   onBackgroundAll?: () => void;
   runningBackgroundJobs?: any[];
   stoppingBackgroundJobIds?: Record<string, boolean>;
-  onStopBackgroundJob?: (jobId: string) => void;
+  onStopBackgroundJob?: (jobId: string) => Promise<void> | void;
   /**
    * Training surface drives a Worker instance whose console switch is intentionally off; the server
    * allows the owner through, so the UX lock must be lifted here as well.
@@ -302,12 +302,7 @@ export default function ChatMain({
     onInputValueChange,
     sending,
     running:
-      runActive ??
-      isChatRunActive({
-        sending,
-        runStatus: runtimeState?.runStatus,
-        runId: runtimeState?.runId,
-      }),
+      runActive ?? isChatRunActive({ runStatus: runtimeState?.runStatus }),
     stopping,
     deviceConnections,
     deviceConnectionId,
@@ -398,6 +393,8 @@ export default function ChatMain({
                 }
                 onWithdrawQueued={onWithdrawQueued}
                 onBackgroundTool={onBackgroundTool}
+                onStopBackgroundJob={onStopBackgroundJob}
+                stoppingBackgroundJobIds={stoppingBackgroundJobIds}
                 loadSubAgentSteps={loadSubAgentSteps}
                 subAgentLive={subAgentLive}
                 preparingTool={preparingTool}

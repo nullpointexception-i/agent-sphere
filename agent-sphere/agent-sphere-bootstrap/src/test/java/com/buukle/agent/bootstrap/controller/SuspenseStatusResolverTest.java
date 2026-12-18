@@ -47,6 +47,9 @@ class SuspenseStatusResolverTest {
     void otherToolsWithSameStatus_areNotSuspendCandidates() {
         // Only clarification and wait are suspension tools; a "waiting" status from any other tool must not hijack the run
         assertNull(SuspenseStatusResolver.resolve("builtin_5", "{\"status\":\"waiting\"}"));
+        // Moving a running tool to background returns a "running" receipt; it must let the run continue/end
+        assertNull(SuspenseStatusResolver.resolve("builtin_chrome",
+                "{\"status\":\"running\",\"jobId\":\"job-1\",\"message\":\"Task moved to background\"}"));
     }
 
     @Test

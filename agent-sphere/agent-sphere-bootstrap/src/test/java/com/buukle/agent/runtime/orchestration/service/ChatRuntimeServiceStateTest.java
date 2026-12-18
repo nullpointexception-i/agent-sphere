@@ -377,14 +377,15 @@ class ChatRuntimeServiceStateTest {
 
     @Test
     void stopSession_branches() {
-        when(backgroundJobSpi.listRunningBySession(1L)).thenReturn(List.of(new BackgroundJobVO()));
+        when(backgroundJobSpi.listRunningForegroundBySession(1L)).thenReturn(List.of(new BackgroundJobVO()));
         when(runSpi.findActiveRun(1L)).thenReturn(null);
         when(clarificationMapper.selectList(any())).thenReturn(List.of(clarification("c1", "7")));
         service.stopSession(1L);
         verify(sessionRunner, org.mockito.Mockito.atLeastOnce()).clearSessionCancelled(1L);
         verify(eventPublisher, org.mockito.Mockito.atLeastOnce()).publishEvent(any(Object.class));
 
-        when(backgroundJobSpi.listRunningBySession(1L)).thenThrow(new IllegalStateException("fail"));
+        when(backgroundJobSpi.listRunningForegroundBySession(1L)).thenThrow(new IllegalStateException("fail"));
+        verify(backgroundJobSpi, never()).listRunningBySession(1L);
         RunVO awaiting = run(7L, "AWAITING_USER");
         when(runSpi.findActiveRun(1L)).thenReturn(awaiting);
         when(runSpi.getRun(7L)).thenReturn(awaiting);

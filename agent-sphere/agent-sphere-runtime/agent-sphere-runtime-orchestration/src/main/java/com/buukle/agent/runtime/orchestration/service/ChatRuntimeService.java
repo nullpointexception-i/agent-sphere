@@ -866,14 +866,15 @@ public class ChatRuntimeService {
         assertWritable(sessionId);
         inputManager.cancelPending(sessionId, "USER_STOP", null);
         sessionRunner.cancelSession(sessionId);
-        // Stopping a session also stops its callback-driven background tasks (best-effort remote cancel;
-        // late callbacks are ignored by the job CAS).
+        // Only cancel foreground SYNC jobs to unblock the stopped run's tool threads. Background
+        // (BACKGROUND delivery) jobs have an independent lifecycle and are stopped manually by the user.
         try {
-            for (com.buukle.agent.instance.dtvo.vo.BackgroundJobVO job : backgroundJobSpi.listRunningBySession(sessionId)) {
+            for (com.buukle.agent.instance.dtvo.vo.BackgroundJobVO job
+                    : backgroundJobSpi.listRunningForegroundBySession(sessionId)) {
                 backgroundJobSpi.cancelQuiet(job.getJobId(), AuthContext.getUsername());
             }
         } catch (Exception e) {
-            log.warn("Cancel running background jobs failed for session {}: {}", sessionId, e.getMessage());
+            log.warn("Cancel running foreground jobs failed for session {}: {}", sessionId, e.getMessage());
         }
         RunVO active = runSpi.findActiveRun(sessionId);
         if (active == null) {

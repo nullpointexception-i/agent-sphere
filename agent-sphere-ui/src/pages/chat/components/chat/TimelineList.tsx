@@ -146,6 +146,9 @@ interface TimelineListProps {
   onWithdrawQueued?: (messageId: string) => void;
   /** Move a running sync tool card to background observation. */
   onBackgroundTool?: (row: any) => Promise<void> | void;
+  /** Stop a running background job (shared with the floating dock). */
+  onStopBackgroundJob?: (jobId: string) => Promise<void> | void;
+  stoppingBackgroundJobIds?: Record<string, boolean>;
 }
 
 /** Assistant RUNNING state: a bouncing dot (not rendered, simply gone, in terminal states). */
@@ -2501,7 +2504,12 @@ function ToolApprovalCard({ row, onOpen }: any) {
   );
 }
 
-function BackgroundJobCard({ row, sessionId }: any) {
+function BackgroundJobCard({
+  row,
+  sessionId,
+  onStopBackgroundJob,
+  stoppingBackgroundJobIds = {},
+}: any) {
   const intl = useIntl();
   const [current, setCurrent] = useState<any>(() => row?.content || {});
   const [stopping, setStopping] = useState(false);
@@ -2546,26 +2554,32 @@ function BackgroundJobCard({ row, sessionId }: any) {
                   id: 'pages.chat.backgroundJob.failed',
                   defaultMessage: 'Failed',
                 });
+  const externalStopping = Boolean(stoppingBackgroundJobIds[jobId]);
   const stop = async () => {
-    if (!sessionId || !jobId || stopping || !running) return;
+    if (!sessionId || !jobId || stopping || externalStopping || !running)
+      return;
     setStopping(true);
     try {
-      const updated = await agentApi.sessions.stopBackgroundJob(
-        sessionId,
-        jobId,
-      );
-      setCurrent((prev: any) => ({
-        ...prev,
-        status: updated?.status || 'CANCELLED',
-        state:
-          updated?.status === 'SUCCEEDED'
-            ? 'SUCCEEDED'
-            : updated?.status === 'CANCELLED'
-              ? 'CANCELLED'
-              : 'FAILED',
-        canStop: false,
-        errorMessage: updated?.errorMessage || prev?.errorMessage,
-      }));
+      if (typeof onStopBackgroundJob === 'function') {
+        await onStopBackgroundJob(jobId);
+      } else {
+        const updated = await agentApi.sessions.stopBackgroundJob(
+          sessionId,
+          jobId,
+        );
+        setCurrent((prev: any) => ({
+          ...prev,
+          status: updated?.status || 'CANCELLED',
+          state:
+            updated?.status === 'SUCCEEDED'
+              ? 'SUCCEEDED'
+              : updated?.status === 'CANCELLED'
+                ? 'CANCELLED'
+                : 'FAILED',
+          canStop: false,
+          errorMessage: updated?.errorMessage || prev?.errorMessage,
+        }));
+      }
     } finally {
       setStopping(false);
     }
@@ -2622,7 +2636,7 @@ function BackgroundJobCard({ row, sessionId }: any) {
           <Button
             size="small"
             danger
-            loading={stopping}
+            loading={stopping || externalStopping}
             onClick={() => void stop()}
           >
             {intl.formatMessage({
@@ -3341,6 +3355,8 @@ function RowCardImpl({
   onCancelClarification,
   onOpenToolApproval,
   onBackgroundTool,
+  onStopBackgroundJob,
+  stoppingBackgroundJobIds,
   loadSubAgentSteps,
   subAgentLive,
   retryState,
@@ -3492,7 +3508,14 @@ function RowCardImpl({
           />
         );
       case 'background_job':
-        return <BackgroundJobCard row={row} sessionId={sessionId} />;
+        return (
+          <BackgroundJobCard
+            row={row}
+            sessionId={sessionId}
+            onStopBackgroundJob={onStopBackgroundJob}
+            stoppingBackgroundJobIds={stoppingBackgroundJobIds}
+          />
+        );
       case 'tool':
         return <ToolCard row={row} onBackgroundTool={onBackgroundTool} />;
       case 'tool_approval':
@@ -3678,6 +3701,9 @@ const RowCard = memo(RowCardImpl, (prev: any, next: any) => {
   if (prev.onWithdrawQueued !== next.onWithdrawQueued) return false;
   if (prev.onOpenToolApproval !== next.onOpenToolApproval) return false;
   if (prev.onBackgroundTool !== next.onBackgroundTool) return false;
+  if (prev.onStopBackgroundJob !== next.onStopBackgroundJob) return false;
+  if (prev.stoppingBackgroundJobIds !== next.stoppingBackgroundJobIds)
+    return false;
   if (prev.loadSubAgentSteps !== next.loadSubAgentSteps) return false;
   if (prev.retryState?.runId !== next.retryState?.runId) return false;
   if (prev.retryState?.attempt !== next.retryState?.attempt) return false;
@@ -3705,6 +3731,8 @@ export default function TimelineList({
   retryState,
   onWithdrawQueued,
   onBackgroundTool,
+  onStopBackgroundJob,
+  stoppingBackgroundJobIds,
 }: TimelineListProps) {
   const intl = useIntl();
   // Merge parallel sub-agents in the same batch (shared parentToolCallId and ≥2 of them) into horizontal tabs;
@@ -3817,6 +3845,8 @@ export default function TimelineList({
             onCancelClarification={onCancelClarification}
             onOpenToolApproval={onOpenToolApproval}
             onBackgroundTool={onBackgroundTool}
+            onStopBackgroundJob={onStopBackgroundJob}
+            stoppingBackgroundJobIds={stoppingBackgroundJobIds}
             onWithdrawQueued={onWithdrawQueued}
             loadSubAgentSteps={loadSubAgentSteps}
             subAgentLive={subAgentLive}

@@ -661,14 +661,9 @@ export function SessionChat(props: SessionChatProps = {}) {
     } while (more && ++round < MAX_ROUNDS);
   };
 
-  // Calibrate the send lock from the latest run status row. If a run terminal event is lost during an
-  // SSE disconnect window, sending stays stuck at
-  // true (previously recoverable only by refreshing the page); fetching the authoritative state once
-  // on reconnect unlocks it.
-  // Parked-state rule: RUNNING/PENDING/WAITING stay locked; terminal states and AWAITING_USER unlock
-  // (AWAITING_USER is handled by the clarification card, so the input box should be usable to answer).
-  // Single source for the send lock: /runtime/{sid}/state (aggregated from source tables).
-  // The timeline only renders and does not take part in decisions.
+  // Authoritative runtime state for composer mode / pending gates. The state already includes parked
+  // runs (PENDING/RUNNING/WAITING/AWAITING_USER); the timeline only renders and takes no part in this.
+  // Local `sending` is strictly the submit request in flight and is never overwritten from here.
   const refreshRuntimeState = async (sid: number) => {
     if (typeof document !== 'undefined' && document.hidden) return;
     if (isReadOnlySessionId(sid)) return;
@@ -681,17 +676,46 @@ export function SessionChat(props: SessionChatProps = {}) {
       )
         return;
       setRuntimeState(state);
-      setSending(
-        Array.isArray(state?.blockReasons) &&
-          state.blockReasons.includes('RUNNING'),
-      );
     } catch {
-      // No fallback: errors go to the global request prompt; the send lock keeps the last authoritative value
+      // No fallback: errors go to the global request prompt; the last authoritative state stays visible.
     }
   };
 
   // Reasoning effort capability: the dynamic default is computed by the backend from the actual output
   // limit; infeasible levels are still returned, and the frontend only warns.
+  /** Apply a run lifecycle SSE event optimistically; refreshRuntimeState still reconciles the details. */
+  const applyRuntimeStatusEvent = useCallback((subType: string, data: any) => {
+    const statusBySubType: Record<string, string> = {
+      run_pending: 'PENDING',
+      run_running: 'RUNNING',
+      run_waiting: 'WAITING',
+      run_awaiting_user: 'AWAITING_USER',
+      run_completed: 'COMPLETED',
+      run_failed: 'FAILED',
+      run_cancelled: 'CANCELLED',
+    };
+    const status = statusBySubType[subType];
+    if (!status) return;
+    const terminal =
+      status === 'COMPLETED' || status === 'FAILED' || status === 'CANCELLED';
+    const runId = Number(data?.runId);
+    setRuntimeState((prev: any) => {
+      const next = { ...(prev || {}) };
+      next.runStatus = status;
+      if (terminal) {
+        next.runId = null;
+        next.pendingClarifications = 0;
+        next.pendingToolApprovals = 0;
+        next.pendingQueue = 0;
+        next.canSend = true;
+        next.blockReasons = [];
+      } else if (Number.isFinite(runId) && runId > 0) {
+        next.runId = runId;
+      }
+      return next;
+    });
+  }, []);
+
   const refreshReasoningCapability = async (sid: number, routeId?: number) => {
     if (isReadOnlySessionId(sid)) return;
     const epoch = requestEpochRef.current;
@@ -995,6 +1019,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         response,
         row.clarificationId,
       );
+      refreshStateCoalesced(currentSession.id);
     } catch (e: any) {
       // Submission failed (duplicate submit / clarification expired): revert the local answer and fetch the authoritative state to avoid a deadlock
       if (key) answeredClarificationsRef.current.delete(key);
@@ -1005,6 +1030,7 @@ export function SessionChat(props: SessionChatProps = {}) {
             defaultMessage: 'Failed to submit clarification, please retry',
           }),
       );
+      refreshStateCoalesced(currentSession.id);
       void refreshLatest(currentSession.id);
     }
   };
@@ -1136,6 +1162,7 @@ export function SessionChat(props: SessionChatProps = {}) {
         );
         refreshBackgroundJobsCoalesced(sid);
         refreshTailCoalesced(sid);
+        refreshStateCoalesced(sid);
       } catch (e: any) {
         message.error(
           e?.message ||
@@ -1407,6 +1434,7 @@ export function SessionChat(props: SessionChatProps = {}) {
       setToolApprovalBatch(null);
       await refreshPendingToolApproval(currentSession.id);
       await refreshToolStats(currentSession.id);
+      refreshStateCoalesced(currentSession.id);
     } catch (e: any) {
       message.error(e?.message || 'Tool approval failed');
     } finally {
@@ -1481,6 +1509,7 @@ export function SessionChat(props: SessionChatProps = {}) {
       );
       setClarificationBatch(null);
       await refreshPendingClarifications(currentSession.id);
+      refreshStateCoalesced(currentSession.id);
       void refreshLatest(currentSession.id);
     } catch (e: any) {
       message.error(
@@ -1491,6 +1520,7 @@ export function SessionChat(props: SessionChatProps = {}) {
           }),
       );
       await refreshPendingClarifications(currentSession.id);
+      refreshStateCoalesced(currentSession.id);
     } finally {
       setClarificationSubmitting(false);
     }
@@ -1506,7 +1536,7 @@ export function SessionChat(props: SessionChatProps = {}) {
   // while a run is active
   // to ensure the approval/clarification overlays appear even without relying on a single path.
   useEffect(() => {
-    if (!currentSession?.id || !sending) return;
+    if (!currentSession?.id || !runtimeState?.runId) return;
     const sid = currentSession.id;
     const timer = window.setInterval(() => {
       void refreshPendingToolApproval(sid);
@@ -1522,7 +1552,7 @@ export function SessionChat(props: SessionChatProps = {}) {
     };
   }, [
     currentSession?.id,
-    sending,
+    runtimeState?.runId,
     refreshPendingToolApproval,
     refreshPendingClarifications,
   ]);
@@ -1684,6 +1714,7 @@ export function SessionChat(props: SessionChatProps = {}) {
                 prev && prev.approvalId === String(d?.approvalId) ? null : prev,
               );
               void refreshPendingToolApproval(sid);
+              refreshStateCoalesced(sid);
               refreshLatestCoalesced(sid);
               return;
             }
@@ -1789,7 +1820,7 @@ export function SessionChat(props: SessionChatProps = {}) {
               tlSubType === 'run_cancelled' ||
               tlSubType === 'run_awaiting_user'
             ) {
-              setSending(false);
+              applyRuntimeStatusEvent(tlSubType, d);
               refreshStateCoalesced(sid);
               if (tlSubType === 'run_awaiting_user') {
                 void refreshPendingToolApproval(sid);
@@ -1806,7 +1837,7 @@ export function SessionChat(props: SessionChatProps = {}) {
               // according to the configured mode. Clarification/approval states still lock via state.
               tlSubType === 'run_waiting'
             ) {
-              setSending(false);
+              applyRuntimeStatusEvent(tlSubType, d);
               refreshStateCoalesced(sid);
             }
 
@@ -2087,7 +2118,6 @@ export function SessionChat(props: SessionChatProps = {}) {
                     ts: Date.now(),
                   },
                 ]);
-                setSending(true);
                 if (!minimal) setSessionPanelOpen(true);
                 return;
               }
@@ -2098,7 +2128,6 @@ export function SessionChat(props: SessionChatProps = {}) {
                 subType === 'run_cancelled' ||
                 subType === 'run_awaiting_user'
               ) {
-                setSending(false);
                 refreshStateCoalesced(sid);
                 void refreshReasoningRef.current(sid);
                 if (currentSession?.id) {
@@ -2243,7 +2272,10 @@ export function SessionChat(props: SessionChatProps = {}) {
       // Open the live stream before the history/todo requests so a busy browser
       // connection pool cannot delay the SSE handshake.
       sseStoppedRef.current = false;
+      setRuntimeState(null);
+      setStopping(false);
       connectSSE(sid);
+      refreshStateCoalesced(sid);
       const pendingMsg = sessionStorage.getItem('landingPendingMsg');
       const modelRoute = sessionStorage.getItem('landingModelRouteId');
 
@@ -2283,6 +2315,13 @@ export function SessionChat(props: SessionChatProps = {}) {
             if (res?.runId) {
               currentRunIdRef.current = res.runId;
               runUserMessageRef.current.set(res.runId, pendingMsg);
+              setRuntimeState((prev: any) => ({
+                ...(prev || {}),
+                sessionId: sid,
+                runId: res.runId,
+                runStatus: 'PENDING',
+                canSend: true,
+              }));
               const rid = res.runId;
               setMessages((prev) => {
                 const idx = prev.findLastIndex(
@@ -2294,6 +2333,8 @@ export function SessionChat(props: SessionChatProps = {}) {
                 );
               });
             }
+            setSending(false);
+            refreshStateCoalesced(sid);
             // Fetch the latest timeline once immediately after chat succeeds (user row + assistant
             // container row),
             // avoiding reliance on SSE/terminal events alone (empty cursors were previously skipped)
@@ -2523,6 +2564,13 @@ export function SessionChat(props: SessionChatProps = {}) {
       if (res?.runId) {
         currentRunIdRef.current = res.runId;
         runUserMessageRef.current.set(res.runId, msg);
+        setRuntimeState((prev: any) => ({
+          ...(prev || {}),
+          sessionId: currentSession.id,
+          runId: res.runId,
+          runStatus: 'PENDING',
+          canSend: true,
+        }));
         // The optimistic user bubble only gets the backend runId now: write it back so ordering can anchor on the run (backend is authoritative)
         const rid = res.runId;
         setMessages((prev) => {
@@ -2537,6 +2585,8 @@ export function SessionChat(props: SessionChatProps = {}) {
         // Unified Timeline: fetch the latest page to append user rows/assistant containers
         if (currentSession?.id) void refreshLatest(Number(currentSession.id));
       }
+      setSending(false);
+      refreshStateCoalesced(currentSession.id);
     } catch (err) {
       setSending(false);
       setMessages((prev) => [
@@ -2635,14 +2685,16 @@ export function SessionChat(props: SessionChatProps = {}) {
   }, []);
 
   const chatRunActive = isChatRunActive({
-    sending,
     runStatus: runtimeState?.runStatus,
-    runId: runtimeState?.runId,
   });
 
   useEffect(() => {
     if (!chatRunActive) {
       setStopping(false);
+      if (stopFallbackRef.current) {
+        clearTimeout(stopFallbackRef.current);
+        stopFallbackRef.current = null;
+      }
     }
   }, [chatRunActive]);
 
@@ -2792,20 +2844,25 @@ export function SessionChat(props: SessionChatProps = {}) {
                 }
                 cancelPendingClarificationsLocally();
                 setStopping(true);
-                // sending is not optimistically unlocked: wait for the run's terminal event to restore it; an 8s fallback covers a backend that never emits a terminal state
+                // The authoritative runtime state remains the source of truth: stop shows stopping while the
+                // run is active, and only switches back to send after a terminal state is confirmed.
                 if (stopFallbackRef.current) {
                   clearTimeout(stopFallbackRef.current);
                 }
                 stopFallbackRef.current = window.setTimeout(() => {
                   stopFallbackRef.current = null;
-                  setSending(false);
                   setStopping(false);
+                  if (currentSession?.id) {
+                    refreshStateCoalesced(currentSession.id);
+                  }
                 }, 8000);
                 if (currentSession?.id) {
+                  const stopSid = currentSession.id;
                   agentApi.runs
-                    .sessionStop(currentSession.id)
+                    .sessionStop(stopSid)
                     .catch((e: any) => {
                       setStopping(false);
+                      refreshStateCoalesced(stopSid);
                       // No longer silently swallow errors: a failed session ownership check (FORBIDDEN), etc., would make "stop" appear to do nothing.
                       console.warn('session stop failed', e);
                       message.error(
@@ -2822,7 +2879,8 @@ export function SessionChat(props: SessionChatProps = {}) {
                               defaultMessage: 'Stop failed, please retry',
                             }),
                       );
-                    });
+                    })
+                    .finally(() => refreshStateCoalesced(stopSid));
                 }
               }}
               onCancelClarification={handleCancelClarification}

@@ -10,6 +10,7 @@ export const CHAT_COMPOSER_ACTION = {
 export type ChatComposerAction =
   (typeof CHAT_COMPOSER_ACTION)[keyof typeof CHAT_COMPOSER_ACTION];
 
+/** Run states that still own an active run, including parked/suspended states. */
 const ACTIVE_RUN_STATUSES = new Set<string>([
   TIMELINE_STATE.PENDING,
   TIMELINE_STATE.RUNNING,
@@ -18,20 +19,11 @@ const ACTIVE_RUN_STATUSES = new Set<string>([
 ]);
 
 export interface ChatRunActivityInput {
-  /** Local send request is in flight before the authoritative state catches up. */
-  sending?: boolean;
   runStatus?: string | null;
-  runId?: number | string | null;
 }
 
-/** True while the session has an active run that the user can stop. */
+/** True only while the authoritative runtime state reports an active (or parked) run. */
 export function isChatRunActive(input: ChatRunActivityInput): boolean {
-  if (input.sending) {
-    return true;
-  }
-  if (input.runId != null && input.runId !== '') {
-    return true;
-  }
   return (
     input.runStatus != null &&
     ACTIVE_RUN_STATUSES.has(String(input.runStatus).toUpperCase())

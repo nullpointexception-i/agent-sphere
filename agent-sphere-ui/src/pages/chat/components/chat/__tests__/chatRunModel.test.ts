@@ -5,7 +5,7 @@ import {
 } from '../chatRunModel';
 
 describe('chatRunModel', () => {
-  it('treats active run statuses as running', () => {
+  it('treats active and parked run statuses as running', () => {
     expect(isChatRunActive({ runStatus: 'PENDING' })).toBe(true);
     expect(isChatRunActive({ runStatus: 'RUNNING' })).toBe(true);
     expect(isChatRunActive({ runStatus: 'WAITING' })).toBe(true);
@@ -15,14 +15,10 @@ describe('chatRunModel', () => {
 
   it('treats terminal or missing statuses as idle', () => {
     expect(isChatRunActive({})).toBe(false);
+    expect(isChatRunActive({ runStatus: null })).toBe(false);
     expect(isChatRunActive({ runStatus: 'COMPLETED' })).toBe(false);
     expect(isChatRunActive({ runStatus: 'FAILED' })).toBe(false);
     expect(isChatRunActive({ runStatus: 'CANCELLED' })).toBe(false);
-  });
-
-  it('treats local submitting and an active runId as running', () => {
-    expect(isChatRunActive({ sending: true })).toBe(true);
-    expect(isChatRunActive({ runId: 12 })).toBe(true);
   });
 
   it('resolves running, stopping and send button actions', () => {
@@ -33,6 +29,9 @@ describe('chatRunModel', () => {
       CHAT_COMPOSER_ACTION.RUNNING,
     );
     expect(resolveChatComposerAction(true, true)).toBe(
+      CHAT_COMPOSER_ACTION.STOPPING,
+    );
+    expect(resolveChatComposerAction(false, true)).toBe(
       CHAT_COMPOSER_ACTION.STOPPING,
     );
   });
