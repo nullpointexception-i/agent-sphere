@@ -17,6 +17,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,6 +56,42 @@ class SessionControllerTest {
                         .content("{\"runMode\":\"READ_ONLY\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.runMode").value("READ_ONLY"));
+    }
+
+    @Test
+    void getContextSummary_returnsRollingContextSummary() throws Exception {
+        given(sessionService.getContextSummary(1L)).willReturn("rolling summary");
+
+        mockMvc.perform(get("/api/v1/instance/sessions/1/context-summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary").value("rolling summary"));
+
+        verify(sessionAccessGuard).requireReadable(1L);
+        verify(sessionService).getContextSummary(1L);
+    }
+
+    @Test
+    void updateContextSummary_persistsThroughSessionContextService() throws Exception {
+        given(sessionService.updateContextSummary(1L, "updated summary")).willReturn(true);
+
+        mockMvc.perform(put("/api/v1/instance/sessions/1/context-summary")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"summary\":\"updated summary\"}"))
+                .andExpect(status().isOk());
+
+        verify(sessionAccessGuard).requireWritable(1L);
+        verify(sessionService).updateContextSummary(1L, "updated summary");
+    }
+
+    @Test
+    void updateSummary_remainsManualNoteEndpoint() throws Exception {
+        mockMvc.perform(put("/api/v1/instance/sessions/1/summary")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"summary\":\"manual note\"}"))
+                .andExpect(status().isOk());
+
+        verify(sessionAccessGuard).requireWritable(1L);
+        verify(sessionService).updateSummaryManually(1L, "manual note");
     }
 
     @Test

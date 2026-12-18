@@ -49,7 +49,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -503,12 +502,7 @@ public class CompactionService {
             // The compact record is HistoryLoader's authoritative source: persist it first (summary + cursor in the same UPDATE).
             compactRecordSpi.updateCompleted(record.getId(), session.getSummary(), newSummary,
                     summaryTokens, compactInput.lastRunId());
-            // session.summary is an auxiliary display field; a failure does not affect history correctness, best-effort.
-            try {
-                sessionSpi.updateSummary(sessionId, newSummary, LocalDateTime.now().toString(), route.getId());
-            } catch (Exception e) {
-                log.warn("Update session summary failed for session {} (compact record already committed)", sessionId, e);
-            }
+            // agent_session.summary is a manual note only; automatic compaction must not overwrite it.
             publishCompaction(CompactionStatus.COMPLETED, sessionId, runId, publishId, record.getId(), detail);
             return CompactionOutcome.COMPLETED;
         } catch (Exception e) {
