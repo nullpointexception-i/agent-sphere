@@ -1,5 +1,5 @@
 import { BrowserWindow, Notification, app, powerMonitor, shell } from 'electron';
-import { cp, mkdir } from 'node:fs/promises';
+import { access, cp, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   BootstrapConfig,
@@ -19,8 +19,12 @@ import { type TrayController, createTray } from './windows/tray';
 import { type UpdaterController, createUpdater } from './update/updater';
 import { registerIpc } from './ipc';
 import { DesktopTabManager } from './tabs/DesktopTabManager';
+import { browserProfileDirectoryName } from './browser/BrowserIdentity';
 import { IPC } from './ipc/channels';
 import { logger } from './logging/logger';
+
+/** Default console landing route; the minimal chat surface is the product default. */
+export const DEFAULT_CONSOLE_PATH = '/chat-lite';
 
 export class AppController {
   private readonly settings = new SettingsStore();
@@ -37,6 +41,7 @@ export class AppController {
   async start(): Promise<void> {
     await this.settings.load();
     await this.profiles.load();
+    await migrateLegacyBrowserProfile(this.settings);
 
     this.drivers = new DriverRegistry(this.settings);
     const api = new LocalApiClient(this.settings);
@@ -115,7 +120,7 @@ export class AppController {
       exportLogs: () => this.exportLogs(),
     });
 
-    this.window = createMainWindow('/workspace');
+    this.window = createMainWindow(DEFAULT_CONSOLE_PATH);
     this.window.on('close', (event) => {
       if (!this.quitting && this.settings.get().closeToTray) {
         event.preventDefault();
@@ -150,7 +155,7 @@ export class AppController {
 
   show(): void {
     if (!this.window) {
-      this.window = createMainWindow('/workspace');
+      this.window = createMainWindow(DEFAULT_CONSOLE_PATH);
     }
     if (this.window.isMinimized()) this.window.restore();
     this.window.show();
@@ -165,7 +170,9 @@ export class AppController {
     if (!this.window || this.window.isDestroyed()) return;
     const devUrl = process.env.AS_DEV_URL;
     void this.window.loadURL(
-      devUrl ? `${devUrl.replace(/\/+$/, '')}/` : 'app://bundle/workspace',
+      devUrl
+        ? `${devUrl.replace(/\/+$/, '')}${DEFAULT_CONSOLE_PATH}`
+        : `app://bundle${DEFAULT_CONSOLE_PATH}`,
     );
   }
 
@@ -228,6 +235,33 @@ export class AppController {
     await cp(paths.settingsFile(), path.join(target, 'settings.json')).catch(() => undefined);
     logger.info(`diagnostics exported to ${target}`);
     return target;
+  }
+}
+
+/** Copies the legacy connection-id keyed browser partition once so existing logins survive the upgrade. */
+async function migrateLegacyBrowserProfile(settings: SettingsStore): Promise<void> {
+  const current = settings.get();
+  const connectionId = settings.getConnectionId();
+  if (!current.deviceKey || connectionId == null) return;
+  const partitionsDir = path.join(paths.userData(), 'Partitions');
+  const source = path.join(partitionsDir, browserProfileDirectoryName(undefined, connectionId));
+  const target = path.join(partitionsDir, browserProfileDirectoryName(current.deviceKey, connectionId));
+  try {
+    await access(target);
+    return;
+  } catch {
+    // target profile does not exist yet
+  }
+  try {
+    await access(source);
+  } catch {
+    return;
+  }
+  try {
+    await cp(source, target, { recursive: true });
+    logger.info(`Migrated legacy embedded browser profile: ${source} -> ${target}`);
+  } catch (error) {
+    logger.warn(`Legacy embedded browser profile migration failed: ${String(error)}`);
   }
 }
 

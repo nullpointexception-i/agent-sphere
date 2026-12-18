@@ -11,6 +11,11 @@ import { logger } from '../logging/logger';
 import type { BrowserBounds, DesktopDirectoryEntry, DesktopTab } from '../../shared/types';
 import { BrowserAutomation, type BrowserCommand, type BrowserResult } from '../browser/BrowserAutomation';
 import { BrowserDataStore, type BrowserSyncOp } from '../browser/BrowserDataStore';
+import {
+  browserAcceptLanguages,
+  browserProfilePartition,
+  browserUserAgent,
+} from '../browser/BrowserIdentity';
 import { installLocalFileProtocol, mimeForFileName } from '../protocol/localFileProtocol';
 
 interface NavHistoryLike {
@@ -68,6 +73,12 @@ interface CommandLease {
   action: string;
 }
 
+interface PageGate {
+  kind: 'risk_challenge' | 'login_required';
+  errorCategory: string;
+  message: string;
+}
+
 const CONSOLE_TAB: ConsoleTabInternal = {
   id: 'console',
   kind: 'CONSOLE',
@@ -80,7 +91,15 @@ const SYNC_RETRY_MS = 15_000;
 const FLUSH_DEBOUNCE_MS = 1_500;
 const HISTORY_BATCH_LIMIT = 200;
 const RISK_URL_PATTERNS = [/\/\/safe\./i, /captchaPage/i, /\/v\/intercept\//i];
-const RISK_TITLE_PATTERNS = [/验证码/, /安全中心/];
+const RISK_TITLE_PATTERNS = [/\u9a8c\u8bc1\u7801/, /\u5b89\u5168\u4e2d\u5fc3/];
+const LOGIN_URL_PATH_PATTERNS = [
+  /\/(?:login|signin|sign-in|signup|sign-up|register|passport|oauth|sso|verify|captcha)(?:\/|$)/i,
+];
+const LOGIN_TITLE_PATTERNS = [
+  /\u767b\u5f55|\u767b\u5165|\u6ce8\u518c|\u626b\u7801|\u9a8c\u8bc1\u7801|\u5b89\u5168\u9a8c\u8bc1|sign\s*in|log\s*in|login|verification|captcha|security\s+check/i,
+];
+const MIN_AGENT_COMMAND_GAP_MS = 550;
+const MAX_AGENT_COMMAND_JITTER_MS = 450;
 const MAX_DIRECTORY_ENTRIES = 2_000;
 const MAX_SEARCH_DIRS = 500;
 const MAX_SEARCH_RESULTS = 200;
@@ -157,7 +176,8 @@ export class DesktopTabManager {
   private readonly automation: BrowserAutomation;
   private readonly files = new Map<string, string>();
   private readonly directories = new Map<string, DirectoryRecord>();
-  private readonly riskLockedSessions = new Set<string>();
+  private readonly riskLocks = new Map<string, PageGate>();
+  private readonly lastCommandAt = new Map<string, number>();
   private readonly hardenedSessions = new WeakSet<Session>();
   private readonly pendingFollow = new Map<string, PendingFollowTab>();
   private storeScope = '';
@@ -182,6 +202,10 @@ export class DesktopTabManager {
   ) {
     this.automation = new BrowserAutomation({
       uploadScreenshot: (base64, contentType) => deps.api.browserScreenshot(base64, contentType),
+      locale: () => {
+        const language = deps.settings.get().language;
+        return language === 'system' ? app.getLocale() : language;
+      },
     });
     this.storeScope = this.scopeKey();
     this.storePromise = this.createStore(this.storeScope);
@@ -618,10 +642,11 @@ export class DesktopTabManager {
     if (tab.view) return tab.view;
     const win = this.deps.window();
     if (!win || win.isDestroyed()) throw new Error('main window not ready');
-    const connectionId = this.deps.settings.getConnectionId() ?? 'local';
+    const settings = this.deps.settings.get();
+    const connectionId = this.deps.settings.getConnectionId();
     const view = new WebContentsView({
       webPreferences: {
-        partition: `persist:agentsphere-browser:${connectionId}`,
+        partition: browserProfilePartition(settings.deviceKey, connectionId),
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -631,6 +656,10 @@ export class DesktopTabManager {
     });
     tab.view = view;
     const wc = view.webContents;
+    const userAgent = browserUserAgent();
+    const locale = settings.language === 'system' ? app.getLocale() : settings.language;
+    wc.setUserAgent(userAgent);
+    wc.session.setUserAgent(userAgent, browserAcceptLanguages(locale));
     this.hardenSession(wc.session);
     // Keep timers/rAF running when the tab is hidden behind another tab, minimized, or in the tray.
     wc.setBackgroundThrottling(false);
@@ -763,6 +792,9 @@ export class DesktopTabManager {
       this.syncViewVisibility();
     }
     try {
+      await this.automation.prepare(wc).catch((error) => {
+        logger.warn(`browser identity prepare failed: ${String(error)}`);
+      });
       await wc.loadURL(normalized);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1164,15 +1196,27 @@ export class DesktopTabManager {
 
   private clearRiskLocksForTab(tab: AnyTab): void {
     if (tab.kind !== 'BROWSER') return;
-    this.riskLockedSessions.delete(`tab:${tab.numericId}`);
+    this.riskLocks.delete(`tab:${tab.numericId}`);
     if (tab.sessionId != null) {
       const prefix = `session:${tab.sessionId}`;
-      for (const key of [...this.riskLockedSessions]) {
+      for (const key of [...this.riskLocks.keys()]) {
         if (key === prefix || key.startsWith(`${prefix}:`)) {
-          this.riskLockedSessions.delete(key);
+          this.riskLocks.delete(key);
         }
       }
     }
+  }
+
+  /** Keeps automation cadence human-like and avoids rapid-fire command bursts. */
+  private async paceCommand(key: string): Promise<void> {
+    const previous = this.lastCommandAt.get(key) ?? 0;
+    const targetGap = MIN_AGENT_COMMAND_GAP_MS
+      + Math.floor(Math.random() * (MAX_AGENT_COMMAND_JITTER_MS + 1));
+    const elapsed = Date.now() - previous;
+    if (previous > 0 && elapsed < targetGap) {
+      await sleep(targetGap - elapsed);
+    }
+    this.lastCommandAt.set(key, Date.now());
   }
 
   private async onBrowserStreamEvent(event: Record<string, unknown>): Promise<void> {
@@ -1209,8 +1253,9 @@ export class DesktopTabManager {
     const riskKey = this.riskKey(command);
     let tab: BrowserTabInternal | null = null;
     try {
-      if (this.riskLockedSessions.has(riskKey)) {
-        await this.sendBrowserCallback(command, this.riskResult(tab));
+      const locked = this.riskLocks.get(riskKey);
+      if (locked) {
+        await this.sendBrowserCallback(command, this.gateResult(tab, locked));
         return;
       }
       tab = await this.resolveAgentTab(command);
@@ -1222,16 +1267,17 @@ export class DesktopTabManager {
         });
         return;
       }
-      const riskBefore = this.detectRisk(tab.url || '', tab.title || '');
-      if (riskBefore) {
-        this.riskLockedSessions.add(riskKey);
-        await this.sendBrowserCallback(command, this.riskResult(tab));
+      const gateBefore = this.detectGate(tab.url || '', tab.title || '');
+      if (gateBefore) {
+        this.riskLocks.set(riskKey, gateBefore);
+        await this.sendBrowserCallback(command, this.gateResult(tab, gateBefore));
         return;
       }
       const view = this.ensureView(tab);
       const wc = view.webContents;
       this.syncViewVisibility();
       this.pendingFollow.delete(key);
+      await this.paceCommand(key);
       const activeTab = tab;
       const result = await this.automation.execute(wc, command, {
         targetOrigin: activeTab.targetOrigin,
@@ -1255,10 +1301,10 @@ export class DesktopTabManager {
         if (currentTitle) activeTab.title = currentTitle;
       }
       if (result.success) {
-        const riskAfter = this.detectRisk(activeTab.url || '', activeTab.title || '');
-        if (riskAfter) {
-          this.riskLockedSessions.add(riskKey);
-          Object.assign(result, this.riskResult(activeTab));
+        const gateAfter = this.detectGate(activeTab.url || '', activeTab.title || '');
+        if (gateAfter) {
+          this.riskLocks.set(riskKey, gateAfter);
+          Object.assign(result, this.gateResult(activeTab, gateAfter));
         }
       }
       const follow = this.pendingFollow.get(key);
@@ -1337,19 +1383,48 @@ export class DesktopTabManager {
     return null;
   }
 
-  private detectRisk(url: string, title: string): boolean {
-    if (RISK_URL_PATTERNS.some((pattern) => pattern.test(url))) return true;
-    return RISK_TITLE_PATTERNS.some((pattern) => pattern.test(title));
+  private detectGate(url: string, title: string): PageGate | null {
+    if (RISK_URL_PATTERNS.some((pattern) => pattern.test(url))
+      || RISK_TITLE_PATTERNS.some((pattern) => pattern.test(title))) {
+      return {
+        kind: 'risk_challenge',
+        errorCategory: 'risk_challenge',
+        message: 'Risk-control challenge detected',
+      };
+    }
+    let pathname = '';
+    try {
+      pathname = new URL(url).pathname;
+    } catch {
+      pathname = url;
+    }
+    if (LOGIN_URL_PATH_PATTERNS.some((pattern) => pattern.test(pathname))
+      || LOGIN_TITLE_PATTERNS.some((pattern) => pattern.test(title))) {
+      return {
+        kind: 'login_required',
+        errorCategory: 'login_required',
+        message: 'Login wall detected; user re-authentication required',
+      };
+    }
+    return null;
   }
 
-  private riskResult(tab: BrowserTabInternal | null): BrowserResult {
+  private gateResult(tab: BrowserTabInternal | null, gate: PageGate): BrowserResult {
     const url = tab?.url || '';
     const title = tab?.title || '';
+    if (gate.kind === 'login_required') {
+      return {
+        success: false,
+        error: `Login required: the controlled page redirected to a login/verification page (url=${url}). Stop the task and ask the user to re-authenticate; do not retry.`,
+        errorCategory: 'login_required',
+        data: { _riskChallenge: true, _loginRequired: true, _url: url, _title: title },
+      };
+    }
     return {
       success: false,
       error: `Risk-control hit: the controlled page was redirected (url=${url}). End the task now (status=failed); do not retry.`,
       errorCategory: 'risk_challenge',
-      data: { _riskChallenge: true, _url: url, _title: title },
+      data: { _riskChallenge: true, _loginRequired: false, _url: url, _title: title },
     };
   }
 

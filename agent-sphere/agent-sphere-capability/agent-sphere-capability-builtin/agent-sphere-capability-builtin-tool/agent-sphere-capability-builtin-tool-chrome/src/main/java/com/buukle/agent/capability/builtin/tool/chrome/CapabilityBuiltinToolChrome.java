@@ -56,7 +56,7 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
             9. upload(selector|ref, fileName, fileBase64, fileType?)
             10. Waiting: use the global `wait` tool or getContent(mode=ready, selectors, waitMs). Chrome has NO wait action.
             11. closeDialogs
-            12. executeJS - LAST RESORT (strict CSP may block). READ-ONLY ONLY; must return small JSON. Navigation writes are rejected (js_navigation_blocked). Do not retry csp_blocked/detached - re-read snapshot and use click/type.
+            12. executeJS - LAST RESORT (strict CSP may block). READ-ONLY ONLY; must return small JSON. Navigation writes are rejected (js_navigation_blocked). Some embedded browser executors disable executeJS and return invalid_request; fall back to getContent/click/type. Do not retry csp_blocked/detached - re-read snapshot and use click/type.
               NEVER use executeJS for long-running loops, polling, sleeps, delays, or waiting.
               - Need to wait: call the global `wait` tool.
               - Need to process many items: split into small steps; each executeJS is one short single-purpose read.
@@ -71,7 +71,7 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
             19. Repeated-failure guard: the same action+target failing twice returns repeated_failure - switch strategy.
             20. screenshot(scope=viewport|full, format, quality): viewport is the only clickAt target; the screenshot image is returned with the result.
             21. clickAt(x, y): device-pixel coordinates of the LAST viewport screenshot; check `changed`/`_clickable`.
-            Rules: prefer snapshot+ref; use `_hints.dialogs`/`chips`; not_found/not_interactable -> wait/ready or re-snapshot (refs may shift); never blindly retry csp/detached; click/type/hover/key use trusted CDP input; ambiguous/occluded/not_interactable/wrong_site have specific handling; check `_selfChanged` before declaring failure. When a filter returns 0, report the filter conditions; never lower the task's acceptance criteria. Results include errorCategory/method/warning.
+            Rules: prefer snapshot+ref; use `_hints.dialogs`/`chips`; not_found/not_interactable -> wait/ready or re-snapshot (refs may shift); never blindly retry csp/detached; click/type/hover/key use trusted CDP input; ambiguous/occluded/not_interactable/wrong_site have specific handling; check `_selfChanged` before declaring failure. When a page redirects to a login/verification wall or returns login_required/risk_challenge, stop immediately and ask the user to re-authenticate; never retry navigate or executeJS to bypass it. When a filter returns 0, report the filter conditions; never lower the task's acceptance criteria. Results include errorCategory/method/warning.
             """;
     private static final long NAVIGATE_TIMEOUT_SECONDS = 30;
     // Interaction actions (click/type/hover/key/select/upload/...) get 15s: the action itself takes

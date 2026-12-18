@@ -1,5 +1,12 @@
-import type { WebContents, WebFrameMain } from 'electron';
+import { app, type WebContents, type WebFrameMain } from 'electron';
 import { logger } from '../logging/logger';
+import {
+  browserAcceptLanguages,
+  browserNavigatorPlatform,
+  browserStealthScript,
+  browserUaMetadata,
+  browserUserAgent,
+} from './BrowserIdentity';
 
 export interface BrowserCommand {
   commandId?: string;
@@ -66,11 +73,10 @@ const CDP_OP_TIMEOUT_MS = 15_000;
 const CDP_ATTACH_VERSION = '1.3';
 
 /**
- * Page-world helper injected into the embedded browser tab. It is intentionally self-contained
- * (no chrome.* APIs) so the same DOM semantics can be reused by other page executors.
+ * DOM helper source. Main-frame actions evaluate it inside an isolated world; frame actions evaluate
+ * a one-shot factory so no automation global is ever exposed to page scripts.
  */
-const PAGE_AGENT = String.raw`(() => {
-  if (window.__asDesktopAgent && window.__asDesktopAgent.version === 3) return true;
+const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
   const INTERACTIVE_SELECTOR = 'a[href],button,input,textarea,select,[role],[onclick],[tabindex],summary';
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
   const visible = (el) => {
@@ -198,8 +204,7 @@ const PAGE_AGENT = String.raw`(() => {
     } catch (e) { return 0; }
   };
   const reportedFrame = (el) => {
-    const override = window.__asDesktopAgent && window.__asDesktopAgent.frameLabel;
-    if (typeof override === 'number') return override;
+    if (typeof __frameLabel === 'number') return __frameLabel;
     return frameIndex(el);
   };
   const mainPoint = (el) => {
@@ -646,9 +651,11 @@ const PAGE_AGENT = String.raw`(() => {
       return { success: false, error: String((e && e.message) || e), errorCategory: 'unknown' };
     }
   };
-  window.__asDesktopAgent = { version: 3, AS };
-  return true;
-})()`;
+  AS.frameLabel = __frameLabel;
+  return { version: 3, AS };
+})`;
+
+const PAGE_AGENT_WORLD_ID = 1001;
 
 interface KeySpec {
   key: string;
@@ -736,6 +743,7 @@ function categorizeError(message: string): string {
 
 export interface BrowserAutomationDeps {
   uploadScreenshot: (base64: string, contentType: string) => Promise<{ fileKey: string }>;
+  locale?: () => string;
 }
 
 interface FrameBoundary {
@@ -760,6 +768,8 @@ interface CrossContentEntry {
 export class BrowserAutomation {
   private readonly queues = new WeakMap<WebContents, Promise<unknown>>();
   private readonly crossRefs = new WeakMap<WebContents, Map<number, CrossFrameTarget>>();
+  private readonly prepared = new WeakMap<WebContents, Promise<void>>();
+  private readonly pointerPositions = new WeakMap<WebContents, { x: number; y: number }>();
 
   constructor(private readonly deps: BrowserAutomationDeps) {}
 
@@ -767,6 +777,41 @@ export class BrowserAutomation {
     if (wc.isDestroyed()) throw new Error('Target tab is detached');
     if (!wc.debugger.isAttached()) {
       wc.debugger.attach(CDP_ATTACH_VERSION);
+    }
+  }
+
+  /** Applies browser identity overrides once per WebContents before navigation/automation. */
+  async prepare(wc: WebContents): Promise<void> {
+    if (wc.isDestroyed()) return;
+    let pending = this.prepared.get(wc);
+    if (!pending) {
+      pending = this.applyPrepared(wc).catch((error) => {
+        this.prepared.delete(wc);
+        throw error;
+      });
+      this.prepared.set(wc, pending);
+    }
+    await pending;
+  }
+
+  private async applyPrepared(wc: WebContents): Promise<void> {
+    this.attach(wc);
+    try {
+      await this.send(wc, 'Emulation.setUserAgentOverride', {
+        userAgent: browserUserAgent(),
+        acceptLanguage: browserAcceptLanguages(this.deps.locale?.() ?? app.getLocale()),
+        platform: browserNavigatorPlatform(),
+        userAgentMetadata: browserUaMetadata(),
+      });
+    } catch (error) {
+      logger.warn(`browser user-agent override failed: ${String(error)}`);
+    }
+    try {
+      await this.send(wc, 'Page.addScriptToEvaluateOnNewDocument', {
+        source: browserStealthScript(),
+      });
+    } catch (error) {
+      logger.warn(`browser stealth script install failed: ${String(error)}`);
     }
   }
 
@@ -824,7 +869,11 @@ export class BrowserAutomation {
   private evalPage<T>(wc: WebContents, expression: string, timeoutMs = CDP_OP_TIMEOUT_MS): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     return Promise.race([
-      wc.executeJavaScript(expression, true) as Promise<T>,
+      wc.executeJavaScriptInIsolatedWorld(
+        PAGE_AGENT_WORLD_ID,
+        [{ code: expression }],
+        true,
+      ) as Promise<T>,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('Page evaluation timed out')), timeoutMs);
       }),
@@ -840,7 +889,11 @@ export class BrowserAutomation {
       5_000,
     ).catch(() => false);
     if (!installed) {
-      await this.evalPage(wc, PAGE_AGENT, 5_000);
+      await this.evalPage(
+        wc,
+        `window.__asDesktopAgent = (${PAGE_AGENT_FACTORY})(undefined); true`,
+        5_000,
+      );
     }
   }
 
@@ -873,17 +926,6 @@ export class BrowserAutomation {
     });
   }
 
-  private async ensureFrameAgent(frame: WebFrameMain): Promise<void> {
-    const installed = await this.evalFrame<boolean>(
-      frame,
-      'Boolean(window.__asDesktopAgent && window.__asDesktopAgent.version === 3)',
-      5_000,
-    ).catch(() => false);
-    if (!installed) {
-      await this.evalFrame(frame, PAGE_AGENT, 5_000);
-    }
-  }
-
   private async frameAction(
     frame: WebFrameMain,
     frameLabel: number,
@@ -891,8 +933,8 @@ export class BrowserAutomation {
     params: BrowserCommand | Record<string, unknown>,
     timeoutMs = CDP_OP_TIMEOUT_MS,
   ): Promise<Record<string, unknown> | null> {
-    await this.ensureFrameAgent(frame);
-    const expression = `(() => { window.__asDesktopAgent.frameLabel = ${frameLabel}; return window.__asDesktopAgent.AS.exec(${JSON.stringify(action)}, ${JSON.stringify(params)}); })()`;
+    // Frames use a one-shot factory so no persistent automation global is left on window.
+    const expression = `(() => { const __asAgent = (${PAGE_AGENT_FACTORY})(${JSON.stringify(frameLabel)}); return __asAgent.AS.exec(${JSON.stringify(action)}, ${JSON.stringify(params)}); })()`;
     const result = await this.evalFrame<Record<string, unknown> | null>(frame, expression, timeoutMs);
     return result && typeof result === 'object' ? result : null;
   }
@@ -1292,6 +1334,7 @@ export class BrowserAutomation {
       ? Math.max(2_000, Math.min(30_000, command.timeout * 1_000))
       : 30_000;
     try {
+      await this.prepare(wc);
       await Promise.race([
         wc.loadURL(url),
         new Promise<never>((_, reject) => setTimeout(
@@ -1337,6 +1380,7 @@ export class BrowserAutomation {
       if (action === 'navigate') return await this.navigate(wc, command, context);
       const hostError = await this.assertAllowedUrl(wc, context.targetOrigin);
       if (hostError) return fail(hostError, ERROR_WRONG_SITE);
+      await this.prepare(wc);
 
       if (action === 'executeJS') return await this.executeJs(wc, command);
       if (action === 'getContent' && command.mode === 'axtree') return await this.axTree(wc);
@@ -1428,81 +1472,12 @@ export class BrowserAutomation {
     return fail(String(result?.error || 'getContent failed'), String(result?.errorCategory || ERROR_UNKNOWN));
   }
 
-  private async executeJs(wc: WebContents, command: BrowserCommand): Promise<BrowserResult> {
-    const code = command.code || '';
-    const timeoutMs = command.timeout && command.timeout > 0
-      ? Math.max(2_000, Math.min(27_000, command.timeout * 1_000))
-      : 27_000;
-    const wrapped = `(async () => { const __asR = await (async () => { ${code}\n })(); return { __asV: __asR === void 0 ? "__AS_VOID__" : __asR, __asT: (typeof document !== "undefined" ? document.title : "") }; })()`;
-    const startedAt = Date.now();
-    try {
-      const result = await this.evalPage<{ __asV?: unknown; __asT?: string } | unknown>(wc, wrapped, timeoutMs);
-      const value = isRecord(result) && Object.prototype.hasOwnProperty.call(result, '__asV')
-        ? (result as { __asV?: unknown }).__asV
-        : result;
-      if (value === '__AS_VOID__' || value === undefined) {
-        return ok('__NO_RETURN__', 'scripting', {
-          resultType: 'void',
-          warning: 'evaluation succeeded but returned no value (__NO_RETURN__ is expected)',
-        });
-      }
-      return ok(value, 'scripting', { resultType: typeof value });
-    } catch (firstError) {
-      const firstMessage = firstError instanceof Error ? firstError.message : String(firstError);
-      const remainingMs = timeoutMs - (Date.now() - startedAt);
-      if (remainingMs <= 500 || /timed out|timeout/i.test(firstMessage)) {
-        return fail(firstMessage, ERROR_TIMEOUT, { method: 'scripting' });
-      }
-      try {
-        const response = await this.send(wc, 'Runtime.evaluate', {
-          expression: wrapped,
-          returnByValue: true,
-          awaitPromise: true,
-          userGesture: true,
-        }, undefined, remainingMs) as {
-          result?: { type?: string; value?: unknown; unserializableValue?: string };
-          exceptionDetails?: { text?: string; exception?: { description?: string; value?: unknown } };
-        };
-        if (response?.exceptionDetails) {
-          const ex = response.exceptionDetails;
-          return fail(ex.exception?.description || ex.text || 'executeJS runtime error', ERROR_UNKNOWN, { method: 'debugger' });
-        }
-        const remote = response?.result;
-        if (remote?.unserializableValue) {
-          return ok(`<unserializable:${remote.type || 'object'}>`, 'debugger', {
-            resultType: remote.type || 'object',
-            warning: 'evaluation succeeded but the value is not serializable',
-          });
-        }
-        const rawValue = remote?.value;
-        if (isRecord(rawValue) && Object.prototype.hasOwnProperty.call(rawValue, '__asV')) {
-          const inner = rawValue as { __asV?: unknown; __asT?: string };
-          if (inner.__asV === '__AS_VOID__' || inner.__asV === undefined) {
-            return ok('__NO_RETURN__', 'debugger', {
-              resultType: 'void',
-              warning: 'evaluation succeeded but returned no value (__NO_RETURN__ is expected)',
-            });
-          }
-          return ok(inner.__asV, 'debugger', { resultType: typeof inner.__asV });
-        }
-        if (rawValue === undefined || rawValue === '__AS_VOID__') {
-          return ok('__NO_RETURN__', 'debugger', {
-            resultType: 'void',
-            warning: 'evaluation succeeded but returned no value (__NO_RETURN__ is expected)',
-          });
-        }
-        return ok(rawValue, 'debugger', { resultType: typeof rawValue });
-      } catch (secondError) {
-        const message = secondError instanceof Error ? secondError.message : String(secondError);
-        if (/timed out|timeout/i.test(message)) {
-          return fail(message, ERROR_TIMEOUT, { method: 'debugger' });
-        }
-        if (/not attached|detached|destroyed/i.test(message)) {
-          return fail(message, ERROR_DETACHED, { method: 'debugger' });
-        }
-        return fail(message, ERROR_CSP, { method: 'debugger' });
-      }
-    }
+  private async executeJs(_wc: WebContents, _command: BrowserCommand): Promise<BrowserResult> {
+    return fail(
+      'executeJS is disabled in the embedded browser; use getContent, click, type, select, scroll, or navigate instead',
+      ERROR_INVALID_REQUEST,
+      { method: 'scripting' },
+    );
   }
 
   private async axTree(wc: WebContents): Promise<BrowserResult> {
@@ -1662,14 +1637,79 @@ export class BrowserAutomation {
     return top;
   }
 
+  private randomInt(min: number, max: number): number {
+    const low = Math.ceil(Math.min(min, max));
+    const high = Math.floor(Math.max(min, max));
+    return low + Math.floor(Math.random() * Math.max(1, high - low + 1));
+  }
+
+  private humanPause(minMs: number, maxMs: number): Promise<void> {
+    return sleep(this.randomInt(minMs, maxMs));
+  }
+
+  private async movePointer(wc: WebContents, x: number, y: number): Promise<void> {
+    const targetX = Math.max(0, Math.round(x));
+    const targetY = Math.max(0, Math.round(y));
+    const previous = this.pointerPositions.get(wc) ?? {
+      x: Math.max(0, targetX + this.randomInt(-140, 140)),
+      y: Math.max(0, targetY + this.randomInt(-90, 90)),
+    };
+    const steps = this.randomInt(4, 8);
+    for (let step = 1; step <= steps; step++) {
+      const progress = step / steps;
+      const eased = 1 - Math.pow(1 - progress, 2);
+      const jitterX = step === steps ? 0 : this.randomInt(-2, 2);
+      const jitterY = step === steps ? 0 : this.randomInt(-2, 2);
+      await this.send(wc, 'Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: Math.max(0, Math.round(previous.x + (targetX - previous.x) * eased) + jitterX),
+        y: Math.max(0, Math.round(previous.y + (targetY - previous.y) * eased) + jitterY),
+        button: 'none',
+        clickCount: 0,
+      });
+      await this.humanPause(12, 34);
+    }
+    await this.send(wc, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: targetX,
+      y: targetY,
+      button: 'none',
+      clickCount: 0,
+    });
+    this.pointerPositions.set(wc, { x: targetX, y: targetY });
+  }
+
   private async mouseClick(wc: WebContents, x: number, y: number): Promise<void> {
     const tx = Math.max(0, Math.round(x));
     const ty = Math.max(0, Math.round(y));
-    await this.send(wc, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: tx, y: ty, button: 'none', clickCount: 0 });
-    await sleep(30);
-    await this.send(wc, 'Input.dispatchMouseEvent', { type: 'mousePressed', x: tx, y: ty, button: 'left', buttons: 1, clickCount: 1 });
-    await sleep(40);
-    await this.send(wc, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: tx, y: ty, button: 'left', buttons: 0, clickCount: 1 });
+    await this.movePointer(wc, tx, ty);
+    await this.humanPause(45, 120);
+    await this.send(wc, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: tx,
+      y: ty,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+    });
+    await this.humanPause(35, 95);
+    await this.send(wc, 'Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: tx,
+      y: ty,
+      button: 'left',
+      buttons: 0,
+      clickCount: 1,
+    });
+  }
+
+  private async typeTextHumanized(wc: WebContents, text: string): Promise<void> {
+    const chars = Array.from(text);
+    const chunkSize = chars.length > 200 ? 8 : chars.length > 80 ? 4 : 1;
+    for (let index = 0; index < chars.length; index += chunkSize) {
+      await this.send(wc, 'Input.insertText', { text: chars.slice(index, index + chunkSize).join('') });
+      await this.humanPause(24, 78);
+    }
   }
 
   private async pressKey(wc: WebContents, key?: string, codeKey?: string): Promise<void> {
@@ -1681,6 +1721,7 @@ export class BrowserAutomation {
       nativeVirtualKeyCode: info.keyCode,
     };
     await this.send(wc, 'Input.dispatchKeyEvent', { ...params, type: 'rawKeyDown' });
+    await this.humanPause(25, 75);
     await this.send(wc, 'Input.dispatchKeyEvent', { ...params, type: 'keyUp' });
   }
 
@@ -1717,15 +1758,9 @@ export class BrowserAutomation {
     if (action === 'click') {
       await this.mouseClick(wc, point.x, point.y);
     } else {
-      await this.send(wc, 'Input.dispatchMouseEvent', {
-        type: 'mouseMoved',
-        x: Math.round(point.x),
-        y: Math.round(point.y),
-        button: 'none',
-        clickCount: 0,
-      });
+      await this.movePointer(wc, point.x, point.y);
     }
-    await sleep(180);
+    await this.humanPause(160, 280);
     const after = await this.safeVerify(wc);
     const data: Record<string, unknown> = {
       action,
@@ -1751,6 +1786,7 @@ export class BrowserAutomation {
       return fail('input location has no point', ERROR_NOT_FOUND);
     }
     await this.mouseClick(wc, point.x, point.y);
+    await this.humanPause(70, 160);
     const text = String(command.text ?? '');
     if (command.append !== true) {
       await this.send(wc, 'Input.dispatchKeyEvent', {
@@ -1787,12 +1823,13 @@ export class BrowserAutomation {
       });
     }
     if (text) {
-      await this.send(wc, 'Input.insertText', { text });
+      await this.typeTextHumanized(wc, text);
     }
     if (command.submit) {
+      await this.humanPause(60, 160);
       await this.pressKey(wc, 'Enter');
     }
-    await sleep(140);
+    await this.humanPause(140, 260);
     const after = await this.safeVerify(wc);
     const data: Record<string, unknown> = {
       action: 'type',
@@ -1846,7 +1883,7 @@ export class BrowserAutomation {
       }
     }
     await this.pressKey(wc, command.key, command.codeKey);
-    await sleep(120);
+    await this.humanPause(110, 220);
     const after = await this.safeVerify(wc);
     const data: Record<string, unknown> = {
       action: 'key',
@@ -1882,7 +1919,7 @@ export class BrowserAutomation {
         deltaX: vertical ? 0 : sign * per,
         deltaY: vertical ? sign * per : 0,
       });
-      await sleep(70);
+      await this.humanPause(45, 120);
     }
     return ok({ scrolled: dir, method: 'cdp-wheel' }, 'cdp');
   }
@@ -1906,7 +1943,7 @@ export class BrowserAutomation {
       // Probe failure does not block the raw click.
     }
     await this.mouseClick(wc, cssX, cssY);
-    await sleep(150);
+    await this.humanPause(120, 240);
     const after = await this.safeVerify(wc);
     const data: Record<string, unknown> = {
       action: 'clickAt',

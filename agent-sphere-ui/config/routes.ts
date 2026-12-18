@@ -352,7 +352,7 @@ export default [
   },
   {
     path: '/',
-    redirect: '/workspace',
+    redirect: '/chat-lite',
   },
   {
     component: './exception/404',

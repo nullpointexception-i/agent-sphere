@@ -93,14 +93,14 @@ const Login: React.FC = () => {
   }, []);
 
   const getSafeRedirectUrl = (redirect: string | null): string => {
-    if (!redirect?.startsWith('/')) return '/workspace';
-    if (redirect.startsWith('//')) return '/workspace';
+    if (!redirect?.startsWith('/')) return '/chat-lite';
+    if (redirect.startsWith('//')) return '/chat-lite';
     try {
       const parsed = new URL(redirect, window.location.origin);
-      if (parsed.origin !== window.location.origin) return '/workspace';
+      if (parsed.origin !== window.location.origin) return '/chat-lite';
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
     } catch {
-      return '/workspace';
+      return '/chat-lite';
     }
   };
 
