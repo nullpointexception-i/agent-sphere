@@ -2946,16 +2946,40 @@ function SubAgentToolItem({ s, detailOpen, onDetailToggle }: any) {
   );
 }
 
-function SubAgentCard({ row, loadSubAgentSteps, subAgentLive }: any) {
+function SubAgentCard({
+  row,
+  loadSubAgentSteps,
+  subAgentLive,
+  sessionId,
+}: any) {
   const intl = useIntl();
+  const { message } = App.useApp();
   const [open, setOpen] = useState(false);
   const [steps, setSteps] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [activeToolKey, setActiveToolKey] = useState<string | null>(null);
   const stepsBoxRef = useRef<HTMLDivElement | null>(null);
   const subId = row.refSubAgentRunId;
   const isRunning = displayState(row) === TIMELINE_STATE.RUNNING;
   const live = subId != null && isRunning ? (subAgentLive?.[subId] ?? []) : [];
+
+  const stopSubAgent = async () => {
+    if (!sessionId || subId == null || stopping) return;
+    setStopping(true);
+    try {
+      await agentApi.sessions.stopSubAgent(Number(sessionId), Number(subId));
+    } catch {
+      message.error(
+        intl.formatMessage({
+          id: 'pages.chat.backgroundJob.stopFailed',
+          defaultMessage: 'Failed to stop task',
+        }),
+      );
+    } finally {
+      setStopping(false);
+    }
+  };
 
   // Consistent with list.map keys: historical steps use the primary key, SSE live steps use publishId/index
   const stepKey = (s: any, i: number) =>
@@ -3052,6 +3076,21 @@ function SubAgentCard({ row, loadSubAgentSteps, subAgentLive }: any) {
             })}
         </Typography.Text>
         <StateTag state={displayState(row)} />
+        {isRunning && subId != null && (
+          <Button
+            size="small"
+            danger
+            icon={<StopOutlined />}
+            loading={stopping}
+            onClick={stopSubAgent}
+            style={{ marginLeft: 'auto' }}
+          >
+            {intl.formatMessage({
+              id: 'pages.chat.backgroundJob.stop',
+              defaultMessage: 'Stop',
+            })}
+          </Button>
+        )}
         {open && isRunning && (
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             <LoadingOutlined spin style={{ fontSize: 11, marginRight: 4 }} />
@@ -3231,6 +3270,7 @@ function ParallelSubAgentTabsImpl({
   members,
   loadSubAgentSteps,
   subAgentLive,
+  sessionId,
 }: any) {
   const intl = useIntl();
   const keys = members.map((m: any) => subAgentMemberKey(m));
@@ -3301,6 +3341,7 @@ function ParallelSubAgentTabsImpl({
                 row={m}
                 loadSubAgentSteps={loadSubAgentSteps}
                 subAgentLive={subAgentLive}
+                sessionId={sessionId}
               />
             ),
           };
@@ -3316,7 +3357,8 @@ const ParallelSubAgentTabs = memo(
     prev.groupKey === next.groupKey &&
     prev.members === next.members &&
     prev.loadSubAgentSteps === next.loadSubAgentSteps &&
-    prev.subAgentLive === next.subAgentLive,
+    prev.subAgentLive === next.subAgentLive &&
+    prev.sessionId === next.sessionId,
 );
 
 /** LLM retry countdown: targetAt is an absolute timestamp; at zero it shows "retrying…". */
@@ -3534,6 +3576,7 @@ function RowCardImpl({
             row={row}
             loadSubAgentSteps={loadSubAgentSteps}
             subAgentLive={subAgentLive}
+            sessionId={sessionId}
             retryState={retryState}
           />
         );
@@ -3859,6 +3902,7 @@ export default function TimelineList({
             members={it.members}
             loadSubAgentSteps={loadSubAgentSteps}
             subAgentLive={subAgentLive}
+            sessionId={sessionId}
             retryState={retryState}
           />
         ),

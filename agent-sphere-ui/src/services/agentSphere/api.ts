@@ -309,6 +309,15 @@ export const agentApi = {
       request<any[]>(`${BASE}/instance/sessions/${id}/sub-agent-runs`),
     getSubAgentTimeline: (id: number) =>
       request<any[]>(`${BASE}/instance/sub-agent-runs/${id}/timeline`),
+    stopSubAgent: (sessionId: number, subAgentRunId: number) =>
+      request<any>(`${BASE}/instance/sessions/${sessionId}/subagents/${subAgentRunId}/stop`, {
+        method: 'POST',
+      }),
+    stopSubAgentGroup: (sessionId: number, groupId: string) =>
+      request<any>(
+        `${BASE}/instance/sessions/${sessionId}/subagents/groups/${encodeURIComponent(groupId)}/stop`,
+        { method: 'POST' },
+      ),
     getTimeline: (id: number, params: { beforeSeq?: number; afterSeq?: number; limit?: number } = {}) => {
       const query = [
         params.beforeSeq != null ? `beforeSeq=${params.beforeSeq}` : '',

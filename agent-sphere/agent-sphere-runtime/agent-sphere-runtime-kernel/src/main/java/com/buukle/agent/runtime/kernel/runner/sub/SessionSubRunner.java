@@ -7,7 +7,7 @@ import com.buukle.agent.common.constant.ToolSecurityLevel;
 import com.buukle.agent.common.eventbus.DistributedRuntimeConstants;
 import com.buukle.agent.common.sub.agent.InvalidSubRunDefinition;
 import com.buukle.agent.common.sub.agent.ToolRefs;
-import com.buukle.agent.instance.dtvo.enums.SubRunStatus;
+import com.buukle.agent.instance.dtvo.dto.SubAgentMessageDTO;
 import com.buukle.agent.instance.dtvo.vo.AgentSubAgentRunVO;
 import com.buukle.agent.instance.spi.AgentSubAgentRunSpi;
 import com.buukle.agent.instance.spi.ToolApprovalGrantSpi;
@@ -49,6 +49,7 @@ import com.buukle.agent.runtime.kernel.tool.ToolAccessGuard;
 import com.buukle.agent.runtime.kernel.tool.ToolExecutor;
 import com.buukle.agent.runtime.kernel.util.ScreenshotObservationSupport;
 import com.buukle.agent.util.json.ToolCallReason;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RedissonClient;
@@ -78,6 +79,8 @@ import java.util.concurrent.atomic.AtomicReference;
 @Component
 @RequiredArgsConstructor
 public class SessionSubRunner {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final KernelLlmService kernelLlmService;
     private final FallbackRouteExecutor fallbackRouteExecutor;
@@ -109,18 +112,33 @@ public class SessionSubRunner {
     }
 
     /** ToolExecutor sub-run branch entry point. */
-    public String execute(RuntimeTool subRunTool, String argsJson,
-                          SubRunExecutionContext parentCtx, List<RuntimeTool> sessionTools) {
+    public SubRunOutcome execute(RuntimeTool subRunTool, String argsJson,
+                                 SubRunExecutionContext parentCtx, List<RuntimeTool> sessionTools) {
+        return execute(subRunTool, argsJson, parentCtx, sessionTools, null, null);
+    }
+
+    /**
+     * Executes a sub-agent run. When {@code existingSubAgentRunId} is supplied the row was pre-created by the
+     * background coordinator (or is a follow-up on an existing run); prior messages are loaded for context.
+     */
+    public SubRunOutcome execute(RuntimeTool subRunTool, String argsJson,
+                                 SubRunExecutionContext parentCtx, List<RuntimeTool> sessionTools,
+                                 Long existingSubAgentRunId, String displayNameOverride) {
+        long startedMs = System.currentTimeMillis();
         SubRunPolicy policy = subRunPolicy;
         if (policy == null || !policy.isEnabled()) {
-            return policy != null ? policy.errorDisabled() : "{\"error\":\"Sub-run disabled\"}";
+            String message = policy != null ? policy.errorDisabled() : "Sub-run disabled";
+            return SubRunOutcome.failed(SubRunOutcome.CAT_DISABLED, unwrapError(message),
+                    System.currentTimeMillis() - startedMs, existingSubAgentRunId);
         }
         long subRunToolId = policy.toolId(subRunTool);
-        String displayName = policy.displayName(subRunTool);
+        String displayName = StringUtils.hasText(displayNameOverride)
+                ? displayNameOverride : policy.displayName(subRunTool);
         // prepare
         SubRunPolicy.PreparedSubRun prep = policy.prepare(subRunTool, subRunToolId, parentCtx);
         if (!prep.ready()) {
-            return prep.error();
+            return SubRunOutcome.failed(SubRunOutcome.CAT_INVALID_DEFINITION, unwrapError(prep.error()),
+                    System.currentTimeMillis() - startedMs, existingSubAgentRunId);
         }
         SubRunExecutionContext childCtx = prep.childCtx();
 
@@ -128,7 +146,9 @@ public class SessionSubRunner {
         try {
             rendered = policy.renderPrompt(subRunTool, argsJson, parentCtx);
         } catch (InvalidSubRunDefinition e) {
-            return policy.errorRenderFailed(e.getMessage());
+            return SubRunOutcome.failed(SubRunOutcome.CAT_INVALID_DEFINITION,
+                    unwrapError(policy.errorRenderFailed(e.getMessage())),
+                    System.currentTimeMillis() - startedMs, existingSubAgentRunId);
         }
 
         List<RuntimeTool> subTools = filterTools(sessionTools);
@@ -137,6 +157,9 @@ public class SessionSubRunner {
 
         List<ChatMessageDTO> messages = new ArrayList<>();
         messages.add(new ChatMessageDTO().setRole(LlmRoles.SYSTEM).setContent(buildSystemPrompt(childCtx, subTools, subRunTool)));
+        if (existingSubAgentRunId != null) {
+            appendHistoryMessages(messages, existingSubAgentRunId);
+        }
         messages.add(new ChatMessageDTO().setRole(LlmRoles.USER).setContent(rendered));
         String contactEnvelope = policy.contactEnvelope(subRunTool, argsJson);
         if (StringUtils.hasText(contactEnvelope)) {
@@ -147,14 +170,22 @@ public class SessionSubRunner {
                 rendered != null ? rendered.length() : 0,
                 StringUtils.hasText(contactEnvelope) ? contactEnvelope.length() : 0);
 
-        // Generic sub-agent run: created on entry (agentType comes from the policy), status updated on exit;
-        // parent_run_id is set to the owner of the current context (null at top level), forming the nested sub-agent chain.
-        Long subAgentRunId = startSubAgentRun(childCtx, policy, subRunTool, subRunToolId, displayName);
+        // Generic sub-agent run: created on entry unless pre-created by the async coordinator.
+        Long subAgentRunId = existingSubAgentRunId != null
+                ? existingSubAgentRunId
+                : startSubAgentRun(childCtx, policy, subRunTool, subRunToolId, displayName);
+        if (existingSubAgentRunId != null) {
+            try {
+                subAgentRunSpi.markRunning(existingSubAgentRunId);
+            } catch (Exception e) {
+                log.warn("Failed to mark sub-agent run running id={}", existingSubAgentRunId, e);
+            }
+        }
         // Inner tool execution context: owner points to the current sub-run, so a nested delegate's parent_run_id points to it
         SubRunExecutionContext innerCtx = childCtx.child(childCtx.getDepth(), childCtx.getToolRefAncestry(),
                 childCtx.getParentToolCallId(), subAgentRunId);
 
-        StringBuilder allContent = new StringBuilder();
+        String lastAssistantText = "";
         Duration timeout = policy.executionTimeout();
         Instant deadline = Instant.now().plus(timeout != null && !timeout.isZero()
                 ? timeout : Duration.ofMinutes(10));
@@ -171,41 +202,124 @@ public class SessionSubRunner {
 
         for (int loop = 0; loop < loopLimit.limit(); loop++) {
             if (cancelled(childCtx) || Thread.interrupted()) {
-                finishSubAgentRun(subAgentRunId, SubRunStatus.CANCELLED);
-                return policy.errorCancelled();
+                SubRunOutcome outcome = SubRunOutcome.cancelled(unwrapError(policy.errorCancelled()),
+                        System.currentTimeMillis() - startedMs, subAgentRunId);
+                return finishRun(subAgentRunId, SubRunOutcome.STATUS_CANCELLED, outcome, messages);
             }
             if (Instant.now().isAfter(deadline)) {
                 publishReasoning(policy.textTimeout(displayName), subRunToolId);
-                finishSubAgentRun(subAgentRunId, SubRunStatus.TIMEOUT);
-                return policy.errorTimeout();
+                SubRunOutcome outcome = SubRunOutcome.timeout(unwrapError(policy.errorTimeout()),
+                        System.currentTimeMillis() - startedMs, subAgentRunId);
+                return finishRun(subAgentRunId, SubRunOutcome.STATUS_TIMEOUT, outcome, messages);
             }
             TurnResult turn = turn(messages, subTools, innerCtx, turnTimeout, subRunToolId,
                     subRunTool.getDisplayName(), subAgentRunId);
             if (turn.cancelled()) {
-                finishSubAgentRun(subAgentRunId, SubRunStatus.CANCELLED);
-                return policy.errorCancelled();
+                SubRunOutcome outcome = SubRunOutcome.cancelled(unwrapError(policy.errorCancelled()),
+                        System.currentTimeMillis() - startedMs, subAgentRunId);
+                return finishRun(subAgentRunId, SubRunOutcome.STATUS_CANCELLED, outcome, messages);
             }
             if (turn.error() != null) {
                 publishReasoning(policy.textFailed(displayName), subRunToolId);
-                finishSubAgentRun(subAgentRunId, SubRunStatus.FAILED);
-                return policy.errorExecutionFailed(turn.error());
+                String category = turn.error().contains("timed out") ? SubRunOutcome.CAT_TIMEOUT
+                        : SubRunOutcome.CAT_LLM_ERROR;
+                SubRunOutcome outcome = SubRunOutcome.failed(category,
+                        unwrapError(policy.errorExecutionFailed(turn.error())),
+                        System.currentTimeMillis() - startedMs, subAgentRunId);
+                return finishRun(subAgentRunId, SubRunOutcome.STATUS_FAILED, outcome, messages);
             }
-            if (turn.content() != null) {
-                allContent.append(turn.content());
+            if (StringUtils.hasText(turn.content())) {
+                lastAssistantText = turn.content();
             }
             if (turn.toolCalls().isEmpty()) {
                 publishReasoning(policy.textCompleted(displayName), subRunToolId);
-                finishSubAgentRun(subAgentRunId, SubRunStatus.COMPLETED);
-                return truncate(allContent.toString(), policy.maxResultChars());
+                String finalText = StringUtils.hasText(turn.content()) ? turn.content() : lastAssistantText;
+                SubRunOutcome outcome = SubRunOutcome.completed(finalText,
+                        System.currentTimeMillis() - startedMs, subAgentRunId);
+                return finishRun(subAgentRunId, SubRunOutcome.STATUS_COMPLETED, outcome, messages);
             }
             // Record each tool result of this turn (screenshot observations are injected after all tool messages are appended, so the assistant.tool_calls ↔ tool pairing is not broken)
             executeToolCalls(turn.toolCalls(), turn.reasoning(), messages, subTools, innerCtx, childCtx,
                     subAgentRunId, subRunToolId, policy);
         }
         publishReasoning(policy.textSubLoopCapped(displayName), subRunToolId);
-        finishSubAgentRun(subAgentRunId, SubRunStatus.FAILED);
-        String finalValue = allContent.length() > 0 ? allContent.toString() : RunnerConstants.FALLBACK_COMPLETE_MSG;
-        return truncate(normalizeStructuredOutput(finalValue), policy.maxResultChars());
+        SubRunOutcome outcome = SubRunOutcome.partial(lastAssistantText,
+                System.currentTimeMillis() - startedMs, subAgentRunId);
+        return finishRun(subAgentRunId, SubRunOutcome.STATUS_PARTIAL, outcome, messages);
+    }
+
+    /** Loads persisted non-system messages for a follow-up run. */
+    private void appendHistoryMessages(List<ChatMessageDTO> messages, Long subAgentRunId) {
+        try {
+            List<SubAgentMessageDTO> history = subAgentRunSpi.listMessages(subAgentRunId);
+            if (history == null || history.isEmpty()) {
+                return;
+            }
+            for (SubAgentMessageDTO item : history) {
+                if (LlmRoles.SYSTEM.equals(item.getRole())) {
+                    continue;
+                }
+                ChatMessageDTO message = new ChatMessageDTO()
+                        .setRole(item.getRole())
+                        .setContent(item.getContent())
+                        .setToolCallId(item.getToolCallId())
+                        .setReasoningContent(item.getReasoningContent());
+                if (StringUtils.hasText(item.getToolCallsPayload())) {
+                    message.setToolCalls(JSON.readValue(item.getToolCallsPayload(),
+                            new com.fasterxml.jackson.core.type.TypeReference<List<ToolCallDTO>>() {
+                            }));
+                }
+                messages.add(message);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to load sub-agent history id={}: {}", subAgentRunId, e.getMessage());
+        }
+    }
+
+    /** Persists non-system messages and the terminal result, then updates the timeline. */
+    private SubRunOutcome finishRun(Long subAgentRunId, String status, SubRunOutcome outcome,
+                                    List<ChatMessageDTO> messages) {
+        if (subAgentRunId != null) {
+            try {
+                List<SubAgentMessageDTO> rows = new ArrayList<>();
+                for (ChatMessageDTO message : messages) {
+                    if (LlmRoles.SYSTEM.equals(message.getRole())) {
+                        continue;
+                    }
+                    SubAgentMessageDTO dto = new SubAgentMessageDTO();
+                    dto.setRole(message.getRole());
+                    dto.setContent(message.getContent() != null ? String.valueOf(message.getContent()) : null);
+                    dto.setToolCallId(message.getToolCallId());
+                    dto.setReasoningContent(message.getReasoningContent());
+                    if (message.getToolCalls() != null) {
+                        dto.setToolCallsPayload(JSON.writeValueAsString(message.getToolCalls()));
+                    }
+                    rows.add(dto);
+                }
+                subAgentRunSpi.replaceMessages(subAgentRunId, rows);
+            } catch (Exception e) {
+                log.warn("Failed to persist sub-agent messages id={}: {}", subAgentRunId, e.getMessage());
+            }
+        }
+        finishSubAgentRun(subAgentRunId, status, outcome);
+        return outcome;
+    }
+
+    /** Extracts the readable message from a policy error JSON such as {"error":"..."} without altering plain text. */
+    private static String unwrapError(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode node =
+                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw);
+            if (node != null && node.hasNonNull("error")) {
+                return node.get("error").asText();
+            }
+        } catch (Exception ignored) {
+            // plain text error
+        }
+        return raw;
     }
 
     /** Creates the sub-agent run row and its timeline header; failures are logged, never fatal. */
@@ -326,18 +440,22 @@ public class SessionSubRunner {
         }
     }
 
-    private void finishSubAgentRun(Long subAgentRunId, SubRunStatus status) {
+    private void finishSubAgentRun(Long subAgentRunId, String status, SubRunOutcome outcome) {
         if (subAgentRunId == null) {
             return;
         }
         try {
-            subAgentRunSpi.finish(subAgentRunId, status.name());
+            subAgentRunSpi.finishResult(subAgentRunId, status,
+                    outcome != null ? outcome.finalText() : null,
+                    outcome != null ? outcome.errorCategory() : null,
+                    outcome != null ? outcome.errorMessage() : null,
+                    outcome != null ? outcome.durationMs() : null);
             AgentTimelineSpi ts = timelineSpiProvider.getIfAvailable();
             if (ts != null) {
                 String state = switch (status) {
-                    case COMPLETED -> TimelineState.COMPLETED.getCode();
-                    case TIMEOUT -> TimelineState.TIMEOUT.getCode();
-                    case CANCELLED -> TimelineState.CANCELLED.getCode();
+                    case SubRunOutcome.STATUS_COMPLETED, SubRunOutcome.STATUS_PARTIAL -> TimelineState.COMPLETED.getCode();
+                    case SubRunOutcome.STATUS_TIMEOUT -> TimelineState.TIMEOUT.getCode();
+                    case SubRunOutcome.STATUS_CANCELLED -> TimelineState.CANCELLED.getCode();
                     default -> TimelineState.FAILED.getCode();
                 };
                 ts.updateBySubAgentRun(subAgentRunId, state);
@@ -684,52 +802,6 @@ public class SessionSubRunner {
         if (firstValid) return first;
         if (secondValid) return secondInt;
         return null;
-    }
-
-    private static String normalizeStructuredOutput(String value) {
-        if (value == null || value.isBlank()) {
-            return RunnerConstants.FALLBACK_COMPLETE_MSG;
-        }
-        String trimmed = value.trim();
-        try {
-            com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(trimmed);
-            return node != null ? node.toString() : RunnerConstants.FALLBACK_COMPLETE_MSG;
-        } catch (Exception ignored) {
-            // Strip fenced JSON before validation so prose + JSON is reduced to a single authoritative payload.
-            int fenceStart = trimmed.indexOf("```");
-            int fenceEnd = trimmed.lastIndexOf("```");
-            if (fenceStart >= 0 && fenceEnd > fenceStart) {
-                String candidate = trimmed.substring(fenceStart + 3, fenceEnd).trim();
-                if (candidate.startsWith("json")) {
-                    candidate = candidate.substring(4).trim();
-                }
-                try {
-                    com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(candidate);
-                    return node != null ? node.toString() : RunnerConstants.FALLBACK_COMPLETE_MSG;
-                } catch (Exception ignored2) {
-                    // fall through
-                }
-            }
-            int lastBrace = trimmed.lastIndexOf('}');
-            int firstBrace = trimmed.indexOf('{');
-            if (firstBrace >= 0 && lastBrace > firstBrace) {
-                String candidate = trimmed.substring(firstBrace, lastBrace + 1);
-                try {
-                    com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(candidate);
-                    return node != null ? node.toString() : RunnerConstants.FALLBACK_COMPLETE_MSG;
-                } catch (Exception ignored3) {
-                    // fall through
-                }
-            }
-            return RunnerConstants.FALLBACK_COMPLETE_MSG;
-        }
-    }
-
-    private static String truncate(String text, int max) {
-        if (text == null) {
-            return "";
-        }
-        return text.length() > max ? text.substring(0, max) : text;
     }
 
     private record TurnResult(String content, List<TurnToolCall> toolCalls, String error, boolean cancelled,

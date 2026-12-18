@@ -303,6 +303,8 @@ public class AgentRuntimeProperties {
         private int maxResultChars = 4000;
         /** Maximum parallelism within a DAG layer. */
         private int maxParallel = 4;
+        /** Maximum sub-agent executions running concurrently across background workers. */
+        private int maxConcurrentSubAgents = 8;
         /** Maximum number of DAG tasks. */
         private int maxDagTasks = 16;
         /** Maximum number of re-dispatch rounds for missing/UNCERTAIN lanes (P0 silent-truncation defense). */

@@ -36,14 +36,12 @@ public class SubAgentPolicy implements SubRunPolicy {
     private static final String PROMPT_ARGS_SEPARATOR = "\n\nArgs: ";
     private static final String EMPTY_ARGS = "{}";
     /**
-     * P0 envelope contract preamble: machine-readable description of where upstream input lives and its shape, requiring verbatim quoting,
-     * removing the mismatch between "framework envelope fields vs consumer probe fields".
+     * Plain preamble: upstream lane results live under CONTACT_ENVELOPE.upstream.&lt;depKey&gt; with their
+     * status/result/error; the sub-agent reads values directly and never emits framework probe fields.
      */
     private static final String ENVELOPE_PREAMBLE = "UPSTREAM INPUTS: Your upstream lane results (if any) are under "
-            + "CONTACT_ENVELOPE.upstream.<depKey> as complete result JSON. "
-            + "The fields upstream_visible (boolean) and upstream_raw (exact JSON text) are computed by the "
-            + "framework — quote upstream_raw verbatim when reporting upstream values, do not invent them. "
-            + "If upstream_visible is false, report verdict UPSTREAM_MISSING instead of guessing.";
+            + "CONTACT_ENVELOPE.upstream.<depKey> as structured JSON (status, result, error). "
+            + "Treat result as the upstream final text/content and continue the task from it.";
 
     private final AgentRuntimeProperties properties;
 

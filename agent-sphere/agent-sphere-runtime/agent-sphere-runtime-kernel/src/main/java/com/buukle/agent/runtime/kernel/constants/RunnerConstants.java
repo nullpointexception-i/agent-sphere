@@ -142,10 +142,14 @@ public final class RunnerConstants {
             DELEGATE WORKFLOW: Skills are NOT direct tools.
             1) Use skill_library to discover and inspect skills (list/search; get by outline, section, or line range for progressive loading).
             2) Then use delegate to execute the work. call delegate with mode=main to run inline in this loop (no sub-agent);
-               use mode=subagent ONLY when isolation is warranted (noisy intermediate context, long-running work, or independent parallel lanes).
-               Provide tasks[] (requires mode=subagent) for a DAG of parallel sub-agents; results are aggregated by key.
+               mode=subagent starts isolated background sub-agent(s) immediately: it returns a running reference and the final
+               result arrives later as a <background-result kind="subagent"> or <background-result kind="subagent-group"> message.
+               Continue other non-overlapping work after launching sub-agents; do not poll or duplicate their work.
+               Provide tasks[] (requires mode=subagent) for dependent/parallel sub-agents; results are delivered per key.
+               To continue an existing sub-agent, pass subAgentRunId with the follow-up goal.
                A sub-agent inherits the full toolset and the parent model route; optionally pass agentRef=instance:<id> to prefix its system prompt.
-            3) You do NOT need a sub-agent for simple work — when no isolation is needed, just finish the task yourself in this loop.""";
+               Delegate results contain status/result/error; treat result as the sub-agent's final text, not as a fixed JSON contract.
+            3) You do NOT need a sub-agent for simple work - when no isolation is needed, finish the task yourself in this loop.""";
 
     // ---- SessionRunner magic strings ----
     public static final String JSON_ERROR_TOOL_LOST = "{\"error\":\"Tool execution lost\"}";

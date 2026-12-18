@@ -395,8 +395,10 @@ public class ContextPreparer {
                 .toolRef(ToolRefs.agent(SubAgentConstants.DELEGATE_TOOL))
                 .displayName("Delegate sub-agent").displayNameCn("委派子 Agent").displayNameEn("Delegate")
                 .description("The only execution entry for delegated work. Use mode=main to execute inline in the current loop "
-                        + "(no sub-agent), or mode=subagent to isolate work in a sub-agent. Provide optional agentRef=instance:<id> "
-                        + "to prefix the sub-agent system prompt, or tasks[] for a DAG of parallel sub-agents (requires mode=subagent).")
+                        + "(no sub-agent), or mode=subagent to start isolated sub-agent(s) in the background: the call returns "
+                        + "immediately with a running reference and the final result arrives later as a <background-result> message. "
+                        + "Pass tasks[] (requires mode=subagent) for dependent/parallel sub-agents, agentRef=instance:<id> to prefix "
+                        + "the sub-agent system prompt, or subAgentRunId to continue an existing sub-agent with a follow-up.")
                 .parametersSchemaJson(SubAgentConstants.DELEGATE_SCHEMA)
                 .execBinding(java.util.Collections.emptyMap()).build());
     }

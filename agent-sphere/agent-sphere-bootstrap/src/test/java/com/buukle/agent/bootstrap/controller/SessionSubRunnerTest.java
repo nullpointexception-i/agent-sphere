@@ -29,6 +29,7 @@ import com.buukle.agent.runtime.kernel.prompt.RunPromptBuilder;
 import com.buukle.agent.runtime.kernel.runner.sub.SessionSubRunner;
 import com.buukle.agent.runtime.kernel.runner.sub.SubAgentConstants;
 import com.buukle.agent.runtime.kernel.runner.sub.SubAgentPolicy;
+import com.buukle.agent.runtime.kernel.runner.sub.SubRunOutcome;
 import com.buukle.agent.runtime.kernel.tool.ToolExecutor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -82,6 +83,7 @@ class SessionSubRunnerTest {
     AgentSubAgentRunSpi subAgentRunSpi;
 
     SessionSubRunner executor;
+    SubAgentPolicy subAgentPolicy;
 
     @BeforeEach
     void setUp() {
@@ -94,10 +96,11 @@ class SessionSubRunnerTest {
         lenient().when(set.contains(Boolean.TRUE)).thenReturn(false);
         lenient().when(redissonClient.getSet(anyString())).thenReturn(set);
         ObjectProvider<com.buukle.agent.instance.spi.AgentTimelineSpi> timelineProvider = mock(ObjectProvider.class);
+        subAgentPolicy = new SubAgentPolicy(new AgentRuntimeProperties());
         executor = new SessionSubRunner(llmService, fallbackRouteExecutor, routeListBuilder, apiKeySpi,
                 toolExecutor, new RunPromptBuilder(), eventPublisher, redissonClient,
                 new AgentRuntimeProperties(),
-                new SubAgentPolicy(new AgentRuntimeProperties()),
+                subAgentPolicy,
                 subAgentRunSpi,
                 timelineProvider,
                 mock(ChatAttachmentResolver.class),
@@ -108,7 +111,7 @@ class SessionSubRunnerTest {
 
     private RuntimeTool delegateTool(String system) {
         Map<String, Object> binding = new HashMap<>();
-        binding.put(ExecBindingKeys.DELEGATE_INSTRUCTION, "请分析 {{q}}");
+        binding.put(ExecBindingKeys.DELEGATE_INSTRUCTION, "delegate {{q}}");
         if (system != null) {
             binding.put(ExecBindingKeys.DELEGATE_SYSTEM, system);
         }
@@ -116,8 +119,8 @@ class SessionSubRunnerTest {
                 .capabilityType(SubAgentConstants.CAPABILITY_TYPE_SUB_AGENT)
                 .llmToolName(SubAgentConstants.DELEGATE_TOOL)
                 .toolRef(TOOL_REF)
-                .displayName("测试子Agent")
-                .description("测试")
+                .displayName("Test Sub-Agent")
+                .description("test")
                 .parametersSchemaJson("{\"type\":\"object\",\"properties\":{}}")
                 .execBinding(binding)
                 .build();
@@ -132,16 +135,55 @@ class SessionSubRunnerTest {
         given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
-            onEvent.accept(new LLMEvent.TextDelta("最终答案"));
+            onEvent.accept(new LLMEvent.TextDelta("final answer"));
             Runnable done = inv.getArgument(6);
             done.run();
             return LlmStreamStats.empty();
         }).when(modelProviderSpi).streamWithStats(anyString(), anyString(), anyString(), anyString(),
                 any(), any(), any());
 
-        String result = executor.execute(delegateTool(null), "{}", rootCtx(), List.of());
+        SubRunOutcome result = executor.execute(delegateTool(null), "{}", rootCtx(), List.of());
 
-        assertTrue(result.contains("最终答案"));
+        assertEquals("COMPLETED", result.status());
+        assertTrue(result.finalText().contains("final answer"));
+    }
+
+    @Test
+    void singleTurn_longOutputIsReturnedUntruncated() {
+        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        String longText = "x".repeat(12000);
+        doAnswer(inv -> {
+            Consumer<LLMEvent> onEvent = inv.getArgument(5);
+            onEvent.accept(new LLMEvent.TextDelta(longText));
+            Runnable done = inv.getArgument(6);
+            done.run();
+            return LlmStreamStats.empty();
+        }).when(modelProviderSpi).streamWithStats(anyString(), anyString(), anyString(), anyString(),
+                any(), any(), any());
+
+        SubRunOutcome result = executor.execute(delegateTool(null), "{}", rootCtx(), List.of());
+
+        assertEquals("COMPLETED", result.status());
+        assertEquals(12000, result.finalText().length());
+    }
+
+    @Test
+    void markdownWithoutJson_isCompleted() {
+        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        String markdown = "## Summary\n- item 1\n- item 2";
+        doAnswer(inv -> {
+            Consumer<LLMEvent> onEvent = inv.getArgument(5);
+            onEvent.accept(new LLMEvent.TextDelta(markdown));
+            Runnable done = inv.getArgument(6);
+            done.run();
+            return LlmStreamStats.empty();
+        }).when(modelProviderSpi).streamWithStats(anyString(), anyString(), anyString(), anyString(),
+                any(), any(), any());
+
+        SubRunOutcome result = executor.execute(delegateTool(null), "{}", rootCtx(), List.of());
+
+        assertEquals("COMPLETED", result.status());
+        assertEquals(markdown, result.finalText());
     }
 
     @Test
@@ -152,10 +194,9 @@ class SessionSubRunnerTest {
             ChatCompletionRequestDTO request = inv.getArgument(4);
             String system = request.getMessages().stream()
                     .filter(m -> "system".equals(m.getRole()))
-                    .map(m -> String.valueOf(m.getContent()))
-                    .reduce("", (a, b) -> a + b);
+                    .map(m -> String.valueOf(m.getContent())).reduce("", (a, b) -> a + b);
             assertTrue(system.contains("INSTANCE-SYSTEM-PROMPT"));
-            onEvent.accept(new LLMEvent.TextDelta("ok"));
+            onEvent.accept(new LLMEvent.TextDelta("final answer"));
             Runnable done = inv.getArgument(6);
             done.run();
             return LlmStreamStats.empty();
@@ -168,16 +209,18 @@ class SessionSubRunnerTest {
     @Test
     void recursiveCall_rejected_byAncestry() {
         SubRunExecutionContext parent = rootCtx().child(1, List.of(TOOL_REF), "call-1", null);
-        String result = executor.execute(delegateTool(null), "{}", parent, List.of());
-        assertTrue(result.contains("recursive call"));
+        SubRunOutcome result = executor.execute(delegateTool(null), "{}", parent, List.of());
+        assertEquals("FAILED", result.status());
+        assertTrue(result.errorMessage().contains("recursive call"));
     }
 
     @Test
     void depthExceeded_rejected() {
-        // Current depth 3, default max nesting 3 → over the limit on entry
+        // Current depth 3, default max nesting 3 -> over the limit on entry
         SubRunExecutionContext parent = rootCtx().child(3, List.of("agent:other"), null, null);
-        String result = executor.execute(delegateTool(null), "{}", parent, List.of());
-        assertTrue(result.contains("nested depth"));
+        SubRunOutcome result = executor.execute(delegateTool(null), "{}", parent, List.of());
+        assertEquals("FAILED", result.status());
+        assertTrue(result.errorMessage().contains("nested depth"));
     }
 
     @Test
@@ -189,26 +232,26 @@ class SessionSubRunnerTest {
                 .willReturn(vo);
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
-            onEvent.accept(new LLMEvent.TextDelta("done"));
+            onEvent.accept(new LLMEvent.TextDelta("final answer"));
             Runnable done = inv.getArgument(6);
             done.run();
             return LlmStreamStats.empty();
         }).when(modelProviderSpi).streamWithStats(anyString(), anyString(), anyString(), anyString(),
                 any(), any(), any());
 
-        // Top level: owner=null → parent_run_id=null
+        // Top level: owner=null -> parent_run_id=null
         executor.execute(delegateTool(null), "{}", rootCtx(), List.of());
         ArgumentCaptor<Long> topParent = ArgumentCaptor.forClass(Long.class);
         verify(subAgentRunSpi).start(eq(1L), eq(2L), topParent.capture(), any(), eq("AGENT"), anyString(), anyString());
-        assertNull(topParent.getValue(), "顶层子 run 的 parent_run_id 应为 null");
+        assertNull(topParent.getValue(), "top-level run parent_run_id should be null");
 
-        // Nested: owner=99 → parent_run_id=99
+        // Nested: owner=99 -> parent_run_id=99
         SubRunExecutionContext nested = rootCtx().child(1, List.of("agent:other"), "parent-call", 99L);
         executor.execute(delegateTool(null), "{}", nested, List.of());
         ArgumentCaptor<Long> nestedParent = ArgumentCaptor.forClass(Long.class);
         verify(subAgentRunSpi, org.mockito.Mockito.times(2))
                 .start(eq(1L), eq(2L), nestedParent.capture(), any(), eq("AGENT"), anyString(), anyString());
-        assertEquals(99L, nestedParent.getValue(), "嵌套子 run 的 parent_run_id 应为父 sub_agent_run id");
+        assertEquals(99L, nestedParent.getValue(), "nested run parent_run_id should be the owner sub_agent_run id");
     }
 
     @Test
@@ -216,9 +259,9 @@ class SessionSubRunnerTest {
         given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
-            onEvent.accept(new LLMEvent.ReasoningDelta("第一步推理"));
-            onEvent.accept(new LLMEvent.ReasoningDelta("第二步推理"));
-            onEvent.accept(new LLMEvent.TextDelta("最终答案"));
+            onEvent.accept(new LLMEvent.ReasoningDelta("reasoning step"));
+            onEvent.accept(new LLMEvent.ReasoningDelta("reasoning step"));
+            onEvent.accept(new LLMEvent.TextDelta("final answer"));
             Runnable done = inv.getArgument(6);
             done.run();
             return LlmStreamStats.empty();
@@ -238,12 +281,12 @@ class SessionSubRunnerTest {
                         && f == FlowEventType.REASONING_TOKEN)
                 .map(RuntimeEventVO::getData)
                 .filter(d -> (d.getNodeName() != null && d.getNodeName().startsWith("agent:"))
-                        || (d.getResponse() != null && d.getResponse().startsWith("▶ Agent ")))
+                        || (d.getResponse() != null && d.getResponse().startsWith(subAgentPolicy.markerPrefix())))
                 .toList();
-        assertTrue(!withAgentMarker.isEmpty(), "子 Agent reasoning 事件应带 nodeName=agent: 或哨兵前缀");
+        assertTrue(!withAgentMarker.isEmpty(), "sub-agent reasoning events should carry nodeName=agent: or sentinel prefix");
         assertEquals(1, withAgentMarker.stream()
-                        .filter(d -> d.getResponse() != null && d.getResponse().startsWith("▶ Agent "))
-                        .count(), "哨兵前缀应只出现在首帧");
+                        .filter(d -> d.getResponse() != null && d.getResponse().startsWith(subAgentPolicy.markerPrefix()))
+                        .count(), "sentinel prefix should only appear on the first frame");
     }
 
     @Test
@@ -256,10 +299,10 @@ class SessionSubRunnerTest {
                     .filter(m -> "user".equals(m.getRole()))
                     .map(m -> String.valueOf(m.getContent()))
                     .toList();
-            assertTrue(userMessages.size() >= 2, "应包含 goal 渲染消息 + contact envelope");
+            assertTrue(userMessages.size() >= 2, "should include goal rendered message + contact envelope");
             assertTrue(userMessages.get(userMessages.size() - 1).contains("v1-delegate-contact"),
-                    "contact envelope 应作为最后一条 user 消息存在");
-            onEvent.accept(new LLMEvent.TextDelta("ok"));
+                    "contact envelope should be the last user message");
+            onEvent.accept(new LLMEvent.TextDelta("final answer"));
             Runnable done = inv.getArgument(6);
             done.run();
             return LlmStreamStats.empty();
@@ -267,15 +310,15 @@ class SessionSubRunnerTest {
                 any(), any(), any());
 
         Map<String, Object> binding = new HashMap<>();
-        binding.put(ExecBindingKeys.DELEGATE_INSTRUCTION, "请分析 {{q}}");
+        binding.put(ExecBindingKeys.DELEGATE_INSTRUCTION, "delegate {{q}}");
         binding.put(ExecBindingKeys.DELEGATE_CONTACT,
                 "{\"schema\":\"v1-delegate-contact\",\"laneKey\":\"k_a\",\"args\":{\"q\":\"1\"},\"upstream\":{\"k_b\":{\"result\":\"ok\"}}}");
         RuntimeTool tool = RuntimeTool.builder()
                 .capabilityType(SubAgentConstants.CAPABILITY_TYPE_SUB_AGENT)
                 .llmToolName(SubAgentConstants.DELEGATE_TOOL)
                 .toolRef(TOOL_REF)
-                .displayName("测试子Agent")
-                .description("测试")
+                .displayName("Test Sub-Agent")
+                .description("test")
                 .parametersSchemaJson("{\"type\":\"object\",\"properties\":{}}")
                 .execBinding(binding)
                 .build();

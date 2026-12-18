@@ -6,20 +6,15 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.util.StringUtils;
 
 /**
- * Structured contact envelope for sub-agents: injects the task's private inputs (args) and the dependsOn upstream results (upstream)
- * into the sub-agent as a deterministic JSON carrier, avoiding reliance on args pass-through or inlining into the goal text.
+ * Structured contact envelope for sub-agents: injects the task's private inputs (args) and the dependsOn upstream
+ * lane results (upstream) as a deterministic JSON carrier, avoiding reliance on args pass-through or inlining.
  *
  * <pre>{@code
- * {"schema":"v1-delegate-contact","laneKey":"k_base","args":{...},
- *  "upstream":{"k_dep":{...}},"upstream_visible":true,"upstream_raw":"{...}","truncated":false}
+ * {"schema":"v1-delegate-contact","laneKey":"k_base","args":{...},"upstream":{"k_dep":{...}},"truncated":false}
  * }</pre>
  *
- * <p>{@code upstream_visible}/{@code upstream_raw} are computed by the framework (P0 probe fields);
- * the sub-agent only needs to reference/restate them, never self-report, which removes "probe inconsistency" at the root.
- *
  * <p>Built by {@link DelegateService} and passed to {@code SessionSubRunner} via ExecBinding;
- * the latter appends it as a separate user message after rendering the goal, and {@code SubAgentPolicy}
- * may also inline it recursively into the prompt as defense in depth.
+ * the latter appends it as a separate user message after rendering the goal.
  */
 public final class ContactEnvelope {
 
@@ -29,8 +24,6 @@ public final class ContactEnvelope {
     private static final String LANE_KEY = "laneKey";
     private static final String ARGS_KEY = "args";
     private static final String UPSTREAM_KEY = "upstream";
-    private static final String UPSTREAM_VISIBLE_KEY = "upstream_visible";
-    private static final String UPSTREAM_RAW_KEY = "upstream_raw";
     private static final String TRUNCATED_KEY = "truncated";
 
     private final String laneKey;
@@ -102,9 +95,6 @@ public final class ContactEnvelope {
         if (!upstream.isEmpty()) {
             root.set(UPSTREAM_KEY, upstream);
         }
-        // P0 standard probes: computed by the framework; the sub-agent only needs to reference them
-        root.put(UPSTREAM_VISIBLE_KEY, !upstream.isEmpty());
-        root.put(UPSTREAM_RAW_KEY, upstream.toString());
         if (truncated) {
             root.put(TRUNCATED_KEY, true);
         }

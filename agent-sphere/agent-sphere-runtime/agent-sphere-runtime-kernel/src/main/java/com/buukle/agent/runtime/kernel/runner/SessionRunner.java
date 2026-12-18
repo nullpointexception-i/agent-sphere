@@ -679,16 +679,9 @@ public class SessionRunner {
                                          Map<String, String> deniedReasons, int currentRunStart,
                                          int loopCount, boolean isLastLoop, int maxLoopCount) {
         final Long toolBatchFence = currentRun != null ? currentRun.getExecutionFence() : null;
-        // A delegate tool must let the outer fiber's timeout accommodate the sub-agent's budget.
+        // Delegate returns immediately (background sub-agents have their own durable job lifecycle), so the tool batch
+        // timeout stays at the normal tool budget and never bounds sub-agent/DAG execution.
         Duration batchExecutionTimeout = properties.getTool().getExecutionTimeout();
-        boolean hasSubRunTool = turn.toolCalls().stream()
-                .anyMatch(tc -> toolExecutor.isSubRunTool(tc.name(), tools));
-        if (hasSubRunTool) {
-            Duration subRunBudget = properties.getDelegate().getExecutionTimeout();
-            if (subRunBudget != null && subRunBudget.compareTo(batchExecutionTimeout) > 0) {
-                batchExecutionTimeout = subRunBudget;
-            }
-        }
 
         FiberSet fibers = new FiberSet(
                 properties.getTool().getMaxParallel(),

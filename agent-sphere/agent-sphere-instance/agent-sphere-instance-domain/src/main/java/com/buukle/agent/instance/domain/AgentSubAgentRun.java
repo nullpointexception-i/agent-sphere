@@ -19,10 +19,17 @@ public class AgentSubAgentRun {
     private Long runId;
     private Long parentRunId;
     private String parentToolCallId;
+    private String groupId;
+    private String taskKey;
     private String agentType;
     private String agentRef;
     private String displayName;
     private String status;
+    private String resultText;
+    private String errorCategory;
+    private String errorMessage;
+    private Long durationMs;
+    private Boolean truncated;
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;
     @TableLogic
