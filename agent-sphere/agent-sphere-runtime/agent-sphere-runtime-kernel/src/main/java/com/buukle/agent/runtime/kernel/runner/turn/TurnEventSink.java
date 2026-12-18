@@ -30,6 +30,21 @@ public class TurnEventSink {
     private final ApplicationEventPublisher eventPublisher;
     private final ToolExecutor toolExecutor;
 
+    /**
+     * Clears the per-request streaming state before another LLM call in the same turn.
+     * Cumulative reasoning is intentionally kept for audit; callers compare character offsets to
+     * detect reasoning produced by a specific attempt.
+     */
+    public void resetForNewAttempt(TurnAttemptState s) {
+        s.errorRef.set(null);
+        s.errorRetryableRef.set(true);
+        s.errorStatusRef.set(null);
+        s.finishReasonRef.set(null);
+        s.contentRef.set("");
+        s.toolCalls.clear();
+        s.acceptingEvents.set(true);
+    }
+
     public void handle(LLMEvent event, TurnAttemptState s) {
         // After a timeout/exception the old stream may still emit events; reject writes so the fallback is not polluted.
         if (!s.acceptingEvents.get()) {

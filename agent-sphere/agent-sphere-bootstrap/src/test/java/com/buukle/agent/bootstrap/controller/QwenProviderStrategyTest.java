@@ -175,6 +175,28 @@ class QwenProviderStrategyTest {
     }
 
     @Test
+    void deepseekStrategy_mapsNoneReasoningToDisabledThinking() {
+        ChatCompletionRequestDTO req = request();
+        req.setReasoningEffort("none");
+
+        new DeepseekProviderStrategy().adaptRequest(req);
+
+        assertNotNull(req.getThinking());
+        assertEquals("disabled", req.getThinking().getType());
+    }
+
+    @Test
+    void deepseekStrategy_mapsActiveReasoningToEnabledThinking() {
+        ChatCompletionRequestDTO req = request();
+        req.setReasoningEffort("low");
+
+        new DeepseekProviderStrategy().adaptRequest(req);
+
+        assertNotNull(req.getThinking());
+        assertEquals("enabled", req.getThinking().getType());
+    }
+
+    @Test
     void factory_resolvesQwenCaseInsensitively() {
         ProviderStrategyFactory factory = new ProviderStrategyFactory(
                 List.of(new QwenProviderStrategy(), new OpenaiProviderStrategy()));

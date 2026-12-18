@@ -39,7 +39,10 @@ public final class TurnAttemptState {
     public final AtomicBoolean outputExhaustedRef;
     public final AtomicReference<CompactionService.CompactionDecision> compactionDecisionRef;
     public final AtomicBoolean cancelled;
+    public final AtomicBoolean reasoningOnlyTruncatedRef;
     public final AtomicBoolean acceptingEvents = new AtomicBoolean(true);
+    public final java.util.concurrent.atomic.AtomicInteger reasoningRecoveryCount =
+            new java.util.concurrent.atomic.AtomicInteger(0);
 
     public TurnAttemptState(Long sessionId, Long runId, List<ChatMessageDTO> messages,
                             List<ToolDefinitionDTO> toolDefs, List<RuntimeTool> tools,
@@ -54,7 +57,8 @@ public final class TurnAttemptState {
                             AtomicBoolean compactionTriggered,
                             AtomicBoolean outputExhaustedRef,
                             AtomicReference<CompactionService.CompactionDecision> compactionDecisionRef,
-                            AtomicBoolean cancelled) {
+                            AtomicBoolean cancelled,
+                            AtomicBoolean reasoningOnlyTruncatedRef) {
         this.sessionId = sessionId;
         this.runId = runId;
         this.messages = messages;
@@ -78,5 +82,6 @@ public final class TurnAttemptState {
         this.outputExhaustedRef = outputExhaustedRef;
         this.compactionDecisionRef = compactionDecisionRef;
         this.cancelled = cancelled;
+        this.reasoningOnlyTruncatedRef = reasoningOnlyTruncatedRef;
     }
 }

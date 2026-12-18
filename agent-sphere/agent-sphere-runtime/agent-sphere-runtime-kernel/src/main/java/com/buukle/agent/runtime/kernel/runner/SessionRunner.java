@@ -1504,6 +1504,8 @@ public class SessionRunner {
             java.util.concurrent.atomic.AtomicReference<CompactionService.CompactionDecision> compactionDecisionRef =
                     new java.util.concurrent.atomic.AtomicReference<>();
             java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+            java.util.concurrent.atomic.AtomicBoolean reasoningOnlyTruncatedRef =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
 
             String instanceConfig = ctx != null && ctx.getAgentInstance() != null
                     ? ctx.getAgentInstance().getConfig() : null;
@@ -1519,7 +1521,7 @@ public class SessionRunner {
                         ctx, instanceConfig, instanceMaxOutput, skipCompaction, loopCount, retryMark,
                         activeRoutes, contentRef, toolCalls, errorRef, errorRetryableRef, errorStatusRef,
                         reasoningRef, finishReasonRef, compactionTriggered, outputExhaustedRef,
-                        compactionDecisionRef, cancelled);
+                        compactionDecisionRef, cancelled, reasoningOnlyTruncatedRef);
                 fallbackRouteExecutor.execute(activeRoutes, (i, route) -> {
                     routeAttempts().executeRoute(i, route, state);
                     return null;
@@ -1542,7 +1544,8 @@ public class SessionRunner {
                     maxAttempts, compactionTriggered, compactionDecisionRef, outputExhaustedRef,
                     runCompactionAttempts, runCompactionCount, lastRunCompactionLoop,
                     cancelled, contentRef, toolCalls, errorRef, errorStatusRef, errorRetryableRef,
-                    finishReasonRef, reasoningRef, turnReasoningOut, messages, toolDefs, currentRunStart);
+                    finishReasonRef, reasoningRef, reasoningOnlyTruncatedRef, turnReasoningOut,
+                    messages, toolDefs, currentRunStart);
             if (finalized != null) {
                 return finalized;
             }

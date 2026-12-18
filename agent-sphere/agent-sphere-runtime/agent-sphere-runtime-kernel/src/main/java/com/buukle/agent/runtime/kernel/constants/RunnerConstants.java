@@ -164,6 +164,10 @@ public final class RunnerConstants {
     /** Failure reason when there is still no usable output space after compaction; a request doomed to 400 must not be sent. */
     public static final String RUN_CONTEXT_OVERFLOW_MSG =
             "The context is full and compaction cannot free output space. Shorten the conversation or switch to a model with a larger context.";
+    /** Failure reason when the model exhausted max_tokens on reasoning_content without producing an answer or tool call. */
+    public static final String RUN_REASONING_TRUNCATED_MSG =
+            "output truncated by max_tokens during reasoning-only response (finish_reason=length): "
+                    + "reasoning consumed the entire output budget";
     /**
      * Synthetic user message appended to the end of the history when a run is recovered after a service restart.
      *

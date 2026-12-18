@@ -1,8 +1,11 @@
 package com.buukle.agent.runtime.kernel.runner.turn;
 
 import com.buukle.agent.common.config.AgentRuntimeProperties;
+import com.buukle.agent.common.constant.ReasoningEffort;
+import com.buukle.agent.model.dtvo.complete.FinishReason;
 import com.buukle.agent.model.dtvo.dto.complete.ChatCompletionRequestDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO;
+import com.buukle.agent.model.dtvo.dto.complete.ThinkingDTO;
 import com.buukle.agent.model.dtvo.vo.ModelRouteFullVO;
 import com.buukle.agent.runtime.kernel.config.LlmRequestConfigurer;
 import com.buukle.agent.runtime.kernel.config.RouteAttemptException;
@@ -33,6 +36,8 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class RouteAttemptExecutor {
 
+    private static final String THINKING_DISABLED = "disabled";
+
     private final AgentRuntimeProperties properties;
     private final CompactionService compactionService;
     private final LlmRequestConfigurer llmRequestConfigurer;
@@ -48,13 +53,8 @@ public class RouteAttemptExecutor {
             throw new RuntimeException("Run cancelled");
         }
         // Accumulated independently per route: the fallback must not carry over the previous route's partial state.
-        s.errorRef.set(null);
-        s.errorRetryableRef.set(true);
-        s.errorStatusRef.set(null);
-        s.finishReasonRef.set(null);
-        s.contentRef.set("");
-        s.toolCalls.clear();
-        s.acceptingEvents.set(true);
+        turnEventSink.resetForNewAttempt(s);
+        s.reasoningOnlyTruncatedRef.set(false);
 
         // Project only the request copy: canonical messages keep the full tool results for compaction/snapshots.
         Map<String, Boolean> compressByTool = new HashMap<>();
@@ -97,6 +97,99 @@ public class RouteAttemptExecutor {
         }
 
         String apiKey = routeSelector.resolveApiKey(route);
+        long turnDeadlineNanos = System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(properties.getRunner().getTurnTimeout().getSeconds());
+        int maxRecoveryRetries = maxReasoningRecoveryRetries();
+
+        int reasoningStart = reasoningLength(s);
+        ReasoningEffortResolver.Resolved reasoning = reasoningEffortResolver.resolve(
+                route, route.getConfig(), requestMax, s.ctx.getReasoningEffort());
+        ChatCompletionRequestDTO request = buildRequest(route, s, projectedMessages, requestMax, reasoning);
+        CompletableFuture<Void> future = startAndAwait(route, apiKey, request, routeIndex,
+                projectedMessages, s, turnDeadlineNanos);
+        throwIfStreamFailed(route, s, future);
+
+        int recoveryRetries = s.reasoningRecoveryCount.get();
+        while (true) {
+            boolean reasoningOnly = isReasoningOnlyTruncation(s, reasoningStart);
+            s.reasoningOnlyTruncatedRef.set(reasoningOnly);
+            if (!reasoningOnly) {
+                break;
+            }
+            int reasoningChars = reasoningLength(s) - reasoningStart;
+            log.warn("Reasoning-only truncation detected: session={}, run={}, route={}, model={}, "
+                            + "maxTokens={}, reasoningChars={}, recoveryRetries={}/{}",
+                    s.sessionId, s.runId, route.getId(), route.getModelName(), requestMax,
+                    reasoningChars, recoveryRetries, maxRecoveryRetries);
+            if (recoveryRetries >= maxRecoveryRetries) {
+                break;
+            }
+            ReasoningEffortResolver.Resolved recoveryReasoning = reasoningEffortResolver.resolve(
+                    route, route.getConfig(), requestMax, ReasoningEffort.NONE);
+            if (!recoveryReasoning.supported()
+                    || !ReasoningEffort.NONE.equalsIgnoreCase(recoveryReasoning.effectiveLevel())) {
+                log.warn("Reasoning-only truncation recovery skipped: session={}, run={}, route={}, "
+                                + "provider={} has no feasible none reasoning level",
+                        s.sessionId, s.runId, route.getId(), route.getCompany());
+                break;
+            }
+            ensureTurnActive(route, s, turnDeadlineNanos);
+            recoveryRetries++;
+            s.reasoningRecoveryCount.incrementAndGet();
+            log.warn("Retrying turn with reasoning disabled: session={}, run={}, route={}, retry={}/{}",
+                    s.sessionId, s.runId, route.getId(), recoveryRetries, maxRecoveryRetries);
+            turnEventSink.resetForNewAttempt(s);
+            s.reasoningOnlyTruncatedRef.set(false);
+            reasoningStart = reasoningLength(s);
+            request = buildRequest(route, s, projectedMessages, requestMax, recoveryReasoning);
+            future = startAndAwait(route, apiKey, request, routeIndex,
+                    projectedMessages, s, turnDeadlineNanos);
+            throwIfStreamFailed(route, s, future);
+            log.info("Reasoning-disabled retry finished: session={}, run={}, route={}, finishReason={}, "
+                            + "contentLen={}, toolCalls={}",
+                    s.sessionId, s.runId, route.getId(), s.finishReasonRef.get(),
+                    s.contentRef.get() == null ? 0 : s.contentRef.get().length(), s.toolCalls.size());
+        }
+    }
+
+    private int maxReasoningRecoveryRetries() {
+        AgentRuntimeProperties.RunnerConfig runner = properties.getRunner();
+        AgentRuntimeProperties.RunnerConfig.ReasoningTruncationConfig cfg =
+                runner == null ? null : runner.getReasoningTruncation();
+        if (cfg == null || !cfg.isEnabled()) {
+            return 0;
+        }
+        return Math.max(0, cfg.getMaxRetries());
+    }
+
+    private int reasoningLength(TurnAttemptState s) {
+        String reasoning = s.reasoningRef.get();
+        return reasoning == null ? 0 : reasoning.length();
+    }
+
+    private boolean isReasoningOnlyTruncation(TurnAttemptState s, int reasoningStart) {
+        if (s.errorRef.get() != null || s.cancelled.get()) {
+            return false;
+        }
+        if (!FinishReason.LENGTH.equals(s.finishReasonRef.get())) {
+            return false;
+        }
+        String content = s.contentRef.get();
+        if (content != null && !content.isBlank()) {
+            return false;
+        }
+        if (!s.toolCalls.isEmpty()) {
+            return false;
+        }
+        String reasoning = s.reasoningRef.get();
+        return reasoning != null
+                && reasoning.length() > reasoningStart
+                && !reasoning.substring(reasoningStart).isBlank();
+    }
+
+    private ChatCompletionRequestDTO buildRequest(ModelRouteFullVO route, TurnAttemptState s,
+                                                  List<ChatMessageDTO> projectedMessages, int requestMax,
+                                                  ReasoningEffortResolver.Resolved reasoning) {
         ChatCompletionRequestDTO request = new ChatCompletionRequestDTO()
                 .setModel(route.getModelName())
                 .setStream(true)
@@ -105,13 +198,16 @@ public class RouteAttemptExecutor {
             request.setTools(s.toolDefs);
         }
         llmRequestConfigurer.applyChat(request, s.instanceConfig);
-        ReasoningEffortResolver.Resolved reasoning = reasoningEffortResolver.resolve(
-                route, route.getConfig(), requestMax, s.ctx.getReasoningEffort());
         if (reasoning.supported() && reasoning.effectiveLevel() != null) {
             request.setReasoningEffort(reasoning.effectiveLevel());
-        }
-        if (reasoning.thinkingBudgetTokens() != null) {
-            request.setThinkingBudget(reasoning.thinkingBudgetTokens());
+            if (ReasoningEffort.NONE.equalsIgnoreCase(reasoning.effectiveLevel())) {
+                // Override applyChat's global thinking=true so the retry actually stops producing reasoning.
+                request.setThinking(new ThinkingDTO().setType(THINKING_DISABLED));
+                request.setEnableThinking(false);
+                request.setThinkingBudget(null);
+            } else if (reasoning.thinkingBudgetTokens() != null) {
+                request.setThinkingBudget(reasoning.thinkingBudgetTokens());
+            }
         }
         if (requestMax > 0) {
             request.setMaxTokens(requestMax);
@@ -119,7 +215,13 @@ public class RouteAttemptExecutor {
         if (request.getParallelToolCalls() == null) {
             request.setParallelToolCalls(true);
         }
+        return request;
+    }
 
+    private CompletableFuture<Void> startAndAwait(ModelRouteFullVO route, String apiKey,
+                                                  ChatCompletionRequestDTO request, int routeIndex,
+                                                  List<ChatMessageDTO> projectedMessages,
+                                                  TurnAttemptState s, long turnDeadlineNanos) {
         CountDownLatch streamDone = new CountDownLatch(1);
         CompletableFuture<Void> future = kernelLlmService.stream(
                 route.getCompany(), route.getBaseUrl(), apiKey, route.getModelName(), request,
@@ -135,10 +237,13 @@ public class RouteAttemptExecutor {
                         .setModelRouteId(route.getId())
                         .setEstimatedPromptTokens((int) compactionService.estimatePromptTokens(
                                 projectedMessages, s.toolDefs)));
-
         future.whenComplete((v, ex) -> streamDone.countDown());
-        awaitStream(route, s, future, streamDone);
+        awaitStream(route, s, future, streamDone, turnDeadlineNanos);
+        return future;
+    }
 
+    private void throwIfStreamFailed(ModelRouteFullVO route, TurnAttemptState s,
+                                     CompletableFuture<Void> future) {
         if (future.isCompletedExceptionally()) {
             s.acceptingEvents.set(false);
             throw new RouteAttemptException("Route failed: " + futureFailureMessage(future), null, true);
@@ -151,11 +256,20 @@ public class RouteAttemptExecutor {
         }
     }
 
+    private void ensureTurnActive(ModelRouteFullVO route, TurnAttemptState s, long turnDeadlineNanos) {
+        if (cancellationStore.isRunCancelled(s.runId) || cancellationStore.isSessionCancelled(s.sessionId)) {
+            s.cancelled.set(true);
+            throw new RuntimeException("Run cancelled");
+        }
+        if (System.nanoTime() >= turnDeadlineNanos) {
+            throw new RuntimeException("Turn timed out for route " + route.getId());
+        }
+    }
+
     private void awaitStream(ModelRouteFullVO route, TurnAttemptState s,
-                             CompletableFuture<Void> future, CountDownLatch streamDone) {
+                             CompletableFuture<Void> future, CountDownLatch streamDone,
+                             long deadlineNanos) {
         try {
-            long turnTimeout = properties.getRunner().getTurnTimeout().getSeconds();
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(turnTimeout);
             while (!streamDone.await(1, TimeUnit.SECONDS)) {
                 if (cancellationStore.isRunCancelled(s.runId)
                         || cancellationStore.isSessionCancelled(s.sessionId)) {
@@ -163,7 +277,7 @@ public class RouteAttemptExecutor {
                     future.cancel(true);
                     throw new RuntimeException("Run cancelled");
                 }
-                if (System.nanoTime() >= deadline) {
+                if (System.nanoTime() >= deadlineNanos) {
                     future.cancel(true);
                     throw new RuntimeException("Turn timed out for route " + route.getId());
                 }

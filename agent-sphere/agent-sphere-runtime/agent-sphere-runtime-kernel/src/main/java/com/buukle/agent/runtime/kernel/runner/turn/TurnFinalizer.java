@@ -50,6 +50,7 @@ public class TurnFinalizer {
                                       AtomicBoolean errorRetryableRef,
                                       AtomicReference<String> finishReasonRef,
                                       AtomicReference<String> reasoningRef,
+                                      AtomicBoolean reasoningOnlyTruncatedRef,
                                       AtomicReference<String> turnReasoningOut,
                                       List<ChatMessageDTO> messages, List<ToolDefinitionDTO> toolDefs,
                                       int currentRunStart) {
@@ -173,6 +174,10 @@ public class TurnFinalizer {
                     + "refusing to treat partial output as completion");
         }
         if (FinishReason.LENGTH.equals(finishReason)) {
+            if (reasoningOnlyTruncatedRef != null && reasoningOnlyTruncatedRef.get()) {
+                return TurnResult.error(RunnerConstants.RUN_REASONING_TRUNCATED_MSG)
+                        .withFinishReason(finishReason);
+            }
             return TurnResult.error("output truncated by max_tokens (finish_reason=length): "
                     + "raise max_tokens or shorten the requested answer")
                     .withFinishReason(finishReason);

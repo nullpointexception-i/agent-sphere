@@ -323,6 +323,9 @@ buukle:
       llm-retry-inline-rungs: 2                    # Inline rung count before suspending
       llm-retry-jitter: 0.2                        # Jitter (±20%) for suspended rungs so runs are not woken at the same time
       llm-retry-max-total: 5m                      # Total retry window from the first failure
+      reasoning-truncation:
+        enabled: true                              # Retry same turn with reasoning disabled when output is truncated during reasoning only
+        max-retries: 1                             # Max reasoning-disabled retries per turn; does not change max_tokens or loop count
       max-screenshots-per-run: 20                  # Max browser screenshot observations injected per run (to avoid burning tokens)
       live-tool-result-max-chars: 4000              # Per-message cap for live non-browser tool results
       live-tool-result-budget-chars: 50000          # Total budget for live non-browser tool results

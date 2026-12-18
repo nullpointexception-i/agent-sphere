@@ -114,6 +114,17 @@ public class AgentRuntimeProperties {
         /** Per-item character cap for keeping browser results in full; larger ones become callId references (large pages). */
         private int liveBrowserFullMaxChars = 20000;
         private CompactionConfig compaction = new CompactionConfig();
+        private ReasoningTruncationConfig reasoningTruncation = new ReasoningTruncationConfig();
+
+        /**
+         * Recovery for output truncated by max_tokens while the model only produced reasoning_content.
+         * The retry disables reasoning in the same turn without changing max_tokens or loop count.
+         */
+        @Data
+        public static class ReasoningTruncationConfig {
+            private boolean enabled = true;
+            private int maxRetries = 1;
+        }
 
         @Data
         public static class CompactionConfig {
