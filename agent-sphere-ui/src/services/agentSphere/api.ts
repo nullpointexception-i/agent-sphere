@@ -233,15 +233,6 @@ export const agentApi = {
         method: 'PUT',
         data: { summary },
       }),
-    getContextSummary: (id: number) =>
-      request<{ summary: string }>(
-        `${BASE}/instance/sessions/${id}/context-summary`,
-      ),
-    updateContextSummary: (id: number, summary: string) =>
-      request<void>(`${BASE}/instance/sessions/${id}/context-summary`, {
-        method: 'PUT',
-        data: { summary },
-      }),
     messageHistory: (id: number, direction: 'prev' | 'next', runId?: number) =>
       request<{ runId: number; userMessage: string; hasMore: boolean }>(
         `${BASE}/instance/sessions/${id}/history/messages?direction=${direction}${runId != null ? `&runId=${runId}` : ''}`,

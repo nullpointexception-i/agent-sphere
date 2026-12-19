@@ -4,6 +4,8 @@ import com.buukle.agent.admin.dtvo.vo.SysRoleVO;
 import com.buukle.agent.admin.spi.RoleSpi;
 import com.buukle.agent.admin.spi.TenantScopeSpi;
 import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.util.TimeUtils;
+import com.buukle.agent.common.util.TokenHasher;
 import com.buukle.agent.instance.dtvo.enums.UserEnum;
 import com.buukle.agent.instance.dtvo.vo.AuthIntrospectVO;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
@@ -13,6 +15,7 @@ import com.buukle.agent.instance.spi.UserTokenSpi;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -51,7 +54,17 @@ public class AuthIntrospectServiceImpl implements AuthIntrospectService {
         vo.setTenantId(tenantId);
         vo.setTenantStatus(tenantActive ? TENANT_ACTIVE : TENANT_DISABLED);
         vo.setRoles(roles(userId, tenantId));
+        vo.setExpiresAt(expiresAt(token));
         return vo;
+    }
+
+    /**
+     * ISO-8601 instant of the verified token's stored expiry, as required by the introspection
+     * contract; null when no expiry is stored, so callers fail closed instead of guessing.
+     */
+    private String expiresAt(String token) {
+        LocalDateTime expiry = userTokenSpi.findExpiryByHash(TokenHasher.sha256(token));
+        return expiry == null ? null : expiry.atZone(TimeUtils.ZONE).toInstant().toString();
     }
 
     private List<String> roles(Long userId, Long tenantId) {

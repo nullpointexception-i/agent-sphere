@@ -79,6 +79,24 @@ class AuthIntrospectControllerTest {
                 .andExpect(jsonPath("$.tenantId").value(3));
     }
 
+    @Test
+    void returnsExpiresAtAsIsoInstantString() throws Exception {
+        // Contracted wire shape (insight introspect fixture): a plain ISO-8601 instant string.
+        AuthIntrospectVO claims = new AuthIntrospectVO();
+        claims.setActive(true);
+        claims.setExpiresAt("2026-12-31T23:59:59Z");
+        given(introspectService.introspect(anyString())).willReturn(claims);
+
+        long timestamp = Instant.now().getEpochSecond();
+        mockMvc.perform(post("/api/v1/auth/introspect")
+                        .header("Authorization", "Bearer " + USER_TOKEN)
+                        .header("X-AS-Service-Token", SERVICE_TOKEN)
+                        .header("X-AS-Ts", String.valueOf(timestamp))
+                        .header("X-AS-Signature", signature(timestamp)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.expiresAt").value("2026-12-31T23:59:59Z"));
+    }
+
     private static String signature(long timestamp) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(HMAC_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

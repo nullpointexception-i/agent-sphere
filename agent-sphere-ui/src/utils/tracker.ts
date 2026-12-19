@@ -2,6 +2,17 @@ import { API_PATHS } from '@/constants/endpoints';
 import { TIMING } from '@/constants/timing';
 import { getToken } from '@/utils/auth';
 
+// Embedded micro-apps (qiankun slaves) own their business content. The host marks their mount
+// region with this attribute; telemetry must never capture text from inside it (round-3 F12).
+const MICROAPP_HOST_SELECTOR = '[data-microapp-host]';
+
+function insideMicroApp(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.closest(MICROAPP_HOST_SELECTOR) !== null
+  );
+}
+
 interface FrontendEvent {
   eventType: string;
   page: string;
@@ -72,6 +83,8 @@ class UserTracker {
       'click',
       (e) => {
         const target = e.target as HTMLElement;
+        // Clicks inside an embedded micro-app are the app's own business; do not track them.
+        if (insideMicroApp(target)) return;
 
         const elPath = target.closest('[data-track]')
           ? (target.closest('[data-track]') as HTMLElement).getAttribute(
@@ -115,7 +128,9 @@ class UserTracker {
   }
 
   private observeSelection() {
-    document.addEventListener('mouseup', () => {
+    document.addEventListener('mouseup', (e) => {
+      // Selections inside an embedded micro-app may expose business text; do not track them.
+      if (insideMicroApp(e.target)) return;
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed) return;
       const text = sel.toString().trim();

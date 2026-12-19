@@ -38,7 +38,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -57,11 +56,6 @@ class SessionContextServiceTest {
     /** Minimal CAS-capable in-memory SPI. */
     private static final class FakeSpi implements SessionContextSpi {
         private final Map<Long, SessionContextVO> rows = new HashMap<>();
-        private int failUpdates = 0;
-
-        void failNextUpdates(int count) {
-            this.failUpdates = count;
-        }
 
         @Override
         public SessionContextVO get(Long sessionId) {
@@ -90,10 +84,6 @@ class SessionContextServiceTest {
         @Override
         public boolean update(Long sessionId, String summary, String tailJson, int anchorIndex,
                               Long anchorRunId, long expectedVersion) {
-            if (failUpdates > 0) {
-                failUpdates--;
-                return false;
-            }
             SessionContextVO v = rows.get(sessionId);
             if (v == null || v.getVersion() != expectedVersion) return false;
             v.setSummary(summary);
@@ -184,72 +174,6 @@ class SessionContextServiceTest {
         assertEquals(3, tail.size());
         assertEquals("tool", tail.get(2).getRole());
         assertEquals("call-1", tail.get(2).getToolCallId());
-    }
-
-    @Test
-    void loadSummary_readsRollingContextSummary() {
-        FakeSpi spi = new FakeSpi();
-        SessionContextService context = new SessionContextService(spi);
-        context.commitCompaction(SESSION_ID, RUN1, "SUM-1",
-                List.of(msg("user", "task"), msg("assistant", "answer")), 0);
-
-        assertEquals("SUM-1", context.loadSummary(SESSION_ID));
-        assertEquals(null, context.loadSummary(999L));
-    }
-
-    @Test
-    void updateSummary_preservesTailAnchorAndBumpsVersion() {
-        FakeSpi spi = new FakeSpi();
-        SessionContextService context = new SessionContextService(spi);
-        List<ChatMessageDTO> tail = List.of(msg("user", "recent task"), msg("assistant", "recent answer"));
-        context.commitCompaction(SESSION_ID, RUN1, "OLD-SUM", tail, 0);
-        SessionContextService.Snapshot before = context.load(SESSION_ID);
-
-        assertTrue(context.updateSummary(SESSION_ID, "NEW-SUM"));
-
-        SessionContextService.Snapshot after = context.load(SESSION_ID);
-        assertEquals("NEW-SUM", after.summary());
-        assertEquals("NEW-SUM", context.loadSummary(SESSION_ID));
-        assertEquals(before.tail(), after.tail());
-        assertEquals(before.anchorIndex(), after.anchorIndex());
-        assertEquals(before.anchorRunId(), after.anchorRunId());
-        assertEquals(before.version() + 1, after.version());
-    }
-
-    @Test
-    void updateSummary_createsContextRowWhenAbsent() {
-        FakeSpi spi = new FakeSpi();
-        SessionContextService context = new SessionContextService(spi);
-
-        assertTrue(context.updateSummary(SESSION_ID, "MANUAL-SUM"));
-
-        assertEquals("MANUAL-SUM", context.loadSummary(SESSION_ID));
-        assertTrue(context.load(SESSION_ID).tail().isEmpty());
-    }
-
-    @Test
-    void updateSummary_retriesCasConflict() {
-        FakeSpi spi = new FakeSpi();
-        SessionContextService context = new SessionContextService(spi);
-        context.commitCompaction(SESSION_ID, RUN1, "OLD-SUM",
-                List.of(msg("user", "task"), msg("assistant", "answer")), 0);
-        spi.failNextUpdates(1);
-
-        assertTrue(context.updateSummary(SESSION_ID, "RETRIED-SUM"));
-        assertEquals("RETRIED-SUM", context.loadSummary(SESSION_ID));
-        assertEquals(2L, context.load(SESSION_ID).version());
-    }
-
-    @Test
-    void updateSummary_failsAfterCasRetriesExhausted() {
-        FakeSpi spi = new FakeSpi();
-        SessionContextService context = new SessionContextService(spi);
-        context.commitCompaction(SESSION_ID, RUN1, "OLD-SUM",
-                List.of(msg("user", "task"), msg("assistant", "answer")), 0);
-        spi.failNextUpdates(3);
-
-        assertFalse(context.updateSummary(SESSION_ID, "NEW-SUM"));
-        assertEquals("OLD-SUM", context.loadSummary(SESSION_ID));
     }
 
     @Test

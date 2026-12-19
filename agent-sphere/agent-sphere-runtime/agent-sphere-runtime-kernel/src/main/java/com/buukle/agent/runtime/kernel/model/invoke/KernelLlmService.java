@@ -171,17 +171,21 @@ public class KernelLlmService {
                 if (meta != null) {
                     meta.setHttpStatus(httpStatus);
                 }
-                // Record "the request body actually sent": the provider strategy may rewrite the request before the call (Qwen downgrades trailing system),
-                // so serializing in finally is what matches the real production request; otherwise audit records mislead troubleshooting.
-                String requestBody = JsonUtils.toJson(request);
-                eventPublisher.publishEvent(new LlmInteractionEvent(
-                        this, meta, modelName, requestBody, resultCollector.toString(),
-                        textCollector.length() > 0 ? textCollector.toString() : null,
-                        reasoningCollector.length() > 0 ? reasoningCollector.toString() : null,
-                        TokenUsage.from(usageRef.get()),
-                        System.currentTimeMillis() - start, !failed, finalError)
-                        .withFinishReason(finishReasonRef.get())
-                        .withStreamStats(streamStatsRef.get()));
+                // Approved non-retaining call: never publish the interaction event (success or failure),
+                // so no request/response body reaches agent_llm_interaction_record.
+                if (meta == null || !meta.isNonRetaining()) {
+                    // Record "the request body actually sent": the provider strategy may rewrite the request before the call (Qwen downgrades trailing system),
+                    // so serializing in finally is what matches the real production request; otherwise audit records mislead troubleshooting.
+                    String requestBody = JsonUtils.toJson(request);
+                    eventPublisher.publishEvent(new LlmInteractionEvent(
+                            this, meta, modelName, requestBody, resultCollector.toString(),
+                            textCollector.length() > 0 ? textCollector.toString() : null,
+                            reasoningCollector.length() > 0 ? reasoningCollector.toString() : null,
+                            TokenUsage.from(usageRef.get()),
+                            System.currentTimeMillis() - start, !failed, finalError)
+                            .withFinishReason(finishReasonRef.get())
+                            .withStreamStats(streamStatsRef.get()));
+                }
             }
         });
 
@@ -250,12 +254,15 @@ public class KernelLlmService {
         boolean success = err == null;
         String errorMessage = err == null ? null : err.getMessage();
 
-        eventPublisher.publishEvent(new LlmInteractionEvent(
-                this, meta, modelName, JsonUtils.toJson(request), merged.toString(),
-                null, null, TokenUsage.from(usageRef.get()),
-                System.currentTimeMillis() - start, success, errorMessage)
-                .withFinishReason(finishReasonRef.get())
-                .withStreamStats(streamStatsRef.get()));
+        // Approved non-retaining call: skip the interaction event on success AND failure (no body persistence).
+        if (meta == null || !meta.isNonRetaining()) {
+            eventPublisher.publishEvent(new LlmInteractionEvent(
+                    this, meta, modelName, JsonUtils.toJson(request), merged.toString(),
+                    null, null, TokenUsage.from(usageRef.get()),
+                    System.currentTimeMillis() - start, success, errorMessage)
+                    .withFinishReason(finishReasonRef.get())
+                    .withStreamStats(streamStatsRef.get()));
+        }
 
         InvokeResult result = new InvokeResult();
         result.setSuccess(success);

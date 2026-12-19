@@ -31,6 +31,8 @@ public class LlmInteractionMeta {
     private Integer retryAttempt;
     /** Id of the interaction row pre-created before the call; when null, the legacy "insert after the call" path is used. */
     private Long recordId;
+    /** Approved non-retaining call: skip interaction-event publishing and persistence (success AND failure); default false keeps legacy behavior. */
+    private boolean nonRetaining;
 
     public LlmInteractionMeta(Long runId, Long sessionId, LlmInteractionType interactionType, Long subAgentRunId) {
         this.runId = runId;

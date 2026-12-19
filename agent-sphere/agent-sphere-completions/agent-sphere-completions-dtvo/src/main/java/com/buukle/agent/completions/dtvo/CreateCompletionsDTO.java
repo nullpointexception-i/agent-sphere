@@ -21,4 +21,6 @@ public class CreateCompletionsDTO implements Serializable {
     private String remark;
     @Size(max = 64)
     private String businessType;
+    /** NULL on create defaults to TRUE (retaining); NULL on update keeps the stored value. */
+    private Boolean retentionEnabled;
 }

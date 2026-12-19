@@ -3,6 +3,7 @@ package com.buukle.agent.instance.spi;
 import com.buukle.agent.instance.dtvo.vo.IssuedTokenVO;
 import com.buukle.agent.instance.dtvo.vo.UserSessionVO;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -35,4 +36,7 @@ public interface UserTokenSpi {
 
     /** Look up the surface (CONSOLE/WIDGET) by token hash; used for browser connection registration, returns null when not found. */
     String findSourceByHash(String tokenHash);
+
+    /** Look up the stored expiry by token hash (database wall clock); returns null when not found. */
+    LocalDateTime findExpiryByHash(String tokenHash);
 }

@@ -23,7 +23,6 @@ import com.buukle.agent.instance.repository.InstanceMapper;
 import com.buukle.agent.instance.repository.SessionMapper;
 import com.buukle.agent.instance.service.SessionService;
 import com.buukle.agent.instance.service.converter.SessionConverter;
-import com.buukle.agent.runtime.kernel.service.SessionContextService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -48,17 +47,6 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     private final SessionConverter sessionConverter;
     private final ApplicationEventPublisher eventPublisher;
     private final InstanceMapper instanceMapper;
-    private final SessionContextService sessionContextService;
-
-    @Override
-    public String getContextSummary(Long sessionId) {
-        return sessionContextService.loadSummary(sessionId);
-    }
-
-    @Override
-    public boolean updateContextSummary(Long sessionId, String summary) {
-        return sessionContextService.updateSummary(sessionId, summary);
-    }
 
     @Override
     public SessionVO createSession(CreateSessionDTO dto) {

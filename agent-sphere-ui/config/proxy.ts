@@ -25,6 +25,14 @@ export default {
       changeOrigin: true,
       pathRewrite: { '^/industry/insight': '' },
     },
+    // The insight micro-app entry (qiankun) is served by the insight UI dev
+    // server under the same /apps/insight base as the cluster ingress. Without
+    // this rule the dev history fallback serves the admin shell index.html and
+    // qiankun fails with "You need to export lifecycle functions".
+    '/apps/insight': {
+      target: process.env.INSIGHT_UI_PROXY_TARGET || 'http://localhost:8001',
+      changeOrigin: true,
+    },
   },
   test: {
     '/api/': {
