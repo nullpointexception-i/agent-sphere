@@ -90,8 +90,8 @@ export default function Sidebar({
     setSummarySessionId(sessionId);
     setSummaryOpen(true);
     try {
-      const context = await agentApi.sessions.getContextSummary(sessionId);
-      setSummaryEditValue(context?.summary || '');
+      const s = await agentApi.sessions.get(sessionId);
+      setSummaryEditValue(s.summary || '');
     } finally {
       setSummaryLoading(false);
     }
@@ -101,10 +101,7 @@ export default function Sidebar({
     if (!summarySessionId) return;
     setSummarySaving(true);
     try {
-      await agentApi.sessions.updateContextSummary(
-        summarySessionId,
-        summaryEditValue,
-      );
+      await agentApi.sessions.updateSummary(summarySessionId, summaryEditValue);
       message.success(
         intl.formatMessage({
           id: 'pages.chat.saveSummary',

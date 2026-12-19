@@ -25,6 +25,8 @@ public class AgentCompletions {
     private String status;
     private String remark;
     private String businessType;
+    /** When FALSE, calls to this resource must not persist input/output (approved non-retaining integration); default TRUE keeps legacy behavior. */
+    private Boolean retentionEnabled;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

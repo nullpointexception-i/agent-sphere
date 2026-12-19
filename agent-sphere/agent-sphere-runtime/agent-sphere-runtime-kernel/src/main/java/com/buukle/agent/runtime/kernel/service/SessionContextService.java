@@ -87,42 +87,6 @@ public class SessionContextService {
                 vo.getVersion() == null ? 0L : vo.getVersion());
     }
 
-    /** Reads the rolling summary shown and used as the session's model context. */
-    public String loadSummary(Long sessionId) {
-        if (!isAvailable() || sessionId == null) {
-            return null;
-        }
-        SessionContextVO vo = spi.get(sessionId);
-        return vo == null ? null : vo.getSummary();
-    }
-
-    /**
-     * Updates only the rolling summary; the uncompressed tail and anchor stay untouched.
-     * Uses CAS against the current version and retries on concurrent updates.
-     */
-    public boolean updateSummary(Long sessionId, String summary) {
-        if (!isAvailable() || sessionId == null || summary == null) {
-            return false;
-        }
-        for (int attempt = 0; attempt < 3; attempt++) {
-            SessionContextVO current = spi.get(sessionId);
-            if (current == null) {
-                current = spi.createIfAbsent(sessionId);
-            }
-            if (current == null) {
-                continue;
-            }
-            long version = current.getVersion() == null ? 0L : current.getVersion();
-            int anchorIndex = current.getAnchorIndex() == null ? 0 : current.getAnchorIndex();
-            if (spi.update(sessionId, summary, current.getTailJson(), anchorIndex,
-                    current.getAnchorRunId(), version)) {
-                return true;
-            }
-        }
-        log.warn("Session context summary CAS update failed for session {} after retries", sessionId);
-        return false;
-    }
-
     /** Persists the current uncompressed work conversation (everything after leading system messages). */
     public boolean updateTail(Long sessionId, Long runId, List<ChatMessageDTO> messages,
                               int currentRunStart, String finalAssistantReply) {

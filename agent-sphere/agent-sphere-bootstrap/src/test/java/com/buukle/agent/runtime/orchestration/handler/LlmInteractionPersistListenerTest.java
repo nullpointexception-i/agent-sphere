@@ -83,4 +83,17 @@ class LlmInteractionPersistListenerTest {
 
         verify(eventPublisher, never()).publishEvent(any());
     }
+
+    @Test
+    void nonRetainingMetaSkipsAllPersistence() {
+        // Defense in depth: even if a non-retaining event ever reaches the listener, nothing is written.
+        LlmInteractionMeta meta = new LlmInteractionMeta(null, null, LlmInteractionType.COMPLETIONS)
+                .setNonRetaining(true);
+        LlmInteractionEvent event = new LlmInteractionEvent(
+                this, meta, "model", "req-with-insight-facts", "resp-with-insight-facts", "reply", null, null, 12L, true, null);
+
+        listener().handle(event);
+
+        org.mockito.Mockito.verifyNoInteractions(interactionRecordSpi, runSpi, timelineRecorder, compactionService, eventPublisher);
+    }
 }

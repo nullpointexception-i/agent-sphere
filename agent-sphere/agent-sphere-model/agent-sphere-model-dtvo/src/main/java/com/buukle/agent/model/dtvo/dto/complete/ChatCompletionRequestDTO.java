@@ -1,5 +1,6 @@
 package com.buukle.agent.model.dtvo.dto.complete;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AccessLevel;
@@ -63,6 +64,12 @@ public class ChatCompletionRequestDTO implements Serializable {
     private String reasoningEffort;
     @JsonProperty("max_completion_tokens")
     private Integer maxCompletionTokens;
+    /**
+     * Non-retaining call marker set by the completions layer for approved non-retaining resources.
+     * Internal only: never serialized into the provider wire JSON or any request-body audit payload.
+     */
+    @JsonIgnore
+    private boolean nonRetaining;
 
     @JsonProperty("tool_choice")
     public Object getToolChoice() {

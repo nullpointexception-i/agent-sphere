@@ -27,7 +27,10 @@ public class AuditLogService {
     private static final int FE_WINDOW_SECONDS = 10;
     private static final String FE_RATE_KEY_PREFIX = "fe:";
     private static final String RESOURCE_TYPE_FRONTEND = "Frontend";
-    private static final String FRONTEND_DETAIL_FORMAT = "%s | %s | pos=%s,%s | text=%s";
+    // Data minimization (round-3 F12): persist only structural identifiers (element path, tag,
+    // position), never free-form element or selected text, so clicked business values such as
+    // product codes and amounts cannot reach the audit table through frontend telemetry.
+    private static final String FRONTEND_DETAIL_FORMAT = "%s | %s | pos=%s,%s";
 
     private final AgentAuditLogMapper auditLogMapper;
     private final RedissonClient redissonClient;
@@ -103,8 +106,7 @@ public class AuditLogService {
                     event.getElementPath() != null ? event.getElementPath() : "",
                     event.getElementTag() != null ? event.getElementTag() : "",
                     event.getPositionX() != null ? event.getPositionX() : "",
-                    event.getPositionY() != null ? event.getPositionY() : "",
-                    event.getElementText() != null ? event.getElementText() : ""
+                    event.getPositionY() != null ? event.getPositionY() : ""
             ));
             entity.setIpAddress(ip);
             entity.setUserAgent(ua);

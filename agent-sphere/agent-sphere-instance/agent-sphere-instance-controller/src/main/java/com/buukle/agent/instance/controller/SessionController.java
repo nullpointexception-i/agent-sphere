@@ -7,16 +7,12 @@ import com.buukle.agent.common.constant.SessionListScope;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.util.BaseController;
-import com.buukle.agent.common.error.CommonErrorCode;
-import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
-import com.buukle.agent.instance.dtvo.dto.UpdateContextSummaryDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionDeviceDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionRunModeDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionInputModeDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSummaryDTO;
-import com.buukle.agent.instance.dtvo.vo.SessionContextSummaryVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.service.SessionService;
 import com.buukle.agent.instance.service.support.SessionAccessGuard;
@@ -95,25 +91,6 @@ public class SessionController extends BaseController {
     public ResponseEntity<?> updateSummary(@PathVariable Long id, @Valid @RequestBody UpdateSummaryDTO dto) {
         sessionAccessGuard.requireWritable(id);
         sessionService.updateSummaryManually(id, dto.getSummary());
-        return ok();
-    }
-
-    /** Rolling summary used as the session's model context, not the manual agent_session note. */
-    @GetMapping("/{id}/context-summary")
-    public ResponseEntity<?> getContextSummary(@PathVariable Long id) {
-        sessionAccessGuard.requireReadable(id);
-        String summary = sessionService.getContextSummary(id);
-        return ok(new SessionContextSummaryVO().setSummary(summary == null ? "" : summary));
-    }
-
-    @PutMapping("/{id}/context-summary")
-    public ResponseEntity<?> updateContextSummary(@PathVariable Long id,
-                                                  @Valid @RequestBody UpdateContextSummaryDTO dto) {
-        sessionAccessGuard.requireWritable(id);
-        if (!sessionService.updateContextSummary(id, dto.getSummary())) {
-            throw new BizException(CommonErrorCode.CONFLICT,
-                    "Context summary update conflict; refresh and retry");
-        }
         return ok();
     }
 

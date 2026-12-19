@@ -36,6 +36,8 @@ public class LlmInteractionPersistListener {
     public void handle(LlmInteractionEvent event) {
         LlmInteractionMeta meta = event.getMeta();
         if (meta == null || meta.getInteractionType() == null) return;
+        // Defense in depth: approved non-retaining calls must never be persisted, even if an event slips through.
+        if (meta.isNonRetaining()) return;
 
         AgentLlmInteractionRecordVO vo = new AgentLlmInteractionRecordVO();
         vo.setRunId(meta.getRunId());

@@ -214,11 +214,11 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                                           Consumer<LLMEvent> onEvent, Runnable onDone) {
         chatRequestAdapter.adapt(request, company);
         String requestBody = JsonUtils.toJson(request);
-        return streamEvents(baseUrl, apiKey, modelName, requestBody, company, onEvent, onDone);
+        return streamEvents(baseUrl, apiKey, modelName, requestBody, company, request.isNonRetaining(), onEvent, onDone);
     }
 
     private LlmStreamStats streamEvents(String baseUrl, String apiKey, String modelName,
-                                        String requestBody, String company,
+                                        String requestBody, String company, boolean nonRetaining,
                                         Consumer<LLMEvent> onEvent, Runnable onDone) {
         int streamMaxRetries = properties.getLlm().getStreamMaxRetries();
         int attempts = 0;
@@ -246,7 +246,12 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
             java.util.concurrent.Future<?> readTimeoutFuture = null;
             try {
                 String url = baseUrl + LlmApiConstants.CHAT_COMPLETIONS_PATH;
-                log.info("LLM stream request: model={}, url={}, body={}", modelName, url, truncate(requestBody));
+                if (nonRetaining) {
+                    // Approved non-retaining call: the prompt body must never reach the log file.
+                    log.info("LLM stream request: model={}, url={} (body suppressed: non-retaining)", modelName, url);
+                } else {
+                    log.info("LLM stream request: model={}, url={}, body={}", modelName, url, truncate(requestBody));
+                }
 
                 HttpRequest request = buildStreamRequest(url, apiKey, requestBody);
 
@@ -259,11 +264,19 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 if (response.statusCode() >= 400) {
                     int status = response.statusCode();
                     String errorBody = new String(response.body().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-                    log.error("LLM stream error: model={}, status={}, body={}", modelName, status, errorBody);
+                    if (nonRetaining) {
+                        // The provider error body can echo the input: keep only the status for non-retaining calls,
+                        // both in the log file and in the caller-facing message (which propagates to exception logs).
+                        log.error("LLM stream error: model={}, status={} (body suppressed: non-retaining)", modelName, status);
+                    } else {
+                        log.error("LLM stream error: model={}, status={}, body={}", modelName, status, errorBody);
+                    }
                     String uiMsg = switch (status) {
                         case 429 -> "Too many requests; retry later";
                         case 502 -> "The model service is temporarily unavailable";
-                        default -> "Model call failed (" + status + "): " + truncateError(errorBody);
+                        default -> nonRetaining
+                                ? "Model call failed (" + status + ")"
+                                : "Model call failed (" + status + "): " + truncateError(errorBody);
                     };
                     // 4xx (except 408/429) are terminal errors: retrying cannot succeed and only multiplies one
                     // failure into several; 5xx/429/408 are genuine transient faults, so retries are kept.

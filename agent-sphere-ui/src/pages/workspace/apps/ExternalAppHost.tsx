@@ -258,7 +258,12 @@ export function ExternalAppHost({ app, onBack }: ExternalAppHostProps) {
         ) : null
       ) : (
         <Spin spinning={loading}>
-          <div ref={containerRef} style={{ height: 'calc(100vh - 200px)' }} />
+          {/* Marks the embedded micro-app region so host telemetry never captures its business text. */}
+          <div
+            ref={containerRef}
+            data-microapp-host=""
+            style={{ height: 'calc(100vh - 200px)' }}
+          />
         </Spin>
       )}
     </div>

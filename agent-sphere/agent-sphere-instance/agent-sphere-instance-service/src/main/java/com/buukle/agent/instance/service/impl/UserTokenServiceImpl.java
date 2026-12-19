@@ -166,6 +166,18 @@ public class UserTokenServiceImpl
         return token != null ? token.getSource() : null;
     }
 
+    @Override
+    public LocalDateTime findExpiryByHash(String tokenHash) {
+        if (tokenHash == null || tokenHash.isBlank()) {
+            return null;
+        }
+        AgentUserToken token = lambdaQuery()
+                .eq(AgentUserToken::getTokenHash, tokenHash)
+                .last("LIMIT 1")
+                .one();
+        return token != null ? token.getExpiresAt() : null;
+    }
+
     private int revokeWhere(Long userId, String keepHash) {
         var query = lambdaQuery()
                 .eq(AgentUserToken::getUserId, userId)

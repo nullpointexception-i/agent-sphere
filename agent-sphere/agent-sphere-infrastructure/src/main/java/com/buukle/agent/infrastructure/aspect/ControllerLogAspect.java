@@ -33,6 +33,9 @@ public class ControllerLogAspect {
     @Value("${buukle.agent.controller-log.full-prefixes:}")
     private String fullPrefixes;
 
+    @Value("${buukle.agent.controller-log.skip-prefixes:}")
+    private String skipPrefixes;
+
     @Value("${buukle.agent.controller-log.slow-ms:2000}")
     private long slowMs;
 
@@ -70,6 +73,11 @@ public class ControllerLogAspect {
 
         String httpMethod = resolveHttpMethod(sig);
         String path = resolvePath(sig, pjp.getArgs());
+        // Non-retaining endpoints: pass through before any param/result serialization or log line
+        // (including the ERROR line), so request/response bodies never reach the log file.
+        if (isSkipLogPath(path)) {
+            return pjp.proceed();
+        }
         String user = AuthContext.getUsername();
         String userInfo = user != null ? " [" + user + "]" : "";
         boolean full = isFullLogPath(path);
@@ -97,10 +105,18 @@ public class ControllerLogAspect {
     }
 
     private boolean isFullLogPath(String path) {
-        if (path == null || fullPrefixes == null || fullPrefixes.isBlank()) {
+        return matchesPrefix(path, fullPrefixes);
+    }
+
+    private boolean isSkipLogPath(String path) {
+        return matchesPrefix(path, skipPrefixes);
+    }
+
+    private static boolean matchesPrefix(String path, String prefixes) {
+        if (path == null || prefixes == null || prefixes.isBlank()) {
             return false;
         }
-        for (String prefix : fullPrefixes.split(",")) {
+        for (String prefix : prefixes.split(",")) {
             String trimmed = prefix.trim();
             if (!trimmed.isEmpty() && path.startsWith(trimmed)) {
                 return true;

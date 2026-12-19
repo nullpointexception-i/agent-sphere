@@ -94,6 +94,9 @@ public class CompletionsServiceImpl implements CompletionsService {
             throw new BizException(CompletionsErrorCode.NO_ACTIVE_PROMPT);
         }
 
+        // Approved non-retaining resource: no call record, no interaction event, no body logging anywhere downstream.
+        boolean nonRetaining = Boolean.FALSE.equals(c.getRetentionEnabled());
+
         Map<String, Object> inputMap = input == null ? java.util.Collections.emptyMap() : input.getValues();
         List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
         List<ModelRouteFullVO> routes = routeListBuilder.fromRouteId(c.getModelRouteId());
@@ -116,6 +119,7 @@ public class CompletionsServiceImpl implements CompletionsService {
                 continue;
             }
             ChatCompletionRequestDTO request = new ChatCompletionRequestDTO();
+            request.setNonRetaining(nonRetaining);
             request.setModel(route.getModelName());
             request.setMessages(messages);
             applyResponseFormat(request, c.getOutputSchema());
@@ -132,7 +136,7 @@ public class CompletionsServiceImpl implements CompletionsService {
                 result = llmService.invokeSync(
                         route.getCompany(), route.getBaseUrl(), apiKey, route.getModelName(),
                         request,
-                        new LlmInteractionMeta(null, null, LlmInteractionType.COMPLETIONS),
+                        new LlmInteractionMeta(null, null, LlmInteractionType.COMPLETIONS).setNonRetaining(nonRetaining),
                         callTimeout.getSeconds());
             } catch (Exception e) {
                 lastError = e.getMessage();
@@ -151,16 +155,9 @@ public class CompletionsServiceImpl implements CompletionsService {
                     lastError == null ? "all routes failed" : lastError);
         }
 
-        AgentCompletionsCall call = new AgentCompletionsCall();
-        call.setCompletionsId(c.getId());
-        call.setPromptId(prompt.getId());
-        call.setInput(input == null ? null : JsonUtils.toJson(inputMap));
-        call.setOutput(content);
-        call.setModel(model);
-        call.setUsage(usage == null ? null : JsonUtils.toJson(usage));
-        call.setStatus(CompletionsEnum.CALL_STATUS_SUCCESS);
-        call.setCaller(identity.getUsername());
-        completionsCallService.record(call);
+        if (!nonRetaining) {
+            recordCall(c, prompt, identity, input, content, model, usage);
+        }
 
         ChatCompletionsResp resp = new ChatCompletionsResp();
         resp.setContent(content);
@@ -185,6 +182,8 @@ public class CompletionsServiceImpl implements CompletionsService {
         c.setConfig(dto.getConfig());
         c.setRemark(dto.getRemark());
         c.setBusinessType(dto.getBusinessType());
+        // Absent flag defaults to TRUE: every existing consumer keeps call-record retention.
+        c.setRetentionEnabled(dto.getRetentionEnabled() == null || dto.getRetentionEnabled());
         c.setStatus(CompletionsEnum.STATUS_ACTIVE);
         completionsMapper.insert(c);
         return toVO(c, List.of());
@@ -220,6 +219,9 @@ public class CompletionsServiceImpl implements CompletionsService {
         }
         if (dto.getBusinessType() != null) {
             c.setBusinessType(dto.getBusinessType());
+        }
+        if (dto.getRetentionEnabled() != null) {
+            c.setRetentionEnabled(dto.getRetentionEnabled());
         }
         completionsMapper.updateById(c);
         return toVO(c, completionsPromptService.listByCompletions(id));
@@ -260,6 +262,22 @@ public class CompletionsServiceImpl implements CompletionsService {
     @Override
     public Page<CompletionsCallVO> listCalls(Long id, int page, int size) {
         return completionsCallService.pageByCompletions(id, page, size);
+    }
+
+    /** Persist the call audit row (input/output/usage); skipped entirely for approved non-retaining resources. */
+    private void recordCall(AgentCompletions c, AgentCompletionsPrompt prompt, ResolvedIdentityVO identity,
+                            CompletionsInput input, String content, String model,
+                            com.fasterxml.jackson.databind.JsonNode usage) {
+        AgentCompletionsCall call = new AgentCompletionsCall();
+        call.setCompletionsId(c.getId());
+        call.setPromptId(prompt.getId());
+        call.setInput(input == null ? null : JsonUtils.toJson(input.getValues()));
+        call.setOutput(content);
+        call.setModel(model);
+        call.setUsage(usage == null ? null : JsonUtils.toJson(usage));
+        call.setStatus(CompletionsEnum.CALL_STATUS_SUCCESS);
+        call.setCaller(identity.getUsername());
+        completionsCallService.record(call);
     }
 
     /** Resolve the external caller identity: look up the SSO identity by code+subject; on failure → 401. */
@@ -355,6 +373,7 @@ public class CompletionsServiceImpl implements CompletionsService {
         vo.setStatus(c.getStatus());
         vo.setRemark(c.getRemark());
         vo.setBusinessType(c.getBusinessType());
+        vo.setRetentionEnabled(c.getRetentionEnabled());
         vo.setCreatedBy(c.getCreatedBy());
         vo.setPrompts(prompts);
         vo.setCreatedAt(c.getCreatedAt() == null ? null : c.getCreatedAt().toString());

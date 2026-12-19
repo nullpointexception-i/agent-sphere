@@ -429,6 +429,7 @@ buukle:
       max-param-length: 200                         # Request param log truncation
       max-result-length: 300                        # Response result log truncation
       full-prefixes: /api/v1/api                    # Requests matching these prefixes log params/results in full (no truncation); comma separated
+      skip-prefixes: /api/v1/api/completions        # Requests matching these prefixes are never logged (no params/result/ERROR line); comma separated. Non-retaining open completions endpoint.
 
     # ============================================================
     # MCP Config
