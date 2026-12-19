@@ -499,6 +499,12 @@ public class SessionRunner {
                 continue;
             }
             if (outcomeResult.action() == LoopAction.CONTINUE) {
+                // L2 silent-turn nudge: the model replied without calling finish, so keep the
+                // current run alive (no new user input is required) and retry the turn with the
+                // nudge appended. Without this, beginLoopIteration treats the turn as finished,
+                // stops for lack of pending input, and finalizeRun marks the run FAILED with
+                // "the run loop exited without producing a terminal state".
+                hasToolCalls = true;
                 continue;
             }
             if (outcomeResult.action() == LoopAction.CONTINUE_TOOL_LOOP) {

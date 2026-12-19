@@ -329,6 +329,24 @@ class FinishSilenceLoopTest {
     }
 
     @Test
+    void resumedRun_silentTurnNudgeContinuesWithoutNewInputAndCompletesOnFinish() {
+        // Clarification/wait resume: persisted loopCount makes toolsEverExecuted true, but the
+        // resumed turn starts without in-memory tool calls. A silent nudge must keep the loop
+        // alive without waiting for new user input; otherwise finalizeRun marks the RUNNING run
+        // FAILED with "the run loop exited without producing a terminal state".
+        SessionRunner runner = newRunner(25, "resume-answer");
+        run.setLoopCount(1);
+        scriptModel(turn -> turn == 0
+                ? new LLMEvent[]{text("answer")}
+                : new LLMEvent[]{tool(FinishConstants.TOOL_NAME)});
+
+        runner.run(SESSION_ID);
+
+        assertEquals("COMPLETED", run.getStatus(),
+                "a resumed silent turn must retry with the finish nudge instead of failing without a terminal state");
+    }
+
+    @Test
     void implicitTextProtocol_completesNonEmptyStopTextAfterToolUse() {
         SessionRunner runner = newRunner(25, "objective");
         run.setCompletionProtocol(CompletionProtocol.IMPLICIT_TEXT.name());
