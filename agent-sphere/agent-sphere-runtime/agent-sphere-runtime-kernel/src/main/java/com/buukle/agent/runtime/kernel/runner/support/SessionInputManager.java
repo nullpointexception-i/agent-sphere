@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 public class SessionInputManager {
 
     private static final long CONSUMED_TTL_HOURS = 1;
+    private static final String MERGED_INPUT_SEPARATOR = "\n\n";
 
     public enum WithdrawResult { WITHDRAWN, ALREADY_CONSUMED, NOT_FOUND }
 
@@ -113,27 +114,59 @@ public class SessionInputManager {
         RLock lock = queueLock(sessionId);
         lock.lock();
         try {
-            InputMessage msg = steerBucket(sessionId).getAndDelete();
-            if (msg == null) {
-                SessionInputMessageVO persisted = inputMessageSpi.claimNextAppendPending(sessionId);
-                if (persisted != null) {
-                    return fromPersisted(persisted);
-                }
+            InputMessage steer = steerBucket(sessionId).getAndDelete();
+            SessionInputMessageVO persisted = inputMessageSpi.claimNextAppendPending(sessionId);
+            if (steer != null && persisted != null) {
+                // A transient wait/clarification resume must not starve durable inbox items
+                // (background results or appended user guidance). Deliver both in this turn.
+                return mergeSteerWithPersisted(steer, fromPersisted(persisted));
             }
-            if (msg == null) {
-                RList<InputMessage> queue = queueList(sessionId);
-                if (!queue.isEmpty()) {
-                    msg = queue.remove(0);
-                }
+            if (steer != null) {
+                markTransientConsumed(sessionId, steer);
+                return steer;
             }
-            if (msg != null && msg.queueId() != null && !msg.queueId().isBlank()) {
-                consumedMap(sessionId).put(msg.queueId(), "CONSUMED",
-                        CONSUMED_TTL_HOURS, TimeUnit.HOURS);
+            if (persisted != null) {
+                return fromPersisted(persisted);
             }
+            RList<InputMessage> queue = queueList(sessionId);
+            if (queue.isEmpty()) {
+                return null;
+            }
+            InputMessage msg = queue.remove(0);
+            markTransientConsumed(sessionId, msg);
             return msg;
         } finally {
             lock.unlock();
         }
+    }
+
+    private void markTransientConsumed(Long sessionId, InputMessage msg) {
+        if (msg != null && msg.queueId() != null && !msg.queueId().isBlank()) {
+            consumedMap(sessionId).put(msg.queueId(), "CONSUMED",
+                    CONSUMED_TTL_HOURS, TimeUnit.HOURS);
+        }
+    }
+
+    private static InputMessage mergeSteerWithPersisted(InputMessage steer, InputMessage persisted) {
+        String steerText = steer.text() != null ? steer.text() : "";
+        String persistedText = persisted.text() != null ? persisted.text() : "";
+        String mergedText;
+        if (steerText.isBlank()) {
+            mergedText = persistedText;
+        } else if (persistedText.isBlank()) {
+            mergedText = steerText;
+        } else {
+            mergedText = steerText + MERGED_INPUT_SEPARATOR + persistedText;
+        }
+        return new InputMessage(
+                persisted.queueId(),
+                mergedText,
+                persisted.modelRouteId() != null ? persisted.modelRouteId() : steer.modelRouteId(),
+                persisted.timestamp(),
+                steer.isClarificationResume() || persisted.isClarificationResume(),
+                persisted.attachments(),
+                persisted.reasoningEffort() != null ? persisted.reasoningEffort() : steer.reasoningEffort(),
+                persisted.source());
     }
 
     /**
