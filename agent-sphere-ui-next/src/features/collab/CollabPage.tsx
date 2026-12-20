@@ -3,9 +3,10 @@ import {
   MessageOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { history, useIntl, useParams } from '@umijs/max';
+import { history, useIntl, useLocation, useParams } from '@umijs/max';
 import { useEffect, useState } from 'react';
 import { ROUTES } from '@/constants/routes';
+import { parsePositiveInt } from '@/utils/number';
 import { AvatarsTab } from './components/AvatarsTab';
 import { ContactsTab } from './components/ContactsTab';
 import { ConversationsTab } from './components/ConversationsTab';
@@ -34,15 +35,29 @@ const TABS: { key: CollabTab; labelId: string; icon: React.ReactNode }[] = [
 export default function CollabPage() {
   const intl = useIntl();
   const params = useParams<{ conversationId?: string }>();
+  const location = useLocation();
   const routeConversationId = normalizeConversationId(params.conversationId);
-  const [activeTab, setActiveTab] = useState<CollabTab>(
-    COLLAB_TAB.CONVERSATIONS,
-  );
+  const search = new URLSearchParams(location.search || '');
+  const queryAgentId = parsePositiveInt(search.get('agentId'));
+  const queryTab = search.get('tab');
+  const initialTab: CollabTab =
+    queryAgentId != null || queryTab === COLLAB_TAB.AVATARS
+      ? COLLAB_TAB.AVATARS
+      : COLLAB_TAB.CONVERSATIONS;
+  const [activeTab, setActiveTab] = useState<CollabTab>(initialTab);
 
   useEffect(() => {
-    if (routeConversationId !== undefined)
+    if (routeConversationId !== undefined) {
       setActiveTab(COLLAB_TAB.CONVERSATIONS);
-  }, [routeConversationId]);
+      return;
+    }
+    const nextSearch = new URLSearchParams(location.search || '');
+    const nextAgentId = parsePositiveInt(nextSearch.get('agentId'));
+    const nextTab = nextSearch.get('tab');
+    if (nextAgentId != null || nextTab === COLLAB_TAB.AVATARS) {
+      setActiveTab(COLLAB_TAB.AVATARS);
+    }
+  }, [routeConversationId, location.search]);
 
   const openConversation = (id: number) => {
     setActiveTab(COLLAB_TAB.CONVERSATIONS);
@@ -83,7 +98,10 @@ export default function CollabPage() {
             />
           ) : null}
           {activeTab === COLLAB_TAB.AVATARS ? (
-            <AvatarsTab onOpenConversation={openConversation} />
+            <AvatarsTab
+              onOpenConversation={openConversation}
+              initialAgentId={queryAgentId}
+            />
           ) : null}
           {activeTab === COLLAB_TAB.CONTACTS ? (
             <ContactsTab

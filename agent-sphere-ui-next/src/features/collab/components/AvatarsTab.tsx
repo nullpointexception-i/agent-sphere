@@ -2,7 +2,7 @@ import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { history, useIntl } from '@umijs/max';
 import { App as AntApp, Button } from 'antd';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PAGINATION } from '@/constants/pagination';
 import { ROUTES } from '@/constants/routes';
 import { dictApi } from '@/services/agentSphere/dict';
@@ -35,9 +35,13 @@ interface BusyAction {
 
 interface AvatarsTabProps {
   onOpenConversation: (id: number) => void;
+  initialAgentId?: number;
 }
 
-export function AvatarsTab({ onOpenConversation }: AvatarsTabProps) {
+export function AvatarsTab({
+  onOpenConversation,
+  initialAgentId,
+}: AvatarsTabProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
@@ -150,6 +154,28 @@ export function AvatarsTab({ onOpenConversation }: AvatarsTabProps) {
   const rows: SuperAgentSummary[] = Array.isArray(avatarsQuery.data)
     ? (avatarsQuery.data as unknown as SuperAgentSummary[])
     : [];
+  const handledInitialAgentRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (
+      initialAgentId == null ||
+      handledInitialAgentRef.current === initialAgentId
+    ) {
+      return;
+    }
+    if (!Array.isArray(avatarsQuery.data)) return;
+    const match = rows.find((item) => Number(item.id) === initialAgentId);
+    handledInitialAgentRef.current = initialAgentId;
+    if (match) {
+      setSelectedAgent(match as SuperAgentRecord);
+      return;
+    }
+    superAgentApi
+      .detail(initialAgentId)
+      .then(setSelectedAgent)
+      .catch(() => undefined);
+  }, [initialAgentId, avatarsQuery.data, rows]);
+
   const english = intl.locale === 'en-US';
 
   return (

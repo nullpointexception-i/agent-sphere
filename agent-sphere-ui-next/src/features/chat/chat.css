@@ -2300,3 +2300,24 @@
     transition: none;
   }
 }
+
+/* Compact observability dock as right-side drawer */
+
+.chat-dock-drawer .ant-drawer-content-wrapper {
+  max-width: 92vw;
+}
+
+.chat-dock-drawer .ant-drawer-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.chat-dock-drawer .obs-dock {
+  width: 100% !important;
+  max-width: none;
+  min-width: 0;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}

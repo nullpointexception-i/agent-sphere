@@ -144,7 +144,7 @@ export function TrainingPage() {
   };
 
   const exitTraining = () => {
-    history.push(ROUTES.COLLAB);
+    history.push(agentId ? ROUTES.COLLAB_AVATAR(agentId) : ROUTES.COLLAB);
   };
 
   const headerBack = (

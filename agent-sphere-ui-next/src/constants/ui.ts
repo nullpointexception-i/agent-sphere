@@ -4,6 +4,8 @@ export const DOCK_LAYOUT = {
   MAX_RATIO: 0.62,
   MAX_WIDTH: 980,
   RESIZE_HANDLE_WIDTH: 12,
+  COMPACT_BREAKPOINT: 900,
+  COMPACT_DRAWER_WIDTH: 420,
 } as const;
 
 export const UI_STORAGE_KEYS = {

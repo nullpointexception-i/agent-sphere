@@ -3241,3 +3241,75 @@
   color: #9aa6d4 !important;
   box-shadow: none !important;
 }
+
+/* Training workspace width containment */
+
+.collab-training-page {
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.collab-training-page .collab-training-shell {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.collab-training-page .collab-training-head {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.collab-training-page .collab-training-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: stretch;
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.collab-training-page .collab-training-chat {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  align-self: stretch;
+}
+
+.collab-training-page .collab-training-chat .chat-page,
+.collab-training-page .collab-training-chat .chat-workspace,
+.collab-training-page .collab-training-chat .chat-main,
+.collab-training-page .collab-training-chat .chat-layout,
+.collab-training-page .collab-training-chat .chat-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.collab-training-page .collab-training-chat .chat-page {
+  overflow: hidden;
+}
+
+.collab-training-page .collab-training-rail {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  align-self: stretch;
+  border-left: none;
+}
+
+@media (max-width: 1000px) {
+  .collab-training-page .collab-training-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .collab-training-page .collab-training-rail {
+    max-height: 260px;
+  }
+}

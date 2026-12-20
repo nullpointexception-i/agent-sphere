@@ -12,7 +12,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { history, useIntl, useParams } from '@umijs/max';
-import { App as AntApp, Spin } from 'antd';
+import { App as AntApp, Drawer, Spin } from 'antd';
 import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -59,6 +59,7 @@ import {
   REASONING_DEFAULT_LABEL_KEY,
   REASONING_LEVEL_LABEL_KEYS,
 } from '@/features/chat/constants';
+import { useMediaQuery } from '@/features/chat/hooks/useMediaQuery';
 import { useRuntimeStream } from '@/features/chat/hooks/useRuntimeStream';
 import {
   timelineQueryKey,
@@ -212,6 +213,9 @@ export function SessionChat({
   const routeSessionId =
     sessionIdOverride ?? parsePositiveInt(params.sessionId);
   const embeddedMode = trainingMode || embedded;
+  const compactDock = useMediaQuery(
+    `(max-width: ${DOCK_LAYOUT.COMPACT_BREAKPOINT}px)`,
+  );
 
   const [selectedInstanceId, setSelectedInstanceId] = useState<
     number | undefined
@@ -1616,6 +1620,8 @@ export function SessionChat({
     ) || 0;
   const hasDock =
     !embeddedMode && obsTabs.length > 0 && Boolean(activeSessionId);
+  const showInlineDock = hasDock && !compactDock;
+  const showDockDrawer = hasDock && compactDock;
   const instanceSubtitles = useMemo(() => {
     const map: Record<number, string> = {};
     for (const inst of instances) {
@@ -1721,7 +1727,7 @@ export function SessionChat({
       ) : null}
       <div className="chat-workspace">
         <div className="chat-main">
-          <div className={`chat-layout ${hasDock ? 'with-dock' : ''}`}>
+          <div className={`chat-layout ${showInlineDock ? 'with-dock' : ''}`}>
             <section className="chat-card">
               {activeSessionId && !trainingMode ? (
                 <div className="chat-card-head">
@@ -1890,7 +1896,7 @@ export function SessionChat({
                 </>
               )}
             </section>
-            {hasDock ? (
+            {showInlineDock ? (
               <>
                 <div className="obs-resizer" onPointerDown={startResize}>
                   <span />
@@ -1910,6 +1916,29 @@ export function SessionChat({
           </div>
         </div>
       </div>
+      {showDockDrawer ? (
+        <Drawer
+          open
+          placement="right"
+          closable={false}
+          width={DOCK_LAYOUT.COMPACT_DRAWER_WIDTH}
+          rootClassName="chat-dock-drawer"
+          onClose={() => setObsTabs([])}
+          styles={{ body: { padding: 0, overflow: 'hidden', height: '100%' } }}
+          destroyOnHidden
+        >
+          <ObservabilityDock
+            sessionId={activeSessionId as number}
+            tabs={obsTabs}
+            activeTab={obsActiveTab}
+            width={DOCK_LAYOUT.COMPACT_DRAWER_WIDTH}
+            maxInputTokens={maxInputTokens}
+            onTabChange={setObsActiveTab}
+            onCloseTab={closeObsTab}
+            onCloseAll={() => setObsTabs([])}
+          />
+        </Drawer>
+      ) : null}
     </div>
   );
 }
