@@ -3161,3 +3161,83 @@
   background: #ffe0e4 !important;
   color: var(--red) !important;
 }
+
+/* Softer collaboration palette */
+
+.collab-avatar {
+  color: #4f5fe0;
+}
+
+.collab-avatar.tone-0 {
+  background: linear-gradient(135deg, #e9edff, #dbe4ff);
+  color: #4f5fe0;
+}
+
+.collab-avatar.tone-1 {
+  background: linear-gradient(135deg, #e4f1ff, #d4e6ff);
+  color: #3f7cc6;
+}
+
+.collab-avatar.tone-2 {
+  background: linear-gradient(135deg, #dff5f5, #d0ebed);
+  color: #2f8d94;
+}
+
+.collab-avatar.tone-3 {
+  background: linear-gradient(135deg, #edf0ff, #e2e7fb);
+  color: #5c6aa0;
+}
+
+.collab-avatar.tone-4 {
+  background: linear-gradient(135deg, #eee9ff, #e2dcff);
+  color: #6251c7;
+}
+
+.collab-avatar.tone-5 {
+  background: linear-gradient(135deg, #e6f0fa, #d8e6f5);
+  color: #4c76a8;
+}
+
+.collab-view .ant-btn-primary,
+.collab-avatar-drawer .ant-btn.collab-detail-primary,
+.collab-training-page .ant-btn-primary,
+.collab-tasks-modal .ant-btn-primary,
+.collab-capability-drawer .ant-btn-primary,
+.collab-group-modal .ant-modal-footer .ant-btn-primary,
+.collab-avatar-create-modal .ant-modal-footer .ant-btn-primary,
+.collab-settings-modal .ant-modal-footer .ant-btn-primary {
+  background: linear-gradient(135deg, #e9edff, #dce4ff) !important;
+  color: #4858d6 !important;
+  box-shadow: 0 3px 10px rgba(85, 102, 245, 0.1) !important;
+}
+
+.collab-view .ant-btn-primary:not(:disabled):hover,
+.collab-avatar-drawer .ant-btn.collab-detail-primary:not(:disabled):hover,
+.collab-training-page .ant-btn-primary:not(:disabled):hover,
+.collab-tasks-modal .ant-btn-primary:not(:disabled):hover,
+.collab-capability-drawer .ant-btn-primary:not(:disabled):hover,
+.collab-group-modal .ant-modal-footer .ant-btn-primary:not(:disabled):hover,
+.collab-avatar-create-modal
+  .ant-modal-footer
+  .ant-btn-primary:not(:disabled):hover,
+.collab-settings-modal .ant-modal-footer .ant-btn-primary:not(:disabled):hover {
+  background: linear-gradient(135deg, #e0e6ff, #d2dcff) !important;
+  color: #3e4fc7 !important;
+}
+
+.collab-view .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
+  background: #f2f5fc !important;
+  color: #5b6a86 !important;
+}
+
+.collab-view
+  .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(:disabled):hover {
+  background: #e8eeff !important;
+  color: #4858d6 !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-primary:disabled {
+  background: #eef1ff !important;
+  color: #9aa6d4 !important;
+  box-shadow: none !important;
+}
