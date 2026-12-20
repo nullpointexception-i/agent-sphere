@@ -1,4 +1,12 @@
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  ApiOutlined,
+  BulbOutlined,
+  CodeOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+  SearchOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import {
@@ -6,12 +14,13 @@ import {
   Button,
   Drawer,
   Empty,
+  Input,
   Select,
-  Space,
   Spin,
+  Tabs,
   Typography,
 } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { TagPill, type TagTone } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
@@ -19,11 +28,20 @@ import { instanceApi } from '@/services/agentSphere/instances';
 import { toErrorMessage } from '@/services/http';
 import { CAPABILITY_BINDING_TYPES } from '../constants';
 
+export type CapabilityDrawerTab = 'view' | 'add';
+
 const TYPE_TONES: Record<string, TagTone> = {
   mcp: 'blue',
   skill: 'purple',
   cli: 'teal',
   builtin: 'amber',
+};
+
+const TYPE_ICONS: Record<string, ReactNode> = {
+  mcp: <ApiOutlined />,
+  skill: <BulbOutlined />,
+  cli: <CodeOutlined />,
+  builtin: <ThunderboltOutlined />,
 };
 
 interface CapabilityOption {
@@ -36,6 +54,7 @@ interface WorkerCapabilityDrawerProps {
   open: boolean;
   instanceId?: number;
   instanceName?: string;
+  initialTab?: CapabilityDrawerTab;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -44,23 +63,28 @@ export function WorkerCapabilityDrawer({
   open,
   instanceId,
   instanceName,
+  initialTab = 'view',
   onClose,
   onSaved,
 }: WorkerCapabilityDrawerProps) {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<CapabilityDrawerTab>(initialTab);
   const [bindingType, setBindingType] = useState<string>(
     CAPABILITY_BINDING_TYPES[0],
   );
   const [selectedId, setSelectedId] = useState<number>();
+  const [boundKeyword, setBoundKeyword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setActiveTab(initialTab);
     setBindingType(CAPABILITY_BINDING_TYPES[0]);
     setSelectedId(undefined);
-  }, [open]);
+    setBoundKeyword('');
+  }, [open, initialTab]);
 
   const boundQuery = useQuery({
     queryKey: ['worker-capabilities', instanceId],
@@ -147,6 +171,9 @@ export function WorkerCapabilityDrawer({
       ),
     [optionsQuery.data, bindingType, boundKeys],
   );
+  const selectedOption = availableOptions.find(
+    (option) => option.id === selectedId,
+  );
 
   const bindingLabel = (binding: any) => {
     const type = String(binding.capabilityType || '');
@@ -160,6 +187,19 @@ export function WorkerCapabilityDrawer({
     }
     return binding.name || binding.capabilityKey || `#${binding.capabilityId}`;
   };
+
+  const normalizedKeyword = boundKeyword.trim().toLowerCase();
+  const filteredBoundRows = boundRows.filter((binding: any) => {
+    if (!normalizedKeyword) return true;
+    const text = `${bindingLabel(binding)} ${binding.capabilityType || ''}`;
+    return text.toLowerCase().includes(normalizedKeyword);
+  });
+
+  const typeLabel = (type: string) =>
+    intl.formatMessage({
+      id: `capabilities.bindingType.${type}`,
+      defaultMessage: type,
+    });
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
@@ -226,130 +266,199 @@ export function WorkerCapabilityDrawer({
     });
   };
 
+  const viewPane = (
+    <div className="collab-capability-pane">
+      <Input
+        allowClear
+        prefix={<SearchOutlined />}
+        value={boundKeyword}
+        placeholder={intl.formatMessage({
+          id: 'collab.capability.searchPlaceholder',
+        })}
+        onChange={(event) => setBoundKeyword(event.target.value)}
+      />
+      <Spin spinning={boundQuery.isLoading}>
+        {filteredBoundRows.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={intl.formatMessage({
+              id: normalizedKeyword
+                ? 'collab.capability.searchEmpty'
+                : 'collab.capability.empty',
+            })}
+          />
+        ) : (
+          <div className="collab-capability-list">
+            {filteredBoundRows.map((binding: any) => {
+              const type = String(binding.capabilityType || 'unknown');
+              return (
+                <div
+                  className="collab-capability-row"
+                  key={`${type}-${binding.capabilityId ?? binding.id}`}
+                >
+                  <div className="collab-capability-row-main">
+                    <span className="collab-capability-name">
+                      {bindingLabel(binding)}
+                    </span>
+                    <TagPill tone={TYPE_TONES[type] || 'default'}>
+                      {typeLabel(type)}
+                    </TagPill>
+                  </div>
+                  {binding.id ? (
+                    <Button
+                      danger
+                      size="small"
+                      icon={<DeleteOutlined />}
+                      className="collab-capability-unbind"
+                      onClick={() => unbindCapability(binding)}
+                    >
+                      {intl.formatMessage({
+                        id: 'collab.capability.remove',
+                      })}
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Spin>
+    </div>
+  );
+
+  const addPane = (
+    <div className="collab-capability-pane">
+      <div className="collab-capability-add-card">
+        <div className="collab-capability-add-head">
+          <span className="collab-capability-add-icon">
+            <PlusOutlined />
+          </span>
+          <div>
+            <div className="collab-capability-add-title">
+              {intl.formatMessage({ id: 'collab.capability.add' })}
+            </div>
+            <div className="collab-field-hint">
+              {intl.formatMessage({ id: 'collab.capability.addHint' })}
+            </div>
+          </div>
+        </div>
+
+        <div className="collab-capability-field">
+          <div className="collab-capability-field-label">
+            {intl.formatMessage({ id: 'collab.capability.typeLabel' })}
+          </div>
+          <div className="collab-capability-type-grid">
+            {CAPABILITY_BINDING_TYPES.map((type) => (
+              <button
+                key={type}
+                type="button"
+                className={`collab-capability-type-btn ${bindingType === type ? 'active' : ''}`}
+                onClick={() => {
+                  setBindingType(type);
+                  setSelectedId(undefined);
+                }}
+              >
+                <span className="collab-capability-type-icon">
+                  {TYPE_ICONS[type]}
+                </span>
+                <span>{typeLabel(type)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="collab-capability-field">
+          <div className="collab-capability-field-label">
+            {intl.formatMessage({ id: 'collab.capability.choose' })}
+          </div>
+          <Select
+            style={{ width: '100%' }}
+            size="large"
+            showSearch
+            allowClear
+            optionFilterProp="label"
+            loading={optionsQuery.isLoading}
+            value={selectedId}
+            placeholder={intl.formatMessage({
+              id: 'collab.capability.choose',
+            })}
+            options={availableOptions.map((option) => ({
+              value: option.id,
+              label: option.label,
+            }))}
+            onChange={(value?: number) => setSelectedId(value)}
+          />
+          {selectedOption?.description ? (
+            <div className="collab-field-hint">
+              {selectedOption.description}
+            </div>
+          ) : null}
+        </div>
+
+        <Button
+          type="primary"
+          block
+          size="large"
+          icon={<PlusOutlined />}
+          loading={submitting}
+          disabled={selectedId == null}
+          className="collab-capability-add-submit"
+          onClick={() => void bindCapability()}
+        >
+          {intl.formatMessage({ id: 'collab.capability.addButton' })}
+        </Button>
+        {!optionsQuery.isLoading && availableOptions.length === 0 ? (
+          <Typography.Paragraph
+            type="secondary"
+            style={{ margin: 0, fontSize: 12, textAlign: 'center' }}
+          >
+            {intl.formatMessage({ id: 'collab.capability.noOptions' })}
+          </Typography.Paragraph>
+        ) : null}
+      </div>
+    </div>
+  );
+
   return (
     <Drawer
       open={open}
-      width={520}
+      width={540}
       onClose={onClose}
       destroyOnHidden
       rootClassName="collab-capability-drawer"
+      styles={{ body: { padding: 0, overflow: 'hidden' } }}
       title={`${instanceName || 'Worker'} · ${intl.formatMessage({
-        id: 'collab.training.workerCapabilities',
+        id: 'collab.capability.title',
       })}`}
     >
       <div className="collab-capability-body">
-        <div className="collab-training-warning">
+        <div className="collab-capability-warning">
           {intl.formatMessage({ id: 'collab.capability.hint' })}
         </div>
-
-        <section className="collab-capability-section">
-          <div className="collab-capability-section-title">
-            {intl.formatMessage({ id: 'collab.capability.bound' })}
-          </div>
-          <Spin spinning={boundQuery.isLoading}>
-            {boundRows.length === 0 ? (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={intl.formatMessage({
-                  id: 'collab.capability.empty',
-                })}
-              />
-            ) : (
-              <div className="collab-capability-list">
-                {boundRows.map((binding: any) => {
-                  const type = String(binding.capabilityType || 'unknown');
-                  return (
-                    <div
-                      className="collab-capability-row"
-                      key={`${type}-${binding.capabilityId ?? binding.id}`}
-                    >
-                      <div className="collab-capability-row-main">
-                        <span className="collab-capability-name">
-                          {bindingLabel(binding)}
-                        </span>
-                        <TagPill tone={TYPE_TONES[type] || 'default'}>
-                          {intl.formatMessage({
-                            id: `capabilities.bindingType.${type}`,
-                            defaultMessage: type,
-                          })}
-                        </TagPill>
-                      </div>
-                      {binding.id ? (
-                        <Button
-                          danger
-                          size="small"
-                          icon={<DeleteOutlined />}
-                          onClick={() => unbindCapability(binding)}
-                        >
-                          {intl.formatMessage({
-                            id: 'collab.capability.remove',
-                          })}
-                        </Button>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Spin>
-        </section>
-
-        <section className="collab-capability-section">
-          <div className="collab-capability-section-title">
-            {intl.formatMessage({ id: 'collab.capability.add' })}
-          </div>
-          <Space direction="vertical" style={{ width: '100%' }} size={10}>
-            <Select
-              style={{ width: '100%' }}
-              value={bindingType}
-              options={CAPABILITY_BINDING_TYPES.map((type) => ({
-                value: type,
-                label: intl.formatMessage({
-                  id: `capabilities.bindingType.${type}`,
-                  defaultMessage: type,
-                }),
-              }))}
-              onChange={(value: string) => {
-                setBindingType(value);
-                setSelectedId(undefined);
-              }}
-            />
-            <Select
-              style={{ width: '100%' }}
-              showSearch
-              allowClear
-              optionFilterProp="label"
-              loading={optionsQuery.isLoading}
-              value={selectedId}
-              placeholder={intl.formatMessage({
-                id: 'collab.capability.choose',
-              })}
-              options={availableOptions.map((option) => ({
-                value: option.id,
-                label: option.label,
-              }))}
-              onChange={(value?: number) => setSelectedId(value)}
-            />
-            <Button
-              type="primary"
-              block
-              icon={<PlusOutlined />}
-              loading={submitting}
-              disabled={selectedId == null}
-              onClick={() => void bindCapability()}
-            >
-              {intl.formatMessage({ id: 'collab.capability.addButton' })}
-            </Button>
-          </Space>
-          {!optionsQuery.isLoading && availableOptions.length === 0 ? (
-            <Typography.Paragraph
-              type="secondary"
-              style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}
-            >
-              {intl.formatMessage({ id: 'collab.capability.noOptions' })}
-            </Typography.Paragraph>
-          ) : null}
-        </section>
+        <Tabs
+          activeKey={activeTab}
+          onChange={(key) => setActiveTab(key as CapabilityDrawerTab)}
+          className="collab-capability-tabs"
+          items={[
+            {
+              key: 'view',
+              label: (
+                <span className="collab-capability-tab-label">
+                  {intl.formatMessage({ id: 'collab.capability.view' })}
+                  <span className="collab-capability-tab-count">
+                    {boundRows.length}
+                  </span>
+                </span>
+              ),
+              children: viewPane,
+            },
+            {
+              key: 'add',
+              label: intl.formatMessage({ id: 'collab.capability.add' }),
+              children: addPane,
+            },
+          ]}
+        />
       </div>
     </Drawer>
   );

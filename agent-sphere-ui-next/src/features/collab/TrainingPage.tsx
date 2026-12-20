@@ -1,6 +1,7 @@
 ﻿import {
   ArrowLeftOutlined,
   ExperimentOutlined,
+  PlusOutlined,
   ReloadOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
@@ -20,7 +21,10 @@ import { instanceApi } from '@/services/agentSphere/instances';
 import { toErrorMessage } from '@/services/http';
 import { parsePositiveInt } from '@/utils/number';
 import { CollabAvatar } from './components/CollabAvatar';
-import { WorkerCapabilityDrawer } from './components/WorkerCapabilityDrawer';
+import {
+  type CapabilityDrawerTab,
+  WorkerCapabilityDrawer,
+} from './components/WorkerCapabilityDrawer';
 import {
   SUPER_AGENT_STATUS,
   SUPER_AGENT_TYPE,
@@ -45,6 +49,8 @@ export function TrainingPage() {
   const [resetting, setResetting] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
   const [capabilityDrawerOpen, setCapabilityDrawerOpen] = useState(false);
+  const [capabilityDrawerTab, setCapabilityDrawerTab] =
+    useState<CapabilityDrawerTab>('view');
   const [capabilityCounts, setCapabilityCounts] = useState<CapabilityCounts>(
     {},
   );
@@ -145,6 +151,11 @@ export function TrainingPage() {
 
   const exitTraining = () => {
     history.push(agentId ? ROUTES.COLLAB_AVATAR(agentId) : ROUTES.COLLAB);
+  };
+
+  const openCapabilityDrawer = (tab: CapabilityDrawerTab) => {
+    setCapabilityDrawerTab(tab);
+    setCapabilityDrawerOpen(true);
   };
 
   const headerBack = (
@@ -250,7 +261,7 @@ export function TrainingPage() {
           <div className="collab-training-head-actions">
             <Button
               icon={<SettingOutlined />}
-              onClick={() => setCapabilityDrawerOpen(true)}
+              onClick={() => openCapabilityDrawer('view')}
             >
               {t('collab.training.capabilities')} ({totalCapabilities})
             </Button>
@@ -299,12 +310,20 @@ export function TrainingPage() {
             </Spin>
             <Button
               block
-              type="primary"
               icon={<SettingOutlined />}
               disabled={!workerInstanceId}
-              onClick={() => setCapabilityDrawerOpen(true)}
+              onClick={() => openCapabilityDrawer('view')}
             >
-              {t('collab.training.configure')}
+              {t('collab.capability.view')} ({totalCapabilities})
+            </Button>
+            <Button
+              block
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={!workerInstanceId}
+              onClick={() => openCapabilityDrawer('add')}
+            >
+              {t('collab.capability.add')}
             </Button>
             {!workerInstanceId ? (
               <div className="collab-field-hint">
@@ -321,6 +340,7 @@ export function TrainingPage() {
           instances?.workerInstance?.name ||
           `${agent.name || t('collab.untitledAvatar')} Worker`
         }
+        initialTab={capabilityDrawerTab}
         onClose={() => setCapabilityDrawerOpen(false)}
         onSaved={() => void loadCapabilities()}
       />

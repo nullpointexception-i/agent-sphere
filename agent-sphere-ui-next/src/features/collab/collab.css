@@ -3313,3 +3313,196 @@
     max-height: 260px;
   }
 }
+
+/* Capability drawer: split view and add tabs */
+
+.collab-capability-drawer .ant-drawer-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.collab-capability-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.collab-capability-warning {
+  flex: none;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.collab-capability-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.collab-capability-tabs .ant-tabs-nav {
+  margin-bottom: 12px;
+}
+
+.collab-capability-tabs .ant-tabs-content-holder {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.collab-capability-tabs .ant-tabs-content,
+.collab-capability-tabs .ant-tabs-tabpane {
+  height: 100%;
+}
+
+.collab-capability-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.collab-capability-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.collab-capability-pane {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+.collab-capability-section {
+  background: var(--surface);
+}
+
+.collab-capability-row {
+  padding: 8px 10px;
+}
+
+.collab-capability-unbind.ant-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.collab-capability-add-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.collab-capability-add-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.collab-capability-add-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 16px;
+}
+
+.collab-capability-add-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.collab-capability-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.collab-capability-field-label {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.collab-capability-type-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.collab-capability-type-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.collab-capability-type-btn:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.collab-capability-type-btn.active {
+  background: linear-gradient(135deg, #e9edff, #dce4ff);
+  color: var(--brand);
+}
+
+.collab-capability-type-icon {
+  display: inline-grid;
+  place-items: center;
+  font-size: 14px;
+}
+
+.collab-capability-drawer .ant-btn.collab-capability-add-submit {
+  height: 44px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  margin-top: 2px;
+}
