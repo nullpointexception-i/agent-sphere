@@ -7,6 +7,9 @@ export interface ProcessSnapshotEntry {
   pid: number;
   ppid: number;
   pgid?: number;
+  name?: string;
+  sessionId?: number;
+  createdAt?: number;
 }
 
 interface StoredProcessEntry {
@@ -32,7 +35,9 @@ export function isProcessAlive(pid: number): boolean {
 export function snapshotProcesses(): Promise<ProcessSnapshotEntry[]> {
   if (IS_WINDOWS) {
     const script =
-      'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId),$($_.ParentProcessId)" }';
+      'Get-CimInstance Win32_Process | ForEach-Object { $c = [DateTimeOffset]$_.CreationDate; ' +
+      '"{0}|{1}|{2}|{3}|{4}" -f $_.ProcessId, $_.ParentProcessId, $_.SessionId, ' +
+      '$_.Name, $c.ToUnixTimeMilliseconds() }';
     return new Promise((resolve) => {
       execFile(
         'powershell.exe',
@@ -45,11 +50,19 @@ export function snapshotProcesses(): Promise<ProcessSnapshotEntry[]> {
           }
           const entries: ProcessSnapshotEntry[] = [];
           for (const line of String(stdout).split(/\r?\n/)) {
-            const [pidText, ppidText] = line.trim().split(',');
+            const [pidText, ppidText, sessionText, name, createdText] = line.trim().split('|');
             const pid = Number(pidText);
             const ppid = Number(ppidText);
             if (Number.isFinite(pid) && pid > 0 && Number.isFinite(ppid)) {
-              entries.push({ pid, ppid });
+              const sessionId = Number(sessionText);
+              const createdAt = Number(createdText);
+              entries.push({
+                pid,
+                ppid,
+                name,
+                sessionId: Number.isFinite(sessionId) ? sessionId : undefined,
+                createdAt: Number.isFinite(createdAt) ? createdAt : undefined,
+              });
             }
           }
           resolve(entries);
@@ -113,6 +126,35 @@ export function collectProcessGroup(
   if (!Number.isFinite(pgid) || pgid <= 0) return result;
   for (const entry of snapshot) {
     if (entry.pgid === pgid) result.add(entry.pid);
+  }
+  return result;
+}
+
+const WMI_HOST_PROCESS_NAME = 'wmiprvse.exe';
+
+/**
+ * Collect processes launched via the WMI Win32_Process.Create host after `sinceMs`.
+ * WMI reparents those processes under WmiPrvSE.exe, so they are not reachable from the
+ * shell process through ParentProcessId traversal even though the command started them.
+ */
+export function collectWmiSpawned(
+  snapshot: ProcessSnapshotEntry[],
+  sinceMs: number,
+  sessionId?: number,
+): Set<number> {
+  const result = new Set<number>();
+  if (!Number.isFinite(sinceMs)) return result;
+  const byPid = new Map<number, ProcessSnapshotEntry>();
+  for (const entry of snapshot) byPid.set(entry.pid, entry);
+  for (const entry of snapshot) {
+    if (!entry.createdAt || entry.createdAt < sinceMs) continue;
+    if (sessionId !== undefined && entry.sessionId !== undefined && entry.sessionId !== sessionId) {
+      continue;
+    }
+    const parent = byPid.get(entry.ppid);
+    if (parent?.name?.toLowerCase() === WMI_HOST_PROCESS_NAME) {
+      result.add(entry.pid);
+    }
   }
   return result;
 }

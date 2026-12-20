@@ -5,6 +5,7 @@ import {
   ActiveProcessStore,
   collectDescendants,
   collectProcessGroup,
+  collectWmiSpawned,
   isProcessAlive,
   killProcessTree,
   snapshotProcesses,
@@ -143,6 +144,8 @@ export function executeShell(
     let trackInterval: NodeJS.Timeout | undefined;
     let detachUnsubscribe = (): void => {};
 
+    const startedAtMs = Date.now();
+    let shellSessionId: number | undefined;
     const child = spawn(argv[0], argv.slice(1), {
       cwd,
       shell: false,
@@ -176,7 +179,10 @@ export function executeShell(
     };
 
     const refreshTracked = async (): Promise<void> => {
-      if (snapshotBusy) return;
+      if (!trackedPids.size) return;
+      while (snapshotBusy) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
       if (!trackedPids.size) return;
       snapshotBusy = true;
       try {
@@ -184,6 +190,15 @@ export function executeShell(
         const descendants = collectDescendants(snapshot, trackedPids);
         if (detached && child.pid) {
           for (const pid of collectProcessGroup(snapshot, child.pid)) {
+            descendants.add(pid);
+          }
+        }
+        if (process.platform === 'win32') {
+          const rootEntry = child.pid
+            ? snapshot.find((entry) => entry.pid === child.pid)
+            : undefined;
+          if (rootEntry?.sessionId !== undefined) shellSessionId = rootEntry.sessionId;
+          for (const pid of collectWmiSpawned(snapshot, startedAtMs, shellSessionId)) {
             descendants.add(pid);
           }
         }
@@ -292,7 +307,7 @@ export function executeShell(
 
     trackInterval = setInterval(() => {
       if (settled) return;
-      if (trackedPids.size) void refreshTracked();
+      if (trackedPids.size && !snapshotBusy) void refreshTracked();
     }, TRACK_INTERVAL_MS);
     void persistTracked();
     void refreshTracked();
