@@ -1,12 +1,16 @@
 import {
   BACKGROUND_JOB_STATUS,
+  backgroundJobCommand,
   backgroundJobDockSummary,
+  backgroundJobElapsedMs,
   backgroundJobKind,
+  backgroundJobKindLabelKey,
   backgroundJobRecordId,
   backgroundJobScreenshotImages,
   backgroundJobStatusLabelKey,
   backgroundJobStatusTone,
   backgroundJobSummary,
+  formatBackgroundJobDuration,
   isRunningBackgroundJob,
   mergeBackgroundJobs,
   normalizeRunningBackgroundJobs,
@@ -137,6 +141,38 @@ describe('background job model', () => {
         { id: 9, callId: 'call-1' },
       ]),
     ).toBe(9);
+  });
+
+  it('extracts the command and live elapsed duration', () => {
+    expect(
+      backgroundJobCommand({
+        argumentsJson: JSON.stringify({ argv: ['npm.cmd', 'run', 'dev'] }),
+      }),
+    ).toBe('npm.cmd run dev');
+    expect(
+      backgroundJobCommand({ argumentsJson: '{"command":"python app.py"}' }),
+    ).toBe('python app.py');
+    expect(
+      backgroundJobCommand({ argumentsJson: '{"url":"https://example.com"}' }),
+    ).toBe('https://example.com');
+    expect(backgroundJobCommand({ argumentsJson: '{}' })).toBe('');
+    expect(
+      backgroundJobKindLabelKey(backgroundJobKind({ toolName: 'shell' })),
+    ).toBe('chat.backgroundJob.kind.shell');
+    expect(
+      backgroundJobElapsedMs({ status: 'RUNNING', startedAtMs: 1_000 }, 3_000),
+    ).toBe(2_000);
+    expect(
+      backgroundJobElapsedMs(
+        { status: 'SUCCEEDED', startedAtMs: 1_000, finishedAtMs: 3_000 },
+        9_999,
+      ),
+    ).toBe(2_000);
+    expect(backgroundJobElapsedMs({ durationMs: 125_000 }, 0)).toBe(125_000);
+    expect(formatBackgroundJobDuration(12_000)).toBe('12s');
+    expect(formatBackgroundJobDuration(125_000)).toBe('2m');
+    expect(formatBackgroundJobDuration(64_320_000)).toBe('17h 52m');
+    expect(formatBackgroundJobDuration(null)).toBe('');
   });
 
   it('extracts screenshot references from job result artifacts', () => {

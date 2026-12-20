@@ -5,16 +5,20 @@ import {
   StopOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
+import { useEffect, useState } from 'react';
+import { TIMING } from '@/constants/timing';
 import {
   BACKGROUND_JOB_STATUS,
+  backgroundJobCommand,
+  backgroundJobElapsedMs,
   backgroundJobScreenshotImages,
   backgroundJobStatus,
   backgroundJobStatusLabelKey,
   backgroundJobStatusTone,
+  formatBackgroundJobDuration,
   isRunningBackgroundJob,
 } from '@/features/chat/backgroundJobModel';
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
-import { formatDuration, toFiniteNumber } from '@/features/chat/toolModel';
 import type { TimelineRow } from '@/models/timeline';
 
 interface BackgroundJobCardProps {
@@ -39,6 +43,7 @@ function jobStatusIcon(status: string) {
 
 export function BackgroundJobCard(props: BackgroundJobCardProps) {
   const intl = useIntl();
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const content = props.row?.content || {};
   const status = backgroundJobStatus(content);
   const running = isRunningBackgroundJob(content);
@@ -52,11 +57,23 @@ export function BackgroundJobCard(props: BackgroundJobCardProps) {
   const text = typeof content.text === 'string' ? content.text.trim() : '';
   const error =
     typeof content.errorMessage === 'string' ? content.errorMessage.trim() : '';
-  const duration = formatDuration(toFiniteNumber(content.durationMs));
+  const command = backgroundJobCommand(content);
+  const elapsed = formatBackgroundJobDuration(
+    backgroundJobElapsedMs({ ...content, status }, nowMs),
+  );
   const images = backgroundJobScreenshotImages(content);
   const statusLabel = intl.formatMessage({
     id: backgroundJobStatusLabelKey(status),
   });
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(
+      () => setNowMs(Date.now()),
+      TIMING.CLOCK_TICK_MS,
+    );
+    return () => window.clearInterval(timer);
+  }, [running]);
 
   return (
     <div
@@ -68,12 +85,18 @@ export function BackgroundJobCard(props: BackgroundJobCardProps) {
         <span className="tool-card-icon">{jobStatusIcon(status)}</span>
         <strong>{props.title}</strong>
         <span className={`timeline-state-pill ${tone}`}>{statusLabel}</span>
-        {duration ? (
+        {elapsed ? (
           <span className="tool-card-meta">
-            <span className="tool-card-duration">{duration}</span>
+            <span className="tool-card-duration">{elapsed}</span>
           </span>
         ) : null}
       </div>
+      {command ? (
+        <div className="background-job-command" title={command}>
+          <span className="background-job-command-prompt">&gt;</span>
+          <code>{command}</code>
+        </div>
+      ) : null}
       {error ? <p className="background-job-error">{error}</p> : null}
       {text && !running && text !== error ? (
         <p className="background-job-result">{text}</p>

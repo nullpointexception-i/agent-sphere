@@ -183,6 +183,20 @@ class BackgroundJobServiceImplTest {
     }
 
     @Test
+    void getExposesArgumentsAndStartedAtMillis() {
+        stored = storedJob(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND, BackgroundJobStatus.RUNNING.name());
+        stored.setArgumentsJson("{\"argv\":[\"npm.cmd\",\"run\",\"dev\"]}");
+        stored.setStartedAt(java.time.LocalDateTime.of(2026, 12, 20, 22, 0, 0));
+        when(jobMapper.selectOne(any())).thenReturn(stored);
+
+        BackgroundJobVO job = service.get("job-1");
+
+        assertEquals("{\"argv\":[\"npm.cmd\",\"run\",\"dev\"]}", job.getArgumentsJson());
+        assertNotNull(job.getStartedAtMs());
+        assertEquals("2026-12-20T22:00", job.getStartedAt());
+    }
+
+    @Test
     void awaitSyncOutcomeReturnsTerminalImmediately() {
         stored = storedJob(BackgroundJobConstants.DELIVERY_MODE_SYNC, BackgroundJobStatus.SUCCEEDED.name());
         when(jobMapper.selectOne(any())).thenReturn(stored);

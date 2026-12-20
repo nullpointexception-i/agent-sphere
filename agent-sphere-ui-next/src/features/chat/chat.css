@@ -2024,6 +2024,35 @@
   color: #c63b44;
 }
 
+.background-job-command {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #eef3ff;
+  color: #4052e2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.background-job-command-prompt {
+  flex: none;
+  font-weight: 700;
+}
+
+.background-job-command code {
+  min-width: 0;
+  overflow: hidden;
+  color: #344054;
+  font-family: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .background-job-result {
   margin: 8px 0 0;
   color: #475467;
@@ -2062,7 +2091,7 @@
   left: max(24px, calc((100% - var(--chat-thread-max-width)) / 2));
   bottom: 12px;
   z-index: 18;
-  max-width: min(380px, calc(100% - 32px));
+  max-width: min(460px, calc(100% - 32px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2108,14 +2137,45 @@
   font-size: 12px;
 }
 
-.background-job-dock-row-label {
+.background-job-dock-row-main {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.background-job-dock-row-label {
+  flex: none;
   min-width: 0;
   overflow: hidden;
   color: #344054;
   font-size: 11.5px;
   font-weight: 600;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.background-job-dock-row-prompt {
+  margin-right: 4px;
+  color: #4f60f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.background-job-dock-row-sub {
+  overflow: hidden;
+  color: #98a2b3;
+  font-size: 10px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.background-job-dock-row-elapsed {
+  flex: none;
+  color: #7b86a1;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

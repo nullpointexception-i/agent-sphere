@@ -24,6 +24,8 @@ public enum TimelineContentKey {
     RESPONSE("response"),
     STATE("state"),
     STARTED_AT("startedAt"),
+    STARTED_AT_MS("startedAtMs"),
+    FINISHED_AT_MS("finishedAtMs"),
     /** Sub-agent type (SUBAGENT row). */
     AGENT_TYPE("agentType"),
     /** Sub-agent reference/identifier (SUBAGENT row). */

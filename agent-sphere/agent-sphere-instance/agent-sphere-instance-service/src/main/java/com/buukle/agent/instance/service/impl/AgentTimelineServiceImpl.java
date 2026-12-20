@@ -751,8 +751,19 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                                     !com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus.isTerminalCode(job.getStatus()));
                             content.put(TimelineContentKey.STARTED_AT.getCode(),
                                     job.getStartedAt() != null ? job.getStartedAt().toString() : null);
+                            content.put(TimelineContentKey.STARTED_AT_MS.getCode(),
+                                    job.getStartedAt() != null
+                                            ? job.getStartedAt().atZone(java.time.ZoneId.systemDefault())
+                                                    .toInstant().toEpochMilli()
+                                            : null);
                             if (job.getFinishedAt() != null) {
                                 content.put(TimelineContentKey.FINISHED_AT.getCode(), job.getFinishedAt().toString());
+                                content.put(TimelineContentKey.FINISHED_AT_MS.getCode(),
+                                        job.getFinishedAt().atZone(java.time.ZoneId.systemDefault())
+                                                .toInstant().toEpochMilli());
+                            }
+                            if (job.getArgumentsJson() != null && !job.getArgumentsJson().isBlank()) {
+                                content.put(TimelineContentKey.ARGS.getCode(), cap(job.getArgumentsJson(), CONTENT_CAP));
                             }
                             if (job.getStartedAt() != null && job.getFinishedAt() != null) {
                                 content.put(TimelineContentKey.DURATION_MS.getCode(),

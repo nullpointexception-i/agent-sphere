@@ -965,6 +965,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         vo.setStatus(job.getStatus());
         vo.setDeliveryMode(job.getDeliveryMode());
         vo.setBackgroundedAt(job.getBackgroundedAt() != null ? job.getBackgroundedAt().toString() : null);
+        vo.setArgumentsJson(job.getArgumentsJson());
         vo.setRecoveryJson(job.getRecoveryJson());
         vo.setResultJson(job.getResultJson());
         vo.setResultSummary(job.getResultSummary());
@@ -975,7 +976,9 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
             vo.setTimeoutSeconds(Duration.between(job.getStartedAt(), job.getDeadlineAt()).getSeconds());
         }
         vo.setStartedAt(job.getStartedAt() != null ? job.getStartedAt().toString() : null);
+        vo.setStartedAtMs(toEpochMillis(job.getStartedAt()));
         vo.setFinishedAt(job.getFinishedAt() != null ? job.getFinishedAt().toString() : null);
+        vo.setFinishedAtMs(toEpochMillis(job.getFinishedAt()));
         vo.setCreatedAt(job.getCreatedAt() != null ? job.getCreatedAt().toString() : null);
         vo.setCanStop(BackgroundJobStatus.RUNNING.name().equals(job.getStatus()));
         return vo;

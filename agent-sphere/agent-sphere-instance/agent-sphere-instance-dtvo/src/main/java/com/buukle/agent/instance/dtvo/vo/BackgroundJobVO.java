@@ -21,6 +21,7 @@ public class BackgroundJobVO implements Serializable {
     private String status;
     private String deliveryMode;
     private String backgroundedAt;
+    private String argumentsJson;
     private String recoveryJson;
     private String resultJson;
     private String resultSummary;
@@ -29,7 +30,9 @@ public class BackgroundJobVO implements Serializable {
     private Long timeoutSeconds;
     private String deadlineAt;
     private String startedAt;
+    private Long startedAtMs;
     private String finishedAt;
+    private Long finishedAtMs;
     private String createdAt;
     private boolean canStop;
 }
