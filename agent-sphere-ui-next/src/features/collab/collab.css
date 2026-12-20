@@ -3506,3 +3506,202 @@
   font-size: 13.5px;
   margin-top: 2px;
 }
+
+/* Contacts: legacy three-panel layout with the current light visual style */
+
+.collab-contacts-toolbar .ant-input-group-wrapper,
+.collab-contacts-toolbar .ant-input-search {
+  width: min(560px, 100%);
+}
+
+.collab-contacts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.collab-contact-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 320px);
+  min-height: 340px;
+  max-height: 560px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.collab-contact-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 14px 10px;
+}
+
+.collab-contact-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.collab-contact-panel-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 13px;
+}
+
+.collab-contact-panel.tone-agents .collab-contact-panel-icon {
+  background: var(--purple-soft);
+  color: #6047d6;
+}
+
+.collab-contact-panel.tone-groups .collab-contact-panel-icon {
+  background: var(--teal-soft);
+  color: #0b7c72;
+}
+
+.collab-contact-panel.tone-users .collab-contact-panel-icon {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.collab-contact-panel-count {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 8px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.collab-contact-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px 10px;
+}
+
+.collab-contact-panel-foot {
+  flex: none;
+  padding: 8px 12px 10px;
+  border-top: 1px solid #eef2fa;
+}
+
+.collab-contact-panel-foot .pagination-row {
+  margin-top: 0;
+}
+
+.collab-contact-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s;
+}
+
+.collab-contact-row:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.collab-contact-row:disabled {
+  cursor: default;
+}
+
+.collab-contact-row.is-inactive {
+  opacity: 0.62;
+}
+
+.collab-contact-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.collab-contact-row-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.collab-contact-row .collab-contact-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.collab-contact-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.collab-contact-row-action {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 13px;
+}
+
+.collab-contact-row:hover:not(:disabled) .collab-contact-row-action {
+  background: #e2e9ff;
+}
+
+@media (max-width: 900px) {
+  .collab-contacts-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .collab-contact-panel {
+    height: auto;
+    min-height: 220px;
+    max-height: 360px;
+  }
+}

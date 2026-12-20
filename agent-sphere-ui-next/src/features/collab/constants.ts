@@ -20,6 +20,7 @@ export const COLLAB_QUERY_KEYS = {
   conversationGateConfig: (id?: number) =>
     ['im-conversation-gate-config', id] as const,
   superAgents: ['collab-super-agents'] as const,
+  contactGroups: ['collab-contact-groups'] as const,
   positions: ['collab-positions'] as const,
   training: (agentId?: number) => ['collab-training', agentId] as const,
   groupCreateAvatars: (userId?: number) =>
