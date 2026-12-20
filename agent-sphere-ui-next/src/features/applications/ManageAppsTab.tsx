@@ -341,80 +341,71 @@ export function ManageAppsTab() {
         ) : null}
       </div>
 
-      <div className="color-card soft" style={{ marginBottom: 12 }}>
-        <div className="inline-actions">
-          <Input.Search
-            size="small"
-            allowClear
-            style={{ width: 220 }}
-            value={searchText}
-            placeholder={intl.formatMessage({ id: 'apps.searchPlaceholder' })}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSearchText(value);
-              if (!value) search('');
-            }}
-            onSearch={search}
-          />
-          <Select
-            size="small"
-            allowClear
-            style={{ width: 140 }}
-            value={appType}
-            placeholder={intl.formatMessage({ id: 'apps.filterType' })}
-            options={MANAGEMENT_APP_TYPE_OPTIONS.map((item) => ({
-              value: item,
-              label: intl.formatMessage({ id: applicationTypeLabelKey(item) }),
-            }))}
-            onChange={(value?: string) => {
-              setAppType(value);
+      <div className="apps-manage-toolbar">
+        <Input.Search
+          allowClear
+          className="apps-manage-search"
+          value={searchText}
+          placeholder={intl.formatMessage({ id: 'apps.searchPlaceholder' })}
+          onChange={(event) => {
+            const value = event.target.value;
+            setSearchText(value);
+            if (!value) search('');
+          }}
+          onSearch={search}
+        />
+        <Select
+          allowClear
+          className="apps-manage-filter"
+          value={appType}
+          placeholder={intl.formatMessage({ id: 'apps.filterType' })}
+          options={MANAGEMENT_APP_TYPE_OPTIONS.map((item) => ({
+            value: item,
+            label: intl.formatMessage({ id: applicationTypeLabelKey(item) }),
+          }))}
+          onChange={(value?: string) => {
+            setAppType(value);
+            setPage(PAGINATION.DEFAULT_PAGE);
+          }}
+        />
+        <Select
+          allowClear
+          className="apps-manage-filter"
+          value={status}
+          placeholder={intl.formatMessage({ id: 'apps.filterStatus' })}
+          options={APPLICATION_STATUS_OPTIONS.map((item) => ({
+            value: item,
+            label: intl.formatMessage({ id: statusValueLabelKey(item) }),
+          }))}
+          onChange={(value?: string) => {
+            setStatus(value);
+            setPage(PAGINATION.DEFAULT_PAGE);
+          }}
+        />
+        <Select
+          allowClear
+          className="apps-manage-filter"
+          value={visibility}
+          placeholder={intl.formatMessage({ id: 'apps.filterVisibility' })}
+          options={APPLICATION_VISIBILITY_OPTIONS.map((item) => ({
+            value: item,
+            label: intl.formatMessage({ id: visibilityLabelKey(item) }),
+          }))}
+          onChange={(value?: string) => {
+            setVisibility(value);
+            setPage(PAGINATION.DEFAULT_PAGE);
+          }}
+        />
+        <span className="apps-manage-toolbar-switch">
+          <Switch
+            checked={includeSystem}
+            onChange={(checked) => {
+              setIncludeSystem(checked);
               setPage(PAGINATION.DEFAULT_PAGE);
             }}
           />
-          <Select
-            size="small"
-            allowClear
-            style={{ width: 130 }}
-            value={status}
-            placeholder={intl.formatMessage({ id: 'apps.filterStatus' })}
-            options={APPLICATION_STATUS_OPTIONS.map((item) => ({
-              value: item,
-              label: intl.formatMessage({ id: statusValueLabelKey(item) }),
-            }))}
-            onChange={(value?: string) => {
-              setStatus(value);
-              setPage(PAGINATION.DEFAULT_PAGE);
-            }}
-          />
-          <Select
-            size="small"
-            allowClear
-            style={{ width: 140 }}
-            value={visibility}
-            placeholder={intl.formatMessage({ id: 'apps.filterVisibility' })}
-            options={APPLICATION_VISIBILITY_OPTIONS.map((item) => ({
-              value: item,
-              label: intl.formatMessage({ id: visibilityLabelKey(item) }),
-            }))}
-            onChange={(value?: string) => {
-              setVisibility(value);
-              setPage(PAGINATION.DEFAULT_PAGE);
-            }}
-          />
-          <span className="inline-actions">
-            <Switch
-              size="small"
-              checked={includeSystem}
-              onChange={(checked) => {
-                setIncludeSystem(checked);
-                setPage(PAGINATION.DEFAULT_PAGE);
-              }}
-            />
-            <span className="faint">
-              {intl.formatMessage({ id: 'apps.includeSystem' })}
-            </span>
-          </span>
-        </div>
+          <span>{intl.formatMessage({ id: 'apps.includeSystem' })}</span>
+        </span>
       </div>
 
       <div className="color-card">{renderTable()}</div>

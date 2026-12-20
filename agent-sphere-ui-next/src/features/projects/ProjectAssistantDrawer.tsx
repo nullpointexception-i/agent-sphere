@@ -1,4 +1,4 @@
-import {
+﻿import {
   BulbOutlined,
   ReloadOutlined,
   RobotOutlined,
@@ -17,7 +17,6 @@ import {
   Space,
   Spin,
   Switch,
-  Tabs,
   Tag,
   Typography,
 } from 'antd';
@@ -205,12 +204,16 @@ export function ProjectAssistantDrawer({
     }
   };
 
-  const panelStyle = {
-    height: 'calc(100vh - 170px)',
-    overflow: 'auto',
-    padding: 16,
-    boxSizing: 'border-box' as const,
+  const selectAssistantTab = (key: string) => {
+    setActiveTab(key);
   };
+
+  const assistantTabs: Array<{ key: string; labelId: string }> = [
+    { key: ASSISTANT_TAB.CHAT, labelId: 'projects.assistant.chat' },
+    { key: ASSISTANT_TAB.BASELINE, labelId: 'projects.assistant.baseline' },
+    { key: ASSISTANT_TAB.INBOX, labelId: 'projects.assistant.inbox' },
+    { key: ASSISTANT_TAB.AVATARS, labelId: 'projects.assistant.avatars' },
+  ];
 
   const chatTab = (
     <div className="project-assistant-chat">
@@ -247,7 +250,7 @@ export function ProjectAssistantDrawer({
   );
 
   const baselineTab = (
-    <div style={panelStyle}>
+    <div className="project-assistant-panel">
       <Space
         style={{
           marginBottom: 12,
@@ -352,7 +355,7 @@ export function ProjectAssistantDrawer({
   );
 
   const inboxTab = (
-    <div style={panelStyle}>
+    <div className="project-assistant-panel">
       <Button
         icon={<ReloadOutlined />}
         style={{ marginBottom: 12 }}
@@ -438,7 +441,7 @@ export function ProjectAssistantDrawer({
   );
 
   const avatarTab = (
-    <div style={panelStyle}>
+    <div className="project-assistant-panel">
       {avatars.length === 0 ? (
         <Empty description={t('projects.assistant.noAvatars')} />
       ) : (
@@ -486,44 +489,50 @@ export function ProjectAssistantDrawer({
           {inbox.length > 0 ? <Badge count={inbox.length} /> : null}
         </Space>
       }
-      styles={{ body: { padding: 0, overflow: 'hidden' } }}
+      styles={{
+        body: {
+          padding: 0,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+        },
+      }}
     >
-      <Tabs
-        activeKey={activeTab}
-        onChange={(key) => {
-          setActiveTab(key);
-          if (key === ASSISTANT_TAB.CHAT && !sessionId && !sessionLoading) {
-            void loadSession();
-          }
-        }}
-        tabBarStyle={{ margin: 0, padding: '0 16px' }}
-        items={[
-          {
-            key: ASSISTANT_TAB.CHAT,
-            label: t('projects.assistant.chat'),
-            children: chatTab,
-          },
-          {
-            key: ASSISTANT_TAB.BASELINE,
-            label: t('projects.assistant.baseline'),
-            children: baselineTab,
-          },
-          {
-            key: ASSISTANT_TAB.INBOX,
-            label: (
-              <Badge count={inbox.length} size="small" offset={[8, -2]}>
-                {t('projects.assistant.inbox')}
-              </Badge>
-            ),
-            children: inboxTab,
-          },
-          {
-            key: ASSISTANT_TAB.AVATARS,
-            label: t('projects.assistant.avatars'),
-            children: avatarTab,
-          },
-        ]}
-      />
+      <div className="project-assistant-shell">
+        <div
+          className="project-assistant-tabs"
+          role="tablist"
+          aria-label={t('projects.assistant.title')}
+        >
+          {assistantTabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.key}
+              className={`project-assistant-tab ${activeTab === tab.key ? 'active' : ''}`}
+              onClick={() => selectAssistantTab(tab.key)}
+            >
+              {tab.key === ASSISTANT_TAB.INBOX && inbox.length > 0 ? (
+                <Badge count={inbox.length} size="small" offset={[6, -2]}>
+                  {t(tab.labelId)}
+                </Badge>
+              ) : (
+                t(tab.labelId)
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="project-assistant-content">
+          {activeTab === ASSISTANT_TAB.CHAT
+            ? chatTab
+            : activeTab === ASSISTANT_TAB.BASELINE
+              ? baselineTab
+              : activeTab === ASSISTANT_TAB.INBOX
+                ? inboxTab
+                : avatarTab}
+        </div>
+      </div>
     </Drawer>
   );
 }

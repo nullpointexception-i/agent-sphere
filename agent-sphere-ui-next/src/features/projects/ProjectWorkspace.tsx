@@ -587,7 +587,7 @@ export function ProjectWorkspace({
   );
 
   const projectsPanel = (
-    <>
+    <div className="project-tab-panel project-projects-panel">
       <div className="project-toolbar">
         <Input.Search
           allowClear
@@ -624,144 +624,146 @@ export function ProjectWorkspace({
           </Button>
         </Space>
       </div>
-      <Spin spinning={loadingProjects}>
-        {projects.length === 0 ? (
-          <Empty description={t('projects.noProjects')} />
-        ) : (
-          <div className="project-grid">
-            {projects.map((project) => (
-              <div
-                className="project-card"
-                key={project.id}
-                onClick={() => openProjectDetail(project)}
-              >
-                <div className="project-card-top">
-                  <div className="project-card-title-wrap">
-                    <span className="project-card-avatar">
-                      {(project.name || project.projectKey || 'P')
-                        .trim()
-                        .slice(0, 1)
-                        .toUpperCase()}
-                    </span>
-                    <div className="project-card-heading">
-                      <div className="project-card-title">{project.name}</div>
-                      <div className="project-card-key">
-                        {project.projectKey}
+      <div className="project-projects-scroll">
+        <Spin spinning={loadingProjects}>
+          {projects.length === 0 ? (
+            <Empty description={t('projects.noProjects')} />
+          ) : (
+            <div className="project-grid">
+              {projects.map((project) => (
+                <div
+                  className="project-card"
+                  key={project.id}
+                  onClick={() => openProjectDetail(project)}
+                >
+                  <div className="project-card-top">
+                    <div className="project-card-title-wrap">
+                      <span className="project-card-avatar">
+                        {(project.name || project.projectKey || 'P')
+                          .trim()
+                          .slice(0, 1)
+                          .toUpperCase()}
+                      </span>
+                      <div className="project-card-heading">
+                        <div className="project-card-title">{project.name}</div>
+                        <div className="project-card-key">
+                          {project.projectKey}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <TagPill
-                    tone={
-                      project.status === PROJECT_STATUS.ARCHIVED
-                        ? 'default'
-                        : 'green'
-                    }
-                  >
-                    {intl.formatMessage({
-                      id:
-                        PROJECT_STATUS_LABEL_KEYS[project.status || ''] ||
-                        'projects.status.active',
-                    })}
-                  </TagPill>
-                </div>
-                {project.description ? (
-                  <RichTextContent value={project.description} />
-                ) : (
-                  <div className="project-card-desc">
-                    {t('projects.noDescription')}
-                  </div>
-                )}
-                <div className="project-card-meta">
-                  <span className="project-card-meta-item">
-                    <UserOutlined />
-                    {userLabel(project.ownerUserId, project.ownerName)}
-                  </span>
-                  <span className="project-card-meta-item">
-                    <CalendarOutlined />
-                    {formatProjectPeriod(project, t('projects.notSet'))}
-                  </span>
-                </div>
-                <div
-                  className="project-card-actions"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <Space size={4}>
-                    <Tooltip title={t('projects.newRequirement')}>
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={<FileAddOutlined />}
-                        onClick={() => openCreateRequirement(project)}
-                      />
-                    </Tooltip>
-                    <Tooltip title={t('projects.gantt')}>
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={<BarChartOutlined />}
-                        onClick={() => openProjectGantt(project)}
-                      />
-                    </Tooltip>
-                    <Tooltip title={t('projects.members')}>
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={<TeamOutlined />}
-                        onClick={() => setMembersProject(project)}
-                      />
-                    </Tooltip>
-                    <Tooltip title={t('projects.assistant.open')}>
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={<RobotOutlined />}
-                        onClick={() => openProjectAssistant(project)}
-                      />
-                    </Tooltip>
-                  </Space>
-                  <Space size={4}>
-                    <Tooltip title={t('projects.editProject')}>
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={<EditOutlined />}
-                        onClick={() => openEditProject(project)}
-                      />
-                    </Tooltip>
-                    <Popconfirm
-                      title={intl.formatMessage(
-                        { id: 'projects.deleteProjectConfirm' },
-                        { name: project.name },
-                      )}
-                      onConfirm={() => void deleteProject(project)}
+                    <TagPill
+                      tone={
+                        project.status === PROJECT_STATUS.ARCHIVED
+                          ? 'default'
+                          : 'green'
+                      }
                     >
-                      <Tooltip title={t('projects.deleteProject')}>
+                      {intl.formatMessage({
+                        id:
+                          PROJECT_STATUS_LABEL_KEYS[project.status || ''] ||
+                          'projects.status.active',
+                      })}
+                    </TagPill>
+                  </div>
+                  {project.description ? (
+                    <RichTextContent value={project.description} />
+                  ) : (
+                    <div className="project-card-desc">
+                      {t('projects.noDescription')}
+                    </div>
+                  )}
+                  <div className="project-card-meta">
+                    <span className="project-card-meta-item">
+                      <UserOutlined />
+                      {userLabel(project.ownerUserId, project.ownerName)}
+                    </span>
+                    <span className="project-card-meta-item">
+                      <CalendarOutlined />
+                      {formatProjectPeriod(project, t('projects.notSet'))}
+                    </span>
+                  </div>
+                  <div
+                    className="project-card-actions"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <Space size={4}>
+                      <Tooltip title={t('projects.newRequirement')}>
                         <Button
                           type="text"
                           size="small"
-                          danger
-                          icon={<DeleteOutlined />}
+                          icon={<FileAddOutlined />}
+                          onClick={() => openCreateRequirement(project)}
                         />
                       </Tooltip>
-                    </Popconfirm>
-                  </Space>
+                      <Tooltip title={t('projects.gantt')}>
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<BarChartOutlined />}
+                          onClick={() => openProjectGantt(project)}
+                        />
+                      </Tooltip>
+                      <Tooltip title={t('projects.members')}>
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<TeamOutlined />}
+                          onClick={() => setMembersProject(project)}
+                        />
+                      </Tooltip>
+                      <Tooltip title={t('projects.assistant.open')}>
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<RobotOutlined />}
+                          onClick={() => openProjectAssistant(project)}
+                        />
+                      </Tooltip>
+                    </Space>
+                    <Space size={4}>
+                      <Tooltip title={t('projects.editProject')}>
+                        <Button
+                          type="text"
+                          size="small"
+                          icon={<EditOutlined />}
+                          onClick={() => openEditProject(project)}
+                        />
+                      </Tooltip>
+                      <Popconfirm
+                        title={intl.formatMessage(
+                          { id: 'projects.deleteProjectConfirm' },
+                          { name: project.name },
+                        )}
+                        onConfirm={() => void deleteProject(project)}
+                      >
+                        <Tooltip title={t('projects.deleteProject')}>
+                          <Button
+                            type="text"
+                            size="small"
+                            danger
+                            icon={<DeleteOutlined />}
+                          />
+                        </Tooltip>
+                      </Popconfirm>
+                    </Space>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-        <BackendPagination
-          page={projectPage}
-          pageSize={PROJECT_WORKSPACE_LIMITS.PROJECT_PAGE_SIZE}
-          total={projectTotal}
-          onChange={(next) => void loadProjects(next, projectKeyword)}
-        />
-      </Spin>
-    </>
+              ))}
+            </div>
+          )}
+          <BackendPagination
+            page={projectPage}
+            pageSize={PROJECT_WORKSPACE_LIMITS.PROJECT_PAGE_SIZE}
+            total={projectTotal}
+            onChange={(next) => void loadProjects(next, projectKeyword)}
+          />
+        </Spin>
+      </div>
+    </div>
   );
 
   const requirementsPanel = (
-    <>
+    <div className="project-tab-panel project-requirements-panel">
       <div className="project-toolbar">
         <Space wrap>
           <Select
@@ -793,110 +795,114 @@ export function ProjectWorkspace({
           )}
         </span>
       </div>
-      <Spin spinning={requirementLanesLoading}>
-        <div className="project-board">
-          {REQUIREMENT_STATUS_LIST.map((status) => {
-            const lane = requirementLanes[status];
-            const rows = lane?.rows || [];
-            const total = lane?.total || 0;
-            return (
-              <div
-                className="project-board-column"
-                key={status}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={() => void moveRequirementToStatus(status)}
-              >
-                <div className="project-board-column-title">
-                  <span>{requirementStatusLabel(intl, status)}</span>
-                  <span className="project-board-count">{total}</span>
-                </div>
+      <div className="project-board-wrap">
+        <Spin spinning={requirementLanesLoading}>
+          <div className="project-board">
+            {REQUIREMENT_STATUS_LIST.map((status) => {
+              const lane = requirementLanes[status];
+              const rows = lane?.rows || [];
+              const total = lane?.total || 0;
+              return (
                 <div
-                  className="project-lane-body"
-                  onScroll={(event) => onLaneScroll(event, status)}
+                  className="project-board-column"
+                  key={status}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={() => void moveRequirementToStatus(status)}
                 >
-                  {rows.map((requirement) => {
-                    const overdue = isRequirementOverdue(requirement);
-                    return (
-                      <div
-                        className="project-board-card"
-                        key={requirement.id}
-                        draggable
-                        onClick={() => openRequirementDetail(requirement)}
-                        onDragStart={() => setDragRequirementId(requirement.id)}
-                        onDragEnd={() => setDragRequirementId(null)}
-                      >
-                        <div className="project-board-card-top">
-                          <span className="project-board-card-project">
-                            {requirement.projectName ||
-                              `#${requirement.projectId}`}
-                          </span>
-                          <Tooltip title={t('projects.editRequirement')}>
-                            <Button
-                              type="text"
-                              size="small"
-                              icon={<EditOutlined />}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                openEditRequirement(requirement);
-                              }}
-                            />
-                          </Tooltip>
-                        </div>
-                        <div className="project-board-card-title">
-                          {requirement.title}
-                        </div>
-                        <div className="project-board-card-tags">
-                          <Tag>{requirement.requirementKey}</Tag>
-                          {requirement.priority != null ? (
-                            <Tag>P{requirement.priority}</Tag>
-                          ) : null}
-                          {overdue ? (
-                            <Tag color="red">{t('projects.overdue')}</Tag>
-                          ) : null}
-                        </div>
-                        <div className="project-board-card-meta">
-                          <span>
-                            {userLabel(
-                              requirement.assigneeUserId,
-                              requirement.assigneeName,
-                            )}
-                          </span>
-                          {requirement.startDate || requirement.dueDate ? (
-                            <span
-                              className={
-                                overdue ? 'project-overdue' : undefined
-                              }
-                            >
-                              {requirement.startDate || '-'} ~{' '}
-                              {requirement.dueDate || '-'}
+                  <div className="project-board-column-title">
+                    <span>{requirementStatusLabel(intl, status)}</span>
+                    <span className="project-board-count">{total}</span>
+                  </div>
+                  <div
+                    className="project-lane-body"
+                    onScroll={(event) => onLaneScroll(event, status)}
+                  >
+                    {rows.map((requirement) => {
+                      const overdue = isRequirementOverdue(requirement);
+                      return (
+                        <div
+                          className="project-board-card"
+                          key={requirement.id}
+                          draggable
+                          onClick={() => openRequirementDetail(requirement)}
+                          onDragStart={() =>
+                            setDragRequirementId(requirement.id)
+                          }
+                          onDragEnd={() => setDragRequirementId(null)}
+                        >
+                          <div className="project-board-card-top">
+                            <span className="project-board-card-project">
+                              {requirement.projectName ||
+                                `#${requirement.projectId}`}
                             </span>
-                          ) : null}
+                            <Tooltip title={t('projects.editRequirement')}>
+                              <Button
+                                type="text"
+                                size="small"
+                                icon={<EditOutlined />}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  openEditRequirement(requirement);
+                                }}
+                              />
+                            </Tooltip>
+                          </div>
+                          <div className="project-board-card-title">
+                            {requirement.title}
+                          </div>
+                          <div className="project-board-card-tags">
+                            <Tag>{requirement.requirementKey}</Tag>
+                            {requirement.priority != null ? (
+                              <Tag>P{requirement.priority}</Tag>
+                            ) : null}
+                            {overdue ? (
+                              <Tag color="red">{t('projects.overdue')}</Tag>
+                            ) : null}
+                          </div>
+                          <div className="project-board-card-meta">
+                            <span>
+                              {userLabel(
+                                requirement.assigneeUserId,
+                                requirement.assigneeName,
+                              )}
+                            </span>
+                            {requirement.startDate || requirement.dueDate ? (
+                              <span
+                                className={
+                                  overdue ? 'project-overdue' : undefined
+                                }
+                              >
+                                {requirement.startDate || '-'} ~{' '}
+                                {requirement.dueDate || '-'}
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
+                      );
+                    })}
+                    {rows.length === 0 ? (
+                      <div className="project-board-empty">
+                        {t('projects.boardEmpty')}
                       </div>
-                    );
-                  })}
-                  {rows.length === 0 ? (
-                    <div className="project-board-empty">
-                      {t('projects.boardEmpty')}
-                    </div>
-                  ) : null}
-                  {lane?.loading ? (
-                    <div className="project-lane-loading">
-                      <Spin size="small" />
-                    </div>
-                  ) : null}
-                  {!lane?.loading && lane && rows.length < total ? (
-                    <div className="project-lane-hint">
-                      {t('projects.scrollForMore')}
-                    </div>
-                  ) : null}
+                    ) : null}
+                    {lane?.loading ? (
+                      <div className="project-lane-loading">
+                        <Spin size="small" />
+                      </div>
+                    ) : null}
+                    {!lane?.loading && lane && rows.length < total ? (
+                      <div className="project-lane-hint">
+                        {t('projects.scrollForMore')}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </Spin>
-    </>
+              );
+            })}
+          </div>
+        </Spin>
+      </div>
+    </div>
   );
 
   return (

@@ -1035,3 +1035,202 @@
   justify-content: center;
   padding: 24px;
 }
+
+/* Project assistant drawer: constrained flex workspace */
+
+.project-assistant-drawer .ant-drawer-content-wrapper {
+  max-width: 100vw;
+}
+
+.project-assistant-drawer .ant-drawer-content,
+.project-assistant-drawer .ant-drawer-wrapper-body {
+  height: 100%;
+}
+
+.project-assistant-drawer .ant-drawer-body {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.project-assistant-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.project-assistant-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  background: var(--surface);
+  border-bottom: 1px solid #eef2fa;
+}
+
+.project-assistant-tab {
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.project-assistant-tab:hover {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.project-assistant-tab.active {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.project-assistant-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.project-assistant-panel {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.project-assistant-chat {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.project-assistant-chat .chat-page {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  background: var(--surface);
+}
+
+.project-assistant-chat .chat-workspace {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.project-assistant-chat .chat-card {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.project-assistant-chat-state {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+/* Project workspace: fixed header/tabs/toolbar with internal scrolling */
+
+.page-surface.project-workspace {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 20px;
+}
+
+.project-workspace .page-heading,
+.project-workspace .project-tabs-row,
+.project-workspace .project-toolbar {
+  flex: none;
+}
+
+.project-tab-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.project-projects-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+  padding-bottom: 4px;
+}
+
+.project-projects-scroll .pagination-row {
+  padding-bottom: 4px;
+}
+
+.project-projects-scroll .ant-spin-nested-loading,
+.project-projects-scroll .ant-spin-container {
+  min-height: 100%;
+}
+
+.project-board-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.project-board-wrap .ant-spin-nested-loading,
+.project-board-wrap .ant-spin-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.project-workspace .project-board {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  grid-auto-rows: minmax(0, 1fr);
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 0;
+}
+
+.project-workspace .project-board-column {
+  height: 100%;
+  min-height: 0;
+}
