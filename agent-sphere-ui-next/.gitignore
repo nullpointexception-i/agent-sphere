@@ -1,0 +1,12 @@
+**/node_modules
+/dist
+.umi
+.umi-production
+.umi-test
+.umi-undefined
+/coverage
+package-lock.json
+*.log
+.DS_Store
+.idea
+.vscode

@@ -1,0 +1,44 @@
+:root {
+  --page-bg: #f1f4f9;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --surface-3: #f2f5fa;
+  --surface-blue: #edf5ff;
+  --ink: #182033;
+  --ink-2: #344054;
+  --muted: #6b778c;
+  --faint: #98a2b3;
+  --brand: #5566f5;
+  --brand-hover: #4657e8;
+  --brand-soft: #eef1ff;
+  --brand-line: #d5ddff;
+  --green: #12a36d;
+  --green-soft: #e8f8f1;
+  --amber: #c07a12;
+  --amber-soft: #fff4df;
+  --red: #dd4a54;
+  --red-soft: #fff0f1;
+  --purple: #7357f5;
+  --purple-soft: #f1edff;
+  --teal: #0e9488;
+  --teal-soft: #e6f7f5;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --shadow-sm: 0 4px 18px rgba(28, 45, 92, 0.04);
+  --shadow-md: 0 12px 32px rgba(28, 45, 92, 0.08);
+  --shadow-lg: 0 18px 48px rgba(28, 45, 92, 0.14);
+  --font-sans:
+    "DengXian", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --topnav-height: 64px;
+  --session-strip-height: 48px;
+  --workspace-margin: 12px;
+  --composer-max-width: 820px;
+  --chat-thread-max-width: 820px;
+  --dock-min-width: 280px;
+  --dock-default-width: 390px;
+  --control-height: 32px;
+}

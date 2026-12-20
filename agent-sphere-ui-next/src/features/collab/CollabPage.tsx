@@ -1,0 +1,95 @@
+import {
+  ContactsOutlined,
+  MessageOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
+import { history, useIntl, useParams } from '@umijs/max';
+import { useEffect, useState } from 'react';
+import { ROUTES } from '@/constants/routes';
+import { AvatarsTab } from './components/AvatarsTab';
+import { ContactsTab } from './components/ContactsTab';
+import { ConversationsTab } from './components/ConversationsTab';
+import { COLLAB_TAB, type CollabTab } from './constants';
+import { normalizeConversationId } from './model';
+import './collab.css';
+
+const TABS: { key: CollabTab; labelId: string; icon: React.ReactNode }[] = [
+  {
+    key: COLLAB_TAB.CONVERSATIONS,
+    labelId: 'collab.tabConversations',
+    icon: <MessageOutlined />,
+  },
+  {
+    key: COLLAB_TAB.AVATARS,
+    labelId: 'collab.tabAvatars',
+    icon: <TeamOutlined />,
+  },
+  {
+    key: COLLAB_TAB.CONTACTS,
+    labelId: 'collab.tabContacts',
+    icon: <ContactsOutlined />,
+  },
+];
+
+export default function CollabPage() {
+  const intl = useIntl();
+  const params = useParams<{ conversationId?: string }>();
+  const routeConversationId = normalizeConversationId(params.conversationId);
+  const [activeTab, setActiveTab] = useState<CollabTab>(
+    COLLAB_TAB.CONVERSATIONS,
+  );
+
+  useEffect(() => {
+    if (routeConversationId !== undefined)
+      setActiveTab(COLLAB_TAB.CONVERSATIONS);
+  }, [routeConversationId]);
+
+  const openConversation = (id: number) => {
+    setActiveTab(COLLAB_TAB.CONVERSATIONS);
+    history.push(ROUTES.COLLAB_DETAIL(id));
+  };
+
+  const closeConversation = () => {
+    setActiveTab(COLLAB_TAB.CONVERSATIONS);
+    history.push(ROUTES.COLLAB);
+  };
+
+  return (
+    <div className="page-surface collab-page collab-workspace">
+      <div className="collab-shell">
+        <nav
+          className="collab-rail"
+          aria-label={intl.formatMessage({ id: 'collab.tabsAria' })}
+        >
+          {TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={`collab-rail-item ${activeTab === tab.key ? 'active' : ''}`}
+              aria-current={activeTab === tab.key ? 'page' : undefined}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              <span className="collab-rail-icon">{tab.icon}</span>
+              <span>{intl.formatMessage({ id: tab.labelId })}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="collab-stage">
+          {activeTab === COLLAB_TAB.CONVERSATIONS ? (
+            <ConversationsTab
+              activeConversationId={routeConversationId}
+              onSelect={openConversation}
+              onCloseConversation={closeConversation}
+            />
+          ) : null}
+          {activeTab === COLLAB_TAB.AVATARS ? (
+            <AvatarsTab onOpenConversation={openConversation} />
+          ) : null}
+          {activeTab === COLLAB_TAB.CONTACTS ? (
+            <ContactsTab onOpenConversation={openConversation} />
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

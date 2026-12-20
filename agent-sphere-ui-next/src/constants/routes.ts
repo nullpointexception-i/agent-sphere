@@ -1,0 +1,36 @@
+export const ROUTES = {
+  LOGIN: '/user/login',
+  REGISTER: '/user/register',
+  CHAT: '/chat',
+  CHAT_DETAIL: (sessionId: string | number) => `/chat/${sessionId}`,
+  INSTANCES: '/instances',
+  COLLAB: '/collab',
+  COLLAB_DETAIL: (conversationId: string | number) =>
+    `/collab/${conversationId}`,
+  APPS: '/apps',
+  TENANT_ADMIN: '/tenant-admin',
+  PLATFORM_ADMIN: '/platform-admin',
+} as const;
+
+export const TOP_NAV_ITEMS = [
+  {
+    key: 'chat',
+    path: ROUTES.CHAT,
+    labelId: 'nav.chat',
+    icon: 'MessageOutlined',
+  },
+  {
+    key: 'collab',
+    path: ROUTES.COLLAB,
+    labelId: 'nav.collab',
+    icon: 'TeamOutlined',
+  },
+  {
+    key: 'apps',
+    path: ROUTES.APPS,
+    labelId: 'nav.apps',
+    icon: 'AppstoreOutlined',
+  },
+] as const;
+
+export const PUBLIC_PATHS = [ROUTES.LOGIN, ROUTES.REGISTER] as const;

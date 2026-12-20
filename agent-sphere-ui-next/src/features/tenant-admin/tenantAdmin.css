@@ -1,0 +1,75 @@
+.tenant-admin-section-desc {
+  margin: -4px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tenant-admin-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.tenant-admin-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tenant-admin-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.tenant-admin-stat-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tenant-admin-role-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+
+.tenant-admin-role-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tenant-admin-permission-tree {
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.tenant-admin-permission-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tenant-admin-audit-detail {
+  max-height: 260px;
+}
+
+@media (max-width: 900px) {
+  .tenant-admin-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

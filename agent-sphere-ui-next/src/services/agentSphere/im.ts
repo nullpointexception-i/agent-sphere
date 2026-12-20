@@ -1,0 +1,208 @@
+import { API_PATHS } from '@/constants/endpoints';
+import { request } from '../http';
+
+export interface ConversationPage {
+  pinned: any[];
+  rows: any[];
+  hasMore: boolean;
+  nextCursor?: string;
+}
+
+export interface MessagePage {
+  rows: any[];
+  hasMore: boolean;
+  nextBeforeSeq?: number;
+  nextAfterSeq?: number;
+}
+
+export const imApi = {
+  conversations: (params: { limit?: number; cursor?: string; type?: string } = {}) =>
+    request<ConversationPage>(API_PATHS.IM_CONVERSATIONS, { params }),
+  conversation: (id: number) => request<any>(API_PATHS.IM_CONVERSATION_DETAIL(id)),
+  updateConversation: (
+    id: number,
+    patch: { title?: string; purpose?: string },
+  ) =>
+    request<any>(API_PATHS.IM_CONVERSATION_DETAIL(id), {
+      method: 'PATCH',
+      params: patch,
+    }),
+  createConversation: (data: {
+    type: 'DM' | 'GROUP';
+    title?: string;
+    purpose?: string;
+    participantUserIds?: number[];
+    gateConfig?: string;
+  }) => request<any>(API_PATHS.IM_CONVERSATIONS, { method: 'POST', data }),
+  createAgentDm: (agentId: number) =>
+    request<any>(API_PATHS.IM_CONVERSATION_AGENT_DM, { method: 'POST', data: { agentId } }),
+  participants: (id: number) => request<any[]>(API_PATHS.IM_CONVERSATION_PARTICIPANTS(id)),
+  agents: (id: number) => request<any[]>(API_PATHS.IM_CONVERSATION_AGENTS(id)),
+  addParticipant: (
+    id: number,
+    data: {
+      participantType: string;
+      participantId: number;
+      role?: string;
+      displayName?: string;
+    },
+  ) =>
+    request<any>(API_PATHS.IM_CONVERSATION_PARTICIPANTS(id), {
+      method: 'POST',
+      data,
+    }),
+  removeParticipant: (id: number, participantId: number) =>
+    request<void>(API_PATHS.IM_CONVERSATION_PARTICIPANT(id, participantId), {
+      method: 'DELETE',
+    }),
+  updateParticipantRole: (id: number, participantId: number, role: string) =>
+    request<any>(API_PATHS.IM_CONVERSATION_PARTICIPANT_ROLE(id, participantId), {
+      method: 'PUT',
+      data: { role },
+    }),
+  transferOwner: (id: number, userId: number) =>
+    request<any>(API_PATHS.IM_CONVERSATION_OWNER(id), {
+      method: 'PUT',
+      data: { userId },
+    }),
+  updateInvitePolicy: (id: number, allowMemberInvite: boolean) =>
+    request<any>(API_PATHS.IM_CONVERSATION_INVITE_POLICY(id), {
+      method: 'PATCH',
+      data: { allowMemberInvite },
+    }),
+  gateConfig: (id: number) =>
+    request<any>(API_PATHS.IM_CONVERSATION_GATE_CONFIG(id)),
+  updateGateConfig: (
+    id: number,
+    config: { trigger?: string; clarificationStrict?: boolean },
+  ) =>
+    request<any>(API_PATHS.IM_CONVERSATION_GATE_CONFIG(id), {
+      method: 'PATCH',
+      data: config,
+    }),
+  messages: (
+    conversationId: number,
+    params: { beforeSeq?: number; afterSeq?: number; limit?: number } = {},
+  ) => request<MessagePage>(API_PATHS.IM_CONVERSATION_MESSAGE_PAGE(conversationId), { params }),
+  sendMessage: (
+    conversationId: number,
+    payload: {
+      clientMsgId?: string;
+      type?: string;
+      content?: Record<string, unknown>;
+      replyToId?: number;
+      mentions?: Array<{ type: 'USER' | 'AGENT'; id: number; name?: string }>;
+    },
+  ) =>
+    request<any>(API_PATHS.IM_CONVERSATION_MESSAGES(conversationId), {
+      method: 'POST',
+      data: payload,
+    }),
+  editMessage: (conversationId: number, messageId: number, content: Record<string, unknown>) =>
+    request<any>(API_PATHS.IM_CONVERSATION_MESSAGE_DETAIL(conversationId, messageId), {
+      method: 'PUT',
+      data: content,
+    }),
+  recallMessage: (conversationId: number, messageId: number) =>
+    request<void>(API_PATHS.IM_CONVERSATION_MESSAGE_DETAIL(conversationId, messageId), {
+      method: 'DELETE',
+    }),
+  deleteMessage: (conversationId: number, messageId: number) =>
+    request<void>(API_PATHS.IM_CONVERSATION_MESSAGE_DETAIL(conversationId, messageId), {
+      method: 'DELETE',
+    }),
+  markRead: (conversationId: number, lastReadSeq: number) =>
+    request<void>(API_PATHS.IM_CONVERSATION_READ(conversationId), {
+      method: 'POST',
+      data: { lastReadSeq },
+    }),
+  setting: (conversationId: number) =>
+    request<any>(API_PATHS.IM_CONVERSATION_SETTING(conversationId)),
+  updateSetting: (
+    conversationId: number,
+    data: { pinned?: boolean; muted?: boolean; hidden?: boolean; remark?: string },
+  ) =>
+    request<any>(API_PATHS.IM_CONVERSATION_SETTING(conversationId), {
+      method: 'PATCH',
+      data,
+    }),
+  clearHistory: (conversationId: number) =>
+    request<void>(API_PATHS.IM_CONVERSATION_CLEAR_HISTORY(conversationId), {
+      method: 'POST',
+    }),
+  answerClarification: (
+    conversationId: number,
+    inputId: string,
+    payload: { mode: string; selectedOptions?: string[]; text?: string },
+  ) =>
+    request<any>(
+      API_PATHS.IM_CONVERSATION_CLARIFICATION_ANSWER(conversationId, inputId),
+      { method: 'POST', data: payload },
+    ),
+  resolveSessionInputApproval: (
+    conversationId: number,
+    inputId: string,
+    decisions: Array<{ callId: string; decision: string }>,
+  ) =>
+    request<void>(
+      API_PATHS.IM_CONVERSATION_SESSION_INPUT_APPROVE(
+        conversationId,
+        inputId,
+      ),
+      { method: 'POST', data: { decisions } },
+    ),
+  hideConversation: (conversationId: number) =>
+    request<void>(API_PATHS.IM_CONVERSATION_DETAIL(conversationId), {
+      method: 'DELETE',
+    }),
+  runState: (conversationId: number) => request<any>(API_PATHS.IM_CONVERSATION_RUN(conversationId)),
+  stopRun: (conversationId: number) =>
+    request<void>(API_PATHS.IM_CONVERSATION_RUN_STOP(conversationId), { method: 'POST' }),
+  uploadAttachment: (conversationId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request<{
+      fileKey: string;
+      fileName: string;
+      contentType: string;
+      sizeBytes: number;
+      url: string;
+    }>(API_PATHS.IM_ATTACHMENTS(conversationId), { method: 'POST', data: formData });
+  },
+};
+
+export const workspaceApi = {
+  contacts: (params: { page: number; size: number; keyword?: string }) =>
+    request<any>(API_PATHS.WORKSPACE_CONTACTS_USERS, { params }),
+};
+
+export const superAgentApi = {
+  list: (limit: number) => request<any[]>(API_PATHS.SUPER_AGENTS, { params: { limit } }),
+  detail: (id: number) => request<any>(API_PATHS.SUPER_AGENT_DETAIL(id)),
+  create: (data: {
+    name: string;
+    description?: string;
+    positionCode: string;
+    agentType?: string;
+    deviceConnectionId?: number;
+  }) => request<any>(API_PATHS.SUPER_AGENTS, { method: 'POST', data }),
+  update: (id: number, data: Record<string, unknown>) =>
+    request<any>(API_PATHS.SUPER_AGENT_DETAIL(id), { method: 'PATCH', data }),
+  pause: (id: number) => request<any>(API_PATHS.SUPER_AGENT_PAUSE(id), { method: 'POST' }),
+  resume: (id: number) => request<any>(API_PATHS.SUPER_AGENT_RESUME(id), { method: 'POST' }),
+  archive: (id: number) => request<void>(API_PATHS.SUPER_AGENT_DETAIL(id), { method: 'DELETE' }),
+  setVisibility: (id: number, publicVisible: boolean) =>
+    request<any>(API_PATHS.SUPER_AGENT_VISIBILITY(id), {
+      method: 'PATCH',
+      data: { publicVisible },
+    }),
+  setModelRoute: (id: number, modelRouteId: number) =>
+    request<any>(API_PATHS.SUPER_AGENT_MODEL_ROUTE(id), {
+      method: 'PATCH',
+      data: { modelRouteId },
+    }),
+  instances: (id: number) => request<any>(API_PATHS.SUPER_AGENT_INSTANCES(id)),
+  events: (id: number) => request<any[]>(API_PATHS.SUPER_AGENT_EVENTS(id)),
+  workItems: (id: number, status?: string) =>
+    request<any[]>(API_PATHS.SUPER_AGENT_WORK_ITEMS(id), { params: { status } }),
+};

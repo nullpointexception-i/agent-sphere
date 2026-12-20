@@ -1,0 +1,227 @@
+export const COLLAB_TAB = {
+  CONVERSATIONS: 'conversations',
+  AVATARS: 'avatars',
+  CONTACTS: 'contacts',
+} as const;
+
+export type CollabTab = (typeof COLLAB_TAB)[keyof typeof COLLAB_TAB];
+
+export const COLLAB_QUERY_KEYS = {
+  conversations: ['im-conversations'] as const,
+  conversationDetail: (id?: number) => ['im-conversation-detail', id] as const,
+  conversationDetails: ['im-conversation-detail'] as const,
+  messages: (id?: number) => ['im-messages', id] as const,
+  contacts: (page: number, keyword: string, size: number) =>
+    ['collab-contacts', page, keyword, size] as const,
+  contactPicker: (page: number, keyword: string, size: number) =>
+    ['collab-contact-picker', page, keyword, size] as const,
+  conversationSetting: (id?: number) =>
+    ['im-conversation-setting', id] as const,
+  conversationGateConfig: (id?: number) =>
+    ['im-conversation-gate-config', id] as const,
+  superAgents: ['collab-super-agents'] as const,
+} as const;
+
+export const COLLAB_CONVERSATION_ACTION = {
+  PIN: 'pin',
+  UNPIN: 'unpin',
+  CLEAR_HISTORY: 'clear',
+  HIDE: 'hide',
+} as const;
+
+export type CollabConversationAction =
+  (typeof COLLAB_CONVERSATION_ACTION)[keyof typeof COLLAB_CONVERSATION_ACTION];
+
+export const COLLAB_CARD_TYPE = {
+  ROUTER_APPROVAL: 'ROUTER_APPROVAL',
+  ROUTER_CLARIFICATION: 'ROUTER_CLARIFICATION',
+  TASK_RESULT: 'TASK_RESULT',
+  TASK: 'TASK',
+} as const;
+
+export const COLLAB_CARD_STATUS = {
+  PENDING: 'PENDING',
+  ANSWERED: 'ANSWERED',
+  CANCELLED: 'CANCELLED',
+  QUEUED: 'QUEUED',
+  DISPATCHING: 'DISPATCHING',
+  RUNNING: 'RUNNING',
+  WAITING: 'WAITING',
+  COMPLETED: 'COMPLETED',
+  DONE: 'DONE',
+  FAILED: 'FAILED',
+  BLOCKED: 'BLOCKED',
+} as const;
+
+export const COLLAB_CARD_CLARIFICATION_MODE = {
+  SINGLE_OPTION: 'SINGLE_OPTION',
+  MULTI_OPTION: 'MULTI_OPTION',
+  FREE_TEXT: 'FREE_TEXT',
+} as const;
+
+export const COLLAB_CARD_ARGS_MAX_LENGTH = 200;
+export const COLLAB_CARD_MAX_OPTIONS = 12;
+export const COLLAB_CARD_MAX_TOOL_CALLS = 20;
+export const COLLAB_CARD_TEXT_MAX_LENGTH = 8000;
+export const COLLAB_CARD_COLLAPSE_MAX_HEIGHT = 260;
+
+export const IM_CONVERSATION_TYPE = {
+  DM: 'DM',
+  GROUP: 'GROUP',
+} as const;
+
+export const IM_MESSAGE_TYPE = {
+  TEXT: 'TEXT',
+  MARKDOWN: 'MARKDOWN',
+  CARD: 'CARD',
+  FILE: 'FILE',
+  IMAGE: 'IMAGE',
+  SYSTEM: 'SYSTEM',
+} as const;
+
+export const IM_SENDER_TYPE = {
+  USER: 'USER',
+  AGENT: 'AGENT',
+  SYSTEM: 'SYSTEM',
+} as const;
+
+export const IM_PARTICIPANT_ROLE = {
+  OWNER: 'OWNER',
+  ADMIN: 'ADMIN',
+  MEMBER: 'MEMBER',
+  BOT: 'BOT',
+} as const;
+
+export const IM_GATE_TRIGGER = {
+  MENTION: 'MENTION',
+  RELEVANCE: 'RELEVANCE',
+  ALL: 'ALL',
+} as const;
+
+export type ImGateTrigger =
+  (typeof IM_GATE_TRIGGER)[keyof typeof IM_GATE_TRIGGER];
+
+export const IM_MESSAGE_STATUS = {
+  SENT: 'SENT',
+  EDITED: 'EDITED',
+  RECALLED: 'RECALLED',
+  DELETED: 'DELETED',
+} as const;
+
+export const SUPER_AGENT_TYPE = {
+  CLOUD: 'CLOUD',
+  LOCAL: 'LOCAL',
+} as const;
+
+export const SUPER_AGENT_STATUS = {
+  ACTIVE: 'ACTIVE',
+  PAUSED: 'PAUSED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export const SUPER_AGENT_ACTION = {
+  PAUSE: 'pause',
+  RESUME: 'resume',
+} as const;
+
+export const AVATAR_BUSY_ACTION = {
+  CHAT: 'chat',
+  STATUS: 'status',
+} as const;
+
+export type AvatarBusyAction =
+  (typeof AVATAR_BUSY_ACTION)[keyof typeof AVATAR_BUSY_ACTION];
+
+export const IM_STREAM_EVENT = {
+  CONNECTED: 'connected',
+  HEARTBEAT: 'heartbeat',
+  MESSAGE_CREATED: 'message_created',
+  MESSAGE_UPDATED: 'message_updated',
+  MESSAGE_RECALLED: 'message_recalled',
+  MESSAGE_PINNED: 'message_pinned',
+  MESSAGE_UNPINNED: 'message_unpinned',
+  UNREAD_CHANGED: 'unread_changed',
+  CONVERSATION_CREATED: 'conversation_created',
+  CONVERSATION_UPDATED: 'conversation_updated',
+  CONVERSATION_SETTING_CHANGED: 'conversation_setting_changed',
+  CONVERSATION_HIDDEN: 'conversation_hidden',
+  CONVERSATION_CLEARED: 'conversation_cleared',
+  PARTICIPANT_CHANGED: 'participant_changed',
+  AGENT_STREAM: 'agent_stream',
+  APPROVAL_CHANGED: 'approval_changed',
+} as const;
+
+export const IM_STREAM_IGNORED_EVENTS = new Set<string>([
+  IM_STREAM_EVENT.CONNECTED,
+  IM_STREAM_EVENT.HEARTBEAT,
+]);
+
+export const IM_STREAM_REFRESH_EVENTS = new Set<string>([
+  IM_STREAM_EVENT.MESSAGE_CREATED,
+  IM_STREAM_EVENT.MESSAGE_UPDATED,
+  IM_STREAM_EVENT.MESSAGE_RECALLED,
+  IM_STREAM_EVENT.MESSAGE_PINNED,
+  IM_STREAM_EVENT.MESSAGE_UNPINNED,
+  IM_STREAM_EVENT.UNREAD_CHANGED,
+  IM_STREAM_EVENT.CONVERSATION_CREATED,
+  IM_STREAM_EVENT.CONVERSATION_UPDATED,
+  IM_STREAM_EVENT.CONVERSATION_SETTING_CHANGED,
+  IM_STREAM_EVENT.CONVERSATION_HIDDEN,
+  IM_STREAM_EVENT.CONVERSATION_CLEARED,
+  IM_STREAM_EVENT.PARTICIPANT_CHANGED,
+]);
+
+export const IM_MESSAGE_RESET_EVENTS = new Set<string>([
+  IM_STREAM_EVENT.MESSAGE_UPDATED,
+  IM_STREAM_EVENT.CONVERSATION_CLEARED,
+]);
+
+export const IM_MESSAGE_CATCH_UP_MAX_PAGES = 5;
+
+export const ATTACHMENT_IMAGE_CONTENT_TYPE_PREFIX = 'image/';
+export const ATTACHMENT_DOWNLOAD_FALLBACK_NAME = 'attachment';
+
+export const GROUP_TITLE_MAX_LENGTH = 256;
+export const GROUP_PURPOSE_MAX_LENGTH = 500;
+export const GROUP_REMARK_MAX_LENGTH = 64;
+
+export const AVATAR_TONE_COUNT = 6;
+
+export const FILE_SIZE_UNIT = 1024;
+export const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB'] as const;
+
+export const COLLAB_UI = {
+  SEARCH_WIDTH: 200,
+  LOAD_MORE_THRESHOLD: 80,
+  COMPOSER_MAX_HEIGHT: 120,
+  GROUP_MODAL_WIDTH: 760,
+} as const;
+
+export const AGENT_TYPE_LABEL_KEYS: Record<string, string> = {
+  [SUPER_AGENT_TYPE.CLOUD]: 'collab.agentType.cloud',
+  [SUPER_AGENT_TYPE.LOCAL]: 'collab.agentType.local',
+};
+
+export const AGENT_TYPE_TONES: Record<string, 'blue' | 'amber' | 'default'> = {
+  [SUPER_AGENT_TYPE.CLOUD]: 'blue',
+  [SUPER_AGENT_TYPE.LOCAL]: 'amber',
+};
+
+export const AGENT_STATUS_LABEL_KEYS: Record<string, string> = {
+  [SUPER_AGENT_STATUS.ACTIVE]: 'collab.agentStatus.active',
+  [SUPER_AGENT_STATUS.PAUSED]: 'collab.agentStatus.paused',
+  [SUPER_AGENT_STATUS.ARCHIVED]: 'collab.agentStatus.archived',
+};
+
+export const AGENT_STATUS_TONES: Record<string, 'green' | 'amber' | 'default'> =
+  {
+    [SUPER_AGENT_STATUS.ACTIVE]: 'green',
+    [SUPER_AGENT_STATUS.PAUSED]: 'amber',
+  };
+
+export const MESSAGE_TYPE_FALLBACK_KEYS: Record<string, string> = {
+  [IM_MESSAGE_TYPE.IMAGE]: 'collab.messageType.image',
+  [IM_MESSAGE_TYPE.FILE]: 'collab.messageType.file',
+  [IM_MESSAGE_TYPE.CARD]: 'collab.messageType.card',
+  [IM_MESSAGE_TYPE.SYSTEM]: 'collab.messageType.system',
+};

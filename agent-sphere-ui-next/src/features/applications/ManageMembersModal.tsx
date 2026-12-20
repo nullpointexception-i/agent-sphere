@@ -1,0 +1,241 @@
+import { PlusOutlined } from '@ant-design/icons';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIntl } from '@umijs/max';
+import { App as AntApp, Button, Modal, Select } from 'antd';
+import { useMemo, useState } from 'react';
+import { DataTable } from '@/components/ui/DataTable';
+import { TagPill } from '@/components/ui/TagPill';
+import { hasPermission, PERMISSIONS } from '@/constants/permissions';
+import { useAuth } from '@/contexts/AuthContext';
+import { applicationApi } from '@/services/agentSphere/applications';
+import { toErrorMessage } from '@/services/http';
+import { AddMembersModal } from './AddMembersModal';
+import { ApplicationsErrorState } from './ErrorState';
+import {
+  APPLICATION_MEMBER_ROLE_OPTIONS,
+  canWriteApplication,
+  DEFAULT_MEMBER_ROLE,
+  isSystemApplication,
+  memberRoleLabelKey,
+} from './model';
+import type { ApplicationMemberVO, ApplicationVO } from './types';
+
+interface ManageMembersModalProps {
+  app: ApplicationVO | null;
+  onClose: () => void;
+}
+
+export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
+  const intl = useIntl();
+  const { message, modal } = AntApp.useApp();
+  const queryClient = useQueryClient();
+  const { permissions, user } = useAuth();
+  const [addOpen, setAddOpen] = useState(false);
+  const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
+  const appId = app?.id;
+  const appName = app?.name || app?.nameKey || app?.appKey || '';
+  const canManageTenant = hasPermission(
+    permissions,
+    PERMISSIONS.APPLICATION_TENANT_MANAGE,
+  );
+  const canWrite = canWriteApplication(app, {
+    userId: user?.id,
+    canManageTenant,
+  });
+  const canManage =
+    canWrite &&
+    hasPermission(permissions, PERMISSIONS.APPLICATION_MEMBER_MANAGE);
+
+  const membersQuery = useQuery({
+    queryKey: ['manage-app-members', appId],
+    queryFn: () => applicationApi.manageMembers(appId as number),
+    enabled: Boolean(appId),
+  });
+  const rolesQuery = useQuery({
+    queryKey: ['app-member-roles'],
+    queryFn: () => applicationApi.memberRoles(),
+    enabled: Boolean(appId),
+  });
+
+  const members = (membersQuery.data ?? []) as ApplicationMemberVO[];
+  const roles = useMemo(
+    () =>
+      rolesQuery.data?.length
+        ? rolesQuery.data
+        : [...APPLICATION_MEMBER_ROLE_OPTIONS],
+    [rolesQuery.data],
+  );
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({
+      queryKey: ['manage-app-members', appId],
+    });
+    void queryClient.invalidateQueries({ queryKey: ['apps-manage'] });
+  };
+
+  const changeRole = async (member: ApplicationMemberVO, nextRole: string) => {
+    if (!appId) return;
+    setUpdatingUserId(member.userId);
+    try {
+      await applicationApi.manageUpdateMember(appId, member.userId, nextRole);
+      message.success(intl.formatMessage({ id: 'apps.memberSaved' }));
+      invalidate();
+    } catch (error) {
+      message.error(
+        toErrorMessage(error, intl.formatMessage({ id: 'apps.actionFailed' })),
+      );
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const removeMember = (member: ApplicationMemberVO) => {
+    if (!appId) return;
+    const memberName =
+      member.displayName || member.username || `#${member.userId}`;
+    modal.confirm({
+      title: intl.formatMessage({ id: 'apps.memberRemoveTitle' }),
+      content: intl.formatMessage(
+        { id: 'apps.memberRemoveDesc' },
+        { name: memberName },
+      ),
+      okText: intl.formatMessage({ id: 'apps.confirm' }),
+      cancelText: intl.formatMessage({ id: 'apps.cancel' }),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await applicationApi.manageRemoveMember(appId, member.userId);
+          message.success(intl.formatMessage({ id: 'apps.memberRemoved' }));
+          invalidate();
+        } catch (error) {
+          message.error(
+            toErrorMessage(
+              error,
+              intl.formatMessage({ id: 'apps.deleteFailed' }),
+            ),
+          );
+        }
+      },
+    });
+  };
+
+  const roleOptions = roles.map((code) => ({
+    value: code,
+    label: intl.formatMessage({ id: memberRoleLabelKey(code) }),
+  }));
+
+  const renderMembers = () => {
+    if (membersQuery.isError && !members.length) {
+      return (
+        <ApplicationsErrorState
+          message={toErrorMessage(
+            membersQuery.error,
+            intl.formatMessage({ id: 'apps.loadFailed' }),
+          )}
+          onRetry={() => void membersQuery.refetch()}
+        />
+      );
+    }
+    return (
+      <DataTable
+        rowKey="id"
+        loading={membersQuery.isLoading}
+        dataSource={members}
+        locale={{ emptyText: intl.formatMessage({ id: 'apps.memberEmpty' }) }}
+        columns={[
+          {
+            title: intl.formatMessage({ id: 'common.name' }),
+            dataIndex: 'displayName',
+            render: (value: string | undefined, record: ApplicationMemberVO) =>
+              value || record.username || `#${record.userId}`,
+          },
+          {
+            title: intl.formatMessage({ id: 'apps.memberUsername' }),
+            dataIndex: 'username',
+            width: 160,
+            render: (value: string | undefined) => value || '-',
+          },
+          {
+            title: intl.formatMessage({ id: 'apps.memberRole' }),
+            dataIndex: 'memberRole',
+            width: 180,
+            render: (value: string | undefined, record: ApplicationMemberVO) =>
+              canManage ? (
+                <Select
+                  size="small"
+                  style={{ width: 140 }}
+                  value={value || DEFAULT_MEMBER_ROLE}
+                  loading={updatingUserId === record.userId}
+                  options={roleOptions}
+                  onChange={(next: string) => void changeRole(record, next)}
+                />
+              ) : (
+                <TagPill>
+                  {intl.formatMessage({ id: memberRoleLabelKey(value) })}
+                </TagPill>
+              ),
+          },
+          {
+            title: intl.formatMessage({ id: 'common.actions' }),
+            width: 110,
+            render: (_: unknown, record: ApplicationMemberVO) =>
+              canManage ? (
+                <Button
+                  size="small"
+                  danger
+                  onClick={() => removeMember(record)}
+                >
+                  {intl.formatMessage({ id: 'common.delete' })}
+                </Button>
+              ) : null,
+          },
+        ]}
+      />
+    );
+  };
+
+  return (
+    <Modal
+      open={Boolean(app)}
+      title={intl.formatMessage(
+        { id: 'apps.membersModalTitle' },
+        { name: appName },
+      )}
+      onCancel={onClose}
+      footer={null}
+      width={760}
+      destroyOnHidden
+    >
+      {isSystemApplication(app) ? (
+        <div className="hint-banner">
+          {intl.formatMessage({ id: 'apps.systemReadOnlyHint' })}
+        </div>
+      ) : null}
+      <div className="section-title">
+        <span>{intl.formatMessage({ id: 'apps.members' })}</span>
+        {canManage ? (
+          <Button
+            size="small"
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setAddOpen(true)}
+          >
+            {intl.formatMessage({ id: 'apps.addMember' })}
+          </Button>
+        ) : null}
+      </div>
+      {renderMembers()}
+
+      {appId && canManage && app ? (
+        <AddMembersModal
+          open={addOpen}
+          appId={appId}
+          roles={roles}
+          existingUserIds={members.map((member) => member.userId)}
+          onClose={() => setAddOpen(false)}
+          onAdded={invalidate}
+        />
+      ) : null}
+    </Modal>
+  );
+}

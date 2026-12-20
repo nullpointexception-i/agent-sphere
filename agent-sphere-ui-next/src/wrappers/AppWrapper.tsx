@@ -1,0 +1,38 @@
+import { history, Outlet, useLocation } from '@umijs/max';
+import { Spin } from 'antd';
+import { useEffect } from 'react';
+import { PUBLIC_PATHS, ROUTES } from '@/constants/routes';
+import { useAuth } from '@/contexts/AuthContext';
+import { AppShell } from '@/shell/AppShell';
+
+function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PATHS.some((path) => pathname.startsWith(path));
+}
+
+export default function AppWrapper() {
+  const { pathname, search } = useLocation();
+  const { loading, user } = useAuth();
+  const isPublic = isPublicPath(pathname);
+
+  useEffect(() => {
+    if (!isPublic && !loading && !user) {
+      history.replace(
+        `${ROUTES.LOGIN}?redirect=${encodeURIComponent(pathname + search)}`,
+      );
+    }
+  }, [isPublic, loading, pathname, search, user]);
+
+  if (isPublic) return <Outlet />;
+  if (loading || !user) {
+    return (
+      <div className="loading-block" style={{ height: '100vh' }}>
+        <Spin />
+      </div>
+    );
+  }
+  return (
+    <AppShell>
+      <Outlet />
+    </AppShell>
+  );
+}

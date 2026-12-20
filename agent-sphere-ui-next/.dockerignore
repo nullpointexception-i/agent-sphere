@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.git
+.umi
+.umi-production
+.umi-test
+package-lock.json
+*.log

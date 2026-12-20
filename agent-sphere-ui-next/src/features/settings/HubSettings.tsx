@@ -1,0 +1,234 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIntl } from '@umijs/max';
+import { App as AntApp, Button, Input, Switch, type TableProps } from 'antd';
+import { useMemo, useState } from 'react';
+import { BackendPagination } from '@/components/ui/BackendPagination';
+import { DataTable } from '@/components/ui/DataTable';
+import { TagPill } from '@/components/ui/TagPill';
+import { PAGINATION } from '@/constants/pagination';
+import { HUB_KIND } from '@/constants/status';
+import { capabilityApi } from '@/services/agentSphere/capabilities';
+import { toErrorMessage } from '@/services/http';
+
+type HubKind = (typeof HUB_KIND)[keyof typeof HUB_KIND];
+
+export function HubSettings() {
+  const intl = useIntl();
+  const { message } = AntApp.useApp();
+  const queryClient = useQueryClient();
+  const [kind, setKind] = useState<HubKind>(HUB_KIND.MCP);
+  const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
+  const [keyword, setKeyword] = useState('');
+  const [autoUpdate, setAutoUpdate] = useState(false);
+
+  const hubQuery = useQuery({
+    queryKey: ['hub', kind, page, keyword],
+    queryFn: () => {
+      const params = {
+        page,
+        size: PAGINATION.COMPACT_PAGE_SIZE,
+        keyword: keyword || undefined,
+      };
+      if (kind === HUB_KIND.MCP) return capabilityApi.mcpHub(params);
+      return capabilityApi.skillHub(params);
+    },
+  });
+
+  const rows = hubQuery.data?.records || [];
+  const total = hubQuery.data?.total || 0;
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ['hub', kind] });
+    void queryClient.invalidateQueries({ queryKey: ['settings-capabilities'] });
+    void queryClient.invalidateQueries({ queryKey: ['instances-all'] });
+  };
+
+  const runAction = async (
+    action: () => Promise<unknown>,
+    successKey: string,
+  ) => {
+    try {
+      await action();
+      message.success(intl.formatMessage({ id: successKey }));
+      invalidate();
+    } catch (error) {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({ id: 'settings.actionFailed' }),
+        ),
+      );
+    }
+  };
+
+  const toggleFollow = (record: any) => {
+    if (kind === HUB_KIND.MCP) {
+      return record.followed
+        ? capabilityApi.mcpHubUnfollow(record.id)
+        : capabilityApi.mcpHubFollow(record.id);
+    }
+    return record.followed
+      ? capabilityApi.skillHubUnfollow(record.id)
+      : capabilityApi.skillHubFollow(record.id);
+  };
+
+  const installItem = (record: any) => {
+    if (kind === HUB_KIND.MCP)
+      return capabilityApi.mcpHubInstall(record.id, autoUpdate);
+    return capabilityApi.skillHubInstall(record.id, autoUpdate);
+  };
+
+  const installed = (record: any): boolean =>
+    kind === HUB_KIND.MCP
+      ? Boolean(record.installedMcpId)
+      : Boolean(record.installedSkillId);
+
+  const columns: TableProps<any>['columns'] = useMemo(
+    () => [
+      {
+        title: intl.formatMessage({ id: 'common.name' }),
+        dataIndex: 'name',
+        render: (value: string, record: any) => (
+          <div>
+            <div className="inline-actions">
+              <strong>{value}</strong>
+              {record.mine ? (
+                <TagPill tone="purple">
+                  {intl.formatMessage({ id: 'hub.mine' })}
+                </TagPill>
+              ) : null}
+            </div>
+            <div className="faint cell-sub">{record.description}</div>
+          </div>
+        ),
+      },
+      {
+        title: intl.formatMessage({ id: 'hub.publisher' }),
+        dataIndex: 'publisherName',
+        width: 130,
+        render: (value: string) => value || '-',
+      },
+      {
+        title: intl.formatMessage({ id: 'common.version' }),
+        dataIndex: 'version',
+        width: 80,
+        render: (value: number) => (value == null ? '-' : `v${value}`),
+      },
+      {
+        title: intl.formatMessage({ id: 'hub.metrics' }),
+        width: 150,
+        render: (_: unknown, record: any) => (
+          <span className="faint">
+            {intl.formatMessage({ id: 'hub.follows' })}{' '}
+            {record.followCount ?? 0} ·{' '}
+            {intl.formatMessage({ id: 'hub.installs' })}{' '}
+            {record.installCount ?? 0}
+          </span>
+        ),
+      },
+      {
+        title: intl.formatMessage({ id: 'common.actions' }),
+        width: 250,
+        render: (_: unknown, record: any) => (
+          <div className="table-actions">
+            <Button
+              size="small"
+              onClick={() =>
+                void runAction(
+                  () => toggleFollow(record),
+                  record.followed ? 'hub.unfollowSuccess' : 'hub.followSuccess',
+                )
+              }
+            >
+              {intl.formatMessage({
+                id: record.followed ? 'common.unfollow' : 'common.follow',
+              })}
+            </Button>
+            {!record.mine ? (
+              <Button
+                size="small"
+                type="primary"
+                disabled={installed(record)}
+                onClick={() =>
+                  void runAction(
+                    () => installItem(record),
+                    'hub.installSuccess',
+                  )
+                }
+              >
+                {intl.formatMessage({
+                  id: installed(record)
+                    ? 'hub.installedLocal'
+                    : 'common.install',
+                })}
+              </Button>
+            ) : null}
+          </div>
+        ),
+      },
+    ],
+    [autoUpdate, intl, kind],
+  );
+
+  return (
+    <>
+      <h3>{intl.formatMessage({ id: 'settings.hub' })}</h3>
+      <p>{intl.formatMessage({ id: 'settings.hubDesc' })}</p>
+      <div className="section-title">
+        <div className="pill-tabs">
+          {[HUB_KIND.MCP, HUB_KIND.SKILL].map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={kind === item ? 'active' : ''}
+              onClick={() => {
+                setKind(item);
+                setPage(PAGINATION.DEFAULT_PAGE);
+                setKeyword('');
+              }}
+            >
+              {intl.formatMessage({ id: `hub.kind.${item}` })}
+            </button>
+          ))}
+        </div>
+        <div className="inline-actions">
+          <span className="faint inline-switch-label">
+            {intl.formatMessage({ id: 'hub.installWithAutoUpdate' })}
+            <Switch
+              size="small"
+              checked={autoUpdate}
+              onChange={setAutoUpdate}
+            />
+          </span>
+          <Input.Search
+            size="small"
+            allowClear
+            style={{ width: 180 }}
+            placeholder={intl.formatMessage({ id: 'common.search' })}
+            onSearch={(value) => {
+              setKeyword(value.trim());
+              setPage(PAGINATION.DEFAULT_PAGE);
+            }}
+          />
+        </div>
+      </div>
+      <DataTable
+        rowKey="id"
+        loading={hubQuery.isLoading}
+        dataSource={rows}
+        columns={columns}
+        locale={{
+          emptyText: intl.formatMessage({
+            id: `hub.${kind.toLowerCase()}Empty`,
+          }),
+        }}
+      />
+      <BackendPagination
+        page={page}
+        pageSize={PAGINATION.COMPACT_PAGE_SIZE}
+        total={total}
+        onChange={(next) => setPage(next)}
+      />
+    </>
+  );
+}

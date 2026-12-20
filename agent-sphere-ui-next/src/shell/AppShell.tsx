@@ -1,0 +1,303 @@
+import {
+  AppstoreOutlined,
+  ClusterOutlined,
+  GlobalOutlined,
+  KeyOutlined,
+  LogoutOutlined,
+  MessageOutlined,
+  RobotOutlined,
+  SettingOutlined,
+  TeamOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { history, setLocale, useIntl, useLocation } from '@umijs/max';
+import { Popover, Select } from 'antd';
+import { type ReactNode, useState } from 'react';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { hasPermission, PERMISSIONS } from '@/constants/permissions';
+import { ROUTES } from '@/constants/routes';
+import { TENANT_DEFAULT_NAME_IDS } from '@/constants/ui';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  SettingsModal,
+  type SettingsTab,
+} from '@/features/settings/SettingsModal';
+import { tenantApi } from '@/services/agentSphere/auth';
+import { isSuperAdminUser } from '@/services/auth';
+import { localizedKnownText } from '@/utils/i18nDefaults';
+
+const NAV_ICONS: Record<string, ReactNode> = {
+  chat: <MessageOutlined />,
+  collab: <TeamOutlined />,
+  apps: <AppstoreOutlined />,
+};
+
+const NAV_ITEMS = [
+  { key: 'chat', path: ROUTES.CHAT, labelId: 'nav.chat' },
+  { key: 'collab', path: ROUTES.COLLAB, labelId: 'nav.collab' },
+  { key: 'apps', path: ROUTES.APPS, labelId: 'nav.apps' },
+];
+
+const TENANT_ACTIVE_STATUS = 'ACTIVE';
+
+const SETTINGS_ENTRIES: {
+  key: SettingsTab;
+  labelId: string;
+  icon: ReactNode;
+}[] = [
+  { key: 'models', labelId: 'settings.models', icon: <SettingOutlined /> },
+  {
+    key: 'capabilities',
+    labelId: 'settings.capabilities',
+    icon: <KeyOutlined />,
+  },
+  { key: 'hub', labelId: 'settings.hub', icon: <ClusterOutlined /> },
+  { key: 'devices', labelId: 'settings.devices', icon: <GlobalOutlined /> },
+  { key: 'account', labelId: 'settings.account', icon: <UserOutlined /> },
+];
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const intl = useIntl();
+  const location = useLocation();
+  const { user, permissions, logout, switchTenant } = useAuth();
+  const queryClient = useQueryClient();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('models');
+  const [avatarOpen, setAvatarOpen] = useState(false);
+
+  const tenantsQuery = useQuery({
+    queryKey: ['my-tenants'],
+    queryFn: () => tenantApi.mine(),
+  });
+
+  const openSettings = (tab: SettingsTab) => {
+    setAvatarOpen(false);
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
+
+  const handleTenantChange = async (tenantId: number) => {
+    try {
+      await switchTenant(tenantId);
+      await queryClient.invalidateQueries();
+    } catch {
+      // Keep the previous tenant when switching fails.
+    }
+  };
+
+  const navigate = (path: string) => {
+    setAvatarOpen(false);
+    history.push(path);
+  };
+
+  const canInstances = hasPermission(permissions, PERMISSIONS.INSTANCE_READ);
+  const canTenantAdmin =
+    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_READ) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_USER_READ) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ);
+  const canPlatformAdmin =
+    isSuperAdminUser(user) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_CREATE) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_IDENTITY_PROVIDER_READ) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS_READ) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_DICTIONARY_READ) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_PERMISSION_READ);
+
+  const roleLabel = (user?.roles || [])[0] || '';
+  const tenantName = (name?: string | null) =>
+    localizedKnownText(intl, name, TENANT_DEFAULT_NAME_IDS);
+
+  const avatarMenu = (
+    <div className="avatar-menu">
+      <div className="menu-head">
+        <strong>{user?.displayName || user?.username || '-'}</strong>
+        <span>
+          {[roleLabel, tenantName(user?.currentTenantName)]
+            .filter(Boolean)
+            .join(' · ') || '-'}
+        </span>
+      </div>
+      {canInstances ? (
+        <>
+          <div className="menu-section-label">
+            {intl.formatMessage({ id: 'nav.workspaceSection' })}
+          </div>
+          <button
+            type="button"
+            className={`menu-item ${location.pathname.startsWith(ROUTES.INSTANCES) ? 'active' : ''}`}
+            onClick={() => navigate(ROUTES.INSTANCES)}
+          >
+            <RobotOutlined />
+            {intl.formatMessage({ id: 'nav.instances' })}
+          </button>
+        </>
+      ) : null}
+      {canTenantAdmin || canPlatformAdmin ? (
+        <>
+          <div className="menu-section-label">
+            {intl.formatMessage({ id: 'nav.adminSection' })}
+          </div>
+          {canTenantAdmin ? (
+            <button
+              type="button"
+              className={`menu-item ${location.pathname.startsWith(ROUTES.TENANT_ADMIN) ? 'active' : ''}`}
+              onClick={() => navigate(ROUTES.TENANT_ADMIN)}
+            >
+              <TeamOutlined />
+              {intl.formatMessage({ id: 'nav.tenantAdmin' })}
+            </button>
+          ) : null}
+          {canPlatformAdmin ? (
+            <button
+              type="button"
+              className={`menu-item ${location.pathname.startsWith(ROUTES.PLATFORM_ADMIN) ? 'active' : ''}`}
+              onClick={() => navigate(ROUTES.PLATFORM_ADMIN)}
+            >
+              <ClusterOutlined />
+              {intl.formatMessage({ id: 'nav.platformAdmin' })}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      <div className="menu-section-label">
+        {intl.formatMessage({ id: 'nav.settingsSection' })}
+      </div>
+      {SETTINGS_ENTRIES.map((entry) => (
+        <button
+          key={entry.key}
+          type="button"
+          className="menu-item"
+          onClick={() => openSettings(entry.key)}
+        >
+          {entry.icon}
+          {intl.formatMessage({ id: entry.labelId })}
+        </button>
+      ))}
+      <div className="menu-divider" />
+      <button
+        type="button"
+        className="menu-item danger"
+        onClick={() => {
+          setAvatarOpen(false);
+          void logout();
+        }}
+      >
+        <LogoutOutlined />
+        {intl.formatMessage({ id: 'nav.signOut' })}
+      </button>
+    </div>
+  );
+
+  const tenantOptions = (tenantsQuery.data || []).map((tenant: any) => ({
+    value: tenant.tenantId,
+    label: tenantName(tenant.tenantName),
+    disabled: tenant.tenantStatus !== TENANT_ACTIVE_STATUS,
+  }));
+  const fallbackTenantOptions =
+    user?.currentTenantId &&
+    !tenantOptions.some((item: any) => item.value === user.currentTenantId)
+      ? [
+          {
+            value: user.currentTenantId,
+            label:
+              tenantName(user.currentTenantName) ||
+              String(user.currentTenantId),
+          },
+        ]
+      : [];
+
+  return (
+    <div className="app-frame">
+      <header className="topnav">
+        <button
+          type="button"
+          className="brand"
+          onClick={() => history.push(ROUTES.CHAT)}
+        >
+          <span className="brand-mark">A</span>
+          <span className="brand-name">
+            {intl.formatMessage({ id: 'app.name' })}
+          </span>
+        </button>
+        <nav className="main-nav">
+          {NAV_ITEMS.map((item) => {
+            const active = location.pathname.startsWith(item.path);
+            return (
+              <button
+                key={item.key}
+                type="button"
+                className={`topnav-item ${active ? 'active' : ''}`}
+                onClick={() => history.push(item.path)}
+              >
+                {NAV_ICONS[item.key]}
+                {intl.formatMessage({ id: item.labelId })}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="top-right">
+          <Select
+            size="small"
+            variant="borderless"
+            className="tenant-switcher"
+            value={user?.currentTenantId}
+            loading={tenantsQuery.isLoading}
+            placeholder={intl.formatMessage({ id: 'nav.tenant' })}
+            popupMatchSelectWidth={false}
+            onChange={(value) => void handleTenantChange(value)}
+            options={[...tenantOptions, ...fallbackTenantOptions]}
+          />
+          <Select
+            size="small"
+            variant="borderless"
+            className="top-locale-select"
+            popupMatchSelectWidth={false}
+            value={intl.locale}
+            style={{ width: 104 }}
+            aria-label={intl.formatMessage({ id: 'nav.language' })}
+            onChange={(value) => setLocale(value, false)}
+            options={[
+              {
+                value: 'zh-CN',
+                label: intl.formatMessage({ id: 'locale.zh' }),
+              },
+              {
+                value: 'en-US',
+                label: intl.formatMessage({ id: 'locale.en' }),
+              },
+            ]}
+          />
+          <div className="avatar-wrap">
+            <Popover
+              open={avatarOpen}
+              onOpenChange={setAvatarOpen}
+              trigger="click"
+              placement="bottomRight"
+              arrow={false}
+              content={avatarMenu}
+            >
+              <button
+                type="button"
+                className="avatar-btn"
+                aria-label={intl.formatMessage({ id: 'nav.accountMenu' })}
+              >
+                <UserAvatar
+                  src={user?.avatar}
+                  name={user?.displayName || user?.username}
+                />
+              </button>
+            </Popover>
+          </div>
+        </div>
+      </header>
+      <main className="workspace-card">{children}</main>
+      <SettingsModal
+        open={settingsOpen}
+        activeTab={settingsTab}
+        onTabChange={setSettingsTab}
+        onClose={() => setSettingsOpen(false)}
+      />
+    </div>
+  );
+}

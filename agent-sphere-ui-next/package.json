@@ -1,0 +1,42 @@
+{
+  "name": "agent-sphere-ui-next",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AgentSphere next-generation web console",
+  "scripts": {
+    "dev": "cross-env PORT=8002 NODE_NO_WARNINGS=1 UMI_ENV=dev MOCK=none max dev",
+    "build": "max build",
+    "biome": "biome check --write",
+    "biome:lint": "biome lint",
+    "lint": "npm run biome:lint && npm run tsc",
+    "tsc": "tsc --noEmit",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.2.3",
+    "@tanstack/react-query": "^5.100.6",
+    "antd": "^6.4.3",
+    "dayjs": "^1.11.13",
+    "marked": "^15.0.12",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.13",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^25.9.1",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@umijs/max": "^4.6.51",
+    "cross-env": "^10.1.0",
+    "esbuild": "^0.25.0",
+    "jest": "^30.4.1",
+    "jest-environment-jsdom": "^30.4.1",
+    "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
