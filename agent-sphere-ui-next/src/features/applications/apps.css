@@ -176,3 +176,233 @@
   border-radius: 10px;
   background: #fff;
 }
+
+/* Application detail buttons: borderless color blocks */
+
+.app-detail-page .ant-btn,
+.app-host .ant-btn,
+.app-detail-drawer .ant-btn {
+  border: none !important;
+  box-shadow: none !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+  font-weight: 600;
+}
+
+.app-detail-page .ant-btn-primary,
+.app-host .ant-btn-primary,
+.app-detail-drawer .ant-btn-primary {
+  background: var(--brand) !important;
+  color: #fff !important;
+}
+
+.app-detail-page .ant-btn-dangerous,
+.app-host .ant-btn-dangerous,
+.app-detail-drawer .ant-btn-dangerous {
+  background: var(--red-soft) !important;
+  color: var(--red) !important;
+}
+
+.app-detail-page .ant-btn:not(:disabled):hover,
+.app-host .ant-btn:not(:disabled):hover,
+.app-detail-drawer .ant-btn:not(:disabled):hover {
+  background: #e4ecff !important;
+  color: var(--brand) !important;
+}
+
+.app-detail-page .ant-btn-primary:not(:disabled):hover,
+.app-host .ant-btn-primary:not(:disabled):hover,
+.app-detail-drawer .ant-btn-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+  color: #fff !important;
+}
+
+.app-detail-page .ant-btn-dangerous:not(:disabled):hover,
+.app-host .ant-btn-dangerous:not(:disabled):hover,
+.app-detail-drawer .ant-btn-dangerous:not(:disabled):hover {
+  background: #ffe0e4 !important;
+  color: var(--red) !important;
+}
+
+/* App Center discover layout: built-in and external sections */
+
+.apps-discover-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.apps-section {
+  margin-bottom: 20px;
+}
+
+.apps-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.apps-section-title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.apps-section-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.apps-section-empty {
+  padding: 22px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.apps-section .app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.apps-section .app-card-vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-height: 156px;
+  padding: 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.apps-section .app-card-vertical:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.app-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.app-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-card-vertical .app-card-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #eef1ff, #e6f0ff);
+  color: #4557dd;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.app-card-vertical .app-card-icon.app-icon-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.app-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.app-card-desc {
+  flex: 1;
+  margin: 10px 0 0;
+  min-height: 38px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.app-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.app-card-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.app-card-cta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.app-card-cta .anticon {
+  font-size: 10px;
+}
+
+.app-detail-page .app-card-icon.app-detail-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #eef1ff, #e6f0ff);
+  color: #4557dd;
+  font-size: 18px;
+  font-weight: 750;
+}

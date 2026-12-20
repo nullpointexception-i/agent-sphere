@@ -1,4 +1,4 @@
-import { useIntl } from '@umijs/max';
+﻿import { useIntl } from '@umijs/max';
 import { DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect } from 'react';
@@ -96,6 +96,7 @@ export function RequirementFormModal({
 
   return (
     <Modal
+      className="project-modal"
       open={open}
       title={intl.formatMessage({
         id: editing ? 'projects.editRequirement' : 'projects.newRequirement',

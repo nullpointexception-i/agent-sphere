@@ -31,6 +31,7 @@ import { ProjectWorkspace } from '@/features/projects/ProjectWorkspace';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { imApi } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
+import { AppIcon } from './components/AppIcon';
 import { ExternalAppHost } from './components/ExternalAppHost';
 import { SchemaRenderer } from './components/SchemaRenderer';
 import {
@@ -333,9 +334,11 @@ export function AppDetailPage(props: AppDetailPageProps) {
           {intl.formatMessage({ id: 'apps.backToApps' })}
         </Button>
         <div className="app-detail-title">
-          <div className="app-card-icon">
-            {app.icon || (app.name || app.appKey || 'A').slice(0, 1)}
-          </div>
+          <AppIcon
+            icon={app.icon}
+            name={app.name || app.appKey || 'A'}
+            className="app-card-icon app-detail-icon"
+          />
           <div>
             <h2>{app.name || app.nameKey || app.appKey}</h2>
             <div className="app-detail-meta">
@@ -545,6 +548,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
       <Drawer
         open={Boolean(selectedScene)}
         width={900}
+        rootClassName="app-detail-drawer"
         title={
           selectedScene?.name ||
           selectedScene?.nameKey ||

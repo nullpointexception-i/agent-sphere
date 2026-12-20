@@ -1,4 +1,4 @@
-import { DeleteOutlined } from '@ant-design/icons';
+﻿import { DeleteOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import {
   App as AntApp,
@@ -100,6 +100,7 @@ export function ProjectMembersModal({
 
   return (
     <Modal
+      className="project-modal"
       open={open}
       title={`${intl.formatMessage({ id: 'projects.manageMembers' })}${
         project ? ` · ${project.name}` : ''

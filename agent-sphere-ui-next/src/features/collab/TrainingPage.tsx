@@ -1,15 +1,15 @@
 ﻿import {
   ArrowLeftOutlined,
   ExperimentOutlined,
-  MessageOutlined,
   ReloadOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
 import { history, useIntl, useParams } from '@umijs/max';
-import { App as AntApp, Button, Result, Spin, Tag, Typography } from 'antd';
+import { App as AntApp, Button, Result, Spin, Tag } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
 import { ROUTES } from '@/constants/routes';
+import { SessionChat } from '@/features/chat/SessionChat';
 import {
   type SuperAgentInstances,
   type SuperAgentRecord,
@@ -42,6 +42,7 @@ export function TrainingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [sseConnected, setSseConnected] = useState(false);
   const [capabilityCounts, setCapabilityCounts] = useState<CapabilityCounts>(
     {},
   );
@@ -144,12 +145,12 @@ export function TrainingPage() {
     });
   };
 
+  const exitTraining = () => {
+    history.push(ROUTES.COLLAB);
+  };
+
   const headerBack = (
-    <Button
-      type="text"
-      icon={<ArrowLeftOutlined />}
-      onClick={() => history.push(ROUTES.COLLAB)}
-    >
+    <Button type="text" icon={<ArrowLeftOutlined />} onClick={exitTraining}>
       {t('collab.training.exit')}
     </Button>
   );
@@ -162,7 +163,7 @@ export function TrainingPage() {
           status="warning"
           title={t('collab.training.loadFailed')}
           extra={
-            <Button type="primary" onClick={() => history.push(ROUTES.COLLAB)}>
+            <Button type="primary" onClick={exitTraining}>
               {t('collab.training.backToCollab')}
             </Button>
           }
@@ -208,7 +209,7 @@ export function TrainingPage() {
           status="info"
           title={t('collab.training.localUnsupported')}
           extra={
-            <Button type="primary" onClick={() => history.push(ROUTES.COLLAB)}>
+            <Button type="primary" onClick={exitTraining}>
               {t('collab.training.backToCollab')}
             </Button>
           }
@@ -221,9 +222,15 @@ export function TrainingPage() {
 
   return (
     <div className="page-surface collab-training-page">
-      {headerBack}
       <div className="collab-training-shell">
         <div className="collab-training-head">
+          <Button
+            icon={<ArrowLeftOutlined />}
+            className="collab-training-back"
+            aria-label={t('collab.training.exit')}
+            title={t('collab.training.exit')}
+            onClick={exitTraining}
+          />
           <CollabAvatar name={agent.name || ''} shape="square" size="lg" />
           <div className="collab-training-head-main">
             <div className="collab-training-name">
@@ -237,10 +244,10 @@ export function TrainingPage() {
             {t('collab.training.mode')}
           </Tag>
           <TagPill tone="blue">Worker</TagPill>
-          <TagPill tone={archived ? 'default' : 'green'}>
-            {archived
-              ? t('collab.training.archived')
-              : t('collab.training.live')}
+          <TagPill tone={sseConnected ? 'green' : 'amber'}>
+            {sseConnected
+              ? t('collab.training.sseConnected')
+              : t('collab.training.sseReconnecting')}
           </TagPill>
           <div className="collab-training-head-actions">
             <Button
@@ -257,58 +264,19 @@ export function TrainingPage() {
             >
               {t('collab.training.newSession')}
             </Button>
-            <Button onClick={() => history.push(ROUTES.COLLAB)}>
-              {t('collab.training.exit')}
-            </Button>
+            <Button onClick={exitTraining}>{t('collab.training.exit')}</Button>
           </div>
         </div>
 
         <div className="collab-training-body">
-          <div className="collab-training-main">
-            <div className="collab-training-session-card">
-              <div className="collab-training-session-row">
-                <span>{t('collab.training.sessionId')}</span>
-                <strong>#{session.sessionId}</strong>
-              </div>
-              <div className="collab-training-session-row">
-                <span>{t('collab.training.workerSession')}</span>
-                <strong>#{workerInstanceId ?? '-'}</strong>
-              </div>
-              <div className="collab-training-session-row">
-                <span>{t('collab.training.sessionStatus')}</span>
-                <TagPill
-                  tone={session.status === 'ACTIVE' ? 'green' : 'default'}
-                >
-                  {session.status ||
-                    instances?.workerInstance?.status ||
-                    t('collab.training.live')}
-                </TagPill>
-              </div>
-            </div>
-            <div className="collab-training-chat-entry">
-              <div className="collab-training-chat-title">
-                {t('collab.training.chatTitle')}
-              </div>
-              <Typography.Paragraph type="secondary">
-                {t('collab.training.chatHint')}
-              </Typography.Paragraph>
-              <Button
-                type="primary"
-                size="large"
-                icon={<MessageOutlined />}
-                disabled={archived}
-                onClick={() =>
-                  history.push(ROUTES.CHAT_DETAIL(session.sessionId))
-                }
-              >
-                {t('collab.training.openChat')}
-              </Button>
-              {archived ? (
-                <div className="collab-field-hint">
-                  {t('collab.training.archived')}
-                </div>
-              ) : null}
-            </div>
+          <div className="collab-training-chat">
+            <SessionChat
+              key={session.sessionId}
+              sessionId={session.sessionId}
+              trainingMode
+              embedded
+              onSseStatusChange={setSseConnected}
+            />
           </div>
 
           <aside className="collab-training-rail">
@@ -345,9 +313,6 @@ export function TrainingPage() {
                 {t('collab.training.workerMissing')}
               </div>
             ) : null}
-            <div className="collab-field-hint">
-              {t('collab.training.openChatHint')}
-            </div>
           </aside>
         </div>
       </div>

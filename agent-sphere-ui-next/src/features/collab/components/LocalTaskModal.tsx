@@ -98,6 +98,7 @@ export function LocalTaskModal({
       footer={null}
       width={1040}
       destroyOnHidden
+      className="collab-tasks-modal"
       onCancel={onClose}
       title={`${agentName || intl.formatMessage({ id: 'collab.tabAvatars' })} · ${intl.formatMessage({ id: 'collab.tasks.title' })}`}
     >

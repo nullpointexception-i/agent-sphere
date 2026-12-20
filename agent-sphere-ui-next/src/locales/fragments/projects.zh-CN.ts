@@ -1,6 +1,7 @@
 export default {
   'projects.title': '项目空间',
   'projects.subtitle': '项目、需求、成员与项目助手',
+  'projects.searchPlaceholder': '搜索项目名称、Key 或描述',
   'projects.create': '新建项目',
   'projects.editProject': '编辑项目',
   'projects.save': '保存',

@@ -2492,3 +2492,585 @@
   gap: 6px;
   margin-top: 14px;
 }
+
+/* Avatar detail drawer: legacy section layout with current visual language */
+
+.collab-avatar-drawer .ant-drawer-content {
+  height: 100%;
+}
+
+.collab-avatar-drawer .ant-drawer-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.collab-avatar-drawer-body {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.collab-avatar-drawer-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 22px 18px;
+  border-bottom: 1px solid #eef2fa;
+  background: var(--surface);
+}
+
+.collab-avatar-drawer-header .collab-avatar.size-lg {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  font-size: 18px;
+  box-shadow: 0 8px 20px rgba(85, 102, 245, 0.18);
+}
+
+.collab-avatar-drawer-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.collab-avatar-drawer-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.collab-avatar-drawer-sub {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.collab-avatar-drawer-close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.collab-avatar-drawer-close:hover {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.collab-avatar-drawer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 22px 12px;
+}
+
+.collab-avatar-drawer .collab-detail-section {
+  min-width: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid #f1f5fb;
+}
+
+.collab-avatar-drawer .collab-detail-section:last-child {
+  border-bottom: none;
+}
+
+.collab-avatar-drawer .collab-detail-label {
+  margin-bottom: 8px;
+  color: #9aa5b8;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+
+.collab-avatar-drawer .collab-detail-label-gap {
+  margin-top: 16px;
+}
+
+.collab-avatar-drawer .collab-detail-value {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.collab-avatar-drawer .collab-role-tag {
+  height: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--purple-soft);
+  color: #6047d6;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.collab-detail-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.collab-detail-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.collab-detail-status-dot.paused {
+  background: #f59e0b;
+}
+
+.collab-detail-status-dot.archived {
+  background: #9aa5b8;
+}
+
+.collab-avatar-drawer .collab-detail-switch-row {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.collab-avatar-drawer .collab-detail-switch-row .collab-field-hint {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.collab-avatar-drawer .collab-field-hint {
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.collab-avatar-drawer .collab-detail-paused-hint {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.collab-avatar-drawer-form {
+  padding-top: 14px;
+}
+
+.collab-detail-footer-sticky {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px 20px;
+  border-top: 1px solid #eef2fa;
+  background: var(--surface);
+}
+
+.collab-detail-footer-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.collab-detail-footer-row .ant-btn {
+  flex: 1;
+}
+
+.collab-detail-secondary-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Collab buttons: borderless color blocks */
+
+.collab-view .ant-btn,
+.collab-avatar-drawer .ant-btn,
+.collab-training-page .ant-btn,
+.collab-tasks-modal .ant-btn,
+.collab-group-modal .ant-modal-footer .ant-btn,
+.collab-avatar-create-modal .ant-modal-footer .ant-btn,
+.collab-settings-modal .ant-modal-footer .ant-btn {
+  border: none !important;
+  box-shadow: none !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+  font-weight: 600;
+}
+
+.collab-view .ant-btn-primary,
+.collab-avatar-drawer .ant-btn-primary,
+.collab-training-page .ant-btn-primary,
+.collab-tasks-modal .ant-btn-primary,
+.collab-group-modal .ant-modal-footer .ant-btn-primary,
+.collab-avatar-create-modal .ant-modal-footer .ant-btn-primary,
+.collab-settings-modal .ant-modal-footer .ant-btn-primary {
+  background: var(--brand) !important;
+  color: #fff !important;
+}
+
+.collab-view .ant-btn-dangerous,
+.collab-avatar-drawer .ant-btn-dangerous,
+.collab-training-page .ant-btn-dangerous,
+.collab-tasks-modal .ant-btn-dangerous,
+.collab-group-modal .ant-modal-footer .ant-btn-dangerous,
+.collab-avatar-create-modal .ant-modal-footer .ant-btn-dangerous,
+.collab-settings-modal .ant-modal-footer .ant-btn-dangerous {
+  background: var(--red-soft) !important;
+  color: var(--red) !important;
+}
+
+.collab-view .ant-btn:not(:disabled):hover,
+.collab-avatar-drawer .ant-btn:not(:disabled):hover,
+.collab-training-page .ant-btn:not(:disabled):hover,
+.collab-tasks-modal .ant-btn:not(:disabled):hover,
+.collab-group-modal .ant-modal-footer .ant-btn:not(:disabled):hover,
+.collab-avatar-create-modal .ant-modal-footer .ant-btn:not(:disabled):hover,
+.collab-settings-modal .ant-modal-footer .ant-btn:not(:disabled):hover {
+  background: #e4ecff !important;
+  color: var(--brand) !important;
+}
+
+.collab-view .ant-btn-primary:not(:disabled):hover,
+.collab-avatar-drawer .ant-btn-primary:not(:disabled):hover,
+.collab-training-page .ant-btn-primary:not(:disabled):hover,
+.collab-tasks-modal .ant-btn-primary:not(:disabled):hover,
+.collab-group-modal .ant-modal-footer .ant-btn-primary:not(:disabled):hover,
+.collab-avatar-create-modal
+  .ant-modal-footer
+  .ant-btn-primary:not(:disabled):hover,
+.collab-settings-modal .ant-modal-footer .ant-btn-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+  color: #fff !important;
+}
+
+.collab-view .ant-btn-dangerous:not(:disabled):hover,
+.collab-avatar-drawer .ant-btn-dangerous:not(:disabled):hover,
+.collab-training-page .ant-btn-dangerous:not(:disabled):hover,
+.collab-tasks-modal .ant-btn-dangerous:not(:disabled):hover,
+.collab-group-modal .ant-modal-footer .ant-btn-dangerous:not(:disabled):hover,
+.collab-settings-modal
+  .ant-modal-footer
+  .ant-btn-dangerous:not(:disabled):hover {
+  background: #ffe0e4 !important;
+  color: var(--red) !important;
+}
+
+.collab-avatar-drawer .ant-btn.ant-btn-link,
+.collab-avatar-drawer .ant-btn.ant-btn-text {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 10px;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-primary {
+  height: 42px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  background: var(--brand) !important;
+  color: #fff !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-primary:disabled {
+  background: #c7d4ff !important;
+  color: #fff !important;
+  opacity: 1;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-secondary {
+  height: 42px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-secondary:not(:disabled):hover {
+  background: #e4ecff !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-cancel {
+  height: 42px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  background: #f4f6fb !important;
+  color: var(--ink-2) !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-cancel:not(:disabled):hover {
+  background: #e9eef7 !important;
+  color: var(--ink) !important;
+}
+
+.collab-avatar-drawer
+  .collab-detail-secondary-actions
+  .ant-btn.collab-detail-action {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 6px;
+  border-radius: 12px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-action-edit {
+  background: #f4f6fb !important;
+  color: var(--ink-2) !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-action-edit:not(:disabled):hover {
+  background: #e9eef7 !important;
+  color: var(--ink) !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-action-toggle {
+  background: var(--purple-soft) !important;
+  color: #5b4bd6 !important;
+}
+
+.collab-avatar-drawer
+  .ant-btn.collab-detail-action-toggle:not(:disabled):hover {
+  background: #e8e2fb !important;
+  color: #4f3fc8 !important;
+}
+
+.collab-avatar-drawer .ant-btn.collab-detail-action-delete {
+  background: var(--red-soft) !important;
+  color: var(--red) !important;
+}
+
+.collab-avatar-drawer
+  .ant-btn.collab-detail-action-delete:not(:disabled):hover {
+  background: #ffe0e4 !important;
+  color: var(--red) !important;
+}
+
+.collab-avatar-create-modal .ant-modal-footer .ant-btn:not(.ant-btn-primary),
+.collab-group-modal .ant-modal-footer .ant-btn:not(.ant-btn-primary),
+.collab-settings-modal .ant-modal-footer .ant-btn:not(.ant-btn-primary) {
+  background: #f4f6fb !important;
+  color: var(--ink-2) !important;
+}
+
+.collab-avatar-create-modal
+  .ant-modal-footer
+  .ant-btn:not(.ant-btn-primary):not(:disabled):hover,
+.collab-group-modal
+  .ant-modal-footer
+  .ant-btn:not(.ant-btn-primary):not(:disabled):hover,
+.collab-settings-modal
+  .ant-modal-footer
+  .ant-btn:not(.ant-btn-primary):not(:disabled):hover {
+  background: #e9eef7 !important;
+  color: var(--ink) !important;
+}
+
+/* Training workspace: legacy header + chat + capability rail layout */
+
+.collab-training-page {
+  height: 100%;
+  min-height: 0;
+}
+
+.collab-training-page .collab-training-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border-radius: var(--radius-xl);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.collab-training-page .collab-training-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid #eef2fa;
+}
+
+.collab-training-page .collab-training-head .collab-avatar.size-lg {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  font-size: 15px;
+}
+
+.collab-training-page .collab-training-head-main {
+  flex: 1;
+  min-width: 160px;
+}
+
+.collab-training-page .collab-training-name {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.collab-training-page .collab-training-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.collab-training-page .collab-training-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.collab-training-page .ant-btn.collab-training-back {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 10px;
+  flex: none;
+}
+
+.collab-training-page .collab-training-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+}
+
+.collab-training-page .collab-training-chat {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.collab-training-page .collab-training-chat .chat-page {
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+}
+
+.collab-training-page .collab-training-chat .chat-workspace {
+  padding: 0;
+  background: transparent;
+}
+
+.collab-training-page .collab-training-chat .chat-card {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.collab-training-page .collab-training-rail {
+  width: 280px;
+  flex: 0 0 280px;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.collab-training-page .collab-training-rail .collab-field-hint {
+  margin-top: 0;
+}
+
+.collab-training-page .collab-training-cap-row {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.collab-training-page .collab-training-rail .ant-btn {
+  height: 38px;
+  border-radius: 10px;
+}
+
+@media (max-width: 1000px) {
+  .collab-training-page .collab-training-body {
+    flex-direction: column;
+  }
+
+  .collab-training-page .collab-training-rail {
+    width: auto;
+    flex: none;
+    max-height: 260px;
+  }
+}
+
+.collab-settings-panel .ant-btn {
+  border: none !important;
+  box-shadow: none !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+  font-weight: 600;
+}
+
+.collab-settings-panel .ant-btn-primary {
+  background: var(--brand) !important;
+  color: #fff !important;
+}
+
+.collab-settings-panel .ant-btn:not(:disabled):hover {
+  background: #e4ecff !important;
+  color: var(--brand) !important;
+}
+
+.collab-settings-panel .ant-btn-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+  color: #fff !important;
+}
+
+.collab-settings-panel .collab-member-action-box {
+  border: none;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.collab-settings-panel .collab-member-action:hover .collab-member-action-box {
+  border: none;
+  background: #e4ecff;
+  color: var(--brand);
+}

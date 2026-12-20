@@ -1,12 +1,14 @@
 import {
   ArrowLeftOutlined,
   BarChartOutlined,
+  CalendarOutlined,
   DeleteOutlined,
   EditOutlined,
   FileAddOutlined,
   PlusOutlined,
   RobotOutlined,
   TeamOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import {
@@ -20,13 +22,14 @@ import {
   Select,
   Space,
   Spin,
-  Tabs,
   Tag,
   Tooltip,
 } from 'antd';
 import dayjs from 'dayjs';
 import { type UIEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { TagPill } from '@/components/ui/TagPill';
 import {
   PROJECT_MEMBER_ROLE_LABEL_KEYS,
   PROJECT_STATUS,
@@ -588,9 +591,9 @@ export function ProjectWorkspace({
       <div className="project-toolbar">
         <Input.Search
           allowClear
-          style={{ width: 260 }}
+          style={{ width: 280 }}
           value={projectSearchText}
-          placeholder={intl.formatMessage({ id: 'common.search' })}
+          placeholder={t('projects.searchPlaceholder')}
           onChange={(event) => {
             const value = event.target.value;
             setProjectSearchText(value);
@@ -633,16 +636,34 @@ export function ProjectWorkspace({
                 onClick={() => openProjectDetail(project)}
               >
                 <div className="project-card-top">
-                  <div className="project-card-title">{project.name}</div>
-                  <Tag>
+                  <div className="project-card-title-wrap">
+                    <span className="project-card-avatar">
+                      {(project.name || project.projectKey || 'P')
+                        .trim()
+                        .slice(0, 1)
+                        .toUpperCase()}
+                    </span>
+                    <div className="project-card-heading">
+                      <div className="project-card-title">{project.name}</div>
+                      <div className="project-card-key">
+                        {project.projectKey}
+                      </div>
+                    </div>
+                  </div>
+                  <TagPill
+                    tone={
+                      project.status === PROJECT_STATUS.ARCHIVED
+                        ? 'default'
+                        : 'green'
+                    }
+                  >
                     {intl.formatMessage({
                       id:
                         PROJECT_STATUS_LABEL_KEYS[project.status || ''] ||
                         'projects.status.active',
                     })}
-                  </Tag>
+                  </TagPill>
                 </div>
-                <div className="project-card-key">{project.projectKey}</div>
                 {project.description ? (
                   <RichTextContent value={project.description} />
                 ) : (
@@ -651,11 +672,12 @@ export function ProjectWorkspace({
                   </div>
                 )}
                 <div className="project-card-meta">
-                  <span>
-                    {t('projects.owner')}:{' '}
+                  <span className="project-card-meta-item">
+                    <UserOutlined />
                     {userLabel(project.ownerUserId, project.ownerName)}
                   </span>
-                  <span>
+                  <span className="project-card-meta-item">
+                    <CalendarOutlined />
                     {formatProjectPeriod(project, t('projects.notSet'))}
                   </span>
                 </div>
@@ -878,34 +900,39 @@ export function ProjectWorkspace({
   );
 
   return (
-    <div className="project-workspace">
-      {onBack ? (
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>
-          {t('projects.backToApps')}
-        </Button>
-      ) : null}
-      <div className="project-workspace-head">
-        <div>
-          <h2>{t('projects.title')}</h2>
-          <p>{t('projects.subtitle')}</p>
+    <div className="page-surface project-workspace">
+      <PageHeader
+        title={t('projects.title')}
+        description={t('projects.subtitle')}
+        extra={
+          onBack ? (
+            <Button icon={<ArrowLeftOutlined />} onClick={onBack}>
+              {t('projects.backToApps')}
+            </Button>
+          ) : null
+        }
+      />
+      <div className="project-tabs-row">
+        <div className="pill-tabs project-tabs-pills">
+          <button
+            type="button"
+            className={activeTab === PROJECT_TAB.PROJECTS ? 'active' : ''}
+            onClick={() => changeTab(PROJECT_TAB.PROJECTS)}
+          >
+            {t('projects.tabProjects')}
+            <span className="project-tab-count">{projectTotal}</span>
+          </button>
+          <button
+            type="button"
+            className={activeTab === PROJECT_TAB.REQUIREMENTS ? 'active' : ''}
+            onClick={() => changeTab(PROJECT_TAB.REQUIREMENTS)}
+          >
+            {t('projects.tabRequirements')}
+            <span className="project-tab-count">{requirementTotal}</span>
+          </button>
         </div>
       </div>
-      <Tabs
-        activeKey={activeTab}
-        onChange={changeTab}
-        items={[
-          {
-            key: PROJECT_TAB.PROJECTS,
-            label: t('projects.tabProjects'),
-            children: projectsPanel,
-          },
-          {
-            key: PROJECT_TAB.REQUIREMENTS,
-            label: t('projects.tabRequirements'),
-            children: requirementsPanel,
-          },
-        ]}
-      />
+      {activeTab === PROJECT_TAB.PROJECTS ? projectsPanel : requirementsPanel}
 
       <ProjectFormModal
         open={projectFormOpen}
@@ -963,6 +990,7 @@ export function ProjectWorkspace({
         open={Boolean(detailProject)}
         width={760}
         destroyOnHidden
+        rootClassName="project-detail-drawer"
         onClose={() => setDetailProject(null)}
         title={detailProject?.name}
       >
@@ -1077,6 +1105,7 @@ export function ProjectWorkspace({
         open={ganttOpen}
         width={980}
         destroyOnHidden
+        rootClassName="project-gantt-drawer"
         onClose={() => setGanttOpen(false)}
         title={`${t('projects.gantt')}${ganttProject ? ` · ${ganttProject.name}` : ''}`}
       >

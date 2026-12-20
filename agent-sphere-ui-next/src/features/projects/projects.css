@@ -626,3 +626,355 @@
   margin-top: 16px;
   font-size: 11px;
 }
+
+/* Project buttons: borderless color blocks */
+
+.project-workspace .ant-btn,
+.project-modal .ant-btn,
+.project-requirement-drawer .ant-btn,
+.project-assistant-drawer .ant-btn,
+.project-detail-drawer .ant-btn,
+.project-gantt-drawer .ant-btn {
+  border: none !important;
+  box-shadow: none !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+  font-weight: 600;
+}
+
+.project-workspace .ant-btn-primary,
+.project-modal .ant-btn-primary,
+.project-requirement-drawer .ant-btn-primary,
+.project-assistant-drawer .ant-btn-primary,
+.project-detail-drawer .ant-btn-primary,
+.project-gantt-drawer .ant-btn-primary {
+  background: var(--brand) !important;
+  color: #fff !important;
+}
+
+.project-workspace .ant-btn-dangerous,
+.project-modal .ant-btn-dangerous,
+.project-requirement-drawer .ant-btn-dangerous,
+.project-assistant-drawer .ant-btn-dangerous,
+.project-detail-drawer .ant-btn-dangerous,
+.project-gantt-drawer .ant-btn-dangerous {
+  background: var(--red-soft) !important;
+  color: var(--red) !important;
+}
+
+.project-workspace .ant-btn:not(:disabled):hover,
+.project-modal .ant-btn:not(:disabled):hover,
+.project-requirement-drawer .ant-btn:not(:disabled):hover,
+.project-assistant-drawer .ant-btn:not(:disabled):hover,
+.project-detail-drawer .ant-btn:not(:disabled):hover,
+.project-gantt-drawer .ant-btn:not(:disabled):hover {
+  background: #e4ecff !important;
+  color: var(--brand) !important;
+}
+
+.project-workspace .ant-btn-primary:not(:disabled):hover,
+.project-modal .ant-btn-primary:not(:disabled):hover,
+.project-requirement-drawer .ant-btn-primary:not(:disabled):hover,
+.project-assistant-drawer .ant-btn-primary:not(:disabled):hover,
+.project-detail-drawer .ant-btn-primary:not(:disabled):hover,
+.project-gantt-drawer .ant-btn-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+  color: #fff !important;
+}
+
+.project-workspace .ant-btn-dangerous:not(:disabled):hover,
+.project-modal .ant-btn-dangerous:not(:disabled):hover,
+.project-requirement-drawer .ant-btn-dangerous:not(:disabled):hover,
+.project-assistant-drawer .ant-btn-dangerous:not(:disabled):hover,
+.project-detail-drawer .ant-btn-dangerous:not(:disabled):hover,
+.project-gantt-drawer .ant-btn-dangerous:not(:disabled):hover {
+  background: #ffe0e4 !important;
+  color: var(--red) !important;
+}
+
+.project-modal .ant-modal-footer .ant-btn:not(.ant-btn-primary),
+.project-detail-drawer .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous),
+.project-gantt-drawer .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
+  background: #f4f6fb !important;
+  color: var(--ink-2) !important;
+}
+
+.project-modal
+  .ant-modal-footer
+  .ant-btn:not(.ant-btn-primary):not(:disabled):hover,
+.project-detail-drawer
+  .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(:disabled):hover,
+.project-gantt-drawer
+  .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous):not(:disabled):hover {
+  background: #e9eef7 !important;
+  color: var(--ink) !important;
+}
+
+.project-detail-requirement {
+  border: none;
+  background: #f5f8fe;
+}
+
+.project-detail-requirement:hover {
+  border: none;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+/* Project workspace visual refresh */
+
+.page-surface.project-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface-2);
+  padding: 22px 24px 32px;
+}
+
+.project-workspace .page-heading {
+  margin-bottom: 0;
+}
+
+.project-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.project-tabs-pills {
+  background: var(--surface-3);
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.project-tabs-pills button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.project-tabs-pills button.active {
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: 0 1px 4px rgba(28, 45, 92, 0.1);
+}
+
+.project-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.project-workspace .project-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.project-workspace .project-section-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.project-workspace .project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.project-workspace .project-card {
+  min-height: 190px;
+  padding: 16px;
+  border: none;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.project-workspace .project-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.project-workspace .project-card-top {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.project-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-card-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #eef1ff, #e8f0ff);
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.project-card-heading {
+  min-width: 0;
+}
+
+.project-workspace .project-card-title {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.project-workspace .project-card-key {
+  margin-top: 3px;
+  color: var(--faint);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+}
+
+.project-workspace .project-card-desc,
+.project-workspace .project-rich-content {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 38px;
+  max-height: 52px;
+  overflow: hidden;
+}
+
+.project-workspace .project-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface-3);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.project-card-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-card-meta-item .anticon {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.project-workspace .project-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: none;
+}
+
+.project-workspace .project-card-actions .ant-btn {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.project-workspace .project-board {
+  gap: 14px;
+  padding-bottom: 6px;
+}
+
+.project-workspace .project-board-column {
+  height: 560px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.project-workspace .project-board-column:hover {
+  background: var(--surface);
+  border-color: transparent;
+}
+
+.project-workspace .project-board-column-title {
+  padding: 2px 4px 8px;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.project-workspace .project-board-card {
+  border: none;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.project-workspace .project-board-card:hover {
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgba(28, 45, 92, 0.08);
+}
+
+.project-workspace .project-board-empty {
+  border-color: #dfe6f3;
+  background: var(--surface-2);
+}
+
+.project-workspace .project-requirement-detail-head h3 {
+  color: var(--ink);
+}

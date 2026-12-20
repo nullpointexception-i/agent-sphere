@@ -491,6 +491,7 @@ export function ProjectAssistantDrawer({
       onClose={onClose}
       width={900}
       destroyOnHidden
+      rootClassName="project-assistant-drawer"
       title={
         <Space>
           <RobotOutlined />

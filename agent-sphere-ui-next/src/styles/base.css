@@ -5383,3 +5383,29 @@ textarea {
   margin-top: 0;
   max-height: 240px;
 }
+
+/* Confirm and popconfirm buttons stay borderless color blocks */
+
+.ant-modal-confirm .ant-btn,
+.ant-popconfirm .ant-btn {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.ant-modal-confirm .ant-btn-default,
+.ant-popconfirm .ant-btn-default {
+  background: #f4f6fb !important;
+  color: var(--ink-2) !important;
+}
+
+.ant-modal-confirm .ant-btn-default:not(:disabled):hover,
+.ant-popconfirm .ant-btn-default:not(:disabled):hover {
+  background: #e9eef7 !important;
+  color: var(--ink) !important;
+}
+
+.ant-modal-confirm .ant-btn-dangerous,
+.ant-popconfirm .ant-btn-dangerous {
+  background: var(--red-soft) !important;
+  color: var(--red) !important;
+}

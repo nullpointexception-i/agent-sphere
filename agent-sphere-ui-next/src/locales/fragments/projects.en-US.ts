@@ -2,6 +2,7 @@ export default {
   'projects.title': 'Project Workspace',
   'projects.subtitle':
     'Projects, requirements, members and the project assistant',
+  'projects.searchPlaceholder': 'Search projects by name, key, or description',
   'projects.create': 'New project',
   'projects.editProject': 'Edit project',
   'projects.save': 'Save',

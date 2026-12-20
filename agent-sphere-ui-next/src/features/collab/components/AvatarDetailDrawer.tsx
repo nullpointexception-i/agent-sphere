@@ -1,4 +1,5 @@
 ﻿import {
+  CloseOutlined,
   DeleteOutlined,
   EditOutlined,
   ExperimentOutlined,
@@ -15,13 +16,10 @@ import {
   Form,
   Input,
   Select,
-  Space,
   Switch,
-  Tooltip,
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
-import { TagPill } from '@/components/ui/TagPill';
 import type { SystemDicEntry } from '@/services/agentSphere/dict';
 import {
   imApi,
@@ -31,9 +29,6 @@ import {
 import { toErrorMessage } from '@/services/http';
 import {
   AGENT_STATUS_LABEL_KEYS,
-  AGENT_STATUS_TONES,
-  AGENT_TYPE_LABEL_KEYS,
-  AGENT_TYPE_TONES,
   AVATAR_CREATE_LIMITS,
   SUPER_AGENT_ACTION,
   SUPER_AGENT_STATUS,
@@ -82,7 +77,7 @@ export function AvatarDetailDrawer({
   }, [open, agent?.id]);
 
   if (!agent) {
-    return <Drawer open={open} onClose={onClose} width={460} destroyOnHidden />;
+    return <Drawer open={open} onClose={onClose} width={440} destroyOnHidden />;
   }
 
   const isLocal = agent.agentType === SUPER_AGENT_TYPE.LOCAL;
@@ -202,7 +197,6 @@ export function AvatarDetailDrawer({
       content: t('collab.deleteContent'),
       okText: t('collab.delete'),
       cancelText: t('collab.keep'),
-      okButtonProps: { danger: true },
       onOk: async () => {
         try {
           await superAgentApi.archive(agent.id);
@@ -217,233 +211,267 @@ export function AvatarDetailDrawer({
   };
 
   const action = agentActionForStatus(agent.status);
+  const statusLabel = t(
+    AGENT_STATUS_LABEL_KEYS[agent.status || ''] || 'collab.agentStatus.unknown',
+  );
+  const statusDotClass =
+    agent.status === SUPER_AGENT_STATUS.ACTIVE
+      ? 'active'
+      : agent.status === SUPER_AGENT_STATUS.PAUSED
+        ? 'paused'
+        : 'archived';
 
   return (
     <Drawer
       open={open}
-      width={460}
+      width={440}
+      closable={false}
       destroyOnHidden
       onClose={onClose}
-      title={
-        <div className="collab-detail-head-title">
-          <CollabAvatar name={agent.name || ''} shape="square" size="md" />
-          <div>
-            <div className="collab-detail-head-name">
+      rootClassName="collab-avatar-drawer"
+      styles={{ body: { padding: 0, overflow: 'hidden' } }}
+    >
+      <div className="collab-avatar-drawer-body">
+        <div className="collab-avatar-drawer-header">
+          <CollabAvatar name={agent.name || ''} shape="square" size="lg" />
+          <div className="collab-avatar-drawer-head-text">
+            <div className="collab-avatar-drawer-name">
               {mode === 'view'
                 ? agent.name || t('collab.untitledAvatar')
                 : t('collab.editTitle')}
             </div>
-            <div className="collab-detail-head-sub">
+            <div className="collab-avatar-drawer-sub">
               {mode === 'view'
                 ? t('collab.detailTitle')
                 : t('collab.editSubtitle')}
             </div>
           </div>
+          <button
+            type="button"
+            className="collab-avatar-drawer-close"
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            onClick={onClose}
+          >
+            <CloseOutlined />
+          </button>
         </div>
-      }
-    >
-      {mode === 'view' ? (
-        <div className="collab-detail-body">
-          <div className="collab-detail-section">
-            <div className="collab-detail-label">{t('collab.position')}</div>
-            <span className="collab-role-tag">{positionLabel}</span>
-          </div>
 
-          <div className="collab-detail-section">
-            <div className="collab-detail-label">{t('collab.description')}</div>
-            <div className="collab-detail-value">
-              {agent.description || t('collab.noDescription')}
-            </div>
-          </div>
+        {mode === 'view' ? (
+          <>
+            <div className="collab-avatar-drawer-scroll">
+              <div className="collab-detail-section">
+                <div className="collab-detail-label">
+                  {t('collab.position')}
+                </div>
+                <span className="collab-role-tag">{positionLabel}</span>
+              </div>
 
-          <div className="collab-detail-section">
-            <div className="collab-detail-label">{t('collab.statusLabel')}</div>
-            <Space wrap size={6}>
-              <TagPill
-                tone={
-                  AGENT_TYPE_TONES[agent.agentType || SUPER_AGENT_TYPE.CLOUD] ||
-                  'default'
-                }
-              >
-                {t(
-                  AGENT_TYPE_LABEL_KEYS[
-                    agent.agentType || SUPER_AGENT_TYPE.CLOUD
-                  ] || 'collab.agentType.unknown',
-                )}
-              </TagPill>
-              <TagPill
-                tone={AGENT_STATUS_TONES[agent.status || ''] || 'default'}
-              >
-                {t(
-                  AGENT_STATUS_LABEL_KEYS[agent.status || ''] ||
-                    'collab.agentStatus.unknown',
-                )}
-              </TagPill>
-              {agent.publicVisible ? (
-                <TagPill tone="teal">{t('collab.publicVisible')}</TagPill>
+              <div className="collab-detail-section">
+                <div className="collab-detail-label">
+                  {t('collab.description')}
+                </div>
+                <div className="collab-detail-value">
+                  {agent.description || t('collab.noDescription')}
+                </div>
+              </div>
+
+              <div className="collab-detail-section">
+                <div className="collab-detail-label">
+                  {t('collab.statusLabel')}
+                </div>
+                <div className="collab-detail-status-row">
+                  <span
+                    className={`collab-detail-status-dot ${statusDotClass}`}
+                  />
+                  <span>{statusLabel}</span>
+                </div>
+              </div>
+
+              {isLocal ? (
+                <LocalAvatarPanel agent={agent} onUpdated={onUpdated} />
+              ) : (
+                <CloudAvatarPanel agent={agent} />
+              )}
+
+              <div className="collab-detail-section">
+                <div className="collab-detail-label">
+                  {t('collab.groupVisible')}
+                </div>
+                <div className="collab-detail-switch-row">
+                  <Switch
+                    checked={Boolean(agent.publicVisible)}
+                    loading={visibilitySaving}
+                    disabled={archived}
+                    onChange={(checked) => void toggleVisibility(checked)}
+                  />
+                  <span className="collab-field-hint">
+                    {t('collab.publicVisibleHint')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="collab-detail-section">
+                <div className="collab-detail-label">
+                  {t('collab.createdAtLabel')}
+                </div>
+                <div className="collab-detail-value">
+                  {agent.createdAt
+                    ? dayjs(agent.createdAt).format('YYYY-MM-DD HH:mm')
+                    : '-'}
+                </div>
+              </div>
+
+              {!active ? (
+                <div className="collab-detail-paused-hint">
+                  {t('collab.chatPaused')}
+                </div>
               ) : null}
-            </Space>
-          </div>
-
-          {isLocal ? (
-            <LocalAvatarPanel agent={agent} onUpdated={onUpdated} />
-          ) : (
-            <CloudAvatarPanel agent={agent} />
-          )}
-
-          <div className="collab-detail-section">
-            <div className="collab-detail-label">
-              {t('collab.publicVisible')}
             </div>
-            <div className="collab-detail-switch-row">
-              <Switch
-                checked={Boolean(agent.publicVisible)}
-                loading={visibilitySaving}
-                disabled={archived}
-                onChange={(checked) => void toggleVisibility(checked)}
-              />
-              <span className="collab-field-hint">
-                {t('collab.publicVisibleHint')}
-              </span>
-            </div>
-          </div>
 
-          <div className="collab-detail-section">
-            <div className="collab-detail-label">
-              {t('collab.createdAtLabel')}
-            </div>
-            <div className="collab-detail-value">
-              {agent.createdAt
-                ? dayjs(agent.createdAt).format('YYYY-MM-DD HH:mm')
-                : '-'}
-            </div>
-          </div>
-
-          {!active ? (
-            <div className="collab-detail-paused-hint">
-              {t('collab.chatPaused')}
-            </div>
-          ) : null}
-
-          <div className="collab-detail-actions">
-            <Button
-              type="primary"
-              icon={<MessageOutlined />}
-              loading={startingChat}
-              disabled={!active}
-              onClick={() => void startChat()}
-            >
-              {t('collab.chatWithAgent')}
-            </Button>
-            <Button icon={<EditOutlined />} onClick={startEdit}>
-              {t('common.edit')}
-            </Button>
-            {action ? (
+            <div className="collab-detail-footer-sticky">
               <Button
-                icon={
-                  action === SUPER_AGENT_ACTION.PAUSE ? (
-                    <PauseCircleOutlined />
-                  ) : (
-                    <PlayCircleOutlined />
-                  )
-                }
-                loading={statusSaving}
-                onClick={() => void toggleStatus()}
+                type="primary"
+                block
+                icon={<MessageOutlined />}
+                loading={startingChat}
+                disabled={!active}
+                className="collab-detail-primary"
+                onClick={() => void startChat()}
               >
-                {action === SUPER_AGENT_ACTION.PAUSE
-                  ? t('collab.pause')
-                  : t('collab.resume')}
+                {t('collab.startChat')}
               </Button>
-            ) : null}
-            {!isLocal ? (
-              <Button
-                icon={<ExperimentOutlined />}
-                disabled={archived}
-                onClick={startTraining}
-              >
-                {t('collab.training.entry')}
-              </Button>
-            ) : (
-              <Tooltip title={t('collab.tasks.open')}>
+              {!isLocal ? (
                 <Button
+                  block
+                  icon={<ExperimentOutlined />}
+                  disabled={archived}
+                  className="collab-detail-secondary"
+                  onClick={startTraining}
+                >
+                  {t('collab.training.mode')}
+                </Button>
+              ) : (
+                <Button
+                  block
                   icon={<OrderedListOutlined />}
+                  className="collab-detail-secondary"
                   onClick={() => onOpenTasks(agent)}
                 >
                   {t('collab.tasks.title')}
                 </Button>
-              </Tooltip>
-            )}
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              disabled={archived}
-              onClick={removeAgent}
-            >
-              {t('collab.delete')}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <Form form={editForm} layout="vertical">
-            <Form.Item
-              name="name"
-              label={t('collab.avatarName')}
-              rules={[
-                {
-                  required: true,
-                  whitespace: true,
-                  message: t('collab.fieldRequired'),
-                },
-              ]}
-            >
-              <Input
-                maxLength={AVATAR_CREATE_LIMITS.nameMaxLength}
-                showCount
-                placeholder={t('collab.avatarNamePlaceholder')}
-              />
-            </Form.Item>
-            <Form.Item
-              name="positionCode"
-              label={t('collab.avatarPosition')}
-              rules={[
-                { required: true, message: t('collab.avatarPositionRequired') },
-              ]}
-            >
-              <Select
-                placeholder={t('collab.avatarPositionPlaceholder')}
-                options={positions.map((item) => ({
-                  value: item.code,
-                  label:
-                    (intl.locale === 'en-US' ? item.nameEn : item.nameCn) ||
-                    item.code,
-                }))}
-              />
-            </Form.Item>
-            <Form.Item name="description" label={t('collab.avatarDescription')}>
-              <Input.TextArea
-                rows={4}
-                maxLength={AVATAR_CREATE_LIMITS.descriptionMaxLength}
-                showCount
-                placeholder={t('collab.avatarDescriptionPlaceholder')}
-              />
-            </Form.Item>
-          </Form>
-          <div className="collab-field-hint">{t('collab.editHint')}</div>
-          <div className="collab-detail-footer">
-            <Button onClick={() => setMode('view')}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="primary"
-              loading={editSubmitting}
-              onClick={() => void saveEdit()}
-            >
-              {t('collab.saveEdit')}
-            </Button>
-          </div>
-        </>
-      )}
+              )}
+              <div className="collab-detail-secondary-actions">
+                <Button
+                  icon={<EditOutlined />}
+                  className="collab-detail-action collab-detail-action-edit"
+                  onClick={startEdit}
+                >
+                  {t('collab.editProfile')}
+                </Button>
+                {action ? (
+                  <Button
+                    icon={
+                      action === SUPER_AGENT_ACTION.PAUSE ? (
+                        <PauseCircleOutlined />
+                      ) : (
+                        <PlayCircleOutlined />
+                      )
+                    }
+                    loading={statusSaving}
+                    className="collab-detail-action collab-detail-action-toggle"
+                    onClick={() => void toggleStatus()}
+                  >
+                    {action === SUPER_AGENT_ACTION.PAUSE
+                      ? t('collab.pauseAvatar')
+                      : t('collab.resumeAvatar')}
+                  </Button>
+                ) : null}
+                <Button
+                  icon={<DeleteOutlined />}
+                  disabled={archived}
+                  className="collab-detail-action collab-detail-action-delete"
+                  onClick={removeAgent}
+                >
+                  {t('collab.deleteAvatar')}
+                </Button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="collab-avatar-drawer-scroll collab-avatar-drawer-form">
+              <Form form={editForm} layout="vertical">
+                <Form.Item
+                  name="name"
+                  label={t('collab.avatarName')}
+                  rules={[
+                    {
+                      required: true,
+                      whitespace: true,
+                      message: t('collab.fieldRequired'),
+                    },
+                  ]}
+                >
+                  <Input
+                    maxLength={AVATAR_CREATE_LIMITS.nameMaxLength}
+                    showCount
+                    placeholder={t('collab.avatarNamePlaceholder')}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="positionCode"
+                  label={t('collab.avatarPosition')}
+                  rules={[
+                    {
+                      required: true,
+                      message: t('collab.avatarPositionRequired'),
+                    },
+                  ]}
+                >
+                  <Select
+                    placeholder={t('collab.avatarPositionPlaceholder')}
+                    options={positions.map((item) => ({
+                      value: item.code,
+                      label:
+                        (intl.locale === 'en-US' ? item.nameEn : item.nameCn) ||
+                        item.code,
+                    }))}
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="description"
+                  label={t('collab.avatarDescription')}
+                >
+                  <Input.TextArea
+                    rows={4}
+                    maxLength={AVATAR_CREATE_LIMITS.descriptionMaxLength}
+                    showCount
+                    placeholder={t('collab.avatarDescriptionPlaceholder')}
+                  />
+                </Form.Item>
+              </Form>
+              <div className="collab-field-hint">{t('collab.editHint')}</div>
+            </div>
+            <div className="collab-detail-footer-sticky collab-detail-footer-row">
+              <Button
+                className="collab-detail-cancel"
+                onClick={() => setMode('view')}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="primary"
+                loading={editSubmitting}
+                className="collab-detail-primary"
+                onClick={() => void saveEdit()}
+              >
+                {t('collab.saveEdit')}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
     </Drawer>
   );
 }

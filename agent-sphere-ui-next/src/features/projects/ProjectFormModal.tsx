@@ -1,4 +1,4 @@
-import { useIntl } from '@umijs/max';
+﻿import { useIntl } from '@umijs/max';
 import { DatePicker, Form, Input, Modal } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect } from 'react';
@@ -59,6 +59,7 @@ export function ProjectFormModal({
 
   return (
     <Modal
+      className="project-modal"
       open={open}
       title={intl.formatMessage({
         id: editing ? 'projects.editProject' : 'projects.create',

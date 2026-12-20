@@ -177,6 +177,7 @@ export function RequirementDetailDrawer({
       open={Boolean(requirement)}
       width={860}
       destroyOnHidden
+      rootClassName="project-requirement-drawer"
       onClose={onClose}
       title={intl.formatMessage({ id: 'projects.requirementDetail' })}
     >

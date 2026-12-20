@@ -867,6 +867,7 @@ export function GroupSettingsPanel({
 
       <Modal
         open={addOpen}
+        className="collab-group-modal collab-settings-modal"
         title={intl.formatMessage({ id: 'collab.addMemberTitle' })}
         width={760}
         confirmLoading={addingMembers}
@@ -912,6 +913,7 @@ export function GroupSettingsPanel({
 
       <Modal
         open={removeOpen}
+        className="collab-group-modal collab-settings-modal"
         title={intl.formatMessage({ id: 'collab.removeMemberTitle' })}
         width={480}
         confirmLoading={removingMembers}
