@@ -1,11 +1,10 @@
 import {
   BulbOutlined,
-  MessageOutlined,
   ReloadOutlined,
   RobotOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { history, useIntl } from '@umijs/max';
+import { useIntl } from '@umijs/max';
 import {
   App as AntApp,
   Avatar,
@@ -24,7 +23,7 @@ import {
 } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { ASSISTANT_TAB, PROJECT_WORKSPACE_LIMITS } from '@/constants/project';
-import { ROUTES } from '@/constants/routes';
+import { SessionChat } from '@/features/chat/SessionChat';
 import {
   type ProjectAssistantAvatarVO,
   type ProjectAssistantInboxVO,
@@ -214,48 +213,35 @@ export function ProjectAssistantDrawer({
   };
 
   const chatTab = (
-    <div
-      style={{
-        height: 'calc(100vh - 160px)',
-        minHeight: 320,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 12,
-        padding: 24,
-      }}
-    >
+    <div className="project-assistant-chat">
       {sessionLoading ? (
-        <Spin />
+        <div className="project-assistant-chat-state">
+          <Spin />
+        </div>
       ) : !sessionId ? (
-        <Empty
-          description={
-            sessionError
-              ? t('projects.assistant.sessionFailed')
-              : t('projects.loading')
-          }
-        >
-          <Button icon={<ReloadOutlined />} onClick={() => void loadSession()}>
-            {t('projects.assistant.refresh')}
-          </Button>
-        </Empty>
+        <div className="project-assistant-chat-state">
+          <Empty
+            description={
+              sessionError
+                ? t('projects.assistant.sessionFailed')
+                : t('projects.loading')
+            }
+          >
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => void loadSession()}
+            >
+              {t('projects.assistant.refresh')}
+            </Button>
+          </Empty>
+        </div>
       ) : (
-        <>
-          <Typography.Paragraph
-            type="secondary"
-            style={{ textAlign: 'center' }}
-          >
-            {t('projects.assistant.chatHint')}
-          </Typography.Paragraph>
-          <Button
-            type="primary"
-            icon={<MessageOutlined />}
-            onClick={() => history.push(ROUTES.CHAT_DETAIL(sessionId))}
-          >
-            {t('projects.assistant.openChat')}
-          </Button>
-        </>
+        <SessionChat
+          key={sessionId}
+          sessionId={sessionId}
+          trainingMode
+          embedded
+        />
       )}
     </div>
   );

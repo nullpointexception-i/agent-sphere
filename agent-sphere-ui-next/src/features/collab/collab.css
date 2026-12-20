@@ -3074,3 +3074,90 @@
   background: #e4ecff;
   color: var(--brand);
 }
+
+/* Worker capability drawer */
+
+.collab-capability-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.collab-capability-section {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.collab-capability-section-title {
+  margin-bottom: 10px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.collab-capability-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.collab-capability-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.collab-capability-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.collab-capability-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.collab-capability-drawer .ant-btn {
+  border: none !important;
+  box-shadow: none !important;
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+  font-weight: 600;
+}
+
+.collab-capability-drawer .ant-btn-primary {
+  background: var(--brand) !important;
+  color: #fff !important;
+}
+
+.collab-capability-drawer .ant-btn-dangerous {
+  background: var(--red-soft) !important;
+  color: var(--red) !important;
+}
+
+.collab-capability-drawer .ant-btn:not(:disabled):hover {
+  background: #e4ecff !important;
+  color: var(--brand) !important;
+}
+
+.collab-capability-drawer .ant-btn-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+  color: #fff !important;
+}
+
+.collab-capability-drawer .ant-btn-dangerous:not(:disabled):hover {
+  background: #ffe0e4 !important;
+  color: var(--red) !important;
+}

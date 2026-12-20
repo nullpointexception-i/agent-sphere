@@ -41,6 +41,13 @@ export const TRAINING_CAPABILITY_TYPES = [
   'builtin',
 ] as const;
 
+export const CAPABILITY_BINDING_TYPES = [
+  'mcp',
+  'skill',
+  'cli',
+  'builtin',
+] as const;
+
 export const LOCAL_RUNTIME_CONNECT = {
   attempts: 20,
   intervalMs: 1000,

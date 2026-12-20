@@ -20,6 +20,7 @@ import { instanceApi } from '@/services/agentSphere/instances';
 import { toErrorMessage } from '@/services/http';
 import { parsePositiveInt } from '@/utils/number';
 import { CollabAvatar } from './components/CollabAvatar';
+import { WorkerCapabilityDrawer } from './components/WorkerCapabilityDrawer';
 import {
   SUPER_AGENT_STATUS,
   SUPER_AGENT_TYPE,
@@ -43,6 +44,7 @@ export function TrainingPage() {
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
+  const [capabilityDrawerOpen, setCapabilityDrawerOpen] = useState(false);
   const [capabilityCounts, setCapabilityCounts] = useState<CapabilityCounts>(
     {},
   );
@@ -81,35 +83,31 @@ export function TrainingPage() {
   const workerInstanceId =
     instances?.workerInstance?.id ?? session?.workerInstanceId;
 
-  useEffect(() => {
+  const loadCapabilities = useCallback(async () => {
     if (!workerInstanceId) {
       setCapabilityCounts({});
       return;
     }
-    let active = true;
     setCapabilitiesLoading(true);
-    instanceApi
-      .capabilitiesFull(workerInstanceId)
-      .then((bindings) => {
-        if (!active) return;
-        const counts: CapabilityCounts = {};
-        for (const type of TRAINING_CAPABILITY_TYPES) counts[type] = 0;
-        for (const binding of bindings ?? []) {
-          const type = String(binding.capabilityType || '');
-          counts[type] = (counts[type] ?? 0) + 1;
-        }
-        setCapabilityCounts(counts);
-      })
-      .catch(() => {
-        if (active) setCapabilityCounts({});
-      })
-      .finally(() => {
-        if (active) setCapabilitiesLoading(false);
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      const bindings = await instanceApi.capabilitiesFull(workerInstanceId);
+      const counts: CapabilityCounts = {};
+      for (const type of TRAINING_CAPABILITY_TYPES) counts[type] = 0;
+      for (const binding of bindings ?? []) {
+        const type = String(binding.capabilityType || '');
+        counts[type] = (counts[type] ?? 0) + 1;
+      }
+      setCapabilityCounts(counts);
+    } catch {
+      setCapabilityCounts({});
+    } finally {
+      setCapabilitiesLoading(false);
+    }
   }, [workerInstanceId]);
+
+  useEffect(() => {
+    void loadCapabilities();
+  }, [loadCapabilities]);
 
   const totalCapabilities = useMemo(
     () =>
@@ -252,7 +250,7 @@ export function TrainingPage() {
           <div className="collab-training-head-actions">
             <Button
               icon={<SettingOutlined />}
-              onClick={() => history.push(ROUTES.INSTANCES)}
+              onClick={() => setCapabilityDrawerOpen(true)}
             >
               {t('collab.training.capabilities')} ({totalCapabilities})
             </Button>
@@ -304,7 +302,7 @@ export function TrainingPage() {
               type="primary"
               icon={<SettingOutlined />}
               disabled={!workerInstanceId}
-              onClick={() => history.push(ROUTES.INSTANCES)}
+              onClick={() => setCapabilityDrawerOpen(true)}
             >
               {t('collab.training.configure')}
             </Button>
@@ -316,6 +314,16 @@ export function TrainingPage() {
           </aside>
         </div>
       </div>
+      <WorkerCapabilityDrawer
+        open={capabilityDrawerOpen}
+        instanceId={workerInstanceId}
+        instanceName={
+          instances?.workerInstance?.name ||
+          `${agent.name || t('collab.untitledAvatar')} Worker`
+        }
+        onClose={() => setCapabilityDrawerOpen(false)}
+        onSaved={() => void loadCapabilities()}
+      />
     </div>
   );
 }
