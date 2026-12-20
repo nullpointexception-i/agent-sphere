@@ -16,12 +16,12 @@ import { TIMELINE_KIND } from '@/constants/timeline';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApprovalCard } from '@/features/chat/components/ApprovalCard';
 import { AssistantMessage } from '@/features/chat/components/AssistantMessage';
-import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
 import { BackgroundJobCard } from '@/features/chat/components/BackgroundJobCard';
 import { ClarificationCard } from '@/features/chat/components/ClarificationCard';
 import { CompactionCard } from '@/features/chat/components/CompactionCard';
 import { MessageNavigationLadder } from '@/features/chat/components/MessageNavigationLadder';
 import { ToolCard } from '@/features/chat/components/ToolCard';
+import { UserMessage } from '@/features/chat/components/UserMessage';
 import {
   CHAT_NAV_JUMP_OFFSET,
   CHAT_TIMELINE_STICK_THRESHOLD,
@@ -125,6 +125,7 @@ interface TimelineProps {
   onLoadEarlier: () => void;
   onBackgroundTool?: (row: TimelineRow) => Promise<void> | void;
   onStopBackgroundJob?: (jobId: string) => Promise<void> | void;
+  onWithdrawPendingInput?: (messageId: string) => Promise<void> | void;
   stoppingBackgroundJobIds?: Record<string, boolean>;
 }
 
@@ -391,20 +392,10 @@ export function Timeline(props: TimelineProps) {
               data-nav-turn-key={navKey}
               data-nav-turn-kind="user"
             >
-              <div className="user-bubble">
-                {text ? <span>{text}</span> : null}
-                {images.length ? (
-                  <div className="chat-user-attachments">
-                    {images.map((image, imageIndex) => (
-                      <AttachmentImage
-                        key={image.fileKey || imageIndex}
-                        fileKey={image.fileKey}
-                        contentType={image.contentType}
-                      />
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+              <UserMessage
+                row={row}
+                onWithdrawPendingInput={props.onWithdrawPendingInput}
+              />
               <UserAvatar
                 src={user?.avatar}
                 name={user?.displayName || user?.username}

@@ -10,6 +10,7 @@ import {
 export const RUNTIME_EVENT = {
   HEARTBEAT: 'heartbeat',
   BACKGROUND_JOB_UPDATED: 'background_job_updated',
+  INPUT_MESSAGE_UPDATED: 'input_message_updated',
   CONTENT_TOKEN: 'content_token',
   REASONING_TOKEN: 'reasoning_token',
 } as const;

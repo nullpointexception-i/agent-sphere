@@ -31,7 +31,7 @@ import {
   type RunMode,
   SSE_STATUS,
 } from '@/constants/status';
-import { TIMELINE_KIND } from '@/constants/timeline';
+import { INPUT_WITHDRAW_RESULT, TIMELINE_KIND } from '@/constants/timeline';
 import { TIMING } from '@/constants/timing';
 import { DOCK_LAYOUT, UI_STORAGE_KEYS } from '@/constants/ui';
 import {
@@ -734,6 +734,37 @@ export default function ChatPage() {
     ],
   );
 
+  const handleWithdrawPendingInput = useCallback(
+    async (messageId: string) => {
+      const sid = activeSessionId;
+      if (!sid || !messageId || readOnly) return;
+      try {
+        const res = await sessionApi.withdrawQueue(sid, messageId);
+        if (res?.result === INPUT_WITHDRAW_RESULT.ALREADY_CONSUMED) {
+          message.warning(
+            intl.formatMessage({
+              id: 'chat.pendingInput.withdrawAlreadyRunning',
+            }),
+          );
+        } else if (res?.result === INPUT_WITHDRAW_RESULT.NOT_FOUND) {
+          message.warning(
+            intl.formatMessage({ id: 'chat.pendingInput.withdrawNotFound' }),
+          );
+        }
+        await refreshSessionQueries(sid);
+      } catch (error) {
+        message.error(
+          toErrorMessage(
+            error,
+            intl.formatMessage({ id: 'chat.pendingInput.withdrawFailed' }),
+          ),
+        );
+        await refreshSessionQueries(sid);
+      }
+    },
+    [activeSessionId, readOnly, message, intl, refreshSessionQueries],
+  );
+
   const streamStatus = useRuntimeStream(activeSessionId, {
     onOpen: () => {
       clearFinishTimer();
@@ -747,6 +778,39 @@ export default function ChatPage() {
         activeSessionId != null &&
         Number(data.sessionId) !== activeSessionId
       ) {
+        return;
+      }
+      if (
+        String(eventType).toLowerCase() === RUNTIME_EVENT.INPUT_MESSAGE_UPDATED
+      ) {
+        if (activeSessionId && data?.seq != null) {
+          const seq = Number(data.seq);
+          if (Number.isFinite(seq)) {
+            patchTimelineRows(activeSessionId, (row) => {
+              if (Number(row.seq) !== seq) return row;
+              const content =
+                row?.content && typeof row.content === 'object'
+                  ? row.content
+                  : {};
+              return {
+                ...row,
+                content: {
+                  ...content,
+                  ...(typeof data.inputStatus === 'string'
+                    ? { inputStatus: data.inputStatus }
+                    : {}),
+                  ...(typeof data.inputMode === 'string'
+                    ? { mode: data.inputMode }
+                    : {}),
+                  ...(typeof data.messageId === 'string'
+                    ? { messageId: data.messageId }
+                    : {}),
+                },
+              };
+            });
+          }
+        }
+        scheduleRuntimeRefresh();
         return;
       }
       if (
@@ -1771,6 +1835,9 @@ export default function ChatPage() {
                       }
                       onStopBackgroundJob={
                         readOnly ? undefined : handleStopBackgroundJob
+                      }
+                      onWithdrawPendingInput={
+                        readOnly ? undefined : handleWithdrawPendingInput
                       }
                       stoppingBackgroundJobIds={stoppingBackgroundJobIds}
                     />

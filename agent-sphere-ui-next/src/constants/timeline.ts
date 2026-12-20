@@ -11,6 +11,30 @@ export const TIMELINE_KIND = {
   BACKGROUND_JOB: 'background_job',
 } as const;
 
+export const TIMELINE_STATE = {
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+  PENDING: 'PENDING',
+  IN_PROGRESS: 'IN_PROGRESS',
+} as const;
+
+export const INPUT_MESSAGE_STATUS = {
+  PENDING: 'PENDING',
+  DISPATCHING: 'DISPATCHING',
+  IN_PROGRESS: 'IN_PROGRESS',
+  CONSUMED: 'CONSUMED',
+  WITHDRAWN: 'WITHDRAWN',
+  CANCELLED: 'CANCELLED',
+  FAILED: 'FAILED',
+} as const;
+
+export const INPUT_WITHDRAW_RESULT = {
+  WITHDRAWN: 'WITHDRAWN',
+  ALREADY_CONSUMED: 'ALREADY_CONSUMED',
+  NOT_FOUND: 'NOT_FOUND',
+} as const;
+
 export const INTERNAL_TOOL_NAMES = new Set<string>([
   'builtin_12',
   'builtin_7',

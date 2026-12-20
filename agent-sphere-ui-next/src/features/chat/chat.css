@@ -192,6 +192,107 @@
   justify-content: flex-end;
 }
 
+.user-message-shell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 76%;
+  min-width: 0;
+}
+
+.user-message-shell .user-bubble {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.user-bubble-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.user-bubble-meta .tag-pill {
+  background: rgba(255, 255, 255, 0.72);
+  color: #5b6b84;
+}
+
+.user-bubble-meta .tag-pill.blue {
+  background: #e3ecff;
+  color: #4052e2;
+}
+
+.user-bubble-meta .tag-pill.amber {
+  background: #fff1d6;
+  color: #a8690d;
+}
+
+.user-bubble-meta .tag-pill.red {
+  background: #ffe7e9;
+  color: #c63b44;
+}
+
+.user-bubble-withdraw {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: #4052e2;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.user-bubble-withdraw:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.user-bubble-withdraw:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.user-message-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 2px;
+}
+
+.user-copy-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #e3eaf6;
+  border-radius: 7px;
+  background: #fff;
+  color: #98a2b3;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 11px;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.user-copy-btn:hover {
+  color: #4052e2;
+  border-color: #cfd9ee;
+  background: #f8faff;
+}
+
+.user-copy-btn.copied {
+  color: #0d8a5b;
+  border-color: #bfe8d7;
+  background: #f1fbf6;
+}
+
 .chat-tool-attachments {
   margin-top: 6px;
 }

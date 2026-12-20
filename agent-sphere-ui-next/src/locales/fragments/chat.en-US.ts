@@ -238,4 +238,13 @@ export default {
   'chat.timelineKind.clarification': 'Clarification',
   'chat.timelineKind.subagent': 'Sub-agent',
   'chat.timelineKind.row': 'Record',
+  'chat.pendingInput.pending': 'Pending',
+  'chat.pendingInput.failed': 'Failed',
+  'chat.pendingInput.delivering': 'Delivering',
+  'chat.pendingInput.cancelled': 'Cancelled',
+  'chat.pendingInput.withdraw': 'Withdraw',
+  'chat.pendingInput.withdrawAlreadyRunning':
+    'Message already started and cannot be withdrawn',
+  'chat.pendingInput.withdrawNotFound': 'Pending message not found',
+  'chat.pendingInput.withdrawFailed': 'Failed to withdraw',
 } as const;

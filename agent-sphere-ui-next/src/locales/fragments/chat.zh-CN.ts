@@ -234,4 +234,12 @@ export default {
   'chat.timelineKind.clarification': '澄清',
   'chat.timelineKind.subagent': '子智能体',
   'chat.timelineKind.row': '记录',
+  'chat.pendingInput.pending': '待发送',
+  'chat.pendingInput.failed': '发送失败',
+  'chat.pendingInput.delivering': '引导中',
+  'chat.pendingInput.cancelled': '已取消',
+  'chat.pendingInput.withdraw': '撤回',
+  'chat.pendingInput.withdrawAlreadyRunning': '消息已开始执行，无法撤回',
+  'chat.pendingInput.withdrawNotFound': '待发送消息不存在',
+  'chat.pendingInput.withdrawFailed': '撤回失败',
 } as const;
