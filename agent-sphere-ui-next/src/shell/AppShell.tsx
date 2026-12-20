@@ -35,8 +35,8 @@ const NAV_ICONS: Record<string, ReactNode> = {
 
 const NAV_ITEMS = [
   { key: 'chat', path: ROUTES.CHAT, labelId: 'nav.chat' },
-  { key: 'collab', path: ROUTES.COLLAB, labelId: 'nav.collab' },
   { key: 'apps', path: ROUTES.APPS, labelId: 'nav.apps' },
+  { key: 'collab', path: ROUTES.COLLAB, labelId: 'nav.collab' },
 ];
 
 const TENANT_ACTIVE_STATUS = 'ACTIVE';

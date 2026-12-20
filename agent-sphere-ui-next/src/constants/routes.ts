@@ -25,16 +25,16 @@ export const TOP_NAV_ITEMS = [
     icon: 'MessageOutlined',
   },
   {
-    key: 'collab',
-    path: ROUTES.COLLAB,
-    labelId: 'nav.collab',
-    icon: 'TeamOutlined',
-  },
-  {
     key: 'apps',
     path: ROUTES.APPS,
     labelId: 'nav.apps',
     icon: 'AppstoreOutlined',
+  },
+  {
+    key: 'collab',
+    path: ROUTES.COLLAB,
+    labelId: 'nav.collab',
+    icon: 'TeamOutlined',
   },
 ] as const;
 
