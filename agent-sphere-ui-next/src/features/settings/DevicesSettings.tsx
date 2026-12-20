@@ -170,8 +170,10 @@ export function DevicesSettings() {
 
   return (
     <>
-      <h3>{intl.formatMessage({ id: 'settings.devices' })}</h3>
-      <p>{intl.formatMessage({ id: 'settings.devicesDesc' })}</p>
+      <div className="settings-sticky-head">
+        <h3>{intl.formatMessage({ id: 'settings.devices' })}</h3>
+        <p>{intl.formatMessage({ id: 'settings.devicesDesc' })}</p>
+      </div>
 
       {primaryDevice ? (
         <div className="device-card">

@@ -142,7 +142,7 @@ export function CapabilitiesSettings() {
     queryFn: () => {
       const params = {
         page,
-        size: PAGINATION.COMPACT_PAGE_SIZE,
+        size: PAGINATION.SETTINGS_LIST_PAGE_SIZE,
         keyword: keyword || undefined,
       };
       if (category === CAPABILITY_TYPE.MCP)
@@ -156,8 +156,12 @@ export function CapabilitiesSettings() {
     enabled: !isBuiltin,
   });
   const builtinQuery = useQuery({
-    queryKey: ['settings-builtin'],
-    queryFn: () => capabilityApi.builtinList(),
+    queryKey: ['settings-builtin', page],
+    queryFn: () =>
+      capabilityApi.builtinPage({
+        page,
+        size: PAGINATION.SETTINGS_LIST_PAGE_SIZE,
+      }),
     enabled: isBuiltin,
   });
   const toolsQuery = useQuery({
@@ -168,10 +172,12 @@ export function CapabilitiesSettings() {
   const mcpTools = toolsQuery.data || [];
 
   const rows = isBuiltin
-    ? builtinQuery.data || []
+    ? builtinQuery.data?.records || []
     : listQuery.data?.records || [];
   const loading = isBuiltin ? builtinQuery.isLoading : listQuery.isLoading;
-  const total = isBuiltin ? rows.length : listQuery.data?.total || 0;
+  const total = isBuiltin
+    ? builtinQuery.data?.total || 0
+    : listQuery.data?.total || 0;
   const typePermissions = PERMISSION_BY_TYPE[category];
   const canCreate =
     Boolean(typePermissions.create) &&
@@ -758,48 +764,50 @@ export function CapabilitiesSettings() {
 
   return (
     <>
-      <h3>{intl.formatMessage({ id: 'settings.capabilities' })}</h3>
-      <p>{intl.formatMessage({ id: 'settings.capabilitiesDesc' })}</p>
-      <div className="section-title">
-        <div className="pill-tabs">
-          {CAPABILITY_TYPES.map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={category === item ? 'active' : ''}
-              onClick={() => {
-                setCategory(item);
-                setPage(PAGINATION.DEFAULT_PAGE);
-                setKeyword('');
-              }}
-            >
-              {intl.formatMessage({ id: CAPABILITY_LABEL_KEYS[item] })}
-            </button>
-          ))}
-        </div>
-        <div className="inline-actions">
-          {!isBuiltin ? (
-            <Input.Search
-              size="small"
-              allowClear
-              style={{ width: 180 }}
-              placeholder={intl.formatMessage({ id: 'common.search' })}
-              onSearch={(value) => {
-                setKeyword(value.trim());
-                setPage(PAGINATION.DEFAULT_PAGE);
-              }}
-            />
-          ) : null}
-          {canCreate && !isBuiltin ? (
-            <Button
-              size="small"
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => openEditor(category)}
-            >
-              {intl.formatMessage({ id: 'common.create' })}
-            </Button>
-          ) : null}
+      <div className="settings-sticky-head">
+        <h3>{intl.formatMessage({ id: 'settings.capabilities' })}</h3>
+        <p>{intl.formatMessage({ id: 'settings.capabilitiesDesc' })}</p>
+        <div className="section-title">
+          <div className="pill-tabs">
+            {CAPABILITY_TYPES.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={category === item ? 'active' : ''}
+                onClick={() => {
+                  setCategory(item);
+                  setPage(PAGINATION.DEFAULT_PAGE);
+                  setKeyword('');
+                }}
+              >
+                {intl.formatMessage({ id: CAPABILITY_LABEL_KEYS[item] })}
+              </button>
+            ))}
+          </div>
+          <div className="inline-actions">
+            {!isBuiltin ? (
+              <Input.Search
+                size="small"
+                allowClear
+                style={{ width: 180 }}
+                placeholder={intl.formatMessage({ id: 'common.search' })}
+                onSearch={(value) => {
+                  setKeyword(value.trim());
+                  setPage(PAGINATION.DEFAULT_PAGE);
+                }}
+              />
+            ) : null}
+            {canCreate && !isBuiltin ? (
+              <Button
+                size="small"
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => openEditor(category)}
+              >
+                {intl.formatMessage({ id: 'common.create' })}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
       {isBuiltin ? (
@@ -821,14 +829,12 @@ export function CapabilitiesSettings() {
           }),
         }}
       />
-      {!isBuiltin ? (
-        <BackendPagination
-          page={page}
-          pageSize={PAGINATION.COMPACT_PAGE_SIZE}
-          total={total}
-          onChange={(next) => setPage(next)}
-        />
-      ) : null}
+      <BackendPagination
+        page={page}
+        pageSize={PAGINATION.SETTINGS_LIST_PAGE_SIZE}
+        total={total}
+        onChange={(next) => setPage(next)}
+      />
 
       <Modal
         open={editorOpen}

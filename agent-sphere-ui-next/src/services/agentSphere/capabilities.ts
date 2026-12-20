@@ -56,4 +56,6 @@ export const capabilityApi = {
   cliUpdate: (id: number, data: any) => request<any>(API_PATHS.CLI_DETAIL(id), { method: 'PUT', data }),
   cliDelete: (id: number) => request<void>(API_PATHS.CLI_DETAIL(id), { method: 'DELETE' }),
   builtinList: () => request<any[]>(API_PATHS.BUILTIN),
+  builtinPage: (params: PageParams) =>
+    request<PageResult<any>>(API_PATHS.BUILTIN, { params }),
 };

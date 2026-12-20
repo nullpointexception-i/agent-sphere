@@ -10,6 +10,7 @@ import com.buukle.agent.capability.builtin.tool.spi.dtvo.ExecuteResult;
 import com.buukle.agent.capability.builtin.tool.spi.dtvo.ToolInfoVO;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.util.json.JsonUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,8 @@ import java.util.List;
 @Primary
 @RequiredArgsConstructor
 public class BuiltinToolService implements CapabilityBuiltinSpi {
+
+    private static final int DEFAULT_PAGE_SIZE = 10;
 
     private final List<CapabilityBuiltinToolSpi> tools;
 
@@ -41,6 +44,15 @@ public class BuiltinToolService implements CapabilityBuiltinSpi {
             applyPolicy(vo, t.getToolType());
             return vo;
         }).toList();
+    }
+
+    public PageResult<BuiltinToolVO> pageBuiltinTools(int page, int size) {
+        List<BuiltinToolVO> all = listBuiltinTools();
+        int safePage = Math.max(1, page);
+        int safeSize = size < 1 ? DEFAULT_PAGE_SIZE : size;
+        int from = Math.min(all.size(), (safePage - 1) * safeSize);
+        int to = Math.min(all.size(), from + safeSize);
+        return PageResult.of(all.subList(from, to), all.size(), safePage, safeSize);
     }
 
     @Override

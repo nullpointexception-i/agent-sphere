@@ -146,8 +146,10 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <h3>{intl.formatMessage({ id: 'settings.account' })}</h3>
-      <p>{intl.formatMessage({ id: 'settings.accountDesc' })}</p>
+      <div className="settings-sticky-head">
+        <h3>{intl.formatMessage({ id: 'settings.account' })}</h3>
+        <p>{intl.formatMessage({ id: 'settings.accountDesc' })}</p>
+      </div>
 
       <div className="section-title">
         {intl.formatMessage({ id: 'account.profile' })}

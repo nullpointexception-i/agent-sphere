@@ -378,228 +378,254 @@ export function ModelsSettings() {
   };
 
   return (
-    <>
-      <h3>{intl.formatMessage({ id: 'settings.models' })}</h3>
-      <p>{intl.formatMessage({ id: 'settings.modelsDesc' })}</p>
+    <div className="settings-split">
+      <section className="settings-split-pane">
+        <div className="settings-split-head">
+          <h3>{intl.formatMessage({ id: 'settings.models' })}</h3>
+          <p>{intl.formatMessage({ id: 'settings.modelsDesc' })}</p>
 
-      <div className="section-title">
-        <span>{intl.formatMessage({ id: 'models.providers' })}</span>
-        <div className="inline-actions">
-          {canTenantProvider ? (
-            <div className="pill-tabs">
-              {[PROVIDER_SCOPE.USER, PROVIDER_SCOPE.TENANT].map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={scope === item ? 'active' : ''}
-                  onClick={() => {
-                    setScope(item);
-                    setProviderPage(PAGINATION.DEFAULT_PAGE);
-                  }}
-                >
-                  {intl.formatMessage({ id: `models.scope.${item}` })}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <Input.Search
-            size="small"
-            allowClear
-            style={{ width: 180 }}
-            placeholder={intl.formatMessage({ id: 'common.search' })}
-            onSearch={(value) => {
-              setProviderKeyword(value.trim());
-              setProviderPage(PAGINATION.DEFAULT_PAGE);
-            }}
-          />
-          {canCreateProvider ? (
-            <Button
-              size="small"
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => openProviderModal()}
-            >
-              {intl.formatMessage({ id: 'common.create' })}
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      <DataTable
-        rowKey="id"
-        loading={providersQuery.isLoading}
-        dataSource={providerRecords}
-        locale={{
-          emptyText: intl.formatMessage({ id: 'models.providersEmpty' }),
-        }}
-        columns={[
-          {
-            title: intl.formatMessage({ id: 'common.name' }),
-            dataIndex: 'name',
-            render: (value: string, record: any) => (
-              <div>
-                <strong>{value}</strong>
-                <div className="faint cell-sub">{record.baseUrl}</div>
-              </div>
-            ),
-          },
-          {
-            title: intl.formatMessage({ id: 'common.status' }),
-            dataIndex: 'status',
-            width: 110,
-            render: (value: string) => (
-              <TagPill
-                tone={value === COMMON_STATUS.ACTIVE ? 'green' : 'default'}
-              >
-                {intl.formatMessage({
-                  id: `status.value.${value || COMMON_STATUS.UNKNOWN}`,
-                })}
-              </TagPill>
-            ),
-          },
-          {
-            title: intl.formatMessage({ id: 'common.actions' }),
-            width: 220,
-            render: (_: unknown, record: any) => (
-              <div className="table-actions">
-                <Button size="small" onClick={() => setKeysProvider(record)}>
-                  {intl.formatMessage({ id: 'settings.apiKeys' })}
-                </Button>
-                {canUpdateProvider ? (
-                  <Button
-                    size="small"
-                    onClick={() => openProviderModal(record)}
-                  >
-                    {intl.formatMessage({ id: 'common.edit' })}
-                  </Button>
-                ) : null}
-                {canDeleteProvider ? (
-                  <Button
-                    size="small"
-                    danger
-                    onClick={() => confirmDeleteProvider(record)}
-                  >
-                    {intl.formatMessage({ id: 'common.delete' })}
-                  </Button>
-                ) : null}
-              </div>
-            ),
-          },
-        ]}
-      />
-      <BackendPagination
-        page={providerPage}
-        pageSize={PAGINATION.COMPACT_PAGE_SIZE}
-        total={providersQuery.data?.total || 0}
-        onChange={(next) => setProviderPage(next)}
-      />
-
-      <div className="section-title">
-        <span>{intl.formatMessage({ id: 'models.routes' })}</span>
-        {canCreateRoute ? (
-          <Button
-            size="small"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => openRouteModal()}
-          >
-            {intl.formatMessage({ id: 'common.create' })}
-          </Button>
-        ) : null}
-      </div>
-      <DataTable
-        rowKey="id"
-        loading={routesQuery.isLoading}
-        dataSource={routesQuery.data || []}
-        locale={{ emptyText: intl.formatMessage({ id: 'models.routesEmpty' }) }}
-        columns={[
-          {
-            title: intl.formatMessage({ id: 'common.name' }),
-            dataIndex: 'modelName',
-            render: (value: string, record: any) => (
-              <div>
-                <strong>{value}</strong>
-                <div className="faint cell-sub">
-                  {record.providerName || `#${record.providerId}`}
+          <div className="section-title">
+            <span>{intl.formatMessage({ id: 'models.providers' })}</span>
+            <div className="inline-actions">
+              {canTenantProvider ? (
+                <div className="pill-tabs">
+                  {[PROVIDER_SCOPE.USER, PROVIDER_SCOPE.TENANT].map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className={scope === item ? 'active' : ''}
+                      onClick={() => {
+                        setScope(item);
+                        setProviderPage(PAGINATION.DEFAULT_PAGE);
+                      }}
+                    >
+                      {intl.formatMessage({ id: `models.scope.${item}` })}
+                    </button>
+                  ))}
                 </div>
-              </div>
-            ),
-          },
-          {
-            title: intl.formatMessage({ id: 'models.limits' }),
-            render: (_: unknown, record: any) => (
-              <span className="faint">
-                {record.maxInputTokens} / {record.maxOutputTokens}
-              </span>
-            ),
-          },
-          {
-            title: intl.formatMessage({ id: 'common.status' }),
-            dataIndex: 'status',
-            width: 170,
-            render: (value: string, record: any) => (
-              <div className="inline-actions">
-                <TagPill
-                  tone={value === COMMON_STATUS.ACTIVE ? 'green' : 'default'}
+              ) : null}
+              <Input.Search
+                size="small"
+                allowClear
+                style={{ width: 180 }}
+                placeholder={intl.formatMessage({ id: 'common.search' })}
+                onSearch={(value) => {
+                  setProviderKeyword(value.trim());
+                  setProviderPage(PAGINATION.DEFAULT_PAGE);
+                }}
+              />
+              {canCreateProvider ? (
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => openProviderModal()}
                 >
-                  {intl.formatMessage({
-                    id: `status.value.${value || COMMON_STATUS.UNKNOWN}`,
-                  })}
-                </TagPill>
-                {record.isDefault ? (
-                  <TagPill tone="blue">
-                    {intl.formatMessage({ id: 'models.default' })}
+                  {intl.formatMessage({ id: 'common.create' })}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <div className="settings-split-scroll">
+          <DataTable
+            rowKey="id"
+            loading={providersQuery.isLoading}
+            dataSource={providerRecords}
+            locale={{
+              emptyText: intl.formatMessage({ id: 'models.providersEmpty' }),
+            }}
+            columns={[
+              {
+                title: intl.formatMessage({ id: 'common.name' }),
+                dataIndex: 'name',
+                render: (value: string, record: any) => (
+                  <div>
+                    <strong>{value}</strong>
+                    <div className="faint cell-sub">{record.baseUrl}</div>
+                  </div>
+                ),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.status' }),
+                dataIndex: 'status',
+                width: 110,
+                render: (value: string) => (
+                  <TagPill
+                    tone={value === COMMON_STATUS.ACTIVE ? 'green' : 'default'}
+                  >
+                    {intl.formatMessage({
+                      id: `status.value.${value || COMMON_STATUS.UNKNOWN}`,
+                    })}
                   </TagPill>
-                ) : null}
-              </div>
-            ),
-          },
-          {
-            title: intl.formatMessage({ id: 'common.actions' }),
-            width: 220,
-            render: (_: unknown, record: any) => (
-              <div className="table-actions">
-                {canUpdateRoute && !record.isDefault ? (
-                  <Button
-                    size="small"
-                    onClick={async () => {
-                      try {
-                        await modelApi.setDefaultRoute(record.id);
-                        message.success(
-                          intl.formatMessage({ id: 'models.defaultUpdated' }),
-                        );
-                        invalidateModelData();
-                      } catch (error) {
-                        message.error(
-                          toErrorMessage(
-                            error,
-                            intl.formatMessage({ id: 'settings.saveFailed' }),
-                          ),
-                        );
+                ),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.actions' }),
+                width: 220,
+                render: (_: unknown, record: any) => (
+                  <div className="table-actions">
+                    <Button
+                      size="small"
+                      onClick={() => setKeysProvider(record)}
+                    >
+                      {intl.formatMessage({ id: 'settings.apiKeys' })}
+                    </Button>
+                    {canUpdateProvider ? (
+                      <Button
+                        size="small"
+                        onClick={() => openProviderModal(record)}
+                      >
+                        {intl.formatMessage({ id: 'common.edit' })}
+                      </Button>
+                    ) : null}
+                    {canDeleteProvider ? (
+                      <Button
+                        size="small"
+                        danger
+                        onClick={() => confirmDeleteProvider(record)}
+                      >
+                        {intl.formatMessage({ id: 'common.delete' })}
+                      </Button>
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </div>
+        <BackendPagination
+          page={providerPage}
+          pageSize={PAGINATION.COMPACT_PAGE_SIZE}
+          total={providersQuery.data?.total || 0}
+          onChange={(next) => setProviderPage(next)}
+        />
+      </section>
+
+      <section className="settings-split-pane">
+        <div className="settings-split-head">
+          <div className="section-title">
+            <span>{intl.formatMessage({ id: 'models.routes' })}</span>
+            {canCreateRoute ? (
+              <Button
+                size="small"
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => openRouteModal()}
+              >
+                {intl.formatMessage({ id: 'common.create' })}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="settings-split-scroll">
+          <DataTable
+            rowKey="id"
+            loading={routesQuery.isLoading}
+            dataSource={routesQuery.data || []}
+            locale={{
+              emptyText: intl.formatMessage({ id: 'models.routesEmpty' }),
+            }}
+            columns={[
+              {
+                title: intl.formatMessage({ id: 'common.name' }),
+                dataIndex: 'modelName',
+                render: (value: string, record: any) => (
+                  <div>
+                    <strong>{value}</strong>
+                    <div className="faint cell-sub">
+                      {record.providerName || `#${record.providerId}`}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                title: intl.formatMessage({ id: 'models.limits' }),
+                render: (_: unknown, record: any) => (
+                  <span className="faint">
+                    {record.maxInputTokens} / {record.maxOutputTokens}
+                  </span>
+                ),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.status' }),
+                dataIndex: 'status',
+                width: 170,
+                render: (value: string, record: any) => (
+                  <div className="inline-actions">
+                    <TagPill
+                      tone={
+                        value === COMMON_STATUS.ACTIVE ? 'green' : 'default'
                       }
-                    }}
-                  >
-                    {intl.formatMessage({ id: 'models.setDefault' })}
-                  </Button>
-                ) : null}
-                {canUpdateRoute ? (
-                  <Button size="small" onClick={() => openRouteModal(record)}>
-                    {intl.formatMessage({ id: 'common.edit' })}
-                  </Button>
-                ) : null}
-                {canDeleteRoute && !record.isDefault ? (
-                  <Button
-                    size="small"
-                    danger
-                    onClick={() => confirmDeleteRoute(record)}
-                  >
-                    {intl.formatMessage({ id: 'common.delete' })}
-                  </Button>
-                ) : null}
-              </div>
-            ),
-          },
-        ]}
-      />
+                    >
+                      {intl.formatMessage({
+                        id: `status.value.${value || COMMON_STATUS.UNKNOWN}`,
+                      })}
+                    </TagPill>
+                    {record.isDefault ? (
+                      <TagPill tone="blue">
+                        {intl.formatMessage({ id: 'models.default' })}
+                      </TagPill>
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.actions' }),
+                width: 220,
+                render: (_: unknown, record: any) => (
+                  <div className="table-actions">
+                    {canUpdateRoute && !record.isDefault ? (
+                      <Button
+                        size="small"
+                        onClick={async () => {
+                          try {
+                            await modelApi.setDefaultRoute(record.id);
+                            message.success(
+                              intl.formatMessage({
+                                id: 'models.defaultUpdated',
+                              }),
+                            );
+                            invalidateModelData();
+                          } catch (error) {
+                            message.error(
+                              toErrorMessage(
+                                error,
+                                intl.formatMessage({
+                                  id: 'settings.saveFailed',
+                                }),
+                              ),
+                            );
+                          }
+                        }}
+                      >
+                        {intl.formatMessage({ id: 'models.setDefault' })}
+                      </Button>
+                    ) : null}
+                    {canUpdateRoute ? (
+                      <Button
+                        size="small"
+                        onClick={() => openRouteModal(record)}
+                      >
+                        {intl.formatMessage({ id: 'common.edit' })}
+                      </Button>
+                    ) : null}
+                    {canDeleteRoute && !record.isDefault ? (
+                      <Button
+                        size="small"
+                        danger
+                        onClick={() => confirmDeleteRoute(record)}
+                      >
+                        {intl.formatMessage({ id: 'common.delete' })}
+                      </Button>
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </div>
+      </section>
 
       <Modal
         open={providerModalOpen}
@@ -912,6 +938,11 @@ export function ModelsSettings() {
                         message.success(
                           intl.formatMessage({ id: 'settings.saved' }),
                         );
+                        setKeysProvider((current: any) =>
+                          current
+                            ? { ...current, apiKeyId: nextKeyId }
+                            : current,
+                        );
                         invalidateModelData();
                       } catch (error) {
                         message.error(
@@ -939,6 +970,11 @@ export function ModelsSettings() {
                         message.success(
                           intl.formatMessage({ id: 'settings.deleted' }),
                         );
+                        setKeysProvider((current: any) =>
+                          current?.apiKeyId === record.id
+                            ? { ...current, apiKeyId: null }
+                            : current,
+                        );
                         invalidateModelData();
                       } catch (error) {
                         message.error(
@@ -958,6 +994,6 @@ export function ModelsSettings() {
           ]}
         />
       </Modal>
-    </>
+    </div>
   );
 }

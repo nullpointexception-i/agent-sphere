@@ -1180,6 +1180,89 @@ textarea.ant-input {
   line-height: 1.6;
   color: #6b778c;
 }
+/* Keep each settings subpage header (title, description and its toolbar/tabs)
+   pinned while the content below scrolls. The negative margins cancel the
+   .settings-content padding so the bar spans the full content width. */
+.settings-sticky-head {
+  position: sticky;
+  top: -20px;
+  z-index: 6;
+  margin: -20px -23px 0;
+  padding: 20px 23px 2px;
+  background: #fff;
+  border-bottom: 1px solid #f4f6fa;
+}
+.settings-sticky-head > p {
+  margin: 0 0 16px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #6b778c;
+}
+/* Two stacked panes that share the content height equally; each pane keeps
+   its header fixed and scrolls only the list below it. */
+.settings-split {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.settings-split-pane {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.settings-split-pane + .settings-split-pane {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eef1f6;
+}
+.settings-split-head {
+  flex: none;
+}
+.settings-split-head > p {
+  margin: 0 0 16px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #6b778c;
+}
+.settings-split-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* Hub list name cell: keep long descriptions from stretching the row. */
+.hub-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.hub-name-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.hub-name-title strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hub-name-title .tag-pill {
+  flex: none;
+}
+.hub-name-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #98a2b3;
+  word-break: break-word;
+}
 @media (max-width: 900px) {
   .settings-layout {
     grid-template-columns: 1fr;

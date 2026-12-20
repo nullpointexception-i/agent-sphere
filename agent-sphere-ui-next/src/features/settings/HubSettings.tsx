@@ -20,13 +20,14 @@ export function HubSettings() {
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
   const [autoUpdate, setAutoUpdate] = useState(false);
+  const pageSize = PAGINATION.SETTINGS_LIST_PAGE_SIZE;
 
   const hubQuery = useQuery({
     queryKey: ['hub', kind, page, keyword],
     queryFn: () => {
       const params = {
         page,
-        size: PAGINATION.COMPACT_PAGE_SIZE,
+        size: pageSize,
         keyword: keyword || undefined,
       };
       if (kind === HUB_KIND.MCP) return capabilityApi.mcpHub(params);
@@ -88,17 +89,25 @@ export function HubSettings() {
       {
         title: intl.formatMessage({ id: 'common.name' }),
         dataIndex: 'name',
+        width: 280,
         render: (value: string, record: any) => (
-          <div>
-            <div className="inline-actions">
-              <strong>{value}</strong>
+          <div className="hub-name-cell">
+            <div className="hub-name-title">
+              <strong title={value || undefined}>{value}</strong>
               {record.mine ? (
                 <TagPill tone="purple">
                   {intl.formatMessage({ id: 'hub.mine' })}
                 </TagPill>
               ) : null}
             </div>
-            <div className="faint cell-sub">{record.description}</div>
+            {record.description ? (
+              <div
+                className="hub-name-desc faint"
+                title={record.description || undefined}
+              >
+                {record.description}
+              </div>
+            ) : null}
           </div>
         ),
       },
@@ -172,44 +181,46 @@ export function HubSettings() {
 
   return (
     <>
-      <h3>{intl.formatMessage({ id: 'settings.hub' })}</h3>
-      <p>{intl.formatMessage({ id: 'settings.hubDesc' })}</p>
-      <div className="section-title">
-        <div className="pill-tabs">
-          {[HUB_KIND.MCP, HUB_KIND.SKILL].map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={kind === item ? 'active' : ''}
-              onClick={() => {
-                setKind(item);
-                setPage(PAGINATION.DEFAULT_PAGE);
-                setKeyword('');
-              }}
-            >
-              {intl.formatMessage({ id: `hub.kind.${item}` })}
-            </button>
-          ))}
-        </div>
-        <div className="inline-actions">
-          <span className="faint inline-switch-label">
-            {intl.formatMessage({ id: 'hub.installWithAutoUpdate' })}
-            <Switch
+      <div className="settings-sticky-head">
+        <h3>{intl.formatMessage({ id: 'settings.hub' })}</h3>
+        <p>{intl.formatMessage({ id: 'settings.hubDesc' })}</p>
+        <div className="section-title">
+          <div className="pill-tabs">
+            {[HUB_KIND.MCP, HUB_KIND.SKILL].map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={kind === item ? 'active' : ''}
+                onClick={() => {
+                  setKind(item);
+                  setPage(PAGINATION.DEFAULT_PAGE);
+                  setKeyword('');
+                }}
+              >
+                {intl.formatMessage({ id: `hub.kind.${item}` })}
+              </button>
+            ))}
+          </div>
+          <div className="inline-actions">
+            <span className="faint inline-switch-label">
+              {intl.formatMessage({ id: 'hub.installWithAutoUpdate' })}
+              <Switch
+                size="small"
+                checked={autoUpdate}
+                onChange={setAutoUpdate}
+              />
+            </span>
+            <Input.Search
               size="small"
-              checked={autoUpdate}
-              onChange={setAutoUpdate}
+              allowClear
+              style={{ width: 180 }}
+              placeholder={intl.formatMessage({ id: 'common.search' })}
+              onSearch={(value) => {
+                setKeyword(value.trim());
+                setPage(PAGINATION.DEFAULT_PAGE);
+              }}
             />
-          </span>
-          <Input.Search
-            size="small"
-            allowClear
-            style={{ width: 180 }}
-            placeholder={intl.formatMessage({ id: 'common.search' })}
-            onSearch={(value) => {
-              setKeyword(value.trim());
-              setPage(PAGINATION.DEFAULT_PAGE);
-            }}
-          />
+          </div>
         </div>
       </div>
       <DataTable
@@ -225,7 +236,7 @@ export function HubSettings() {
       />
       <BackendPagination
         page={page}
-        pageSize={PAGINATION.COMPACT_PAGE_SIZE}
+        pageSize={pageSize}
         total={total}
         onChange={(next) => setPage(next)}
       />
