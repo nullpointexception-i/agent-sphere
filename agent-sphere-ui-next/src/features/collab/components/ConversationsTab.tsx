@@ -19,6 +19,7 @@ import {
   IM_CONVERSATION_TYPE,
   IM_MESSAGE_RESET_EVENTS,
   IM_MESSAGE_TYPE,
+  IM_PARTICIPANT_ROLE,
   IM_SENDER_TYPE,
   IM_STREAM_EVENT,
   IM_STREAM_REFRESH_EVENTS,
@@ -38,7 +39,7 @@ import {
 } from '../model';
 import { ConversationListPane } from './ConversationListPane';
 import { ConversationPane } from './ConversationPane';
-import { GroupCreateModal } from './GroupCreateModal';
+import { GroupCreateModal, type GroupCreateValues } from './GroupCreateModal';
 
 interface ConversationsTabProps {
   activeConversationId?: number;
@@ -397,10 +398,7 @@ export function ConversationsTab({
     }
   };
 
-  const createGroup = async (values: {
-    title: string;
-    participantUserIds: number[];
-  }) => {
+  const createGroup = async (values: GroupCreateValues) => {
     setCreatingGroup(true);
     try {
       const created = await imApi.createConversation({
@@ -408,6 +406,21 @@ export function ConversationsTab({
         title: values.title,
         participantUserIds: values.participantUserIds,
       });
+      let failedAvatars = 0;
+      if (created?.id && values.avatarIds.length > 0) {
+        for (const avatarId of values.avatarIds) {
+          try {
+            await imApi.addParticipant(created.id, {
+              participantType: IM_SENDER_TYPE.AGENT,
+              participantId: avatarId,
+              role: IM_PARTICIPANT_ROLE.BOT,
+              displayName: values.avatarNames[avatarId],
+            });
+          } catch {
+            failedAvatars += 1;
+          }
+        }
+      }
       setGroupModalOpen(false);
       refreshConversations();
       if (created?.id) {
@@ -415,7 +428,16 @@ export function ConversationsTab({
         setSelectedId(nextId);
         onSelect(nextId);
       }
-      message.success(intl.formatMessage({ id: 'collab.groupCreated' }));
+      if (failedAvatars > 0) {
+        message.warning(
+          intl.formatMessage(
+            { id: 'collab.avatarAddFailed' },
+            { count: failedAvatars },
+          ),
+        );
+      } else {
+        message.success(intl.formatMessage({ id: 'collab.groupCreated' }));
+      }
     } catch (error) {
       message.error(
         toErrorMessage(

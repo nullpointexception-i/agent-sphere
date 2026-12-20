@@ -32,12 +32,27 @@ export default [
     wrappers: [APP_WRAPPER],
   },
   {
+    path: '/collab/avatars/:agentId/training',
+    component: './collab/training',
+    wrappers: [APP_WRAPPER],
+  },
+  {
     path: '/collab/:conversationId',
     component: './collab/index',
     wrappers: [APP_WRAPPER],
   },
   {
     path: '/apps',
+    component: './apps/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
+    path: '/apps/:appKey',
+    component: './apps/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
+    path: '/workspace',
     component: './apps/index',
     wrappers: [APP_WRAPPER],
   },

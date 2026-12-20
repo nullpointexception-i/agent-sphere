@@ -1,4 +1,8 @@
-import { MessageOutlined, UserOutlined } from '@ant-design/icons';
+import {
+  MessageOutlined,
+  RobotOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Button, Input } from 'antd';
@@ -16,9 +20,13 @@ import { CollabState } from './CollabState';
 
 interface ContactsTabProps {
   onOpenConversation: (id: number) => void;
+  onOpenAvatars?: () => void;
 }
 
-export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
+export function ContactsTab({
+  onOpenConversation,
+  onOpenAvatars,
+}: ContactsTabProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
@@ -81,6 +89,17 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
             {intl.formatMessage({ id: 'collab.contactsSubtitle' })}
           </p>
         </div>
+        {onOpenAvatars ? (
+          <Button
+            icon={<RobotOutlined />}
+            onClick={onOpenAvatars}
+            title={intl.formatMessage({
+              id: 'collab.contactsAvatarShortcutHint',
+            })}
+          >
+            {intl.formatMessage({ id: 'collab.tabAvatars' })}
+          </Button>
+        ) : null}
       </div>
 
       <div className="collab-view-toolbar">

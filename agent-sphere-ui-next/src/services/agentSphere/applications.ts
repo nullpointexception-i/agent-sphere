@@ -11,6 +11,7 @@ export interface ApplicationPageParams {
 export const applicationApi = {
   listApps: (params: ApplicationPageParams) =>
     request<PageResult<any>>(API_PATHS.APPLICATIONS, { params }),
+  detail: (id: number) => request<any>(API_PATHS.APPLICATION_DETAIL(id)),
   createApp: (data: Record<string, unknown>) =>
     request<number>(API_PATHS.APPLICATIONS, { method: 'POST', data }),
   updateApp: (id: number, data: Record<string, unknown>) =>

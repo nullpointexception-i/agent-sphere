@@ -320,3 +320,22 @@ export const APPLICATION_RUN_RESUMABLE = new Set<string>([
 export const APPLICATION_TRIGGER = {
   MANUAL: 'MANUAL',
 } as const;
+
+export const ENTITY_TYPE = {
+  APPLICATION: 'APPLICATION',
+  APPLICATION_SCENE: 'APPLICATION_SCENE',
+  PROJECT: 'PROJECT',
+  REQUIREMENT: 'REQUIREMENT',
+} as const;
+
+export const ENTITY_CONVERSATION_PURPOSE = {
+  CHAT: 'CHAT',
+  DISCUSSION: 'DISCUSSION',
+  RUN: 'RUN',
+} as const;
+
+export const SYSTEM_PROJECTS_APP_KEY = 'system-projects';
+
+export const SCHEMA_DATA_SOURCE = {
+  APPLICATION_RUNS: 'APPLICATION_RUNS',
+} as const;

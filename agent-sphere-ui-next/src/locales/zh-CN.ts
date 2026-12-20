@@ -2,6 +2,7 @@ import appsZh from './fragments/apps.zh-CN';
 import chatZh from './fragments/chat.zh-CN';
 import collabZh from './fragments/collab.zh-CN';
 import platformAdminZh from './fragments/platformAdmin.zh-CN';
+import projectsZh from './fragments/projects.zh-CN';
 import settingsZh from './fragments/settings.zh-CN';
 import tenantAdminZh from './fragments/tenantAdmin.zh-CN';
 
@@ -78,6 +79,8 @@ const base = {
   'common.total': '共 {total} 项',
   'common.page': '第 {page} 页',
   'common.name': '名称',
+  'common.required': '请填写该字段',
+  'common.cancel': '取消',
   'common.description': '描述',
   'common.status': '状态',
   'common.type': '类型',
@@ -256,6 +259,7 @@ export default {
   ...chatZh,
   ...collabZh,
   ...appsZh,
+  ...projectsZh,
   ...settingsZh,
   ...tenantAdminZh,
   ...platformAdminZh,

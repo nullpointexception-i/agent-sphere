@@ -1,20 +1,32 @@
-import { RobotOutlined } from '@ant-design/icons';
+import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useIntl } from '@umijs/max';
-import { App as AntApp } from 'antd';
+import { history, useIntl } from '@umijs/max';
+import { App as AntApp, Button } from 'antd';
 import { useState } from 'react';
 import { PAGINATION } from '@/constants/pagination';
-import { imApi, superAgentApi } from '@/services/agentSphere/im';
+import { ROUTES } from '@/constants/routes';
+import { dictApi } from '@/services/agentSphere/dict';
+import {
+  imApi,
+  type SuperAgentRecord,
+  superAgentApi,
+} from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
+import { getDesktopBridge } from '@/utils/desktopBridge';
+import { isDesktop } from '@/utils/runtimeEnv';
 import {
   AVATAR_BUSY_ACTION,
   type AvatarBusyAction,
   COLLAB_QUERY_KEYS,
   SUPER_AGENT_ACTION,
+  SUPER_AGENT_TYPE,
 } from '../constants';
 import { agentActionForStatus, type SuperAgentSummary } from '../model';
 import { AvatarCard } from './AvatarCard';
+import { AvatarCreateModal } from './AvatarCreateModal';
+import { AvatarDetailDrawer } from './AvatarDetailDrawer';
 import { CollabState } from './CollabState';
+import { LocalTaskModal } from './LocalTaskModal';
 
 interface BusyAction {
   id: number;
@@ -30,11 +42,64 @@ export function AvatarsTab({ onOpenConversation }: AvatarsTabProps) {
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<BusyAction>();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [selectedAgent, setSelectedAgent] = useState<SuperAgentRecord | null>(
+    null,
+  );
+  const [taskAgent, setTaskAgent] = useState<SuperAgentSummary | null>(null);
+  const bridge = getDesktopBridge();
+  const desktop = isDesktop() || Boolean(bridge);
 
   const avatarsQuery = useQuery({
     queryKey: COLLAB_QUERY_KEYS.superAgents,
     queryFn: () => superAgentApi.list(PAGINATION.SELECTOR_LIMIT),
   });
+  const positionsQuery = useQuery({
+    queryKey: COLLAB_QUERY_KEYS.positions,
+    queryFn: () => dictApi.listActive(),
+  });
+  const positions = positionsQuery.data ?? [];
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({
+      queryKey: COLLAB_QUERY_KEYS.superAgents,
+    });
+  };
+
+  const createAvatar = async (values: {
+    name: string;
+    positionCode: string;
+    description?: string;
+    agentType: string;
+  }) => {
+    setCreating(true);
+    try {
+      const created = await superAgentApi.create({
+        name: values.name,
+        description: values.description,
+        positionCode: values.positionCode,
+        ...(desktop && values.agentType === SUPER_AGENT_TYPE.LOCAL
+          ? { agentType: SUPER_AGENT_TYPE.LOCAL }
+          : {}),
+      });
+      message.success(intl.formatMessage({ id: 'collab.avatarCreated' }));
+      setCreateOpen(false);
+      refresh();
+      if (created?.agentType === SUPER_AGENT_TYPE.LOCAL) {
+        setSelectedAgent(created);
+      }
+    } catch (error) {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({ id: 'collab.avatarCreateFailed' }),
+        ),
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const openChat = async (agent: SuperAgentSummary) => {
     const id = Number(agent.id);
@@ -69,9 +134,7 @@ export function AvatarsTab({ onOpenConversation }: AvatarsTabProps) {
         await superAgentApi.resume(id);
       }
       message.success(intl.formatMessage({ id: 'collab.statusUpdated' }));
-      void queryClient.invalidateQueries({
-        queryKey: COLLAB_QUERY_KEYS.superAgents,
-      });
+      refresh();
     } catch (error) {
       message.error(
         toErrorMessage(
@@ -85,7 +148,7 @@ export function AvatarsTab({ onOpenConversation }: AvatarsTabProps) {
   };
 
   const rows: SuperAgentSummary[] = Array.isArray(avatarsQuery.data)
-    ? avatarsQuery.data
+    ? (avatarsQuery.data as unknown as SuperAgentSummary[])
     : [];
   const english = intl.locale === 'en-US';
 
@@ -100,6 +163,13 @@ export function AvatarsTab({ onOpenConversation }: AvatarsTabProps) {
             {intl.formatMessage({ id: 'collab.avatarsSubtitle' })}
           </p>
         </div>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => setCreateOpen(true)}
+        >
+          {intl.formatMessage({ id: 'collab.createAvatar' })}
+        </Button>
       </div>
 
       {avatarsQuery.isLoading ? (
@@ -123,13 +193,51 @@ export function AvatarsTab({ onOpenConversation }: AvatarsTabProps) {
                 agent={agent}
                 english={english}
                 busyAction={busyAction}
+                onOpen={() => setSelectedAgent(agent as SuperAgentRecord)}
                 onChat={() => void openChat(agent)}
                 onToggleStatus={() => void toggleStatus(agent)}
+                onTraining={() =>
+                  history.push(ROUTES.AVATAR_TRAINING(Number(agent.id)))
+                }
+                onTasks={bridge ? () => setTaskAgent(agent) : undefined}
               />
             );
           })}
         </div>
       )}
+
+      <AvatarCreateModal
+        open={createOpen}
+        creating={creating}
+        positions={positions}
+        desktop={desktop}
+        onCancel={() => setCreateOpen(false)}
+        onCreate={createAvatar}
+      />
+
+      <AvatarDetailDrawer
+        open={Boolean(selectedAgent)}
+        agent={selectedAgent}
+        positions={positions}
+        onClose={() => setSelectedAgent(null)}
+        onChanged={refresh}
+        onUpdated={(updated) => {
+          setSelectedAgent(updated);
+          refresh();
+        }}
+        onOpenChat={(id) => onOpenConversation(id)}
+        onStartTraining={(agent) =>
+          history.push(ROUTES.AVATAR_TRAINING(agent.id))
+        }
+        onOpenTasks={(agent) => setTaskAgent(agent as SuperAgentSummary)}
+      />
+
+      <LocalTaskModal
+        open={Boolean(taskAgent)}
+        agentId={taskAgent?.id}
+        agentName={taskAgent?.name}
+        onClose={() => setTaskAgent(null)}
+      />
     </div>
   );
 }

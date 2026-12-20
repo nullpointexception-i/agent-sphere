@@ -14,6 +14,8 @@ import type {
   SceneFormValues,
 } from './types';
 
+export { parsePositiveInt } from '@/utils/number';
+
 export const APPLICATION_VISIBILITY = {
   TENANT: 'TENANT',
   PRIVATE: 'PRIVATE',

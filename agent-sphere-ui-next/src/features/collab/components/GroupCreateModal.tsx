@@ -1,18 +1,30 @@
+﻿import { useQuery } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
-import { Form, Input, Modal } from 'antd';
-import { useEffect } from 'react';
-import { COLLAB_UI, GROUP_TITLE_MAX_LENGTH } from '../constants';
+import { Form, Input, Modal, Select } from 'antd';
+import { useEffect, useMemo } from 'react';
+import { PAGINATION } from '@/constants/pagination';
+import { useAuth } from '@/contexts/AuthContext';
+import { superAgentApi, workspaceApi } from '@/services/agentSphere/im';
+import {
+  COLLAB_QUERY_KEYS,
+  COLLAB_UI,
+  GROUP_TITLE_MAX_LENGTH,
+} from '../constants';
 import { ContactMultiPicker } from './ContactMultiPicker';
+
+export interface GroupCreateValues {
+  title: string;
+  participantUserIds: number[];
+  avatarIds: number[];
+  avatarNames: Record<number, string>;
+}
 
 interface GroupCreateModalProps {
   open: boolean;
   creating: boolean;
   excludeUserId?: number;
   onCancel: () => void;
-  onCreate: (values: {
-    title: string;
-    participantUserIds: number[];
-  }) => Promise<void>;
+  onCreate: (values: GroupCreateValues) => Promise<void>;
 }
 
 export function GroupCreateModal({
@@ -23,14 +35,78 @@ export function GroupCreateModal({
   onCreate,
 }: GroupCreateModalProps) {
   const intl = useIntl();
+  const { user } = useAuth();
   const [form] = Form.useForm();
+
+  const avatarsQuery = useQuery({
+    queryKey: COLLAB_QUERY_KEYS.groupCreateAvatars(user?.id),
+    enabled: open,
+    queryFn: async () => {
+      const [mine, contactsPage] = await Promise.all([
+        superAgentApi.list(PAGINATION.SELECTOR_LIMIT).catch(() => []),
+        workspaceApi
+          .contacts({ page: 1, size: PAGINATION.SELECTOR_LIMIT })
+          .catch(() => ({ records: [] })),
+      ]);
+      const ownerIds = new Set<number>();
+      if (user?.id) ownerIds.add(Number(user.id));
+      for (const contact of contactsPage?.records ?? []) {
+        if (contact?.id) ownerIds.add(Number(contact.id));
+      }
+      const publicRows = await superAgentApi
+        .publicAvatars(Array.from(ownerIds))
+        .catch(() => []);
+      const map = new Map<
+        number,
+        {
+          id: number;
+          name: string;
+          ownerUserId?: number;
+          publicVisible?: boolean;
+          positionNameCn?: string;
+          positionNameEn?: string;
+          agentType?: string;
+        }
+      >();
+      for (const row of mine ?? []) {
+        map.set(Number(row.id), {
+          id: Number(row.id),
+          name: row.name || `#${row.id}`,
+          ownerUserId: row.ownerUserId,
+          publicVisible: row.publicVisible,
+          positionNameCn: row.positionNameCn,
+          positionNameEn: row.positionNameEn,
+          agentType: row.agentType,
+        });
+      }
+      for (const row of publicRows ?? []) {
+        if (map.has(Number(row.id))) continue;
+        map.set(Number(row.id), {
+          id: Number(row.id),
+          name: row.name || `#${row.id}`,
+          ownerUserId: row.ownerUserId,
+          publicVisible: true,
+          positionNameCn: row.positionNameCn,
+          positionNameEn: row.positionNameEn,
+          agentType: row.agentType,
+        });
+      }
+      return Array.from(map.values());
+    },
+  });
+
+  const avatars = useMemo(() => avatarsQuery.data ?? [], [avatarsQuery.data]);
 
   useEffect(() => {
     if (open) form.resetFields();
   }, [open, form]);
 
   const handleCreate = async () => {
-    let values: { title?: string; participantUserIds?: number[] };
+    let values: {
+      title?: string;
+      participantUserIds?: number[];
+      avatarIds?: number[];
+    };
     try {
       values = await form.validateFields();
     } catch {
@@ -38,9 +114,17 @@ export function GroupCreateModal({
     }
     const title = (values.title || '').trim();
     if (!title) return;
+    const avatarIds = values.avatarIds || [];
+    const avatarNames: Record<number, string> = {};
+    for (const id of avatarIds) {
+      const avatar = avatars.find((item) => item.id === id);
+      if (avatar) avatarNames[id] = avatar.name;
+    }
     await onCreate({
       title,
       participantUserIds: values.participantUserIds || [],
+      avatarIds,
+      avatarNames,
     });
   };
 
@@ -48,6 +132,8 @@ export function GroupCreateModal({
     form.resetFields();
     onCancel();
   };
+
+  const english = intl.locale === 'en-US';
 
   return (
     <Modal
@@ -103,6 +189,39 @@ export function GroupCreateModal({
           ]}
         >
           <ContactMultiPicker excludeUserId={excludeUserId} />
+        </Form.Item>
+        <Form.Item
+          name="avatarIds"
+          label={intl.formatMessage({ id: 'collab.groupAvatars' })}
+          extra={intl.formatMessage({ id: 'collab.groupAvatarsHint' })}
+        >
+          <Select
+            mode="multiple"
+            allowClear
+            loading={avatarsQuery.isLoading}
+            optionFilterProp="label"
+            placeholder={intl.formatMessage({
+              id: 'collab.groupAvatarsPlaceholder',
+            })}
+            options={avatars.map((avatar) => ({
+              value: avatar.id,
+              label: `${avatar.name}${
+                english
+                  ? avatar.positionNameEn
+                    ? ` · ${avatar.positionNameEn}`
+                    : ''
+                  : avatar.positionNameCn
+                    ? ` · ${avatar.positionNameCn}`
+                    : ''
+              }${
+                avatar.ownerUserId != null &&
+                user?.id != null &&
+                avatar.ownerUserId !== Number(user.id)
+                  ? ` · ${intl.formatMessage({ id: 'collab.publicAvatar' })}`
+                  : ''
+              }`,
+            }))}
+          />
         </Form.Item>
       </Form>
     </Modal>

@@ -20,7 +20,43 @@ export const COLLAB_QUERY_KEYS = {
   conversationGateConfig: (id?: number) =>
     ['im-conversation-gate-config', id] as const,
   superAgents: ['collab-super-agents'] as const,
+  positions: ['collab-positions'] as const,
+  training: (agentId?: number) => ['collab-training', agentId] as const,
+  groupCreateAvatars: (userId?: number) =>
+    ['collab-group-create-avatars', userId] as const,
+  groupAddAvatars: ['collab-group-add-avatars'] as const,
 } as const;
+
+export const AVATAR_CREATE_LIMITS = {
+  nameMaxLength: 32,
+  descriptionMaxLength: 200,
+  modalWidth: 520,
+} as const;
+
+export const TRAINING_CAPABILITY_TYPES = [
+  'skill',
+  'mcp',
+  'mcp_hub',
+  'cli',
+  'builtin',
+] as const;
+
+export const LOCAL_RUNTIME_CONNECT = {
+  attempts: 20,
+  intervalMs: 1000,
+} as const;
+
+export const TASK_STATUS = {
+  RUNNING: 'RUNNING',
+  WAITING_APPROVAL: 'WAITING_APPROVAL',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export const TASK_STATUS_SET = new Set<string>(Object.values(TASK_STATUS));
+
+export const TASK_TABLE_SCROLL_Y = 320;
 
 export const COLLAB_CONVERSATION_ACTION = {
   PIN: 'pin',

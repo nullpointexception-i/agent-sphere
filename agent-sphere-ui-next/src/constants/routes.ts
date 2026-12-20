@@ -8,6 +8,9 @@ export const ROUTES = {
   COLLAB_DETAIL: (conversationId: string | number) =>
     `/collab/${conversationId}`,
   APPS: '/apps',
+  APP_DETAIL: (appKey: string | number) => `/apps/${appKey}`,
+  AVATAR_TRAINING: (agentId: string | number) =>
+    `/collab/avatars/${agentId}/training`,
   TENANT_ADMIN: '/tenant-admin',
   PLATFORM_ADMIN: '/platform-admin',
 } as const;

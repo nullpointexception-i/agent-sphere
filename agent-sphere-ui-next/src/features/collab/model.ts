@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+﻿import dayjs from 'dayjs';
 import {
   AVATAR_TONE_COUNT,
   FILE_SIZE_UNIT,
@@ -94,9 +94,12 @@ export interface SuperAgentSummary {
   name?: string;
   description?: string;
   publicVisible?: boolean;
+  routerInstanceId?: number;
+  workerInstanceId?: number;
   positionCode?: string;
   positionNameCn?: string;
   positionNameEn?: string;
+  config?: string;
   status?: string;
   createdAt?: string;
   [key: string]: unknown;

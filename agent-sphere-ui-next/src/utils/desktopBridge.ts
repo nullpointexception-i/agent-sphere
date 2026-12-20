@@ -1,0 +1,351 @@
+export interface DesktopBridgeStatus {
+  state:
+    | 'UNCONFIGURED'
+    | 'CONNECTING'
+    | 'ONLINE'
+    | 'DEGRADED'
+    | 'OFFLINE'
+    | 'AUTH_FAILED'
+    | 'PAUSED';
+  message?: string;
+  runningTasks: number;
+  deviceId?: number;
+  deviceOnline: boolean;
+  lastDeviceHeartbeatAt?: number;
+  deviceLastSeenAt?: string;
+  connectionId?: number;
+  connectionName?: string;
+  connectionKind?: string;
+  connectionOnline: boolean;
+  lastConnectionHeartbeatAt?: number;
+  connectionLastSeenAt?: string;
+  lastHeartbeatError?: string;
+  driverStatus?: DesktopBridgeDriver[];
+}
+
+export interface DesktopEnvironmentBinding {
+  deviceId?: number;
+  connectionId?: number;
+}
+
+export interface DesktopBridgeLocalTools {
+  enabled: boolean;
+  shellEnabled: boolean;
+  computerEnabled?: boolean;
+  mediaEnabled?: boolean;
+  workspaceRoot?: string;
+  allowedCommands?: string[];
+  allowedApps?: string[];
+  timeoutSec?: number;
+  ffmpegPath?: string;
+  ffprobePath?: string;
+  minimaxApiBase?: string;
+  minimaxVideoModel?: string;
+  minimaxVoice?: string;
+  artifactTtlHours?: number;
+  maxArtifacts?: number;
+  maxArtifactBytes?: number;
+  rateLimitPerMinute?: number;
+  maxConcurrentJobs?: number;
+}
+
+export interface DesktopBridgeSettings {
+  serverUrl: string;
+  webOrigin: string;
+  deviceKey: string;
+  deviceId?: number;
+  connectionId?: number;
+  environments?: Record<string, DesktopEnvironmentBinding>;
+  recentServers?: string[];
+  runtimeName: string;
+  deviceName?: string;
+  language: 'system' | 'zh-CN' | 'en-US';
+  localTools?: DesktopBridgeLocalTools;
+}
+
+export interface DesktopLocalToolSecrets {
+  minimaxApiKey: boolean;
+}
+
+export interface DesktopConnectionTestResult {
+  ok: boolean;
+  status?: number;
+  message?: string;
+}
+
+export type DesktopDriverKind = 'OPENCODE' | 'CODEX';
+export type DesktopApprovalDecision =
+  'accept' | 'acceptForSession' | 'acceptAlways' | 'decline' | 'cancel';
+
+export interface DesktopBridgeDriver {
+  kind: DesktopDriverKind;
+  state: string;
+  version?: string;
+  path?: string;
+  message?: string;
+}
+
+export interface DesktopBridgeModel {
+  providerID: string;
+  id: string;
+  name: string;
+}
+
+export interface DesktopBridgeTask {
+  taskId: number;
+  agentId?: number;
+  agentName?: string;
+  threadId?: number;
+  threadTitle?: string;
+  status: string;
+  startedAt?: number;
+  finishedAt?: number;
+  error?: string;
+}
+
+/** One optimistic fragment emitted straight by the desktop runtime. */
+export interface DesktopBridgeChunk {
+  taskId: number;
+  agentId: number;
+  threadId: number;
+  seq: number;
+  phase: 'reply' | 'thinking';
+  delta: string;
+  at: number;
+}
+
+export interface DesktopAgentProfile {
+  agentId: number;
+  agentName: string;
+  driver: DesktopDriverKind;
+  workspace: string;
+  additionalDirs?: string[];
+  model?: string;
+  approvalPolicy: 'untrusted' | 'on-request' | 'never';
+  sandbox: 'read-only' | 'workspace-write' | 'danger-full-access';
+  autoRun: 'always' | 'mention-only' | 'confirm';
+  enabled: boolean;
+}
+
+export interface DesktopBridgeApproval {
+  id: string;
+  taskId: number;
+  kind: string;
+  category: string;
+  title: string;
+  detail: string;
+  command?: string;
+  cwd?: string;
+  createdAt: number;
+  app?: { name: string; path?: string; executable?: string };
+  allowPermanent?: boolean;
+}
+
+export type DesktopBridgeTabKind =
+  'CONSOLE' | 'BROWSER' | 'LOCAL_FILE' | 'LOCAL_DIRECTORY';
+export type DesktopBridgeFileKind =
+  'image' | 'pdf' | 'text' | 'markdown' | 'audio' | 'video' | 'binary';
+
+export interface DesktopBridgeTab {
+  id: string;
+  kind: DesktopBridgeTabKind;
+  title: string;
+  closable: boolean;
+  faviconUrl?: string;
+  url?: string;
+  loading?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  blank?: boolean;
+  sessionId?: number;
+  owner?: 'USER' | 'AGENT';
+  controlledByAgent?: boolean;
+  groupKey?: string;
+  fileId?: string;
+  fileName?: string;
+  mime?: string;
+  size?: number;
+  lastModified?: number;
+  fileKind?: DesktopBridgeFileKind;
+  directoryId?: string;
+  directoryName?: string;
+}
+
+export interface DesktopBridgeDirectoryEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  fileId?: string;
+  fileName?: string;
+  mime?: string;
+  size?: number;
+  lastModified?: number;
+  fileKind?: DesktopBridgeFileKind;
+}
+
+export interface DesktopBridgeBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DesktopBridgeHistoryQuery {
+  keyword?: string;
+  deviceId?: number;
+  limit?: number;
+}
+
+export interface DesktopBridgeHistoryEntry {
+  id?: number;
+  clientEntryId: string;
+  url: string;
+  title?: string;
+  faviconUrl?: string;
+  visitedAt: number;
+  deviceId?: number;
+  source?: string;
+}
+
+export interface DesktopBridgeBookmarkQuery {
+  keyword?: string;
+  folder?: string;
+}
+
+export interface DesktopBridgeBookmark {
+  id?: number;
+  clientBookmarkId: string;
+  url: string;
+  title?: string;
+  faviconUrl?: string;
+  folder?: string;
+  sortOrder?: number;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface DesktopBridge {
+  tabs?: {
+    list(): Promise<DesktopBridgeTab[]>;
+    active(): Promise<string>;
+    createBrowser(options?: { url?: string }): Promise<DesktopBridgeTab>;
+    createLocalFile(): Promise<DesktopBridgeTab[]>;
+    createLocalDirectory(): Promise<DesktopBridgeTab | null>;
+    showAddMenu?(): Promise<void>;
+    activate(tabId: string): Promise<void>;
+    close(tabId: string): Promise<void>;
+    setBrowserBounds(bounds: DesktopBridgeBounds): Promise<void>;
+    onChanged(
+      callback: (state: {
+        tabs: DesktopBridgeTab[];
+        activeTabId: string;
+      }) => void,
+    ): () => void;
+  };
+  browser?: {
+    navigate(tabId: string, url: string): Promise<void>;
+    back(tabId: string): Promise<void>;
+    forward(tabId: string): Promise<void>;
+    reload(tabId: string): Promise<void>;
+    stop(tabId: string): Promise<void>;
+    history(
+      query?: DesktopBridgeHistoryQuery,
+    ): Promise<DesktopBridgeHistoryEntry[]>;
+    deleteHistory(clientEntryId: string): Promise<void>;
+    clearHistory(beforeVisitedAt?: number): Promise<void>;
+    bookmarks(
+      query?: DesktopBridgeBookmarkQuery,
+    ): Promise<DesktopBridgeBookmark[]>;
+    addBookmark(entry: {
+      url: string;
+      title?: string;
+      faviconUrl?: string;
+      folder?: string;
+      clientBookmarkId?: string;
+    }): Promise<DesktopBridgeBookmark>;
+    deleteBookmark(clientBookmarkId: string): Promise<void>;
+  };
+  files?: {
+    url(fileId: string): Promise<string>;
+    open?(fileId: string): Promise<void>;
+    listDirectory(
+      directoryId: string,
+      relativePath?: string,
+    ): Promise<DesktopBridgeDirectoryEntry[]>;
+    searchDirectory(
+      directoryId: string,
+      keyword: string,
+    ): Promise<DesktopBridgeDirectoryEntry[]>;
+  };
+  settings: {
+    get(): Promise<DesktopBridgeSettings>;
+    update(
+      patch: Partial<DesktopBridgeSettings>,
+    ): Promise<DesktopBridgeSettings>;
+    test(serverUrl: string): Promise<DesktopConnectionTestResult>;
+    pickDirectory(): Promise<string | null>;
+  };
+  localTools: {
+    openWorkspace(): Promise<string>;
+    listApplications?(): Promise<
+      Array<{
+        id: string;
+        name: string;
+        path: string;
+        executable: string;
+        platform: string;
+      }>
+    >;
+    secrets(): Promise<DesktopLocalToolSecrets>;
+    setMinimaxApiKey(key: string | null): Promise<DesktopLocalToolSecrets>;
+  };
+  runtime: {
+    status(): Promise<DesktopBridgeStatus>;
+    configure(input: {
+      serverUrl: string;
+      deviceId?: number;
+      deviceToken?: string;
+      connectionId?: number;
+      connectionToken?: string;
+      runtimeName?: string;
+    }): Promise<DesktopBridgeStatus>;
+    reconnect?(): Promise<DesktopBridgeStatus>;
+    pause(): Promise<void>;
+    resume(): Promise<void>;
+  };
+  drivers: {
+    detect(): Promise<DesktopBridgeDriver[]>;
+    models(kind: DesktopDriverKind): Promise<DesktopBridgeModel[]>;
+  };
+  profiles: {
+    list(): Promise<DesktopAgentProfile[]>;
+    save(profile: DesktopAgentProfile): Promise<DesktopAgentProfile[]>;
+    remove(agentId: number): Promise<DesktopAgentProfile[]>;
+    pickWorkspace(): Promise<string | null>;
+  };
+  tasks: {
+    list(): Promise<DesktopBridgeTask[]>;
+    cancel(taskId: number): Promise<void>;
+  };
+  approvals: {
+    list(): Promise<DesktopBridgeApproval[]>;
+    respond(id: string, decision: DesktopApprovalDecision): Promise<void>;
+    onRequest(callback: (request: DesktopBridgeApproval) => void): () => void;
+  };
+  events: {
+    onRuntime(callback: (status: DesktopBridgeStatus) => void): () => void;
+    onTabs?(
+      callback: (state: {
+        tabs: DesktopBridgeTab[];
+        activeTabId: string;
+      }) => void,
+    ): () => void;
+    onApprovalOpen(callback: () => void): () => void;
+    onTask(callback: (task: DesktopBridgeTask) => void): () => void;
+    onChunk(callback: (chunk: DesktopBridgeChunk) => void): () => void;
+  };
+}
+
+export function getDesktopBridge(): DesktopBridge | undefined {
+  return window.agentSphereDesktop as DesktopBridge | undefined;
+}

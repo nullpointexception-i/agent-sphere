@@ -2,6 +2,7 @@ import appsEn from './fragments/apps.en-US';
 import chatEn from './fragments/chat.en-US';
 import collabEn from './fragments/collab.en-US';
 import platformAdminEn from './fragments/platformAdmin.en-US';
+import projectsEn from './fragments/projects.en-US';
 import settingsEn from './fragments/settings.en-US';
 import tenantAdminEn from './fragments/tenantAdmin.en-US';
 
@@ -85,6 +86,8 @@ const base = {
   'common.total': '{total} total',
   'common.page': 'Page {page}',
   'common.name': 'Name',
+  'common.required': 'This field is required',
+  'common.cancel': 'Cancel',
   'common.description': 'Description',
   'common.status': 'Status',
   'common.type': 'Type',
@@ -263,6 +266,7 @@ export default {
   ...chatEn,
   ...collabEn,
   ...appsEn,
+  ...projectsEn,
   ...settingsEn,
   ...tenantAdminEn,
   ...platformAdminEn,

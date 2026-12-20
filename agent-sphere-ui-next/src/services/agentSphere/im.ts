@@ -35,7 +35,19 @@ export const imApi = {
     gateConfig?: string;
   }) => request<any>(API_PATHS.IM_CONVERSATIONS, { method: 'POST', data }),
   createAgentDm: (agentId: number) =>
-    request<any>(API_PATHS.IM_CONVERSATION_AGENT_DM, { method: 'POST', data: { agentId } }),
+    request<any>(API_PATHS.IM_CONVERSATION_AGENT_DM, {
+      method: 'POST',
+      data: { agentId },
+    }),
+  ensureEntityConversation: (data: {
+    bizType: string;
+    bizId: number;
+    bizPurpose: string;
+  }) =>
+    request<any>(API_PATHS.IM_CONVERSATION_ENTITY, {
+      method: 'POST',
+      data,
+    }),
   participants: (id: number) => request<any[]>(API_PATHS.IM_CONVERSATION_PARTICIPANTS(id)),
   agents: (id: number) => request<any[]>(API_PATHS.IM_CONVERSATION_AGENTS(id)),
   addParticipant: (
@@ -176,33 +188,149 @@ export const workspaceApi = {
     request<any>(API_PATHS.WORKSPACE_CONTACTS_USERS, { params }),
 };
 
+export interface SuperAgentRecord {
+  id: number;
+  ownerUserId?: number;
+  agentKey?: string;
+  agentType?: string;
+  deviceConnectionId?: number;
+  name?: string;
+  description?: string;
+  publicVisible?: boolean;
+  routerInstanceId?: number;
+  workerInstanceId?: number;
+  positionCode?: string;
+  positionNameCn?: string;
+  positionNameEn?: string;
+  config?: string;
+  status?: string;
+  createdAt?: string;
+}
+
+export interface SuperAgentInstanceLite {
+  id: number;
+  name?: string;
+  instanceRole?: string;
+  status?: string;
+  modelRouteId?: number;
+  createdBy?: string;
+}
+
+export interface SuperAgentInstances {
+  superAgentId: number;
+  routerInstance?: SuperAgentInstanceLite | null;
+  workerInstance?: SuperAgentInstanceLite | null;
+}
+
+export interface SuperAgentPublicRecord {
+  id: number;
+  ownerUserId?: number;
+  agentType?: string;
+  name?: string;
+  description?: string;
+  positionCode?: string;
+  positionNameCn?: string;
+  positionNameEn?: string;
+  status?: string;
+}
+
+export interface TrainingSessionVO {
+  sessionId: number;
+  superAgentId: number;
+  workerInstanceId: number;
+  status?: string;
+}
+
 export const superAgentApi = {
-  list: (limit: number) => request<any[]>(API_PATHS.SUPER_AGENTS, { params: { limit } }),
-  detail: (id: number) => request<any>(API_PATHS.SUPER_AGENT_DETAIL(id)),
+  list: (limit: number) =>
+    request<SuperAgentRecord[]>(API_PATHS.SUPER_AGENTS, {
+      params: { limit },
+    }),
+  detail: (id: number) => request<SuperAgentRecord>(API_PATHS.SUPER_AGENT_DETAIL(id)),
   create: (data: {
     name: string;
     description?: string;
     positionCode: string;
     agentType?: string;
     deviceConnectionId?: number;
-  }) => request<any>(API_PATHS.SUPER_AGENTS, { method: 'POST', data }),
-  update: (id: number, data: Record<string, unknown>) =>
-    request<any>(API_PATHS.SUPER_AGENT_DETAIL(id), { method: 'PATCH', data }),
-  pause: (id: number) => request<any>(API_PATHS.SUPER_AGENT_PAUSE(id), { method: 'POST' }),
-  resume: (id: number) => request<any>(API_PATHS.SUPER_AGENT_RESUME(id), { method: 'POST' }),
-  archive: (id: number) => request<void>(API_PATHS.SUPER_AGENT_DETAIL(id), { method: 'DELETE' }),
+    config?: string;
+  }) =>
+    request<SuperAgentRecord>(API_PATHS.SUPER_AGENTS, {
+      method: 'POST',
+      data,
+    }),
+  update: (
+    id: number,
+    data: {
+      name?: string;
+      description?: string;
+      positionCode?: string;
+      config?: string;
+    },
+  ) =>
+    request<SuperAgentRecord>(API_PATHS.SUPER_AGENT_DETAIL(id), {
+      method: 'PATCH',
+      data,
+    }),
+  pause: (id: number) =>
+    request<SuperAgentRecord>(API_PATHS.SUPER_AGENT_PAUSE(id), {
+      method: 'POST',
+    }),
+  resume: (id: number) =>
+    request<SuperAgentRecord>(API_PATHS.SUPER_AGENT_RESUME(id), {
+      method: 'POST',
+    }),
+  archive: (id: number) =>
+    request<void>(API_PATHS.SUPER_AGENT_DETAIL(id), { method: 'DELETE' }),
   setVisibility: (id: number, publicVisible: boolean) =>
-    request<any>(API_PATHS.SUPER_AGENT_VISIBILITY(id), {
+    request<SuperAgentRecord>(API_PATHS.SUPER_AGENT_VISIBILITY(id), {
       method: 'PATCH',
       data: { publicVisible },
     }),
   setModelRoute: (id: number, modelRouteId: number) =>
-    request<any>(API_PATHS.SUPER_AGENT_MODEL_ROUTE(id), {
+    request<SuperAgentRecord>(API_PATHS.SUPER_AGENT_MODEL_ROUTE(id), {
       method: 'PATCH',
       data: { modelRouteId },
     }),
-  instances: (id: number) => request<any>(API_PATHS.SUPER_AGENT_INSTANCES(id)),
+  instances: (id: number) =>
+    request<SuperAgentInstances>(API_PATHS.SUPER_AGENT_INSTANCES(id)),
   events: (id: number) => request<any[]>(API_PATHS.SUPER_AGENT_EVENTS(id)),
   workItems: (id: number, status?: string) =>
-    request<any[]>(API_PATHS.SUPER_AGENT_WORK_ITEMS(id), { params: { status } }),
+    request<any[]>(API_PATHS.SUPER_AGENT_WORK_ITEMS(id), {
+      params: { status },
+    }),
+  publicAvatars: (ownerUserIds?: number[]) =>
+    request<SuperAgentPublicRecord[]>(API_PATHS.SUPER_AGENT_PUBLIC, {
+      params:
+        ownerUserIds && ownerUserIds.length
+          ? { ownerUserIds: ownerUserIds.join(',') }
+          : undefined,
+    }),
+  updateDeviceConnection: (id: number, deviceConnectionId: number) =>
+    request<SuperAgentRecord>(API_PATHS.SUPER_AGENT_DEVICE_CONNECTION(id), {
+      method: 'PATCH',
+      data: { deviceConnectionId },
+    }),
+  trainingSession: (agentId: number) =>
+    request<TrainingSessionVO>(API_PATHS.SUPER_AGENT_TRAINING_SESSIONS(agentId), {
+      method: 'POST',
+    }),
+  sendTrainingMessage: (
+    agentId: number,
+    sessionId: number,
+    data: {
+      message: string;
+      runMode?: string;
+      modelRouteId?: number;
+      reasoningEffort?: string;
+    },
+  ) =>
+    request<{ runId?: number; status?: string }>(
+      API_PATHS.SUPER_AGENT_TRAINING_MESSAGES(agentId, sessionId),
+      { method: 'POST', data },
+    ),
+  resetTrainingSession: (agentId: number, sessionId: number) =>
+    request<void>(API_PATHS.SUPER_AGENT_TRAINING_RESET(agentId, sessionId), {
+      method: 'POST',
+    }),
 };

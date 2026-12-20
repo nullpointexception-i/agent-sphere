@@ -1,5 +1,7 @@
 import {
+  ExperimentOutlined,
   MessageOutlined,
+  OrderedListOutlined,
   PauseCircleOutlined,
   PlayCircleOutlined,
 } from '@ant-design/icons';
@@ -29,16 +31,22 @@ interface AvatarCardProps {
   agent: SuperAgentSummary;
   english: boolean;
   busyAction?: AvatarBusyAction;
+  onOpen: () => void;
   onChat: () => void;
   onToggleStatus: () => void;
+  onTraining: () => void;
+  onTasks?: () => void;
 }
 
 export function AvatarCard({
   agent,
   english,
   busyAction,
+  onOpen,
   onChat,
   onToggleStatus,
+  onTraining,
+  onTasks,
 }: AvatarCardProps) {
   const intl = useIntl();
   const name =
@@ -53,9 +61,14 @@ export function AvatarCard({
   const description = agent.description || '';
   const typing = busyAction === AVATAR_BUSY_ACTION.CHAT;
   const statusBusy = busyAction === AVATAR_BUSY_ACTION.STATUS;
+  const isLocal = agentType === SUPER_AGENT_TYPE.LOCAL;
+  const archived = status === SUPER_AGENT_STATUS.ARCHIVED;
 
   return (
-    <article className="collab-avatar-card">
+    <article
+      className="collab-avatar-card collab-avatar-card-clickable"
+      onClick={onOpen}
+    >
       <div className="collab-avatar-card-head">
         <CollabAvatar name={name} shape="square" size="lg" />
         <div className="collab-avatar-card-main">
@@ -89,7 +102,10 @@ export function AvatarCard({
       <p className={`collab-avatar-card-desc ${description ? '' : 'is-empty'}`}>
         {description || intl.formatMessage({ id: 'collab.noDescription' })}
       </p>
-      <div className="collab-avatar-card-actions">
+      <div
+        className="collab-avatar-card-actions"
+        onClick={(event) => event.stopPropagation()}
+      >
         <Button
           type="primary"
           icon={<MessageOutlined />}
@@ -122,6 +138,25 @@ export function AvatarCard({
                   ? 'collab.pause'
                   : 'collab.resume',
             })}
+          </Button>
+        ) : null}
+        {!isLocal ? (
+          <Button
+            icon={<ExperimentOutlined />}
+            disabled={archived}
+            title={intl.formatMessage({ id: 'collab.training.entry' })}
+            onClick={onTraining}
+          >
+            {intl.formatMessage({ id: 'collab.training.entry' })}
+          </Button>
+        ) : null}
+        {isLocal && onTasks ? (
+          <Button
+            icon={<OrderedListOutlined />}
+            title={intl.formatMessage({ id: 'collab.tasks.open' })}
+            onClick={onTasks}
+          >
+            {intl.formatMessage({ id: 'collab.tasks.title' })}
           </Button>
         ) : null}
       </div>

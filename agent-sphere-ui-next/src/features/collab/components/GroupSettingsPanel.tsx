@@ -19,7 +19,8 @@ import {
   Switch,
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
-import { imApi } from '@/services/agentSphere/im';
+import { PAGINATION } from '@/constants/pagination';
+import { imApi, superAgentApi, workspaceApi } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
 import {
   COLLAB_QUERY_KEYS,
@@ -29,6 +30,7 @@ import {
   IM_GATE_TRIGGER,
   IM_PARTICIPANT_ROLE,
   IM_SENDER_TYPE,
+  SUPER_AGENT_STATUS,
 } from '../constants';
 import type {
   ImConversationSetting,
@@ -90,6 +92,7 @@ export function GroupSettingsPanel({
   const [memberActionBusy, setMemberActionBusy] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [addSelected, setAddSelected] = useState<number[]>([]);
+  const [addAvatarIds, setAddAvatarIds] = useState<number[]>([]);
   const [addingMembers, setAddingMembers] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removeKeyword, setRemoveKeyword] = useState('');
@@ -105,6 +108,51 @@ export function GroupSettingsPanel({
     queryKey: COLLAB_QUERY_KEYS.conversationGateConfig(conversationId),
     queryFn: () => imApi.gateConfig(conversationId),
     enabled: Boolean(conversationId),
+  });
+  const addAvatarsQuery = useQuery({
+    queryKey: COLLAB_QUERY_KEYS.groupAddAvatars,
+    enabled: addOpen,
+    queryFn: async () => {
+      const [mine, contactsPage] = await Promise.all([
+        superAgentApi.list(PAGINATION.SELECTOR_LIMIT).catch(() => []),
+        workspaceApi
+          .contacts({
+            page: 1,
+            size: PAGINATION.SELECTOR_LIMIT,
+          })
+          .catch(() => ({ records: [] })),
+      ]);
+      const ownerIds = new Set<number>();
+      for (const contact of contactsPage?.records ?? []) {
+        if (contact?.id) ownerIds.add(Number(contact.id));
+      }
+      const publicRows = ownerIds.size
+        ? await superAgentApi
+            .publicAvatars(Array.from(ownerIds))
+            .catch(() => [])
+        : [];
+      const map = new Map<
+        number,
+        { id: number; name: string; description?: string }
+      >();
+      for (const row of mine ?? []) {
+        if (row.status === SUPER_AGENT_STATUS.ARCHIVED) continue;
+        map.set(Number(row.id), {
+          id: Number(row.id),
+          name: row.name || `#${row.id}`,
+          description: row.description,
+        });
+      }
+      for (const row of publicRows ?? []) {
+        if (map.has(Number(row.id))) continue;
+        map.set(Number(row.id), {
+          id: Number(row.id),
+          name: row.name || `#${row.id}`,
+          description: row.description,
+        });
+      }
+      return Array.from(map.values());
+    },
   });
 
   const settingData = settingQuery.data;
@@ -140,6 +188,22 @@ export function GroupSettingsPanel({
         .filter((member) => member.participantType === IM_SENDER_TYPE.USER)
         .map((member) => Number(member.participantId)),
     [participants],
+  );
+  const existingAgentIds = useMemo(
+    () =>
+      new Set(
+        participants
+          .filter((member) => member.participantType === IM_SENDER_TYPE.AGENT)
+          .map((member) => Number(member.participantId)),
+      ),
+    [participants],
+  );
+  const addableAvatars = useMemo(
+    () =>
+      (addAvatarsQuery.data ?? []).filter(
+        (avatar) => !existingAgentIds.has(avatar.id),
+      ),
+    [addAvatarsQuery.data, existingAgentIds],
   );
   const removableMembers = useMemo(
     () =>
@@ -339,6 +403,7 @@ export function GroupSettingsPanel({
 
   const openAddModal = () => {
     setAddSelected([]);
+    setAddAvatarIds([]);
     setAddOpen(true);
   };
 
@@ -346,10 +411,16 @@ export function GroupSettingsPanel({
     if (addingMembers) return;
     setAddOpen(false);
     setAddSelected([]);
+    setAddAvatarIds([]);
   };
 
   const confirmAddMembers = async () => {
-    if (addingMembers || addSelected.length === 0) return;
+    if (
+      addingMembers ||
+      (addSelected.length === 0 && addAvatarIds.length === 0)
+    ) {
+      return;
+    }
     setAddingMembers(true);
     try {
       for (const userId of addSelected) {
@@ -359,8 +430,18 @@ export function GroupSettingsPanel({
           role: IM_PARTICIPANT_ROLE.MEMBER,
         });
       }
+      for (const avatarId of addAvatarIds) {
+        const avatar = addableAvatars.find((item) => item.id === avatarId);
+        await imApi.addParticipant(conversationId, {
+          participantType: IM_SENDER_TYPE.AGENT,
+          participantId: avatarId,
+          role: IM_PARTICIPANT_ROLE.BOT,
+          displayName: avatar?.name,
+        });
+      }
       setAddOpen(false);
       setAddSelected([]);
+      setAddAvatarIds([]);
       await onRefresh();
       notifySaved();
     } catch (error) {
@@ -791,7 +872,9 @@ export function GroupSettingsPanel({
         confirmLoading={addingMembers}
         okText={intl.formatMessage({ id: 'collab.addMember' })}
         cancelText={intl.formatMessage({ id: 'common.cancel' })}
-        okButtonProps={{ disabled: addSelected.length === 0 }}
+        okButtonProps={{
+          disabled: addSelected.length === 0 && addAvatarIds.length === 0,
+        }}
         onCancel={closeAddModal}
         onOk={() => void confirmAddMembers()}
         destroyOnHidden
@@ -804,6 +887,27 @@ export function GroupSettingsPanel({
           onChange={setAddSelected}
           excludeUserIds={existingMemberIds}
         />
+        <div className="collab-add-avatar-block">
+          <div className="collab-setting-label">
+            {intl.formatMessage({ id: 'collab.addAvatarLabel' })}
+          </div>
+          <Select
+            mode="multiple"
+            allowClear
+            style={{ width: '100%' }}
+            loading={addAvatarsQuery.isLoading}
+            value={addAvatarIds}
+            optionFilterProp="label"
+            placeholder={intl.formatMessage({
+              id: 'collab.addAvatarPlaceholder',
+            })}
+            options={addableAvatars.map((avatar) => ({
+              value: avatar.id,
+              label: avatar.name,
+            }))}
+            onChange={(values: number[]) => setAddAvatarIds(values)}
+          />
+        </div>
       </Modal>
 
       <Modal

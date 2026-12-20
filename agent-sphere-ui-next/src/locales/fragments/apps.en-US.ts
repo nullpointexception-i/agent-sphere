@@ -137,4 +137,18 @@ export default {
   'apps.statusValue.ACTIVE': 'Active',
   'apps.statusValue.DISABLED': 'Disabled',
   'apps.statusValue.UNKNOWN': 'Unknown status',
+  'apps.backToApps': 'Back to App Center',
+  'apps.notFound': 'Application not found or not accessible.',
+  'apps.ask': 'Ask',
+  'apps.openPage': 'Open page',
+  'apps.askAboutPage': 'Ask about this page',
+  'apps.qaOpenFailed': 'Failed to open the Q&A conversation',
+  'apps.schemaEmpty': 'No page schema configured',
+  'apps.unsupportedComponent': 'Unsupported component: {component}',
+  'apps.external.openNewWindow': 'Open in new window',
+  'apps.external.open': 'Open application',
+  'apps.external.openHint': 'This application opens in a new window.',
+  'apps.external.loadFailed': 'Failed to load external application',
+  'apps.external.loadFailedDesc':
+    'Check the application entry URL or open it in a new window.',
 } as const;

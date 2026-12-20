@@ -86,7 +86,10 @@ export default function CollabPage() {
             <AvatarsTab onOpenConversation={openConversation} />
           ) : null}
           {activeTab === COLLAB_TAB.CONTACTS ? (
-            <ContactsTab onOpenConversation={openConversation} />
+            <ContactsTab
+              onOpenConversation={openConversation}
+              onOpenAvatars={() => setActiveTab(COLLAB_TAB.AVATARS)}
+            />
           ) : null}
         </div>
       </div>

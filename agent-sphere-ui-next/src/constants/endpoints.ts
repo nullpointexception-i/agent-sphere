@@ -129,6 +129,7 @@ export const API_PATHS = {
   RUNTIME_CLARIFY: (sessionId: number, runId: number) =>
     withBase(`/runtime/${sessionId}/run/${runId}/clarify`),
   FILES_UPLOAD: withBase('/files/upload'),
+  FILES_COMMENT_ATTACHMENTS: withBase('/files/comment-attachments'),
   FILE_DETAIL: (fileKey: string) =>
     withBase(`/files/${encodeURIComponent(fileKey)}`),
 
@@ -201,6 +202,7 @@ export const API_PATHS = {
 
   IM_CONVERSATIONS: withBase('/im/conversations'),
   IM_CONVERSATION_AGENT_DM: withBase('/im/conversations/agent-dm'),
+  IM_CONVERSATION_ENTITY: withBase('/im/conversations/entity'),
   IM_CONVERSATION_DETAIL: (id: number) => withBase(`/im/conversations/${id}`),
   IM_CONVERSATION_PARTICIPANT: (
     conversationId: number,
@@ -266,6 +268,55 @@ export const API_PATHS = {
     withBase(`/super-agents/${id}/work-items`),
   SUPER_AGENT_INSTANCES: (id: number) =>
     withBase(`/super-agents/${id}/instances`),
+  SUPER_AGENT_PUBLIC: withBase('/super-agents/public'),
+  SUPER_AGENT_DEVICE_CONNECTION: (id: number) =>
+    withBase(`/super-agents/${id}/device-connection`),
+  SUPER_AGENT_TRAINING_SESSIONS: (id: number) =>
+    withBase(`/super-agents/${id}/training-sessions`),
+  SUPER_AGENT_TRAINING_MESSAGES: (agentId: number, sessionId: number) =>
+    withBase(
+      `/super-agents/${agentId}/training-sessions/${sessionId}/messages`,
+    ),
+  SUPER_AGENT_TRAINING_RESET: (agentId: number, sessionId: number) =>
+    withBase(`/super-agents/${agentId}/training-sessions/${sessionId}/reset`),
+  SUPER_AGENT_AVAILABLE_MODEL_ROUTES: withBase('/model/routes'),
+
+  PROJECT_PROJECTS: withBase('/project/projects'),
+  PROJECT_DETAIL: (id: number) => withBase(`/project/projects/${id}`),
+  PROJECT_ARCHIVE: (id: number) => withBase(`/project/projects/${id}/archive`),
+  PROJECT_MEMBERS: (id: number) => withBase(`/project/projects/${id}/members`),
+  PROJECT_MEMBER: (id: number, userId: number) =>
+    withBase(`/project/projects/${id}/members/${userId}`),
+  PROJECT_REQUIREMENTS: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/requirements`),
+  PROJECT_REQUIREMENT_PAGE: withBase('/project/requirements'),
+  PROJECT_REQUIREMENT_DETAIL: (id: number) =>
+    withBase(`/project/requirements/${id}`),
+  PROJECT_REQUIREMENT_STATUS: (id: number) =>
+    withBase(`/project/requirements/${id}/status`),
+  PROJECT_REQUIREMENT_ACTIVITIES: (id: number) =>
+    withBase(`/project/requirements/${id}/activities`),
+  PROJECT_REQUIREMENT_COMMENTS: (id: number) =>
+    withBase(`/project/requirements/${id}/comments`),
+  PROJECT_ASSISTANT_SESSION: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/session`),
+  PROJECT_ASSISTANT_INBOX: withBase('/project/assistant/inbox'),
+  PROJECT_ASSISTANT_CLARIFICATION: (clarificationId: string) =>
+    withBase(
+      `/project/assistant/clarifications/${encodeURIComponent(clarificationId)}/answer`,
+    ),
+  PROJECT_ASSISTANT_SETTINGS: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/settings`),
+  PROJECT_ASSISTANT_AVATARS: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/avatars`),
+  PROJECT_ASSISTANT_ANALYZE: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/analyze`),
+  PROJECT_ASSISTANT_BASELINE: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/baseline`),
+  PROJECT_ASSISTANT_BASELINE_ANALYZE: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/baseline/analyze`),
+  PROJECT_ASSISTANT_CONTEXT: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/context`),
 
   APPLICATIONS: withBase('/application/apps'),
   APPLICATION_MANAGE_APPS: withBase('/application/manage/apps'),
