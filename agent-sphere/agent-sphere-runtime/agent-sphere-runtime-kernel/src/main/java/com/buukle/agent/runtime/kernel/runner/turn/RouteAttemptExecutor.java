@@ -52,6 +52,16 @@ public class RouteAttemptExecutor {
             s.cancelled.set(true);
             throw new RuntimeException("Run cancelled");
         }
+        s.lastAttemptedRouteId.set(route.getId());
+        if (s.exhaustedRouteIds.contains(route.getId())) {
+            if (routeIndex < s.activeRoutes.size() - 1) {
+                throw new RouteAttemptException("Route " + route.getId()
+                        + " exhausted the context budget; trying the next fallback route", null, true);
+            }
+            s.errorRef.set(RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG);
+            s.errorRetryableRef.set(false);
+            return;
+        }
         // Accumulated independently per route: the fallback must not carry over the previous route's partial state.
         turnEventSink.resetForNewAttempt(s);
         s.reasoningOnlyTruncatedRef.set(false);
@@ -85,14 +95,6 @@ public class RouteAttemptExecutor {
         if (softTrigger || outputExhausted) {
             s.compactionTriggered.set(true);
             s.compactionDecisionRef.set(decision);
-            return;
-        }
-        if (outputExhausted) {
-            if (routeIndex < s.activeRoutes.size() - 1) {
-                throw new RouteAttemptException(RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG, null, true);
-            }
-            s.errorRef.set(RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG);
-            s.errorRetryableRef.set(false);
             return;
         }
 

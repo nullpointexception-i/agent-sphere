@@ -32,8 +32,10 @@ public class TurnEventSink {
 
     /**
      * Clears the per-request streaming state before another LLM call in the same turn.
-     * Cumulative reasoning is intentionally kept for audit; callers compare character offsets to
-     * detect reasoning produced by a specific attempt.
+     * Reasoning must be reset per attempt as well: a failed reasoning-only attempt's text is
+     * kept in its LLM interaction record for audit, but it must never leak into the assistant
+     * message of the successful reasoning-disabled retry (otherwise it bloats every later
+     * request and can push the context over the compaction budget).
      */
     public void resetForNewAttempt(TurnAttemptState s) {
         s.errorRef.set(null);
@@ -41,6 +43,7 @@ public class TurnEventSink {
         s.errorStatusRef.set(null);
         s.finishReasonRef.set(null);
         s.contentRef.set("");
+        s.reasoningRef.set("");
         s.toolCalls.clear();
         s.acceptingEvents.set(true);
     }

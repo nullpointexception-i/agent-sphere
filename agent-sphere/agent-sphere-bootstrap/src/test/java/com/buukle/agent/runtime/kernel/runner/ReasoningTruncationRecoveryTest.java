@@ -18,6 +18,7 @@ import com.buukle.agent.runtime.kernel.config.FallbackRouteExecutor;
 import com.buukle.agent.runtime.kernel.config.LlmRequestConfigurer;
 import com.buukle.agent.runtime.kernel.config.RouteListBuilder;
 import com.buukle.agent.runtime.kernel.constants.RunnerConstants;
+import com.buukle.agent.runtime.kernel.contract.CompactionOutcome;
 import com.buukle.agent.runtime.kernel.contract.TurnOutcome;
 import com.buukle.agent.runtime.kernel.contract.TurnResult;
 import com.buukle.agent.runtime.kernel.loader.HistoryLoader;
@@ -113,6 +114,7 @@ class ReasoningTruncationRecoveryTest {
     private final List<ChatCompletionRequestDTO> requests = new ArrayList<>();
     private final List<LlmInteractionMeta> metas = new ArrayList<>();
     private final AtomicInteger streamCalls = new AtomicInteger(0);
+    private final AtomicReference<String> lastTurnReasoning = new AtomicReference<>();
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -180,7 +182,7 @@ class ReasoningTruncationRecoveryTest {
                 int.class, int.class, int.class, int.class, int.class, int.class);
         m.setAccessible(true);
         return (TurnResult) m.invoke(runner, 1L, 2L, messages, List.of(), List.of(),
-                KernelContext.builder().modelRoute(route).build(), new AtomicReference<>(),
+                KernelContext.builder().modelRoute(route).build(), lastTurnReasoning,
                 false, 0, 0, 0, -1000, 0, 0);
     }
 
@@ -233,6 +235,54 @@ class ReasoningTruncationRecoveryTest {
         assertEquals("call-1", result.toolCalls().get(0).id());
         assertEquals(2, streamCalls.get());
         assertEquals(ReasoningEffort.NONE, requests.get(1).getReasoningEffort());
+        assertEquals("", lastTurnReasoning.get(),
+                "failed reasoning-only attempt reasoning must not leak into the successful retry message");
+    }
+
+    @Test
+    void outputExhaustedOnPrimary_compactionNoProgress_fallsBackToNextRoute() throws Exception {
+        ModelRouteFullVO primary = new ModelRouteFullVO();
+        primary.setId(4L);
+        primary.setCompany("deepseek");
+        primary.setBaseUrl("http://fixture.local");
+        primary.setModelName("deepseek-flash");
+        primary.setMaxInputTokens(64_000L);
+        primary.setMaxOutputTokens(16_000L);
+        ModelRouteFullVO fallback = new ModelRouteFullVO();
+        fallback.setId(3L);
+        fallback.setCompany("deepseek");
+        fallback.setBaseUrl("http://fixture.local");
+        fallback.setModelName("deepseek-v4-pro");
+        fallback.setMaxInputTokens(1_000_000L);
+        fallback.setMaxOutputTokens(384_000L);
+        route = primary;
+        when(routeListBuilder.fromContext(any())).thenReturn(List.of(primary, fallback));
+        when(compactionService.resolveNominalChatMaxOutput(any(), any())).thenReturn(16_000);
+        when(compactionService.resolveRequestMaxOutput(anyLong(), anyLong(), anyInt()))
+                .thenAnswer(inv -> ((Long) inv.getArgument(0)) < 100_000L ? 0 : 16_000);
+        when(compactionService.evaluate(any(), any(), any())).thenAnswer(inv -> {
+            ModelRouteFullVO r = inv.getArgument(1);
+            long maxInput = r.getMaxInputTokens() == null ? 0 : r.getMaxInputTokens();
+            boolean exhaustedRoute = maxInput < 100_000L;
+            return new CompactionService.CompactionDecision(exhaustedRoute, 0, 0, 0,
+                    exhaustedRoute ? 70_000 : 1_000, 50_000, maxInput);
+        });
+        when(compactionService.compact(any(), any(), any())).thenReturn(CompactionOutcome.NO_PROGRESS);
+        when(compactionService.compactRun(any(), any(), any(), any(), anyInt(), any()))
+                .thenReturn(new CompactionService.RunCompactionResult(
+                        CompactionOutcome.NO_PROGRESS, List.of(), 0, null, 0, 0));
+        when(compactionService.reclaimOversizedContext(any(), any(), any(), any(), anyInt(), any()))
+                .thenReturn(new CompactionService.RunCompactionResult(
+                        CompactionOutcome.NO_PROGRESS, List.of(), 0, null, 0, 0));
+        mockStreams(List.of(new LLMEvent.TextDelta("fallback ok"),
+                new LLMEvent.Finish(FinishReason.STOP, null)));
+
+        TurnResult result = runTurn();
+
+        assertEquals(TurnOutcome.COMPLETE, result.outcome());
+        assertEquals("fallback ok", result.content());
+        assertEquals(1, streamCalls.get(), "primary route must be skipped without a stream call");
+        assertEquals("deepseek-v4-pro", requests.get(0).getModel());
     }
 
     @Test

@@ -16,6 +16,7 @@ import com.buukle.agent.model.dtvo.complete.LLMEvent;
 import com.buukle.agent.model.dtvo.dto.complete.ChatCompletionRequestDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessagePartDTO;
+import com.buukle.agent.model.dtvo.dto.complete.FunctionDefinitionDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ToolCallDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ThinkingDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ToolDefinitionDTO;
@@ -71,6 +72,12 @@ public class CompactionService {
     private static final double ESTIMATE_SAFETY_RATIO = 1.1;
     /** Tool schemas / pure JSON are mostly ASCII, with a much higher chars/token than Chinese prose; using 1.8 would badly over-estimate. */
     public static final double JSON_TOKEN_ESTIMATE_DIVISOR = 3.5;
+    /**
+     * Reasoning text is mostly English/code even in Chinese sessions: production DeepSeek reasoning
+     * measured ~3.0 chars/token (48,276 chars = 16,000 tokens). Using the Chinese prose divisor 1.8
+     * over-estimates reasoning by ~1.7x and can trigger false output exhaustion.
+     */
+    private static final double REASONING_ASCII_TOKEN_DIVISOR = 3.0;
     /** Conservative token cost of a single image (base64 is not parsed; estimated at the high end for common multimodal routes). */
     public static final long IMAGE_PART_TOKENS = 1000L;
     /** Minimum margin reserved for output within the input budget (tokens). */
@@ -108,6 +115,11 @@ public class CompactionService {
     private static final int RUN_COMPACTION_MESSAGE_MAX_CHARS = 2_000;
     private static final int RUN_COMPACTION_TOOL_RESULT_MAX_CHARS = 1_000;
     private static final int RUN_COMPACTION_INPUT_MAX_CHARS = 900_000;
+    /** Targeted in-memory reclaim limits (last-resort fallback when output space is exhausted). */
+    private static final long RECLAIM_TOOL_CALL_ARGS_MAX_CHARS = 2_000L;
+    private static final long RECLAIM_TOOL_RESULT_MAX_CHARS = 1_000L;
+    private static final String RECLAIM_TRUNCATED_MARKER = "... [truncated for context budget]";
+    private static final String RECLAIM_ARGS_PLACEHOLDER = "{\"_truncated\":true}";
     private static final String RUN_TAIL_IMAGE_OMITTED = "[image omitted after run compaction]";
     private static final TypeReference<List<ChatMessageDTO>> MESSAGE_LIST_TYPE = new TypeReference<>() {};
 
@@ -216,6 +228,27 @@ public class CompactionService {
     /** Character-estimated tokens of the current request (uncalibrated), for the LLM interaction record's actual/estimated ratio. */
     public long estimatePromptTokens(List<ChatMessageDTO> messages, List<ToolDefinitionDTO> tools) {
         return estimateMessagesTokens(messages) + estimateToolTokens(tools);
+    }
+
+    /** Calibrated estimate of one request body (messages + tool schemas), consistent with {@link #evaluate}. */
+    public long estimateRequestInputTokens(List<ChatMessageDTO> messages, List<ToolDefinitionDTO> tools,
+                                           ModelRouteFullVO route) {
+        Long routeId = route == null ? null : route.getId();
+        long raw = estimateMessagesTokens(messages) + estimateToolTokens(tools);
+        return applyCalibration(raw, calibrationFor(routeId));
+    }
+
+    /** Whether the messages + tools + summary still leave at least {@link RunnerConstants#MIN_CHAT_OUTPUT_TOKENS} for output. */
+    public boolean fitsOutputBudget(List<ChatMessageDTO> messages, List<ToolDefinitionDTO> tools,
+                                    ModelRouteFullVO route) {
+        if (route == null) {
+            return false;
+        }
+        long maxInputTokens = resolveMaxInputTokens(route);
+        int nominalOutput = resolveNominalChatMaxOutput(null, route.getMaxOutputTokens());
+        long estimated = estimateRequestInputTokens(messages, tools, route);
+        return resolveRequestMaxOutput(maxInputTokens, estimated, nominalOutput)
+                >= RunnerConstants.MIN_CHAT_OUTPUT_TOKENS;
     }
 
     /** Updates the route calibration factor with a real request's prompt_tokens / estimate. */
@@ -636,6 +669,7 @@ public class CompactionService {
 
     long estimateMessagesTokens(List<ChatMessageDTO> messages) {
         int textChars = 0;
+        long reasoningTokens = 0;
         long imageTokens = 0;
         for (ChatMessageDTO msg : messages) {
             if (msg.getContent() instanceof String text) {
@@ -652,9 +686,10 @@ public class CompactionService {
                     }
                 }
             }
-            // reasoning is also part of the real request: after resume/suspension it must be counted in the budget, otherwise the context is under-estimated
+            // Reasoning is part of the real request in thinking mode, but mostly English/code:
+            // count it with its own divisor instead of the Chinese prose divisor.
             if (msg.getReasoningContent() != null) {
-                textChars += msg.getReasoningContent().length();
+                reasoningTokens += estimateReasoningTokens(msg.getReasoningContent());
             }
             if (msg.getToolCalls() != null) {
                 for (ToolCallDTO tc : msg.getToolCalls()) {
@@ -664,9 +699,38 @@ public class CompactionService {
                 }
             }
         }
-        long tokens = charsToTokens(textChars) + imageTokens;
+        long tokens = charsToTokens(textChars) + reasoningTokens + imageTokens;
         log.debug("estimateMessagesTokens length:{}", tokens);
         return tokens;
+    }
+
+    /**
+     * Conservative token estimate for reasoning content: ASCII/English reasoning measured ~3.0
+     * chars/token, while CJK reasoning stays at the Chinese prose divisor.
+     */
+    long estimateReasoningTokens(String reasoning) {
+        if (reasoning == null || reasoning.isEmpty()) {
+            return 0;
+        }
+        int cjk = 0;
+        int other = 0;
+        for (int i = 0; i < reasoning.length(); i++) {
+            char c = reasoning.charAt(i);
+            if (isCjkChar(c)) {
+                cjk++;
+            } else {
+                other++;
+            }
+        }
+        return (long) Math.ceil(cjk / RunnerConstants.TOKEN_ESTIMATE_DIVISOR)
+                + (long) Math.ceil(other / REASONING_ASCII_TOKEN_DIVISOR);
+    }
+
+    private static boolean isCjkChar(char c) {
+        return (c >= '\u4E00' && c <= '\u9FFF')
+                || (c >= '\u3400' && c <= '\u4DBF')
+                || (c >= '\u3000' && c <= '\u303F')
+                || (c >= '\uFF00' && c <= '\uFFEF');
     }
 
     /**
@@ -738,6 +802,9 @@ public class CompactionService {
         int tailStart = selection.tailStart();
         boolean noCurrentRunTailToSummarize = tailStart <= userIndex + 1 && userIndex <= workStart;
         if (noCurrentRunTailToSummarize || tailStart > messages.size()) {
+            log.warn("Session context compaction skipped: no older work messages to summarize (session={}, run={}, "
+                            + "userIndex={}, workStart={}, tailStart={}, messages={}, tailBudgetTokens={})",
+                    sessionId, runId, userIndex, workStart, tailStart, messages.size(), tailBudgetTokens);
             return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
         }
         List<ChatMessageDTO> toSummarize = new ArrayList<>();
@@ -799,6 +866,19 @@ public class CompactionService {
             List<ChatMessageDTO> rebuilt = new ArrayList<>(prefix);
             int newCurrentRunStart = rebuilt.size();
             rebuilt.addAll(tail);
+            long postEstimate = estimateRequestInputTokens(rebuilt, toolDefs, route);
+            int postRequestMax = resolveRequestMaxOutput(maxInputTokens, postEstimate,
+                    resolveNominalChatMaxOutput(null, route.getMaxOutputTokens()));
+            if (postRequestMax < RunnerConstants.MIN_CHAT_OUTPUT_TOKENS) {
+                String reason = "post-compaction context still leaves no output space (estimated="
+                        + postEstimate + ", maxInput=" + maxInputTokens + ")";
+                log.warn("Session context compaction post-check failed: session={}, run={}, {}, target={}",
+                        sessionId, runId, reason, target);
+                compactRecordSpi.updateFailed(record.getId(), reason);
+                publishCompaction(CompactionStatus.FAILED, sessionId, runId, publishId, record.getId(), reason);
+                return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null,
+                        postEstimate, target);
+            }
             String tailJson = sessionContextService.serializeTail(tail, 0);
             if (!sessionContextService.commitCompaction(sessionId, runId, summary, tail, 0)) {
                 String reason = "session context update failed";
@@ -809,18 +889,195 @@ public class CompactionService {
             long summaryTokens = charsToTokens(summary.length());
             compactRecordSpi.completeRunCompact(record.getId(), previousSummary, summary, summaryTokens, tailJson);
             publishCompaction(CompactionStatus.COMPLETED, sessionId, runId, publishId, record.getId(), detail);
-            long after = (long) Math.ceil((estimateMessagesTokens(rebuilt) + toolTokens) * ESTIMATE_SAFETY_RATIO);
             log.info("Session context compaction completed: session={}, run={}, summarized={}, tail={}, "
                             + "summaryTokens={}, postEstimate={}, target={}",
-                    sessionId, runId, toSummarize.size(), tail.size(), summaryTokens, after, target);
+                    sessionId, runId, toSummarize.size(), tail.size(), summaryTokens, postEstimate, target);
             return new RunCompactionResult(CompactionOutcome.COMPLETED, rebuilt, newCurrentRunStart,
-                    record.getId(), after, target);
+                    record.getId(), postEstimate, target);
         } catch (Exception e) {
             log.warn("Session context compaction failed for run {}", runId, e);
             String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             compactRecordSpi.updateFailed(record.getId(), reason);
             publishCompaction(CompactionStatus.FAILED, sessionId, runId, publishId, record.getId(), reason);
             return new RunCompactionResult(CompactionOutcome.FAILED, messages, currentRunStart, null, 0, 0);
+        }
+    }
+
+    /**
+     * Last-resort, no-LLM reclaim for output exhaustion: cleans stale reasoning in older assistant
+     * messages and trims oversized tool payloads so the next request fits the route budget.
+     * Returns a rebuilt message list when feasible; otherwise NO_PROGRESS and the caller may try
+     * the next fallback route.
+     */
+    public RunCompactionResult reclaimOversizedContext(Long sessionId, Long runId, KernelContext ctx,
+                                                       List<ChatMessageDTO> messages, int currentRunStart,
+                                                       List<ToolDefinitionDTO> toolDefs) {
+        if (sessionId == null || runId == null || messages == null || messages.isEmpty()
+                || currentRunStart < 0 || currentRunStart >= messages.size()) {
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+        }
+        try {
+            SessionVO session = sessionSpi.getSession(sessionId);
+            if (session == null) {
+                return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
+            }
+            List<ModelRouteFullVO> routes = routeListBuilder.fromInstance(session.getAgentInstanceId());
+            return fallbackRouteExecutor.execute(routes, (i, route) ->
+                    doReclaimOversizedContext(sessionId, runId, route, messages, currentRunStart, toolDefs));
+        } catch (Exception e) {
+            log.warn("Context reclaim failed for run {}", runId, e);
+            return new RunCompactionResult(CompactionOutcome.FAILED, messages, currentRunStart, null, 0, 0);
+        }
+    }
+
+    private RunCompactionResult doReclaimOversizedContext(Long sessionId, Long runId, ModelRouteFullVO route,
+                                                          List<ChatMessageDTO> messages, int currentRunStart,
+                                                          List<ToolDefinitionDTO> toolDefs) {
+        long initialEstimate = estimateRequestInputTokens(messages, toolDefs, route);
+        if (fitsOutputBudget(messages, toolDefs, route)) {
+            return new RunCompactionResult(CompactionOutcome.COMPLETED, messages, currentRunStart, null,
+                    initialEstimate, 0);
+        }
+        List<ChatMessageDTO> copy = copyMessagesForReclaim(messages);
+        int newestAssistant = lastAssistantIndex(copy, currentRunStart);
+        stripOlderReasoning(copy, currentRunStart, newestAssistant);
+        if (!fitsOutputBudget(copy, toolDefs, route)) {
+            trimToolCallArguments(copy, currentRunStart, newestAssistant);
+        }
+        if (!fitsOutputBudget(copy, toolDefs, route)) {
+            truncateToolResults(copy, currentRunStart);
+        }
+        if (!fitsOutputBudget(copy, toolDefs, route)) {
+            // As a stricter pass, also trim the newest assistant's oversized tool arguments.
+            trimToolCallArguments(copy, currentRunStart, -1);
+        }
+        if (!fitsOutputBudget(copy, toolDefs, route)) {
+            dropOldestWorkGroupsUntilFits(copy, currentRunStart, toolDefs, route);
+        }
+        long postEstimate = estimateRequestInputTokens(copy, toolDefs, route);
+        if (!fitsOutputBudget(copy, toolDefs, route)) {
+            log.warn("Context reclaim insufficient: session={}, run={}, route={}, maxInput={}, "
+                            + "initialEstimate={}, postEstimate={}",
+                    sessionId, runId, route.getId(), resolveMaxInputTokens(route), initialEstimate, postEstimate);
+            return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null,
+                    postEstimate, 0);
+        }
+        log.info("Context reclaim succeeded: session={}, run={}, route={}, maxInput={}, initialEstimate={}, "
+                        + "postEstimate={}",
+                sessionId, runId, route.getId(), resolveMaxInputTokens(route), initialEstimate, postEstimate);
+        return new RunCompactionResult(CompactionOutcome.COMPLETED, copy, currentRunStart, null, postEstimate, 0);
+    }
+
+    private static List<ChatMessageDTO> copyMessagesForReclaim(List<ChatMessageDTO> messages) {
+        List<ChatMessageDTO> copy = new ArrayList<>(messages.size());
+        for (ChatMessageDTO m : messages) {
+            ChatMessageDTO c = new ChatMessageDTO()
+                    .setRole(m.getRole())
+                    .setContent(m.getContent())
+                    .setName(m.getName())
+                    .setToolCallId(m.getToolCallId())
+                    .setReasoningContent(m.getReasoningContent());
+            if (m.getToolCalls() != null) {
+                List<ToolCallDTO> toolCalls = new ArrayList<>(m.getToolCalls().size());
+                for (ToolCallDTO tc : m.getToolCalls()) {
+                    FunctionDefinitionDTO fn = null;
+                    if (tc.getFunction() != null) {
+                        fn = FunctionDefinitionDTO.builder()
+                                .name(tc.getFunction().getName())
+                                .description(tc.getFunction().getDescription())
+                                .arguments(tc.getFunction().getArguments())
+                                .parameters(tc.getFunction().getParameters())
+                                .build();
+                    }
+                    toolCalls.add(ToolCallDTO.builder().id(tc.getId()).type(tc.getType()).function(fn).build());
+                }
+                c.setToolCalls(toolCalls);
+            }
+            copy.add(c);
+        }
+        return copy;
+    }
+
+    private static int lastAssistantIndex(List<ChatMessageDTO> messages, int fromIndex) {
+        for (int i = messages.size() - 1; i >= Math.max(0, fromIndex); i--) {
+            if (LlmRoles.ASSISTANT.equals(messages.get(i).getRole())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static void stripOlderReasoning(List<ChatMessageDTO> messages, int currentRunStart, int keepIndex) {
+        for (int i = Math.max(0, currentRunStart); i < messages.size(); i++) {
+            if (i == keepIndex) {
+                continue;
+            }
+            ChatMessageDTO m = messages.get(i);
+            if (LlmRoles.ASSISTANT.equals(m.getRole()) && m.getReasoningContent() != null) {
+                m.setReasoningContent("");
+            }
+        }
+    }
+
+    private static void trimToolCallArguments(List<ChatMessageDTO> messages, int currentRunStart, int skipIndex) {
+        for (int i = Math.max(0, currentRunStart); i < messages.size(); i++) {
+            if (i == skipIndex) {
+                continue;
+            }
+            ChatMessageDTO m = messages.get(i);
+            if (!LlmRoles.ASSISTANT.equals(m.getRole()) || m.getToolCalls() == null) {
+                continue;
+            }
+            for (ToolCallDTO tc : m.getToolCalls()) {
+                FunctionDefinitionDTO fn = tc.getFunction();
+                if (fn == null || fn.getArguments() == null) {
+                    continue;
+                }
+                if (fn.getArguments().length() > RECLAIM_TOOL_CALL_ARGS_MAX_CHARS) {
+                    fn.setArguments(RECLAIM_ARGS_PLACEHOLDER);
+                }
+            }
+        }
+    }
+
+    private static void truncateToolResults(List<ChatMessageDTO> messages, int currentRunStart) {
+        for (int i = Math.max(0, currentRunStart); i < messages.size(); i++) {
+            ChatMessageDTO m = messages.get(i);
+            if (!LlmRoles.TOOL.equals(m.getRole()) || !(m.getContent() instanceof String text)) {
+                continue;
+            }
+            if (text.length() > RECLAIM_TOOL_RESULT_MAX_CHARS) {
+                m.setContent(text.substring(0, (int) RECLAIM_TOOL_RESULT_MAX_CHARS) + RECLAIM_TRUNCATED_MARKER);
+            }
+        }
+    }
+
+    private void dropOldestWorkGroupsUntilFits(List<ChatMessageDTO> copy, int userIndex,
+                                               List<ToolDefinitionDTO> toolDefs, ModelRouteFullVO route) {
+        while (!fitsOutputBudget(copy, toolDefs, route)) {
+            int start = -1;
+            for (int i = userIndex + 1; i < copy.size(); i++) {
+                if (isWorkMessage(copy.get(i))) {
+                    start = i;
+                    break;
+                }
+            }
+            if (start < 0) {
+                return;
+            }
+            int groupStart = workGroupStart(copy, start, userIndex);
+            int groupEnd = workGroupEnd(copy, groupStart) + 1;
+            int nextWork = -1;
+            for (int i = groupEnd; i < copy.size(); i++) {
+                if (isWorkMessage(copy.get(i))) {
+                    nextWork = i;
+                    break;
+                }
+            }
+            if (nextWork < 0) {
+                return;
+            }
+            copy.subList(groupStart, groupEnd).clear();
         }
     }
 
@@ -928,8 +1185,9 @@ public class CompactionService {
         TailSelection selection = selectRunTail(messages, userIndex, tailBudgetTokens);
         int tailStart = selection.tailStart();
         if (tailStart <= userIndex + 1 || tailStart > messages.size()) {
-            log.info("Run compaction skipped: not enough current-run work messages (run={}, userIndex={}, size={})",
-                    runId, userIndex, messages.size());
+            log.warn("Run compaction skipped: no older current-run work messages (run={}, userIndex={}, size={}, "
+                            + "tailStart={}, tailBudgetTokens={})",
+                    runId, userIndex, messages.size(), tailStart, tailBudgetTokens);
             return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null, 0, 0);
         }
 
@@ -987,6 +1245,18 @@ public class CompactionService {
             List<ChatMessageDTO> rebuilt = new ArrayList<>(prefix);
             int newCurrentRunStart = rebuilt.size();
             rebuilt.addAll(tail);
+            long postEstimate = estimateRequestInputTokens(rebuilt, toolDefs, route);
+            int postRequestMax = resolveRequestMaxOutput(maxInputTokens, postEstimate,
+                    resolveNominalChatMaxOutput(null, route.getMaxOutputTokens()));
+            if (postRequestMax < RunnerConstants.MIN_CHAT_OUTPUT_TOKENS) {
+                String reason = "post-compaction context still leaves no output space (estimated="
+                        + postEstimate + ", maxInput=" + maxInputTokens + ")";
+                log.warn("Run compaction post-check failed: run={}, {}", runId, reason);
+                compactRecordSpi.updateFailed(record.getId(), reason);
+                publishCompaction(CompactionStatus.FAILED, sessionId, runId, publishId, record.getId(), reason);
+                return new RunCompactionResult(CompactionOutcome.NO_PROGRESS, messages, currentRunStart, null,
+                        postEstimate, target);
+            }
 
             // Tail selection is already controlled by tail-ratio; persistence keeps a 64k hard cap,
             // so "the most recent full browser page" is not cut by the route budget (browser policy takes precedence).
@@ -994,15 +1264,15 @@ public class CompactionService {
             long summaryTokens = charsToTokens(summary.length());
             compactRecordSpi.completeRunCompact(record.getId(), previousSummary, summary, summaryTokens, tailJson);
             publishCompaction(CompactionStatus.COMPLETED, sessionId, runId, publishId, record.getId(), detail);
-            long after = (long) Math.ceil((estimateMessagesTokens(rebuilt) + toolTokens) * ESTIMATE_SAFETY_RATIO);
             log.info("Run compaction completed: run={}, summarizedMessages={}, tailMessages={}, summaryTokens={}, "
                             + "postEstimate={}, target={}", runId, toSummarize.size(), tail.size(), summaryTokens,
-                    after, target);
-            if (after > target) {
-                log.warn("Run compaction still above target: run={}, postEstimate={}, target={}", runId, after, target);
+                    postEstimate, target);
+            if (postEstimate > target) {
+                log.warn("Run compaction still above target: run={}, postEstimate={}, target={}",
+                        runId, postEstimate, target);
             }
             return new RunCompactionResult(CompactionOutcome.COMPLETED, rebuilt, newCurrentRunStart,
-                    record.getId(), after, target);
+                    record.getId(), postEstimate, target);
         } catch (Exception e) {
             log.warn("Run compaction failed for run {}", runId, e);
             String reason = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -1017,8 +1287,8 @@ public class CompactionService {
 
     /**
      * Selects recent working messages after the current user as the tail: excludes dynamic system slots such as time/todo/loop;
-     * accumulates newest-to-oldest within the tail budget; always includes the latest browser result (even beyond the tail budget);
-     * does not split assistant(tool_calls)/tool groups.
+     * accumulates newest-to-oldest by complete assistant/tool groups within the tail budget; always includes the latest
+     * browser result (even beyond the tail budget). The newest group is always kept so the current tool loop stays valid.
      */
     private TailSelection selectRunTail(List<ChatMessageDTO> messages, int userIndex, long tailBudgetTokens) {
         int size = messages.size();
@@ -1034,19 +1304,28 @@ public class CompactionService {
             if (!isWorkMessage(m)) {
                 continue;
             }
-            long len = messageChars(m);
+            int groupStart = workGroupStart(messages, i, userIndex);
+            int groupEnd = workGroupEnd(messages, groupStart);
+            long len = 0;
+            for (int j = groupStart; j <= groupEnd && j < size; j++) {
+                if (isWorkMessage(messages.get(j))) {
+                    len += messageChars(messages.get(j));
+                }
+            }
             if (selectedStart != size && used + len > budgetChars) {
                 break;
             }
             used += len;
-            selectedStart = i;
+            selectedStart = groupStart;
+            i = groupStart;
         }
         if (selectedStart == size) {
             selectedStart = userIndex + 1;
         }
         int latestBrowser = latestBrowserIndex(messages, userIndex);
         if (latestBrowser >= 0 && latestBrowser < selectedStart) {
-            selectedStart = latestBrowser;
+            int browserStart = workGroupStart(messages, latestBrowser, userIndex);
+            selectedStart = browserStart > userIndex ? browserStart : latestBrowser;
         }
         while (selectedStart > userIndex + 1
                 && LlmRoles.TOOL.equals(messages.get(selectedStart).getRole())) {
@@ -1060,6 +1339,37 @@ public class CompactionService {
             }
         }
         return new TailSelection(tail, selectedStart);
+    }
+
+    /** Walks a tool message back to the assistant message that owns the tool-call group. */
+    private static int workGroupStart(List<ChatMessageDTO> messages, int index, int userIndex) {
+        if (!LlmRoles.TOOL.equals(messages.get(index).getRole())) {
+            return index;
+        }
+        int j = index;
+        while (j > userIndex + 1 && LlmRoles.TOOL.equals(messages.get(j - 1).getRole())) {
+            j--;
+        }
+        if (j > userIndex + 1 && LlmRoles.ASSISTANT.equals(messages.get(j - 1).getRole())) {
+            return j - 1;
+        }
+        return index;
+    }
+
+    /** End index of an assistant message plus its contiguous tool-result messages (parallel calls stay together). */
+    private static int workGroupEnd(List<ChatMessageDTO> messages, int start) {
+        if (start < 0 || start >= messages.size()) {
+            return start;
+        }
+        int end = start;
+        if (LlmRoles.ASSISTANT.equals(messages.get(start).getRole())) {
+            int next = start + 1;
+            while (next < messages.size() && LlmRoles.TOOL.equals(messages.get(next).getRole())) {
+                end = next;
+                next++;
+            }
+        }
+        return end;
     }
 
     private static List<ChatMessageDTO> workMessages(List<ChatMessageDTO> messages) {
@@ -1079,6 +1389,9 @@ public class CompactionService {
 
     private static long messageChars(ChatMessageDTO m) {
         long len = contentText(m.getContent()).length();
+        if (m.getReasoningContent() != null) {
+            len += m.getReasoningContent().length();
+        }
         if (m.getToolCalls() != null) {
             for (ToolCallDTO tc : m.getToolCalls()) {
                 if (tc.getFunction() != null && tc.getFunction().getArguments() != null) {

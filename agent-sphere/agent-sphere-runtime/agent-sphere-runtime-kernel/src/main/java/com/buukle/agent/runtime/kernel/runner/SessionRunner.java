@@ -1481,20 +1481,28 @@ public class SessionRunner {
         AgentRuntimeProperties.RunnerConfig retryCfg = properties.getRunner();
         int maxAttempts = LlmRetryPolicy.maxAttempts(retryCfg);
         AtomicReference<String> turnReasoningOut = turnReasoning;
+        java.util.Set<Long> exhaustedRouteIds = new java.util.HashSet<>();
+        boolean fallbackAttempt = false;
         for (int attempt = 0; ; attempt++) {
             // 1-based: failures accumulated across suspensions (the first few steps retry in place, later steps suspend)
             int failureNo = retryAttempt + attempt + 1;
             // The first call is not a retry: retry_attempt marks a step only when it is a real retry (inline/suspended)
             Integer retryMark = (attempt > 0 || retryAttempt > 0) ? failureNo : null;
             if (attempt > 0) {
-                long backoffMs = LlmRetryPolicy.delayMs(retryCfg, failureNo - 1);
-                log.warn("LLM turn failed transiently, retrying {}/{} in {}ms: session={}",
-                        failureNo, maxAttempts, backoffMs, sessionId);
-                try {
-                    Thread.sleep(backoffMs);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    return TurnResult.error("LLM turn retry interrupted");
+                if (fallbackAttempt) {
+                    fallbackAttempt = false;
+                    log.info("Retrying turn on fallback route after context overflow: session={}, run={}",
+                            sessionId, runId);
+                } else {
+                    long backoffMs = LlmRetryPolicy.delayMs(retryCfg, failureNo - 1);
+                    log.warn("LLM turn failed transiently, retrying {}/{} in {}ms: session={}",
+                            failureNo, maxAttempts, backoffMs, sessionId);
+                    try {
+                        Thread.sleep(backoffMs);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        return TurnResult.error("LLM turn retry interrupted");
+                    }
                 }
             }
             // Accumulated independently per loop, so retries do not carry over the previous loop's output/tool calls
@@ -1520,6 +1528,7 @@ public class SessionRunner {
             String instanceConfig = ctx != null && ctx.getAgentInstance() != null
                     ? ctx.getAgentInstance().getConfig() : null;
             Integer instanceMaxOutput = llmRequestConfigurer.resolveMaxOutputTokens(instanceConfig);
+            TurnAttemptState attemptState = null;
             try {
                 List<ModelRouteFullVO> routes = routes().resolveRoutes(sessionId, ctx);
 
@@ -1527,11 +1536,12 @@ public class SessionRunner {
                 routes = routes().selectAttachmentCapableRoutes(routes, messages, sessionId, runId, ctx != null ? ctx.getExecutionFence() : null);
 
                 List<ModelRouteFullVO> activeRoutes = routes;
-                TurnAttemptState state = new TurnAttemptState(sessionId, runId, messages, toolDefs, tools,
+                attemptState = new TurnAttemptState(sessionId, runId, messages, toolDefs, tools,
                         ctx, instanceConfig, instanceMaxOutput, skipCompaction, loopCount, retryMark,
                         activeRoutes, contentRef, toolCalls, errorRef, errorRetryableRef, errorStatusRef,
                         reasoningRef, finishReasonRef, compactionTriggered, outputExhaustedRef,
-                        compactionDecisionRef, cancelled, reasoningOnlyTruncatedRef);
+                        compactionDecisionRef, cancelled, reasoningOnlyTruncatedRef, exhaustedRouteIds);
+                TurnAttemptState state = attemptState;
                 fallbackRouteExecutor.execute(activeRoutes, (i, route) -> {
                     routeAttempts().executeRoute(i, route, state);
                     return null;
@@ -1557,6 +1567,19 @@ public class SessionRunner {
                     finishReasonRef, reasoningRef, reasoningOnlyTruncatedRef, turnReasoningOut,
                     messages, toolDefs, currentRunStart);
             if (finalized != null) {
+                if (finalized.outcome() == TurnOutcome.ERROR
+                        && RunnerConstants.RUN_CONTEXT_OVERFLOW_MSG.equals(finalized.errorMessage())
+                        && attemptState != null) {
+                    Long routeId = attemptState.lastAttemptedRouteId.get();
+                    int routeCount = attemptState.activeRoutes == null ? 0 : attemptState.activeRoutes.size();
+                    if (routeId != null && exhaustedRouteIds.add(routeId)
+                            && exhaustedRouteIds.size() < routeCount) {
+                        log.warn("Context overflow on route {} for run {}; retrying with next fallback route",
+                                routeId, runId);
+                        fallbackAttempt = true;
+                        continue;
+                    }
+                }
                 return finalized;
             }
         }

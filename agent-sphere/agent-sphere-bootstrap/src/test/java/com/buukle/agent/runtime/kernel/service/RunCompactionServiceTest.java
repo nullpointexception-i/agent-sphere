@@ -162,10 +162,11 @@ class RunCompactionServiceTest {
 
         org.mockito.ArgumentCaptor<String> tail = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(compactRecordSpi).completeRunCompact(any(), any(), any(), any(), tail.capture());
-        assertFalse(tail.getValue().contains("data:image"), "tail_json 不能包含图片 data URL");
+        assertFalse(tail.getValue().contains("data:image"), "tail_json must not contain image data URLs");
         assertTrue(tail.getValue().contains("[image omitted after run compaction]"));
         assertTrue(tail.getValue().contains("original task"));
-        assertEquals(5, JsonUtils.parse(tail.getValue(), new com.fasterxml.jackson.core.type.TypeReference<List<Object>>() {}).size());
+        assertEquals(3, JsonUtils.parse(tail.getValue(), new com.fasterxml.jackson.core.type.TypeReference<List<Object>>() {}).size(),
+                "the oversized older group is summarized instead of partially kept");
     }
 
     @Test
@@ -224,7 +225,7 @@ class RunCompactionServiceTest {
                 SESSION_ID, RUN_ID, null, messages(), 1, null);
 
         assertEquals(CompactionOutcome.COMPLETED, result.outcome());
-        assertEquals(2, calls.get(), "首轮超 10k 后必须把返回值再压缩一次");
+        assertEquals(2, calls.get(), "a first-round summary over 10k must be compressed again");
         verify(compactRecordSpi).completeRunCompact(org.mockito.ArgumentMatchers.eq(99L),
                 org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq("## Goal\nshort"),
                 any(), anyString());
@@ -233,7 +234,7 @@ class RunCompactionServiceTest {
     @Test
     void summaryStillOverTargetAfterRoundsIsTrimmed() {
         org.mockito.Mockito.reset(kernelLlmService);
-        String tooLong = ("x".repeat(100) + "。").repeat(200);
+        String tooLong = ("x".repeat(100) + "\u3002").repeat(200);
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         when(kernelLlmService.stream(anyString(), anyString(), any(), anyString(),
                 any(), any(), any())).thenAnswer(inv -> {
@@ -251,7 +252,7 @@ class RunCompactionServiceTest {
                 SESSION_ID, RUN_ID, null, messages(), 1, null);
 
         assertEquals(CompactionOutcome.COMPLETED, result.outcome());
-        assertEquals(3, calls.get(), "最多 3 轮压缩");
+        assertEquals(3, calls.get(), "at most 3 compression rounds");
         org.mockito.ArgumentCaptor<String> summary = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(compactRecordSpi).completeRunCompact(org.mockito.ArgumentMatchers.eq(99L),
                 org.mockito.ArgumentMatchers.isNull(), summary.capture(), any(), anyString());
@@ -295,5 +296,73 @@ class RunCompactionServiceTest {
                 SESSION_ID, RUN_ID, null, messages, 1, null);
 
         assertEquals(CompactionOutcome.NO_PROGRESS, result.outcome());
+    }
+
+    @Test
+    void tailSelectionCountsReasoningContent() {
+        List<ChatMessageDTO> messages = new ArrayList<>();
+        messages.add(msg("system", "SYS"));
+        messages.add(msg("user", "task"));
+        messages.add(msg("assistant", "old-content".repeat(100)));
+        messages.add(msg("tool", "old-tool-result"));
+        ChatMessageDTO reasoned = msg("assistant", "new-content");
+        reasoned.setReasoningContent("r".repeat(40_000));
+        messages.add(reasoned);
+        messages.add(msg("tool", "new-tool-result"));
+
+        CompactionService.RunCompactionResult result = service.compactRun(
+                SESSION_ID, RUN_ID, null, messages, 1, null);
+
+        assertEquals(CompactionOutcome.COMPLETED, result.outcome());
+        assertEquals(5, result.messages().size(),
+                "older group over budget must be summarized; newest group stays in the tail");
+        assertEquals("task", result.messages().get(result.currentRunStart()).getContent());
+        assertTrue(result.messages().stream().anyMatch(m -> "new-content".equals(m.getContent())));
+        assertTrue(result.messages().stream().noneMatch(m ->
+                m.getContent() instanceof String s && s.startsWith("old-content")));
+    }
+
+    @Test
+    void reclaimOversizedContextStripsOlderReasoningAndTrimsArgs() {
+        List<ChatMessageDTO> messages = new ArrayList<>();
+        messages.add(msg("system", "SYS"));
+        messages.add(msg("user", "task"));
+        messages.add(assistantWithToolCall("a".repeat(24_000), "r".repeat(60_000)));
+        messages.add(msg("tool", "ok"));
+        messages.add(assistantWithToolCall("b".repeat(24_000), "s".repeat(30_000)));
+        messages.add(msg("tool", "ok"));
+
+        assertFalse(service.fitsOutputBudget(messages, List.of(), route),
+                "initial context must not fit output budget");
+
+        CompactionService.RunCompactionResult result = service.reclaimOversizedContext(
+                SESSION_ID, RUN_ID, null, messages, 1, null);
+
+        assertEquals(CompactionOutcome.COMPLETED, result.outcome());
+        assertTrue(service.fitsOutputBudget(result.messages(), List.of(), route));
+        assertEquals("", result.messages().get(2).getReasoningContent(),
+                "older assistant reasoning must be stripped");
+        assertEquals("s".repeat(30_000), result.messages().get(4).getReasoningContent(),
+                "newest assistant reasoning is kept for provider validation");
+        assertTrue(result.messages().get(2).getToolCalls().get(0).getFunction().getArguments().length() < 100,
+                "older oversized tool arguments must be compacted");
+        assertEquals("r".repeat(60_000), messages.get(2).getReasoningContent(),
+                "original messages must not be mutated");
+    }
+
+    private static ChatMessageDTO assistantWithToolCall(String arguments, String reasoning) {
+        com.buukle.agent.model.dtvo.dto.complete.ToolCallDTO call =
+                com.buukle.agent.model.dtvo.dto.complete.ToolCallDTO.builder()
+                        .id("call-1")
+                        .type("function")
+                        .function(com.buukle.agent.model.dtvo.dto.complete.FunctionDefinitionDTO.builder()
+                                .name("builtin_6")
+                                .arguments(arguments)
+                                .build())
+                        .build();
+        return new ChatMessageDTO()
+                .setRole("assistant")
+                .setToolCalls(List.of(call))
+                .setReasoningContent(reasoning);
     }
 }

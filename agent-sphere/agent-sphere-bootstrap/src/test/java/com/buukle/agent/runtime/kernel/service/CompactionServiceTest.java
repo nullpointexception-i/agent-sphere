@@ -89,17 +89,17 @@ class CompactionServiceTest {
     @Test
     void messagesAloneStaysUnderBudget_butToolsPushItOver() {
         ModelRouteFullVO route = route(101L, 32_000L);
-        // 18,000 chars → 10,000 tokens；×1.1=11,000 < 22,400
+        // 18,000 chars -> 10,000 tokens; x1.1=11,000 < 22,400
         List<ChatMessageDTO> messages = List.of(
                 new ChatMessageDTO().setRole("user").setContent("u".repeat(18_000)));
         List<ToolDefinitionDTO> tools = toolsWithJsonChars(40_000);
 
         assertFalse(service.shouldCompact(messages, route, List.of()),
-                "只算 messages 时估算低于预算");
+                "messages alone stay under budget");
 
         // tools 40,000 chars → ≈11,429 tokens (JSON uses the 3.5 divisor); total ≈23,571 > 22,400
         assertTrue(service.shouldCompact(messages, route, tools),
-                "工具 schema 必须计入阈值，否则实际 prompt 超 32k 才报错");
+                "tool schemas must count toward the threshold; otherwise the real prompt overflows 32k first");
     }
 
     @Test
@@ -110,7 +110,7 @@ class CompactionServiceTest {
                 new ChatMessageDTO().setRole("user").setContent("u".repeat(38_000)));
 
         assertTrue(service.shouldCompact(messages, route, List.of()),
-                "10% 安全系数应覆盖字符密度的偏低估算");
+                "the 10% safety factor must cover low character-density estimates");
     }
 
     @Test
@@ -118,10 +118,10 @@ class CompactionServiceTest {
         ModelRouteFullVO route = route(101L, 32_000L);
         // 40,000 chars: old divisor 3 → 13,333×1.1≈14,667 (not triggered); 1.8 → 22,222×1.1≈24,444 (triggered)
         List<ChatMessageDTO> messages = List.of(
-                new ChatMessageDTO().setRole("user").setContent("中".repeat(40_000)));
+                new ChatMessageDTO().setRole("user").setContent("\u4E2D".repeat(40_000)));
 
         assertTrue(service.shouldCompact(messages, route, List.of()),
-                "1.8 字/token 才能让中文对话在溢出前触发压缩");
+                "1.8 chars/token lets CJK conversation trigger compaction before overflow");
     }
 
     @Test
@@ -134,9 +134,9 @@ class CompactionServiceTest {
         List<ToolDefinitionDTO> tools = toolsWithJsonChars(35_000);
 
         assertFalse(service.shouldCompact(messages, route, tools),
-                "固定开销已超 max_input，压缩不可能成功，必须跳过");
+                "fixed overhead already exceeds max_input; compaction is impossible and must be skipped");
         assertFalse(service.shouldCompact(messages, route, tools),
-                "重复判断仍应跳过（每路由只 WARN 一次）");
+                "repeated checks must also skip and warn only once per route");
     }
 
     @Test
@@ -149,7 +149,7 @@ class CompactionServiceTest {
         List<ToolDefinitionDTO> tools = toolsWithJsonChars(6_000);
 
         assertTrue(service.shouldCompact(messages, route, tools),
-                "固定部分没超硬上限时，历史压缩仍然有效");
+                "history compaction remains effective while the fixed part fits the hard limit");
     }
 
     @Test
@@ -167,7 +167,7 @@ class CompactionServiceTest {
 
         // 15 images at 1,000 tokens each; budget 14,000, ×1.1 gives 16,500 → must trigger
         assertTrue(service.shouldCompact(messages, route, List.of()),
-                "图片不能漏算，否则多模态请求会晚于真实溢出才压缩");
+                "image tokens must be counted so multimodal requests do not compact too late");
     }
 
     @Test
@@ -205,7 +205,7 @@ class CompactionServiceTest {
         CompactionService.CompactInput input = service.buildCompactInput(
                 1L, List.of(first, second), 1_500);
 
-        assertEquals(11L, input.lastRunId(), "游标只能推进到实际写入摘要的最后一个 run");
+        assertEquals(11L, input.lastRunId(), "cursor must advance only to the last run actually written to the summary");
         assertEquals(1, input.includedRuns());
         assertFalse(input.truncated());
     }
@@ -218,10 +218,10 @@ class CompactionServiceTest {
                 1L, List.of(huge, newer), 1_000);
 
         assertEquals(21L, input.lastRunId(),
-                "超大 run 必须截断后纳入（游标才能前进），不能跳过它去压缩更新的 run");
+                "an oversized first run must be truncated and included; never skip it to summarize newer runs");
         assertEquals(1, input.includedRuns());
         assertTrue(input.truncated());
-        assertTrue(input.text().contains("[truncated"), "截断必须显式标记");
+        assertTrue(input.text().contains("[truncated"), "truncation must be explicitly marked");
     }
 
     @Test
@@ -264,11 +264,11 @@ class CompactionServiceTest {
                 new ChatMessageDTO().setRole("user").setContent("x".repeat(100_000)));
 
         assertTrue(service.shouldCompact(messages, route, List.of()),
-                "无校准：100k 字符估算约 55.5k，超过 50k 触发线");
+                "without calibration 100k chars estimate about 55.5k, above the 50k trigger");
 
         service.recordCalibration(201L, 10_000, 8_000); // ratio 0.8
         assertFalse(service.shouldCompact(messages, route, List.of()),
-                "校准后估算约 46.7k，不应误触发");
+                "after calibration the estimate is about 46.7k and must not trigger");
     }
 
     @Test
@@ -281,7 +281,7 @@ class CompactionServiceTest {
 
         service.recordCalibration(202L, 10_000, 30_000); // ratio 3.0, abnormal
         assertTrue(service.shouldCompact(messages, route, List.of()),
-                "异常比例必须丢弃，不能把估算放大到离谱");
+                "abnormal calibration ratios must be ignored");
     }
 
     private static CompactionTier tier(long maxInput, long trigger) {
@@ -307,7 +307,13 @@ class CompactionServiceTest {
         msg.setReasoningContent("r".repeat(1800));
         long with = service.estimateMessagesTokens(List.of(msg));
 
-        assertTrue(with - without >= 900,
-                "reasoning 必须计入上下文预算，否则恢复后会低估请求体");
+        assertTrue(with - without >= 550,
+                "reasoning must be counted in the context budget so restored runs do not underestimate the request");
+        assertEquals(600, service.estimateReasoningTokens("r".repeat(1800)),
+                "English reasoning uses the 3.0 chars/token divisor to avoid the 1.8 Chinese-prose overestimate");
+        assertEquals(1000, service.estimateReasoningTokens("\u4E2D".repeat(1800)),
+                "Chinese reasoning keeps the 1.8 chars/token divisor");
+        assertEquals(16_000, service.estimateReasoningTokens("r".repeat(48_000)),
+                "Production DeepSeek reasoning of 48,000 ASCII chars was about 16,000 tokens");
     }
 }

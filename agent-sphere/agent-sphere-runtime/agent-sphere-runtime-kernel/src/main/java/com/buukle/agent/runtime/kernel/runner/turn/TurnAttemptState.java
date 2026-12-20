@@ -40,6 +40,10 @@ public final class TurnAttemptState {
     public final AtomicReference<CompactionService.CompactionDecision> compactionDecisionRef;
     public final AtomicBoolean cancelled;
     public final AtomicBoolean reasoningOnlyTruncatedRef;
+    /** Routes that already hit an unrecoverable input-budget overflow in this turn; skipped on retry to try fallbacks. */
+    public final java.util.Set<Long> exhaustedRouteIds;
+    /** Last route actually entered by the executor (used to add it to exhaustedRouteIds after a terminal overflow). */
+    public final AtomicReference<Long> lastAttemptedRouteId = new AtomicReference<>();
     public final AtomicBoolean acceptingEvents = new AtomicBoolean(true);
     public final java.util.concurrent.atomic.AtomicInteger reasoningRecoveryCount =
             new java.util.concurrent.atomic.AtomicInteger(0);
@@ -58,7 +62,8 @@ public final class TurnAttemptState {
                             AtomicBoolean outputExhaustedRef,
                             AtomicReference<CompactionService.CompactionDecision> compactionDecisionRef,
                             AtomicBoolean cancelled,
-                            AtomicBoolean reasoningOnlyTruncatedRef) {
+                            AtomicBoolean reasoningOnlyTruncatedRef,
+                            java.util.Set<Long> exhaustedRouteIds) {
         this.sessionId = sessionId;
         this.runId = runId;
         this.messages = messages;
@@ -83,5 +88,6 @@ public final class TurnAttemptState {
         this.compactionDecisionRef = compactionDecisionRef;
         this.cancelled = cancelled;
         this.reasoningOnlyTruncatedRef = reasoningOnlyTruncatedRef;
+        this.exhaustedRouteIds = exhaustedRouteIds;
     }
 }

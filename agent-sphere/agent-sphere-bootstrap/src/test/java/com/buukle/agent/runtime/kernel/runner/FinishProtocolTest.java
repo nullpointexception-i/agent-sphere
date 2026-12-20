@@ -176,11 +176,11 @@ class FinishProtocolTest {
 
     @Test
     void truncatedAnswerWithoutToolCalls_isAnErrorNotCompletion() throws Exception {
-        emit(new LLMEvent.TextDelta("半截答案"), new LLMEvent.Finish(FinishReason.LENGTH, null));
+        emit(new LLMEvent.TextDelta("partial answer"), new LLMEvent.Finish(FinishReason.LENGTH, null));
 
         TurnResult result = runTurn();
 
-        assertEquals(TurnOutcome.ERROR, result.outcome(), "被 max_tokens 截断不能当完成");
+        assertEquals(TurnOutcome.ERROR, result.outcome(), "truncation by max_tokens must not count as completion");
         assertTrue(result.errorMessage().contains("finish_reason=length"), result.errorMessage());
         assertEquals(FinishReason.LENGTH, result.finishReason());
     }
@@ -230,11 +230,11 @@ class FinishProtocolTest {
 
         TurnResult compacted = runTurn(false);
         assertEquals(TurnOutcome.COMPACTED, compacted.outcome(),
-                "正常轮次命中阈值时必须触发压缩");
+                "a normal turn over the threshold must trigger compaction");
         assertEquals(CompactionOutcome.NO_PROGRESS, compacted.compactionOutcome(),
-                "压缩的真实结果必须回传给 caller，不能把‘触发过’当成成功");
+                "the real compaction outcome must be returned to the caller; triggering alone is not success");
         assertEquals(TurnOutcome.COMPLETE, runTurn(true).outcome(),
-                "压缩重试耗尽后必须绕过压缩，带超上下文直接发请求");
+                "after compaction retries are exhausted, bypass compaction and send the oversized context");
     }
 
     @Test
@@ -285,6 +285,29 @@ class FinishProtocolTest {
         assertEquals(1, result.rebuiltCurrentRunStart());
     }
 
+    @Test
+    void outputExhaustedCompactionNoProgress_usesReclaimFallback() throws Exception {
+        emit(new LLMEvent.TextDelta("done"), new LLMEvent.Finish(FinishReason.STOP, null));
+        when(compactionService.sessionContextEnabled()).thenReturn(true);
+        when(compactionService.resolveRequestMaxOutput(
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong(),
+                anyInt())).thenReturn(0);
+        when(compactionService.evaluate(any(), any(), any())).thenReturn(
+                new CompactionService.CompactionDecision(true, 0, 0, 0, 70_000, 50_000, 64_000));
+        when(compactionService.compactSessionContext(any(), any(), any(), any(), anyInt(), any()))
+                .thenReturn(new RunCompactionResult(CompactionOutcome.NO_PROGRESS, List.of(), 0, null, 0, 0));
+        List<ChatMessageDTO> reclaimed = List.of(
+                new ChatMessageDTO().setRole(LlmRoles.USER).setContent("trimmed"));
+        when(compactionService.reclaimOversizedContext(any(), any(), any(), any(), anyInt(), any()))
+                .thenReturn(new RunCompactionResult(CompactionOutcome.COMPLETED, reclaimed, 0, null, 100, 0));
+
+        TurnResult result = runTurn(false);
+
+        assertEquals(TurnOutcome.RUN_COMPACTED, result.outcome());
+        assertEquals(reclaimed, result.rebuiltMessages());
+        verify(compactionService).reclaimOversizedContext(any(), any(), any(), any(), anyInt(), any());
+    }
+
     // ---------- L2: slot semantics of the silent-turn nudge message ----------
 
     @Test
@@ -299,14 +322,14 @@ class FinishProtocolTest {
                 .filter(m -> m.getContent() instanceof String s
                         && s.startsWith(RunnerConstants.SILENT_TURN_NUDGE_PREFIX))
                 .count();
-        assertEquals(1, nudgeCount, "每轮重建必须替换而不是累积旧提示");
+        assertEquals(1, nudgeCount, "the tail nudge must be rebuilt each turn instead of accumulating");
 
         applyNudge(messages, 0);
         assertEquals(0, messages.stream()
                         .filter(m -> m.getContent() instanceof String s
                                 && s.startsWith(RunnerConstants.SILENT_TURN_NUDGE_PREFIX))
                         .count(),
-                "静默计数归零后必须移除提示");
+                "the nudge must be removed after the silent count resets");
     }
 
     private void applyNudge(List<ChatMessageDTO> messages, int silentTurns) throws Exception {
@@ -320,7 +343,7 @@ class FinishProtocolTest {
     @Test
     void finishToolCall_emitsSummaryAsContentWhenNoContent() throws Exception {
         emit(new LLMEvent.ToolCall("finish-call", FinishConstants.TOOL_NAME,
-                "{\"status\":\"success\",\"summary\":\"最终答案\"}"));
+                "{\"status\":\"success\",\"summary\":\"final answer\"}"));
 
         runTurn();
 
@@ -328,15 +351,15 @@ class FinishProtocolTest {
         verify(eventPublisher, atLeastOnce()).publishEvent(captor.capture());
         assertTrue(captor.getAllValues().stream().anyMatch(e ->
                         e.getEventType() == FlowEventType.CONTENT_TOKEN
-                                && "最终答案".equals(e.getData().getResponse())),
-                "finish.summary 必须作为助手正文推出，否则前端只剩工具卡、答案空白");
+                                && "final answer".equals(e.getData().getResponse())),
+                "finish.summary must be emitted as assistant content; otherwise only the tool card is shown");
     }
 
     @Test
     void finishToolCall_doesNotDuplicateSummaryWhenContentAlreadyStreamed() throws Exception {
-        emit(new LLMEvent.TextDelta("正文"),
+        emit(new LLMEvent.TextDelta("body"),
                 new LLMEvent.ToolCall("finish-call", FinishConstants.TOOL_NAME,
-                        "{\"status\":\"success\",\"summary\":\"最终答案\"}"));
+                        "{\"status\":\"success\",\"summary\":\"final answer\"}"));
 
         runTurn();
 
@@ -344,7 +367,7 @@ class FinishProtocolTest {
         verify(eventPublisher, atLeastOnce()).publishEvent(captor.capture());
         assertFalse(captor.getAllValues().stream().anyMatch(e ->
                         e.getEventType() == FlowEventType.CONTENT_TOKEN
-                                && "最终答案".equals(e.getData().getResponse())),
-                "正文已流式输出时不得重复发 summary");
+                                && "final answer".equals(e.getData().getResponse())),
+                "when body text already streamed, do not emit the finish summary again");
     }
 }
