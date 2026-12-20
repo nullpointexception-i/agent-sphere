@@ -796,111 +796,112 @@ export function ProjectWorkspace({
         </span>
       </div>
       <div className="project-board-wrap">
-        <Spin spinning={requirementLanesLoading}>
-          <div className="project-board">
-            {REQUIREMENT_STATUS_LIST.map((status) => {
-              const lane = requirementLanes[status];
-              const rows = lane?.rows || [];
-              const total = lane?.total || 0;
-              return (
-                <div
-                  className="project-board-column"
-                  key={status}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={() => void moveRequirementToStatus(status)}
-                >
-                  <div className="project-board-column-title">
-                    <span>{requirementStatusLabel(intl, status)}</span>
-                    <span className="project-board-count">{total}</span>
-                  </div>
-                  <div
-                    className="project-lane-body"
-                    onScroll={(event) => onLaneScroll(event, status)}
-                  >
-                    {rows.map((requirement) => {
-                      const overdue = isRequirementOverdue(requirement);
-                      return (
-                        <div
-                          className="project-board-card"
-                          key={requirement.id}
-                          draggable
-                          onClick={() => openRequirementDetail(requirement)}
-                          onDragStart={() =>
-                            setDragRequirementId(requirement.id)
-                          }
-                          onDragEnd={() => setDragRequirementId(null)}
-                        >
-                          <div className="project-board-card-top">
-                            <span className="project-board-card-project">
-                              {requirement.projectName ||
-                                `#${requirement.projectId}`}
-                            </span>
-                            <Tooltip title={t('projects.editRequirement')}>
-                              <Button
-                                type="text"
-                                size="small"
-                                icon={<EditOutlined />}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  openEditRequirement(requirement);
-                                }}
-                              />
-                            </Tooltip>
-                          </div>
-                          <div className="project-board-card-title">
-                            {requirement.title}
-                          </div>
-                          <div className="project-board-card-tags">
-                            <Tag>{requirement.requirementKey}</Tag>
-                            {requirement.priority != null ? (
-                              <Tag>P{requirement.priority}</Tag>
-                            ) : null}
-                            {overdue ? (
-                              <Tag color="red">{t('projects.overdue')}</Tag>
-                            ) : null}
-                          </div>
-                          <div className="project-board-card-meta">
-                            <span>
-                              {userLabel(
-                                requirement.assigneeUserId,
-                                requirement.assigneeName,
-                              )}
-                            </span>
-                            {requirement.startDate || requirement.dueDate ? (
-                              <span
-                                className={
-                                  overdue ? 'project-overdue' : undefined
-                                }
-                              >
-                                {requirement.startDate || '-'} ~{' '}
-                                {requirement.dueDate || '-'}
-                              </span>
-                            ) : null}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {rows.length === 0 ? (
-                      <div className="project-board-empty">
-                        {t('projects.boardEmpty')}
-                      </div>
-                    ) : null}
-                    {lane?.loading ? (
-                      <div className="project-lane-loading">
-                        <Spin size="small" />
-                      </div>
-                    ) : null}
-                    {!lane?.loading && lane && rows.length < total ? (
-                      <div className="project-lane-hint">
-                        {t('projects.scrollForMore')}
-                      </div>
-                    ) : null}
-                  </div>
+        <div className="project-board">
+          {REQUIREMENT_STATUS_LIST.map((status) => {
+            const lane = requirementLanes[status];
+            const rows = lane?.rows || [];
+            const total = lane?.total || 0;
+            return (
+              <div
+                className="project-board-column"
+                key={status}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={() => void moveRequirementToStatus(status)}
+              >
+                <div className="project-board-column-title">
+                  <span>{requirementStatusLabel(intl, status)}</span>
+                  <span className="project-board-count">{total}</span>
                 </div>
-              );
-            })}
+                <div
+                  className="project-lane-body"
+                  onScroll={(event) => onLaneScroll(event, status)}
+                >
+                  {rows.map((requirement) => {
+                    const overdue = isRequirementOverdue(requirement);
+                    return (
+                      <div
+                        className="project-board-card"
+                        key={requirement.id}
+                        draggable
+                        onClick={() => openRequirementDetail(requirement)}
+                        onDragStart={() => setDragRequirementId(requirement.id)}
+                        onDragEnd={() => setDragRequirementId(null)}
+                      >
+                        <div className="project-board-card-top">
+                          <span className="project-board-card-project">
+                            {requirement.projectName ||
+                              `#${requirement.projectId}`}
+                          </span>
+                          <Tooltip title={t('projects.editRequirement')}>
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<EditOutlined />}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openEditRequirement(requirement);
+                              }}
+                            />
+                          </Tooltip>
+                        </div>
+                        <div className="project-board-card-title">
+                          {requirement.title}
+                        </div>
+                        <div className="project-board-card-tags">
+                          <Tag>{requirement.requirementKey}</Tag>
+                          {requirement.priority != null ? (
+                            <Tag>P{requirement.priority}</Tag>
+                          ) : null}
+                          {overdue ? (
+                            <Tag color="red">{t('projects.overdue')}</Tag>
+                          ) : null}
+                        </div>
+                        <div className="project-board-card-meta">
+                          <span>
+                            {userLabel(
+                              requirement.assigneeUserId,
+                              requirement.assigneeName,
+                            )}
+                          </span>
+                          {requirement.startDate || requirement.dueDate ? (
+                            <span
+                              className={
+                                overdue ? 'project-overdue' : undefined
+                              }
+                            >
+                              {requirement.startDate || '-'} ~{' '}
+                              {requirement.dueDate || '-'}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {rows.length === 0 ? (
+                    <div className="project-board-empty">
+                      {t('projects.boardEmpty')}
+                    </div>
+                  ) : null}
+                  {lane?.loading ? (
+                    <div className="project-lane-loading">
+                      <Spin size="small" />
+                    </div>
+                  ) : null}
+                  {!lane?.loading && lane && rows.length < total ? (
+                    <div className="project-lane-hint">
+                      {t('projects.scrollForMore')}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {requirementLanesLoading ? (
+          <div className="project-board-loading">
+            <Spin />
           </div>
-        </Spin>
+        ) : null}
       </div>
     </div>
   );
