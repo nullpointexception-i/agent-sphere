@@ -433,6 +433,10 @@ export class RuntimeManager {
       void this.handleLocalToolCancel(event);
       return;
     }
+    if (event.type === 'local_tool_background') {
+      void this.handleLocalToolBackground(event);
+      return;
+    }
     if (event.type !== 'task_ready') return;
     const taskId = Number(event.taskId);
     if (!Number.isFinite(taskId)) return;
@@ -440,13 +444,25 @@ export class RuntimeManager {
   }
 
   private async handleLocalToolCancel(event: StreamEvent): Promise<void> {
-    const payload = event.payload as { runId?: unknown } | undefined;
+    const payload = event.payload as { runId?: unknown; commandId?: unknown } | undefined;
     const runId = Number(payload?.runId);
     if (!Number.isFinite(runId)) {
       logger.warn('ignoring malformed local_tool_cancel');
       return;
     }
-    await this.localTools.cancel(runId);
+    const commandId = typeof payload?.commandId === 'string' ? payload.commandId : undefined;
+    await this.localTools.cancel(runId, commandId);
+  }
+
+  private async handleLocalToolBackground(event: StreamEvent): Promise<void> {
+    const payload = event.payload as { runId?: unknown; commandId?: unknown } | undefined;
+    const runId = Number(payload?.runId);
+    if (!Number.isFinite(runId)) {
+      logger.warn('ignoring malformed local_tool_background');
+      return;
+    }
+    const commandId = typeof payload?.commandId === 'string' ? payload.commandId : undefined;
+    await this.localTools.detachToBackground(runId, commandId);
   }
 
   private async registerLocalTools(): Promise<void> {

@@ -56,6 +56,8 @@ export interface LocalToolContext {
   workspaceRoot: string;
   /** Set once the user explicitly approved this call; approval itself counts as activity. */
   allowActiveInput?: boolean;
+  /** Aborted when the backend cancels/stops this tool run. */
+  signal?: AbortSignal;
   allowedCommands: string[];
   allowedApps: string[];
   timeoutSec: number;

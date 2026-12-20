@@ -44,6 +44,7 @@ export class LocalJobLimitError extends Error {
 /** Long-running local jobs; persisted so a desktop restart is visible and honest. */
 export class LocalJobRegistry {
   private readonly jobs = new Map<string, JobEntry>();
+  private readonly waiters = new Map<string, Array<(view: LocalJobView) => void>>();
   private loaded = false;
   private lastPersist = 0;
 
@@ -150,10 +151,32 @@ export class LocalJobRegistry {
         }
       } finally {
         await this.persist();
+        this.notifyWaiters(entry);
         this.compact();
       }
     })();
     return jobId;
+  }
+
+  /** Resolve once the job reaches a terminal state (SUCCEEDED / FAILED / CANCELLED). */
+  async wait(jobId: string): Promise<LocalJobView> {
+    await this.loadIfNeeded();
+    const entry = this.jobs.get(jobId);
+    if (!entry) throw new Error(`unknown local job: ${jobId}`);
+    if (entry.status !== 'RUNNING') return this.view(entry);
+    return new Promise<LocalJobView>((resolve) => {
+      const list = this.waiters.get(jobId) ?? [];
+      list.push(resolve);
+      this.waiters.set(jobId, list);
+    });
+  }
+
+  private notifyWaiters(entry: JobEntry): void {
+    const list = this.waiters.get(entry.jobId);
+    if (!list?.length) return;
+    this.waiters.delete(entry.jobId);
+    const view = this.view(entry);
+    for (const resolve of list) resolve(view);
   }
 
   async get(jobId: string): Promise<LocalJobView | undefined> {
@@ -171,23 +194,27 @@ export class LocalJobRegistry {
       entry.status = 'CANCELLED';
       entry.finishedAt = Date.now();
       await this.persist();
+      this.notifyWaiters(entry);
     }
     return this.view(entry);
   }
 
   async cancelByRunId(runId: number): Promise<boolean> {
     await this.loadIfNeeded();
-    let cancelled = false;
+    const cancelledEntries: JobEntry[] = [];
     for (const entry of this.jobs.values()) {
       if (entry.runId === runId && entry.status === 'RUNNING') {
         entry.cancel?.();
         entry.status = 'CANCELLED';
         entry.finishedAt = Date.now();
-        cancelled = true;
+        cancelledEntries.push(entry);
       }
     }
-    if (cancelled) await this.persist();
-    return cancelled;
+    if (cancelledEntries.length) {
+      await this.persist();
+      for (const entry of cancelledEntries) this.notifyWaiters(entry);
+    }
+    return cancelledEntries.length > 0;
   }
 
   private view(entry: JobEntry): LocalJobView {

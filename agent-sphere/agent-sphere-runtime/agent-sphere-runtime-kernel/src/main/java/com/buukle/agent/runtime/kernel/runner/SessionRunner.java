@@ -360,10 +360,7 @@ public class SessionRunner {
         boolean parked = false;
         Long currentRunId = contexts().consumePendingRun(sessionId);
         RunVO currentRun = currentRunId != null ? runSpi.getRun(currentRunId) : null;
-        if (currentRun != null && (RunStatus.COMPLETED.name().equals(currentRun.getStatus())
-                || RunStatus.FAILED.name().equals(currentRun.getStatus())
-                || RunStatus.CANCELLED.name().equals(currentRun.getStatus())
-                || "TERMINAL".equals(currentRun.getExecutionPhase()))) {
+        if (isRunTerminal(currentRun)) {
             log.info("Run {} is already terminal ({}); ignoring late wake", currentRunId, currentRun.getStatus());
             return true;
         }
@@ -556,6 +553,13 @@ public class SessionRunner {
             }
         }
         return parked || staleFence;
+    }
+
+    private static boolean isRunTerminal(RunVO run) {
+        return run != null && (RunStatus.COMPLETED.name().equals(run.getStatus())
+                || RunStatus.FAILED.name().equals(run.getStatus())
+                || RunStatus.CANCELLED.name().equals(run.getStatus())
+                || "TERMINAL".equals(run.getExecutionPhase()));
     }
 
     private record ToolTurnPreparation(boolean parked, Map<String, String> deniedReasons) {

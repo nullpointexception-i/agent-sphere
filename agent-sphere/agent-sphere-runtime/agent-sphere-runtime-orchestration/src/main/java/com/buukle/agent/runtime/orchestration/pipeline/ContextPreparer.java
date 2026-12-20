@@ -575,6 +575,22 @@ public class ContextPreparer {
         if (toolName == null || toolName.isBlank()) {
             return;
         }
+        addLocalRuntimeTool(result, deviceConnectionId, toolName, tool);
+        if (LocalToolConstants.TOOL_SHELL.equals(toolName) && tool != null && tool.isEnabled()) {
+            // The background shell companion shares the same shell risk/approval model; expose it
+            // whenever the synchronous shell capability is bound so long-running commands have a
+            // tracked background-job exit without requiring a separate capability row.
+            LocalToolVO backgroundTool = localToolCatalogSpi.findByOwnerAndName(
+                    username, LocalToolConstants.TOOL_SHELL_BACKGROUND, null);
+            if (backgroundTool != null && backgroundTool.isEnabled()) {
+                addLocalRuntimeTool(result, deviceConnectionId,
+                        LocalToolConstants.TOOL_SHELL_BACKGROUND, backgroundTool);
+            }
+        }
+    }
+
+    private void addLocalRuntimeTool(List<RuntimeTool> result, Long deviceConnectionId,
+                                     String toolName, LocalToolVO tool) {
         String schema = tool != null && tool.getInputSchema() != null
                 && !tool.getInputSchema().isBlank()
                 ? tool.getInputSchema() : LocalToolConstants.defaultSchema(toolName);

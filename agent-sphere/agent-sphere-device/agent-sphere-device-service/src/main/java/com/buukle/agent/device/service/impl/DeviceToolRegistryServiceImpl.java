@@ -76,7 +76,7 @@ public class DeviceToolRegistryServiceImpl implements DeviceToolRegistryService 
             row.setInputSchema(json(manifest.getInputSchema()));
             row.setOutputSchema(json(manifest.getOutputSchema()));
             row.setRequirements(json(manifest.getRequirements()));
-            row.setMaxTimeoutSec(normalizeTimeout(manifest.getMaxTimeoutSec()));
+            row.setMaxTimeoutSec(normalizeTimeout(manifest.getMaxTimeoutSec(), Boolean.TRUE.equals(manifest.getAsync())));
             row.setStatus(LocalToolConstants.STATUS_ACTIVE);
             if (row.getId() == null) {
                 toolMapper.insert(row);
@@ -196,9 +196,10 @@ public class DeviceToolRegistryServiceImpl implements DeviceToolRegistryService 
         }
     }
 
-    private static int normalizeTimeout(Integer value) {
+    private static int normalizeTimeout(Integer value, boolean async) {
         int timeout = value == null ? DEFAULT_MAX_TIMEOUT_SECONDS : value;
-        return Math.max(1, Math.min(MAX_TIMEOUT_SECONDS, timeout));
+        int max = async ? LocalToolConstants.MAX_BACKGROUND_TIMEOUT_SECONDS : MAX_TIMEOUT_SECONDS;
+        return Math.max(1, Math.min(max, timeout));
     }
 
     private static String defaultIfBlank(String value, String fallback) {

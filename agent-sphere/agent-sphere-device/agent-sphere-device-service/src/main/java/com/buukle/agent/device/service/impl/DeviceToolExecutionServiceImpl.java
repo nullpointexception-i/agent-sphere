@@ -153,7 +153,9 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
     }
 
     private String awaitSyncResult(String jobId, int timeoutSec) {
-        long waitMs = Math.max(1000L, Math.min((long) timeoutSec * 1000L - 250L, 55_000L));
+        // Give the executor a short grace beyond its own timeout so its terminal callback settles
+        // first; the backend cancel path remains the fallback for unresponsive executors.
+        long waitMs = Math.max(1000L, Math.min((long) timeoutSec * 1000L + 1000L, 55_000L));
         SyncWaitOutcome outcome = backgroundJobSpi.awaitSyncOutcome(jobId, waitMs);
         if (outcome instanceof SyncWaitOutcome.Detached) {
             return running(jobId, BackgroundJobConstants.DETACHED_RECEIPT_MESSAGE);
@@ -228,7 +230,10 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
     private static int timeoutSeconds(LocalToolVO tool) {
         int value = tool.getMaxTimeoutSec() == null
                 ? LocalToolConstants.DEFAULT_TIMEOUT_SECONDS : tool.getMaxTimeoutSec();
-        return Math.max(1, Math.min(LocalToolConstants.MAX_TIMEOUT_SECONDS, value));
+        int max = tool.isAsync()
+                ? LocalToolConstants.MAX_BACKGROUND_TIMEOUT_SECONDS
+                : LocalToolConstants.MAX_TIMEOUT_SECONDS;
+        return Math.max(1, Math.min(max, value));
     }
 
     private static String defaultIfBlank(String value, String fallback) {

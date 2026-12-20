@@ -906,7 +906,8 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
             return false;
         }
         return toolName.equals(InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.CHROME.getId())
-                || toolName.startsWith(InstanceCapabilityEnum.LLM_PREFIX_LOCAL);
+                || toolName.startsWith(InstanceCapabilityEnum.LLM_PREFIX_LOCAL)
+                || toolName.startsWith(InstanceCapabilityEnum.LLM_PREFIX_CLI);
     }
 
     private static String mapToolState(String status) {        if (status == null) {

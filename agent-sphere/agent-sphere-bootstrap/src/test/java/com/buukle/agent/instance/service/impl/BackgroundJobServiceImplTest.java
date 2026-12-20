@@ -11,6 +11,7 @@ import com.buukle.agent.instance.dtvo.dto.BackgroundJobResult;
 import com.buukle.agent.instance.dtvo.dto.BackgroundJobStartCommand;
 import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.event.BackgroundJobCancelledEvent;
+import com.buukle.agent.instance.dtvo.event.BackgroundJobDetachedEvent;
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.SyncWaitOutcome;
@@ -292,10 +293,31 @@ class BackgroundJobServiceImplTest {
         BackgroundJobVO result = service.detachToBackground(1L, 11L, "tester");
 
         assertEquals(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND, result.getDeliveryMode());
+        assertNotNull(result.getDeadlineAt());
         verify(toolCallRecordSpi).markBackgroundTask(11L);
         verify(timelineSpi).promoteToolRowToBackgroundJob(eq(1L), eq(2L), eq(11L), eq("job-1"),
                 eq("RUNNING"), eq("LOCAL_DEVICE"), eq("Shell"));
-        verify(eventPublisher).publishEvent(any(Object.class));
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+        assertTrue(events.getAllValues().stream().anyMatch(e -> e instanceof BackgroundJobDetachedEvent));
+    }
+
+    @Test
+    void reconcileMarksDeadOwnerInterruptedAndPublishesCancelEvent() {
+        stored = storedJob(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND, BackgroundJobStatus.RUNNING.name());
+        stored.setOwnerInstance(null);
+        when(jobMapper.selectList(any())).thenReturn(List.of(stored));
+        when(jobMapper.selectOne(any())).thenReturn(stored);
+        when(jobMapper.update(any(), any())).thenAnswer(inv -> {
+            stored.setStatus(BackgroundJobStatus.INTERRUPTED.name());
+            return 1;
+        });
+
+        service.reconcileSession(1L);
+
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+        assertTrue(events.getAllValues().stream().anyMatch(e -> e instanceof BackgroundJobCancelledEvent));
     }
 
     @Test

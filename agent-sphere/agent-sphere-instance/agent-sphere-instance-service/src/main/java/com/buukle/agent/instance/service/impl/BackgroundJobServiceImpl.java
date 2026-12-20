@@ -17,6 +17,7 @@ import com.buukle.agent.instance.dtvo.enums.BackgroundJobStatus;
 import com.buukle.agent.instance.dtvo.enums.BackgroundNotificationStatus;
 import com.buukle.agent.instance.dtvo.enums.TimelineState;
 import com.buukle.agent.instance.dtvo.event.BackgroundJobCancelledEvent;
+import com.buukle.agent.instance.dtvo.event.BackgroundJobDetachedEvent;
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.instance.dtvo.vo.BackgroundJobVO;
 import com.buukle.agent.instance.dtvo.vo.SessionNotificationVO;
@@ -305,6 +306,12 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         LocalDateTime now = LocalDateTime.now();
         long timeoutSeconds = command.getTimeoutSeconds() == null || command.getTimeoutSeconds() <= 0
                 ? BackgroundJobConstants.DEFAULT_TIMEOUT_SECONDS : command.getTimeoutSeconds();
+        String deliveryMode = command.getDeliveryMode() == null || command.getDeliveryMode().isBlank()
+                ? BackgroundJobConstants.DELIVERY_MODE_BACKGROUND : command.getDeliveryMode();
+        boolean backgroundMode = BackgroundJobConstants.DELIVERY_MODE_BACKGROUND.equals(deliveryMode);
+        long deadlineSeconds = backgroundMode
+                ? Math.max(timeoutSeconds, BackgroundJobConstants.DETACHED_BACKGROUND_TIMEOUT_SECONDS)
+                : timeoutSeconds;
         AgentBackgroundJob job = new AgentBackgroundJob();
         job.setJobId(jobId);
         job.setSessionId(command.getSessionId());
@@ -322,16 +329,13 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         job.setArgumentsJson(command.getArgumentsJson());
         job.setRecoveryJson(command.getRecoveryJson());
         job.setStatus(BackgroundJobStatus.RUNNING.name());
-        String deliveryMode = command.getDeliveryMode() == null || command.getDeliveryMode().isBlank()
-                ? BackgroundJobConstants.DELIVERY_MODE_BACKGROUND : command.getDeliveryMode();
         job.setDeliveryMode(deliveryMode);
         job.setStartedAt(now);
-        job.setDeadlineAt(now.plusSeconds(timeoutSeconds));
+        job.setDeadlineAt(now.plusSeconds(deadlineSeconds));
         job.setOwnerInstance(instanceId);
         job.setAttempts(0);
         jobMapper.insert(job);
 
-        boolean backgroundMode = BackgroundJobConstants.DELIVERY_MODE_BACKGROUND.equals(deliveryMode);
         if (backgroundMode) {
             String title = job.getDisplayNameCn() != null ? job.getDisplayNameCn() : job.getToolName();
             timelineSpi.recordBackgroundJob(command.getSessionId(), command.getRunId(),
@@ -453,12 +457,15 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
             throw new BizException(CommonErrorCode.CONFLICT, "Tool call is no longer running");
         }
         LocalDateTime now = LocalDateTime.now();
+        LocalDateTime backgroundDeadline = now.plusSeconds(
+                BackgroundJobConstants.DETACHED_BACKGROUND_TIMEOUT_SECONDS);
         int updated = jobMapper.update(null, new LambdaUpdateWrapper<AgentBackgroundJob>()
                 .eq(AgentBackgroundJob::getJobId, job.getJobId())
                 .eq(AgentBackgroundJob::getStatus, BackgroundJobStatus.RUNNING.name())
                 .eq(AgentBackgroundJob::getDeliveryMode, BackgroundJobConstants.DELIVERY_MODE_SYNC)
                 .set(AgentBackgroundJob::getDeliveryMode, BackgroundJobConstants.DELIVERY_MODE_BACKGROUND)
                 .set(AgentBackgroundJob::getBackgroundedAt, now)
+                .set(AgentBackgroundJob::getDeadlineAt, backgroundDeadline)
                 .set(AgentBackgroundJob::getUpdatedBy, operator != null ? operator : ""));
         if (updated == 0) {
             AgentBackgroundJob latest = selectByJobId(job.getJobId());
@@ -469,17 +476,22 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         }
         job.setDeliveryMode(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND);
         job.setBackgroundedAt(now);
+        job.setDeadlineAt(backgroundDeadline);
         if (toolCallRecordId != null) {
             toolCallRecordSpi.markBackgroundTask(toolCallRecordId);
         }
         timelineSpi.promoteToolRowToBackgroundJob(job.getSessionId(), job.getRunId(), toolCallRecordId,
                 job.getJobId(), TimelineState.RUNNING.getCode(), job.getChannel(), timestampTitle(job));
         publishJobEvent(job);
+        BackgroundJobDetachedEvent jobDetachedEvent = new BackgroundJobDetachedEvent(
+                job.getJobId(), job.getSessionId(), job.getRunId(), job.getCallId(),
+                job.getToolName(), job.getConnectionId(), job.getChannel());
         BackgroundJobDetachedMessage detachedMessage =
                 new BackgroundJobDetachedMessage(job.getJobId(), job.getSessionId());
         afterCommit(() -> {
             wakeWaiters(job.getJobId());
             publishDetachedMessage(detachedMessage);
+            eventPublisher.publishEvent(jobDetachedEvent);
         });
         log.info("Callback tool job moved to background: jobId={} sessionId={} toolCallRecordId={} operator={}",
                 job.getJobId(), job.getSessionId(), toolCallRecordId, operator);
@@ -608,13 +620,16 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
             if (!isInstanceAlive(job.getOwnerInstance())) {
                 markInterrupted(job, now);
             } else if (job.getDeadlineAt() != null && job.getDeadlineAt().isBefore(now)) {
-                settle(BackgroundJobResult.builder()
+                boolean settled = settle(BackgroundJobResult.builder()
                         .jobId(job.getJobId())
                         .status(BackgroundJobStatus.TIMED_OUT.name())
                         .errorCode(BackgroundJobConstants.TIMEOUT_CODE)
                         .errorMessage(BackgroundJobConstants.TIMEOUT_MESSAGE)
                         .resultSummary(BackgroundJobConstants.TIMEOUT_MESSAGE)
                         .build());
+                if (settled) {
+                    publishCancelledEvent(job, true);
+                }
             }
         }
     }
@@ -635,14 +650,18 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
                 if (markInterrupted(job, LocalDateTime.now())) {
                     changed++;
                 }
-            } else if (settle(BackgroundJobResult.builder()
-                    .jobId(job.getJobId())
-                    .status(BackgroundJobStatus.TIMED_OUT.name())
-                    .errorCode(BackgroundJobConstants.TIMEOUT_CODE)
-                    .errorMessage(BackgroundJobConstants.TIMEOUT_MESSAGE)
-                    .resultSummary(BackgroundJobConstants.TIMEOUT_MESSAGE)
-                    .build())) {
-                changed++;
+            } else {
+                boolean settled = settle(BackgroundJobResult.builder()
+                        .jobId(job.getJobId())
+                        .status(BackgroundJobStatus.TIMED_OUT.name())
+                        .errorCode(BackgroundJobConstants.TIMEOUT_CODE)
+                        .errorMessage(BackgroundJobConstants.TIMEOUT_MESSAGE)
+                        .resultSummary(BackgroundJobConstants.TIMEOUT_MESSAGE)
+                        .build());
+                if (settled) {
+                    publishCancelledEvent(job, true);
+                    changed++;
+                }
             }
         }
         return changed;
@@ -675,6 +694,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
                     TimelineState.FAILED.getCode(), BackgroundJobStatus.INTERRUPTED.name(), timestampTitle(locked));
             publishJobEvent(locked);
         }
+        publishCancelledEvent(locked, true);
         BackgroundJobSettledMessage interruptedMessage = new BackgroundJobSettledMessage(
                 locked.getJobId(), locked.getSessionId(), null, BackgroundJobStatus.INTERRUPTED.name());
         afterCommit(() -> {
@@ -863,6 +883,16 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
             log.warn("Background job settled message publish failed: jobId={} error={}",
                     message.getJobId(), e.getMessage());
         }
+    }
+
+    private void publishCancelledEvent(AgentBackgroundJob job, boolean quiet) {
+        if (job == null || job.getJobId() == null || job.getJobId().isBlank()) {
+            return;
+        }
+        BackgroundJobCancelledEvent event = new BackgroundJobCancelledEvent(
+                job.getJobId(), job.getSessionId(), job.getRunId(), job.getCallId(), job.getToolName(),
+                job.getConnectionId(), job.getChannel(), quiet);
+        afterCommitOrNow(() -> eventPublisher.publishEvent(event));
     }
 
     private void publishDetachedMessage(BackgroundJobDetachedMessage message) {

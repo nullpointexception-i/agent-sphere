@@ -6,7 +6,9 @@ import type { ApprovalBroker } from '../runtime/approval';
 import type { ApprovalCategory } from '../../shared/types';
 import {
   shellManifest,
+  shellBackgroundManifest,
   SHELL_TOOL_NAME,
+  SHELL_BACKGROUND_TOOL_NAME,
   computerManifest,
   COMPUTER_TOOL_NAME,
   videoGenerateManifest,
@@ -21,10 +23,11 @@ import {
 import { LocalArtifactRegistry } from './artifacts';
 import { LocalJobRegistry } from './jobs';
 import { LocalRateLimiter } from './rate-limit';
-import { executeShell } from './shell';
+import { executeShell, ShellExecutionControl } from './shell';
 import { executeComputer } from './computer';
 import { executeMedia } from './media';
 import { appKey, findAllowedApp } from './apps';
+import { ActiveProcessStore } from './processes';
 import type { ArtifactUploadResult, LocalToolCall, LocalToolContext, LocalToolManifest, LocalToolResult } from './types';
 
 const DEFAULT_ALLOWED_COMMANDS = [
@@ -51,9 +54,17 @@ function fail(call: LocalToolCall, code: string, message: string): LocalToolResu
   };
 }
 
+interface ActiveShellExecution {
+  commandId: string;
+  control: ShellExecutionControl;
+  abort: () => void;
+}
+
 export class LocalToolExecutor {
   private readonly artifacts: LocalArtifactRegistry;
   private readonly jobs: LocalJobRegistry;
+  private readonly processStore = new ActiveProcessStore();
+  private readonly activeShells = new Map<number, Set<ActiveShellExecution>>();
   private readonly rateLimiter = new LocalRateLimiter();
   private readonly sessionApprovals = new Set<string>();
 
@@ -83,6 +94,9 @@ export class LocalToolExecutor {
         };
       },
     );
+    setTimeout(() => {
+      void this.processStore.cleanupStale();
+    }, 0);
   }
 
   private workspaceRoot(): string {
@@ -96,7 +110,7 @@ export class LocalToolExecutor {
     }
     const tools: LocalToolManifest[] = [];
     if (config.shellEnabled) {
-      tools.push(shellManifest());
+      tools.push(shellManifest(), shellBackgroundManifest());
     }
     if (config.computerEnabled) {
       tools.push(computerManifest());
@@ -127,16 +141,19 @@ export class LocalToolExecutor {
       logger.warn(`local tool workspace unavailable: ${String(error)}`);
       return fail(call, 'workspace_unavailable', 'workspace directory is not available');
     }
+    const isShellTool = call.toolName === SHELL_TOOL_NAME
+      || call.toolName === SHELL_BACKGROUND_TOOL_NAME;
+    const isBackgroundShell = call.toolName === SHELL_BACKGROUND_TOOL_NAME || call.async;
+    const configuredTimeout = config.timeoutSec && config.timeoutSec > 0
+      ? config.timeoutSec : DEFAULT_TIMEOUT_SEC;
+    const callTimeout = call.timeoutSec && call.timeoutSec > 0 ? call.timeoutSec : configuredTimeout;
     const context: LocalToolContext = {
       workspaceRoot,
       allowedCommands: config.allowedCommands?.length
         ? config.allowedCommands
         : DEFAULT_ALLOWED_COMMANDS,
       allowedApps: config.allowedApps ?? [],
-      timeoutSec: Math.min(
-        config.timeoutSec && config.timeoutSec > 0 ? config.timeoutSec : DEFAULT_TIMEOUT_SEC,
-        call.timeoutSec && call.timeoutSec > 0 ? call.timeoutSec : DEFAULT_TIMEOUT_SEC,
-      ),
+      timeoutSec: isBackgroundShell ? callTimeout : Math.min(configuredTimeout, callTimeout),
       artifacts: this.artifacts,
       jobs: this.jobs,
       ffmpegPath: config.ffmpegPath,
@@ -148,8 +165,21 @@ export class LocalToolExecutor {
       uploadArtifact: this.deps.uploadArtifact,
     };
 
-    if (call.toolName === SHELL_TOOL_NAME) {
-      return this.executeShell(call, config, context);
+    if (isShellTool) {
+      const controller = new AbortController();
+      const control = new ShellExecutionControl(isBackgroundShell);
+      const entry: ActiveShellExecution = {
+        commandId: call.commandId,
+        control,
+        abort: () => controller.abort(),
+      };
+      this.registerShell(call.runId, entry);
+      context.signal = controller.signal;
+      try {
+        return await this.executeShell(call, config, context, control);
+      } finally {
+        this.unregisterShell(call.runId, entry);
+      }
     }
     if (call.toolName === COMPUTER_TOOL_NAME) {
       return this.executeComputer(call, config, context);
@@ -195,14 +225,50 @@ export class LocalToolExecutor {
     return true;
   }
 
-  async cancel(runId: number): Promise<boolean> {
-    return this.jobs.cancelByRunId(runId);
+  private registerShell(runId: number, entry: ActiveShellExecution): void {
+    const set = this.activeShells.get(runId) ?? new Set<ActiveShellExecution>();
+    set.add(entry);
+    this.activeShells.set(runId, set);
+  }
+
+  private unregisterShell(runId: number, entry: ActiveShellExecution): void {
+    const set = this.activeShells.get(runId);
+    if (!set) return;
+    set.delete(entry);
+    if (!set.size) this.activeShells.delete(runId);
+  }
+
+  async cancel(runId: number, commandId?: string): Promise<boolean> {
+    let cancelled = false;
+    const entries = this.activeShells.get(runId);
+    if (entries) {
+      for (const entry of [...entries]) {
+        if (commandId && entry.commandId !== commandId) continue;
+        entry.abort();
+        cancelled = true;
+      }
+    }
+    const mediaCancelled = await this.jobs.cancelByRunId(runId);
+    return cancelled || mediaCancelled;
+  }
+
+  async detachToBackground(runId: number, commandId?: string): Promise<boolean> {
+    const entries = this.activeShells.get(runId);
+    if (!entries) return false;
+    let changed = false;
+    for (const entry of entries) {
+      if (commandId && entry.commandId !== commandId) continue;
+      entry.control.detach();
+      changed = true;
+    }
+    return changed;
   }
 
   private async executeShell(
     call: LocalToolCall,
     config: NonNullable<ReturnType<SettingsStore['get']>['localTools']>,
     context: LocalToolContext,
+    control: ShellExecutionControl,
   ): Promise<LocalToolResult> {
     if (!config.shellEnabled) {
       return fail(call, 'local_shell_disabled', 'local shell is disabled on this runtime');
@@ -229,7 +295,16 @@ export class LocalToolExecutor {
     if (!approved) {
       return fail(call, 'approval_denied', 'local shell command was not approved');
     }
-    return executeShell(call, context);
+    if (context.signal?.aborted) {
+      return {
+        commandId: call.commandId,
+        runId: call.runId,
+        status: 'CANCELLED',
+        errorCode: 'shell_cancelled',
+        errorMessage: 'command cancelled by user',
+      };
+    }
+    return executeShell(call, context, control, this.processStore);
   }
 
   private async executeComputer(

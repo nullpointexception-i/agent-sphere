@@ -127,6 +127,31 @@ class LocalToolExecutionServiceTest {
     }
 
     @Test
+    void executeAsyncShellBackgroundKeepsLongBackgroundTimeout() {
+        LocalToolVO asyncTool = tool();
+        asyncTool.setAsync(true);
+        asyncTool.setMaxTimeoutSec(LocalToolConstants.MAX_BACKGROUND_TIMEOUT_SECONDS);
+        when(catalogSpi.getTool(7L)).thenReturn(asyncTool);
+        when(runtimeMapper.selectById(82L)).thenReturn(runtime(LocalDateTime.now()));
+        AgentDeviceToolRun run = new AgentDeviceToolRun();
+        run.setId(42L);
+        when(runService.create(any(), any(), any(), any(), any(), any(), any())).thenReturn(run);
+        when(backgroundJobSpi.start(any())).thenAnswer(inv -> {
+            BackgroundJobStartCommand cmd = inv.getArgument(0);
+            BackgroundJobVO job = new BackgroundJobVO();
+            job.setJobId(cmd.getJobId());
+            return job;
+        });
+
+        service().execute(request());
+
+        ArgumentCaptor<BackgroundJobStartCommand> start = ArgumentCaptor.forClass(BackgroundJobStartCommand.class);
+        verify(backgroundJobSpi).start(start.capture());
+        assertEquals((long) LocalToolConstants.MAX_BACKGROUND_TIMEOUT_SECONDS,
+                start.getValue().getTimeoutSeconds());
+    }
+
+    @Test
     void executeSyncTimeoutReturnsToolTimeoutWithoutCancel() {
         stubDispatch();
         when(backgroundJobSpi.awaitSyncOutcome(anyString(), anyLong()))

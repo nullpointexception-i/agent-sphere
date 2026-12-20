@@ -82,16 +82,34 @@ async function resolveAudio(
   return typeof ref === 'string' && ref ? context.artifacts.resolve(ref) : undefined;
 }
 
-function startJob(
+async function runMediaJob(
+  call: LocalToolCall,
   context: LocalToolContext,
   kind: string,
-  runId: number,
-  runner: (update: (progress: number, message: string) => void) => Promise<LocalArtifact>,
-): Promise<string> {
-  return context.jobs.start(kind, runId, async (update) => {
-    const artifact = await runner((progress, message) => update({ progress, message }));
+  runner: (
+    update: (progress: number, message: string) => void,
+    signal: AbortSignal,
+  ) => Promise<LocalArtifact>,
+): Promise<LocalToolResult> {
+  const controller = new AbortController();
+  const jobId = await context.jobs.start(kind, call.runId, async (update) => {
+    const artifact = await runner(
+      (progress, message) => update({ progress, message }),
+      controller.signal,
+    );
     return publicArtifact(artifact, 'video');
-  });
+  }, () => controller.abort());
+  const view = await context.jobs.wait(jobId);
+  if (view.status === 'SUCCEEDED') {
+    const body = view.result && typeof view.result === 'object'
+      ? (view.result as Record<string, unknown>)
+      : {};
+    return ok(call, body, `${kind} completed`);
+  }
+  if (view.status === 'CANCELLED') {
+    return fail(call, 'local_job_cancelled', `job ${kind} cancelled`);
+  }
+  return fail(call, view.errorCode || 'local_job_failed', view.errorMessage || `job ${kind} failed`);
 }
 
 export async function executeMedia(
@@ -123,15 +141,12 @@ export async function executeMedia(
       const durationSec = Number.isFinite(Number(args.durationSec)) ? Number(args.durationSec) : undefined;
       const resolution = typeof args.resolution === 'string' ? args.resolution : undefined;
       const model = typeof args.model === 'string' ? args.model : undefined;
-      const jobId = await context.jobs.start('video_generate', call.runId, async (update) => {
-        const artifact = await generateVideo(
-          context,
-          { prompt, durationSec, resolution, model },
-          (progress, message) => update({ progress, message }),
-        );
-        return publicArtifact(artifact, 'video');
-      });
-      return ok(call, { jobId, status: 'RUNNING' }, `MiniMax job started: ${jobId}`);
+      return runMediaJob(call, context, 'video_generate', async (update, signal) => generateVideo(
+        context,
+        { prompt, durationSec, resolution, model },
+        (progress, message) => update(progress, message),
+        signal,
+      ));
     }
 
     if (call.toolName === 'tts') {
@@ -166,9 +181,8 @@ export async function executeMedia(
       if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec <= startSec) {
         return fail(call, 'invalid_arguments', 'startSec/endSec must be valid and increasing');
       }
-      const jobId = await startJob(context, 'video_edit.trim', call.runId, (update) =>
-        trim(context, video, startSec, endSec, (progress, message) => update(progress, message)));
-      return ok(call, { jobId, status: 'RUNNING' }, `trim job started: ${jobId}`);
+      return runMediaJob(call, context, 'video_edit.trim', (update, signal) =>
+        trim(context, video, startSec, endSec, (progress, message) => update(progress, message), signal));
     }
 
     if (operation === 'concat') {
@@ -180,9 +194,8 @@ export async function executeMedia(
         if (!artifact) return fail(call, 'artifact_not_found', `videoRef was not found: ${ref}`);
         inputs.push(artifact);
       }
-      const jobId = await startJob(context, 'video_edit.concat', call.runId, (update) =>
-        concat(context, inputs, (progress, message) => update(progress, message)));
-      return ok(call, { jobId, status: 'RUNNING' }, `concat job started: ${jobId}`);
+      return runMediaJob(call, context, 'video_edit.concat', (update, signal) =>
+        concat(context, inputs, (progress, message) => update(progress, message), signal));
     }
 
     if (operation === 'replace_audio') {
@@ -190,9 +203,8 @@ export async function executeMedia(
       const audio = await resolveAudio(context, args.audioRef);
       if (!video) return fail(call, 'artifact_not_found', 'videoRef was not found on this desktop');
       if (!audio) return fail(call, 'artifact_not_found', 'audioRef was not found on this desktop');
-      const jobId = await startJob(context, 'video_edit.replace_audio', call.runId, (update) =>
-        replaceAudio(context, video, audio, (progress, message) => update(progress, message)));
-      return ok(call, { jobId, status: 'RUNNING' }, `replace audio job started: ${jobId}`);
+      return runMediaJob(call, context, 'video_edit.replace_audio', (update, signal) =>
+        replaceAudio(context, video, audio, (progress, message) => update(progress, message), signal));
     }
 
     if (operation === 'add_subtitles') {
@@ -211,9 +223,8 @@ export async function executeMedia(
         .filter((item) => item.text && Number.isFinite(item.startSec) && Number.isFinite(item.endSec));
       if (subtitles.length === 0) return fail(call, 'invalid_arguments', 'subtitles are invalid');
       const burnIn = Boolean(args.burnIn);
-      const jobId = await startJob(context, 'video_edit.add_subtitles', call.runId, (update) =>
-        addSubtitles(context, video, subtitles, burnIn, (progress, message) => update(progress, message)));
-      return ok(call, { jobId, status: 'RUNNING' }, `subtitle job started: ${jobId}`);
+      return runMediaJob(call, context, 'video_edit.add_subtitles', (update, signal) =>
+        addSubtitles(context, video, subtitles, burnIn, (progress, message) => update(progress, message), signal));
     }
 
     if (operation === 'export') {
@@ -222,9 +233,9 @@ export async function executeMedia(
       const resolution = typeof args.resolution === 'string' ? args.resolution : undefined;
       const fps = Number.isFinite(Number(args.fps)) ? Number(args.fps) : undefined;
       const bitrate = typeof args.bitrate === 'string' ? args.bitrate : undefined;
-      const jobId = await startJob(context, 'video_edit.export', call.runId, (update) =>
-        exportVideo(context, video, resolution, fps, bitrate, (progress, message) => update(progress, message)));
-      return ok(call, { jobId, status: 'RUNNING' }, `export job started: ${jobId}`);
+      return runMediaJob(call, context, 'video_edit.export', (update, signal) =>
+        exportVideo(context, video, resolution, fps, bitrate,
+          (progress, message) => update(progress, message), signal));
     }
 
     return fail(call, 'unsupported_operation', `unsupported video operation: ${operation}`);

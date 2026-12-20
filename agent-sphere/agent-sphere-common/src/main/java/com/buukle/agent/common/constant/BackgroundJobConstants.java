@@ -18,6 +18,8 @@ public final class BackgroundJobConstants {
     public static final String TOOL_TIMEOUT_MESSAGE = "Tool execution timed out";
     public static final String TOOL_CANCELLED_MESSAGE = "Tool execution was cancelled";
     public static final long DEFAULT_TIMEOUT_SECONDS = 60L;
+    /** Default deadline for a job after it is detached to background observation. */
+    public static final long DETACHED_BACKGROUND_TIMEOUT_SECONDS = 24 * 60 * 60L;
     /** Explicit background tasks shown on the timeline and delivered once through a model notification. */
     public static final String DELIVERY_MODE_BACKGROUND = "BACKGROUND";
     /** Internal callback correlation rows used only by synchronous tool waits (no timeline, no notification). */

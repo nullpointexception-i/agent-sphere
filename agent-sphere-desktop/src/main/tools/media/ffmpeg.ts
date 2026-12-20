@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { LocalArtifactRegistry } from '../artifacts';
 import type { LocalArtifact } from '../artifacts';
 import type { LocalToolContext } from '../types';
+import { killProcessTree } from '../processes';
 
 export interface ProbeResult {
   durationSec: number;
@@ -17,6 +18,7 @@ interface RunOptions {
   timeoutSec?: number;
   durationSec?: number;
   onProgress?: (percent: number, message: string) => void;
+  signal?: AbortSignal;
 }
 
 function run(
@@ -24,24 +26,32 @@ function run(
   args: string[],
   options: RunOptions = {},
 ): Promise<{ stdout: string; stderr: string }> {
+  if (options.signal?.aborted) return Promise.reject(new Error('cancelled'));
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const detached = process.platform !== 'win32';
+    const child = spawn(binary, args, {
+      windowsHide: true,
+      detached,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let stdout = '';
     let stderr = '';
     let settled = false;
     const timeoutMs = Math.max(5, options.timeoutSec ?? 120) * 1000;
     const timer = setTimeout(() => {
-      try {
-        child.kill();
-      } catch {
-        // ignore
-      }
+      if (child.pid) killProcessTree(child.pid, detached);
       finish(new Error(`${path.basename(binary)}_timeout`));
     }, timeoutMs);
+    const onAbort = (): void => {
+      if (child.pid) killProcessTree(child.pid, detached);
+      finish(new Error('cancelled'));
+    };
+    options.signal?.addEventListener('abort', onAbort, { once: true });
     const finish = (error?: Error): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
       if (error) reject(error);
       else resolve({ stdout, stderr });
     };
@@ -133,6 +143,7 @@ export async function trim(
   startSec: number,
   endSec: number,
   onProgress?: (percent: number, message: string) => void,
+  signal?: AbortSignal,
 ): Promise<LocalArtifact> {
   if (!(endSec > startSec)) throw new Error('endSec must be greater than startSec');
   const ffmpeg = context.ffmpegPath || 'ffmpeg';
@@ -154,6 +165,7 @@ export async function trim(
     timeoutSec: 300,
     durationSec: endSec - startSec,
     onProgress,
+    signal,
   });
   return finishOutput(context, output, 'video/mp4', endSec - startSec);
 }
@@ -162,6 +174,7 @@ export async function concat(
   context: LocalToolContext,
   inputs: LocalArtifact[],
   onProgress?: (percent: number, message: string) => void,
+  signal?: AbortSignal,
 ): Promise<LocalArtifact> {
   if (inputs.length < 2) throw new Error('concat requires at least two inputs');
   const ffmpeg = context.ffmpegPath || 'ffmpeg';
@@ -189,6 +202,7 @@ export async function concat(
     timeoutSec: 600,
     durationSec: totalDuration || undefined,
     onProgress,
+    signal,
   });
   return finishOutput(context, output, 'video/mp4', totalDuration || undefined);
 }
@@ -198,6 +212,7 @@ export async function replaceAudio(
   video: LocalArtifact,
   audio: LocalArtifact,
   onProgress?: (percent: number, message: string) => void,
+  signal?: AbortSignal,
 ): Promise<LocalArtifact> {
   const ffmpeg = context.ffmpegPath || 'ffmpeg';
   await ensureBinary(ffmpeg);
@@ -214,7 +229,7 @@ export async function replaceAudio(
     '-c:a', 'aac',
     '-shortest',
     output,
-  ], { timeoutSec: 300, durationSec: video.durationSec, onProgress });
+  ], { timeoutSec: 300, durationSec: video.durationSec, onProgress, signal });
   return finishOutput(context, output, 'video/mp4', video.durationSec);
 }
 
@@ -239,6 +254,7 @@ export async function addSubtitles(
   subtitles: SubtitleLine[],
   burnIn: boolean,
   onProgress?: (percent: number, message: string) => void,
+  signal?: AbortSignal,
 ): Promise<LocalArtifact> {
   if (subtitles.length === 0) throw new Error('subtitles must not be empty');
   const ffmpeg = context.ffmpegPath || 'ffmpeg';
@@ -261,7 +277,7 @@ export async function addSubtitles(
       '-preset', 'veryfast',
       '-c:a', 'aac',
       output,
-    ], { timeoutSec: 600, durationSec: video.durationSec, onProgress });
+    ], { timeoutSec: 600, durationSec: video.durationSec, onProgress, signal });
   } else {
     await run(ffmpeg, [
       '-y',
@@ -274,7 +290,7 @@ export async function addSubtitles(
       '-c:s', 'mov_text',
       '-metadata:s:s:0', 'language=chi',
       output,
-    ], { timeoutSec: 300, durationSec: video.durationSec, onProgress });
+    ], { timeoutSec: 300, durationSec: video.durationSec, onProgress, signal });
   }
   return finishOutput(context, output, 'video/mp4', video.durationSec);
 }
@@ -286,6 +302,7 @@ export async function exportVideo(
   fps?: number,
   bitrate?: string,
   onProgress?: (percent: number, message: string) => void,
+  signal?: AbortSignal,
 ): Promise<LocalArtifact> {
   const ffmpeg = context.ffmpegPath || 'ffmpeg';
   await ensureBinary(ffmpeg);
@@ -305,6 +322,6 @@ export async function exportVideo(
   if (bitrate) args.push('-b:v', bitrate);
   args.push('-c:a', 'aac', '-movflags', '+faststart', await outputPath(context, '.mp4'));
   const output = args[args.length - 1];
-  await run(ffmpeg, args, { timeoutSec: 600, durationSec: input.durationSec, onProgress });
+  await run(ffmpeg, args, { timeoutSec: 600, durationSec: input.durationSec, onProgress, signal });
   return finishOutput(context, output, 'video/mp4', input.durationSec);
 }

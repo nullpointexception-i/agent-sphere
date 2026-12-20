@@ -1,6 +1,7 @@
 import type { LocalToolManifest } from './types';
 
 export const SHELL_TOOL_NAME = 'shell';
+export const SHELL_BACKGROUND_TOOL_NAME = 'shell_background';
 export const COMPUTER_TOOL_NAME = 'computer';
 export const VIDEO_GENERATE_TOOL_NAME = 'video_generate';
 export const VIDEO_EDIT_TOOL_NAME = 'video_edit';
@@ -51,8 +52,9 @@ export function shellManifest(): LocalToolManifest {
     version: '1.0.0',
     displayName: 'Local shell',
     description:
-      'Run a local command as an argv array (no shell interpolation) inside the configured workspace. ' +
-      'Only allowlisted executables are accepted. Use structured local tools for media when available.',
+      'Run a short local command as an argv array (no shell interpolation) inside the configured workspace. ' +
+      'Only allowlisted executables are accepted. Long-running processes (dev servers, watchers, background jobs) ' +
+      'must use local_shell_background; synchronous commands that leave child processes running fail and clean up.',
     risk: 'CRITICAL',
     platforms: ['win32', 'darwin', 'linux'],
     inputSchema: SHELL_INPUT_SCHEMA as unknown as Record<string, unknown>,
@@ -60,6 +62,27 @@ export function shellManifest(): LocalToolManifest {
     enabled: true,
     async: false,
     maxTimeoutSec: 25,
+  };
+}
+
+const SHELL_BACKGROUND_MAX_TIMEOUT_SEC = 24 * 60 * 60;
+
+export function shellBackgroundManifest(): LocalToolManifest {
+  return {
+    name: SHELL_BACKGROUND_TOOL_NAME,
+    version: '1.0.0',
+    displayName: 'Local shell (background)',
+    description:
+      'Start a long-running local command as an argv array (no shell interpolation) inside the configured workspace ' +
+      'as a tracked background job. Returns immediately; the result is delivered when the process tree exits. ' +
+      'Use this instead of spawning detached children from local_shell.',
+    risk: 'CRITICAL',
+    platforms: ['win32', 'darwin', 'linux'],
+    inputSchema: SHELL_INPUT_SCHEMA as unknown as Record<string, unknown>,
+    outputSchema: SHELL_OUTPUT_SCHEMA as unknown as Record<string, unknown>,
+    enabled: true,
+    async: true,
+    maxTimeoutSec: SHELL_BACKGROUND_MAX_TIMEOUT_SEC,
   };
 }
 

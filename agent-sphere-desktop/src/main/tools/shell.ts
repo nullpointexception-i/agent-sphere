@@ -1,14 +1,55 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import type { LocalToolCall, LocalToolContext, LocalToolResult } from './types';
+import {
+  ActiveProcessStore,
+  collectDescendants,
+  isProcessAlive,
+  killProcessTree,
+  snapshotProcesses,
+} from './processes';
 
 const MAX_OUTPUT_CHARS = 64 * 1024;
+const TRACK_INTERVAL_MS = 500;
+const LEFTOVER_MESSAGE =
+  'command exited but left child processes running; they were terminated. Use local_shell_background for long-running processes.';
+const LEFT_OVER_NOTE =
+  '\n[child processes were terminated because this synchronous shell call cannot leave background work]';
 
 interface ShellArguments {
   argv?: unknown;
   cwd?: unknown;
   timeoutSec?: unknown;
   env?: unknown;
+}
+
+/** Mutable live state of one shell execution: detach keeps a foreground command alive as a background job. */
+export class ShellExecutionControl {
+  private background: boolean;
+  private readonly detachListeners = new Set<() => void>();
+
+  constructor(background: boolean) {
+    this.background = background;
+  }
+
+  isBackground(): boolean {
+    return this.background;
+  }
+
+  detach(): void {
+    if (this.background) return;
+    this.background = true;
+    for (const listener of [...this.detachListeners]) listener();
+  }
+
+  onDetach(listener: () => void): () => void {
+    if (this.background) {
+      listener();
+      return () => {};
+    }
+    this.detachListeners.add(listener);
+    return () => this.detachListeners.delete(listener);
+  }
 }
 
 function fail(call: LocalToolCall, code: string, message: string): LocalToolResult {
@@ -46,27 +87,12 @@ function parseArguments(call: LocalToolCall): ShellArguments | null {
   }
 }
 
-function killTree(pid: number | undefined, detached: boolean): void {
-  if (!pid) return;
-  if (process.platform === 'win32') {
-    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
-      windowsHide: true,
-      stdio: 'ignore',
-    });
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // already gone
-    }
-  }
-}
-
-export function executeShell(call: LocalToolCall, context: LocalToolContext): Promise<LocalToolResult> {
+export function executeShell(
+  call: LocalToolCall,
+  context: LocalToolContext,
+  control: ShellExecutionControl,
+  processStore?: ActiveProcessStore,
+): Promise<LocalToolResult> {
   const args = parseArguments(call);
   if (!args) {
     return Promise.resolve(fail(call, 'invalid_arguments', 'arguments must be a JSON object'));
@@ -99,12 +125,23 @@ export function executeShell(call: LocalToolCall, context: LocalToolContext): Pr
       .map(([key, value]) => [key, value as string]))
     : {};
   const detached = process.platform !== 'win32';
+  const isBackground = () => control.isBackground();
+  const backgroundAtStart = isBackground();
 
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
     let truncated = false;
     let settled = false;
+    let cancelled = false;
+    let trackedPids = new Set<number>();
+    let lastPersisted = '';
+    let snapshotBusy = false;
+    let closeHandler: ((code: number | null) => void) | null = null;
+    let timer: NodeJS.Timeout | undefined;
+    let trackInterval: NodeJS.Timeout | undefined;
+    let detachUnsubscribe = (): void => {};
+
     const child = spawn(argv[0], argv.slice(1), {
       cwd,
       shell: false,
@@ -112,21 +149,168 @@ export function executeShell(call: LocalToolCall, context: LocalToolContext): Pr
       detached,
       env: { ...process.env, ...extraEnv },
     });
+    if (child.pid) {
+      trackedPids.add(child.pid);
+    }
 
     const finish = (result: LocalToolResult): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearInterval(trackInterval);
+      detachUnsubscribe();
+      if (context.signal) {
+        context.signal.removeEventListener('abort', onAbort);
+      }
+      void processStore?.remove(call.commandId);
       resolve(result);
     };
 
-    const timer = setTimeout(() => {
-      killTree(child.pid, detached);
+    const persistTracked = async (): Promise<void> => {
+      if (!processStore) return;
+      const key = [...trackedPids].sort((a, b) => a - b).join(',');
+      if (key === lastPersisted) return;
+      lastPersisted = key;
+      await processStore.record(call.commandId, call.runId, [...trackedPids]);
+    };
+
+    const refreshTracked = async (): Promise<void> => {
+      if (snapshotBusy) return;
+      if (!trackedPids.size) return;
+      snapshotBusy = true;
+      try {
+        const snapshot = await snapshotProcesses();
+        const descendants = collectDescendants(snapshot, trackedPids);
+        let changed = false;
+        for (const pid of descendants) {
+          if (!trackedPids.has(pid)) {
+            trackedPids.add(pid);
+            changed = true;
+          }
+        }
+        const live = new Set<number>();
+        for (const pid of trackedPids) {
+          if (isProcessAlive(pid)) live.add(pid);
+        }
+        if (live.size !== trackedPids.size) {
+          trackedPids = live;
+          changed = true;
+        }
+        if (changed) await persistTracked();
+      } finally {
+        snapshotBusy = false;
+      }
+    };
+
+    const liveDescendantPids = (): number[] => {
+      const rootPid = child.pid;
+      return [...trackedPids].filter((pid) => pid !== rootPid && isProcessAlive(pid));
+    };
+
+    const killAll = (): void => {
+      if (child.pid) killProcessTree(child.pid, detached);
+      for (const pid of [...trackedPids]) {
+        if (pid !== child.pid && isProcessAlive(pid)) killProcessTree(pid);
+      }
+    };
+
+    const onAbort = (): void => {
+      if (settled) return;
+      cancelled = true;
+      killAll();
+      serialiseAndFinish('CANCELLED', 'shell_cancelled', 'command cancelled by user', null);
+    };
+    context.signal?.addEventListener('abort', onAbort, { once: true });
+
+    const serialiseAndFinish = (
+      status: LocalToolResult['status'],
+      errorCode: string | null,
+      errorMessage: string | null,
+      exitCode: number | null,
+    ): void => {
+      const resultJson = JSON.stringify({ exitCode, stdout, stderr, truncated });
+      if (status === 'SUCCEEDED') {
+        finish({
+          commandId: call.commandId,
+          runId: call.runId,
+          status: 'SUCCEEDED',
+          summary: 'command exited with code 0',
+          resultJson,
+        });
+        return;
+      }
+      if (status === 'CANCELLED') {
+        finish({
+          commandId: call.commandId,
+          runId: call.runId,
+          status: 'CANCELLED',
+          summary: errorMessage ?? 'command cancelled',
+          errorCode: errorCode ?? 'shell_cancelled',
+          errorMessage: errorMessage ?? 'command cancelled',
+          resultJson,
+        });
+        return;
+      }
       finish({
-        ...fail(call, 'shell_timeout', `command timed out after ${timeoutSec}s`),
-        resultJson: JSON.stringify({ exitCode: null, stdout, stderr, truncated }),
+        commandId: call.commandId,
+        runId: call.runId,
+        status: 'FAILED',
+        errorCode: errorCode ?? `shell_exit_${exitCode ?? 'unknown'}`,
+        errorMessage: errorMessage ?? `command exited with code ${exitCode ?? 'unknown'}`,
+        resultJson,
       });
-    }, timeoutSec * 1000);
+    };
+
+    detachUnsubscribe = control.onDetach(() => {
+      if (timer) clearTimeout(timer);
+    });
+
+    if (!backgroundAtStart) {
+      timer = setTimeout(() => {
+        if (settled || isBackground()) return;
+        killAll();
+        serialiseAndFinish('FAILED', 'shell_timeout',
+          `command timed out after ${timeoutSec}s`, null);
+      }, timeoutSec * 1000);
+    }
+
+    trackInterval = setInterval(() => {
+      if (settled) return;
+      if (isProcessAlive(child.pid ?? -1)) void refreshTracked();
+    }, TRACK_INTERVAL_MS);
+    void persistTracked();
+    void refreshTracked();
+
+    const handleClose = async (code: number | null): Promise<void> => {
+      if (settled || cancelled) return;
+      await refreshTracked();
+      const leftover = liveDescendantPids();
+      if (leftover.length) {
+        if (isBackground()) {
+          // A background launcher may exit while its server/worker children keep running.
+          while (!settled && !cancelled && liveDescendantPids().length) {
+            await new Promise((resolve) => setTimeout(resolve, TRACK_INTERVAL_MS));
+            await refreshTracked();
+          }
+          if (settled || cancelled) return;
+        } else {
+          killAll();
+          stderr += LEFT_OVER_NOTE;
+          serialiseAndFinish('FAILED', 'shell_left_background_process', LEFTOVER_MESSAGE, code);
+          return;
+        }
+      }
+      if (code === 0) {
+        serialiseAndFinish('SUCCEEDED', null, null, code);
+      } else {
+        serialiseAndFinish('FAILED', `shell_exit_${code ?? 'unknown'}`,
+          `command exited with code ${code ?? 'unknown'}`, code);
+      }
+    };
+
+    closeHandler = (code) => {
+      void handleClose(code);
+    };
 
     child.stdout?.on('data', (chunk: Buffer) => {
       if (stdout.length < MAX_OUTPUT_CHARS) {
@@ -152,25 +336,12 @@ export function executeShell(call: LocalToolCall, context: LocalToolContext): Pr
     });
 
     child.on('error', (error) => {
+      if (settled) return;
       finish(fail(call, 'spawn_failed', String(error)));
     });
 
     child.on('close', (code) => {
-      const resultJson = JSON.stringify({ exitCode: code, stdout, stderr, truncated });
-      if (code === 0) {
-        finish({
-          commandId: call.commandId,
-          runId: call.runId,
-          status: 'SUCCEEDED',
-          summary: `command exited with code 0`,
-          resultJson,
-        });
-      } else {
-        finish({
-          ...fail(call, `shell_exit_${code ?? 'unknown'}`, `command exited with code ${code ?? 'unknown'}`),
-          resultJson,
-        });
-      }
+      if (closeHandler) closeHandler(code);
     });
   });
 }

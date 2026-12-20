@@ -299,7 +299,13 @@ public class ToolExecutor {
                 CliExecutionBinding cliBinding = new CliExecutionBinding(
                         (String) binding.get(ExecBindingKeys.CLI_COMMAND_TEMPLATE),
                         (String) binding.get(ExecBindingKeys.CLI_WORKING_DIR));
-                return cliExecutorService.execute(cliBinding, args);
+                String displayNameCn = tool.getDisplayNameCn() != null
+                        ? tool.getDisplayNameCn() : tool.getDisplayName();
+                String displayNameEn = tool.getDisplayNameEn() != null
+                        ? tool.getDisplayNameEn() : displayNameCn;
+                return cliExecutorService.execute(cliBinding, args,
+                        new CliExecutorService.ExecutionTarget(sessionId, runId, tc.id(),
+                                tc.name(), displayNameCn, displayNameEn));
             }
             return JSON_ERROR_UNSUPPORTED_TYPE + type + "\"}";
         } catch (Exception e) {

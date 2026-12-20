@@ -24,6 +24,7 @@ public final class LocalToolConstants {
 
     public static final String EVENT_CALL = "local_tool_call";
     public static final String EVENT_CANCEL = "local_tool_cancel";
+    public static final String EVENT_BACKGROUND = "local_tool_background";
 
     public static final String TOPIC_CALLBACK = "local:tool:callback";
 
@@ -34,6 +35,7 @@ public final class LocalToolConstants {
     public static final String BINDING_VERSION = "version";
 
     public static final String TOOL_SHELL = "shell";
+    public static final String TOOL_SHELL_BACKGROUND = "shell_background";
     public static final String TOOL_COMPUTER = "computer";
 
     private static final String SHELL_SCHEMA = """
@@ -50,7 +52,7 @@ public final class LocalToolConstants {
 
     /** Schema used before a device has registered the tool (keeps the tool callable). */
     public static String defaultSchema(String toolName) {
-        if (TOOL_SHELL.equals(toolName)) {
+        if (TOOL_SHELL.equals(toolName) || TOOL_SHELL_BACKGROUND.equals(toolName)) {
             return SHELL_SCHEMA;
         }
         if (TOOL_COMPUTER.equals(toolName)) {
@@ -61,6 +63,7 @@ public final class LocalToolConstants {
 
     public static final int DEFAULT_TIMEOUT_SECONDS = 60;
     public static final int MAX_TIMEOUT_SECONDS = 300;
+    public static final int MAX_BACKGROUND_TIMEOUT_SECONDS = 24 * 60 * 60;
 
     private LocalToolConstants() {
     }
