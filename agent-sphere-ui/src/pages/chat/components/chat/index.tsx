@@ -183,15 +183,9 @@ export default function ChatMain({
     messages.some((m: any) => m.content && m.content !== '{}') ||
     timeline.length > 0;
 
-  // Running background jobs live in the floating bottom-left dock instead of the message flow;
-  // settled cards remain in the timeline as the result/history record.
-  const visibleTimeline = timeline.filter((row: any) => {
-    if (row?.kind !== 'background_job') return true;
-    const status = String(
-      row?.content?.status ?? row?.content?.state ?? row?.state ?? '',
-    ).toUpperCase();
-    return status !== 'RUNNING';
-  });
+  // Running background jobs are shown both in the floating dock and as timeline cards, so a
+  // missed SSE event or dock snapshot never hides an active task.
+  const visibleTimeline = timeline;
 
   // A single scroll container (.messages) owns message scrolling:
   // - stickRef continuously records "is the user near the bottom" on scroll (position before

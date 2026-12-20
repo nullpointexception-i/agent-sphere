@@ -68,6 +68,8 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
     private static final long INSTANCE_HEARTBEAT_SECONDS = 10;
     /** Polling fallback when Redis pub/sub is unavailable or a wake message is lost. */
     private static final long SYNC_POLL_INTERVAL_MS = 500L;
+    /** Audit actor for executor-initiated sync-to-background promotion. */
+    private static final String EXECUTOR_PROMOTE_OPERATOR = "local-executor";
 
     private final AgentBackgroundJobMapper jobMapper;
     private final AgentSessionNotificationMapper notificationMapper;
@@ -449,6 +451,27 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         return converted;
     }
 
+    @Override
+    @Transactional
+    public BackgroundJobVO promoteToBackground(String jobId) {
+        if (jobId == null || jobId.isBlank()) {
+            return null;
+        }
+        AgentBackgroundJob job = selectByJobIdForUpdate(jobId);
+        if (job == null) {
+            return null;
+        }
+        if (BackgroundJobConstants.DELIVERY_MODE_BACKGROUND.equals(job.getDeliveryMode())) {
+            return toVO(job);
+        }
+        if (!BackgroundJobStatus.RUNNING.name().equals(job.getStatus())) {
+            return toVO(job);
+        }
+        AgentToolCallRecordVO record = toolCallRecordSpi.getByRunAndCallId(job.getRunId(), job.getCallId());
+        Long toolCallRecordId = record != null ? record.getId() : null;
+        return promoteLocked(job, toolCallRecordId, EXECUTOR_PROMOTE_OPERATOR, false);
+    }
+
     private BackgroundJobVO detachLocked(AgentBackgroundJob job, Long toolCallRecordId, String operator) {
         if (BackgroundJobConstants.DELIVERY_MODE_BACKGROUND.equals(job.getDeliveryMode())) {
             return toVO(job);
@@ -456,6 +479,11 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         if (!BackgroundJobStatus.RUNNING.name().equals(job.getStatus())) {
             throw new BizException(CommonErrorCode.CONFLICT, "Tool call is no longer running");
         }
+        return promoteLocked(job, toolCallRecordId, operator, true);
+    }
+
+    private BackgroundJobVO promoteLocked(AgentBackgroundJob job, Long toolCallRecordId, String operator,
+                                          boolean notifyDevice) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime backgroundDeadline = now.plusSeconds(
                 BackgroundJobConstants.DETACHED_BACKGROUND_TIMEOUT_SECONDS);
@@ -472,6 +500,9 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
             if (latest != null && BackgroundJobConstants.DELIVERY_MODE_BACKGROUND.equals(latest.getDeliveryMode())) {
                 return toVO(latest);
             }
+            if (!notifyDevice) {
+                return latest == null ? null : toVO(latest);
+            }
             throw new BizException(CommonErrorCode.CONFLICT, "Tool call is no longer running");
         }
         job.setDeliveryMode(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND);
@@ -483,18 +514,22 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         timelineSpi.promoteToolRowToBackgroundJob(job.getSessionId(), job.getRunId(), toolCallRecordId,
                 job.getJobId(), TimelineState.RUNNING.getCode(), job.getChannel(), timestampTitle(job));
         publishJobEvent(job);
-        BackgroundJobDetachedEvent jobDetachedEvent = new BackgroundJobDetachedEvent(
-                job.getJobId(), job.getSessionId(), job.getRunId(), job.getCallId(),
-                job.getToolName(), job.getConnectionId(), job.getChannel());
+        BackgroundJobDetachedEvent jobDetachedEvent = notifyDevice
+                ? new BackgroundJobDetachedEvent(
+                        job.getJobId(), job.getSessionId(), job.getRunId(), job.getCallId(),
+                        job.getToolName(), job.getConnectionId(), job.getChannel())
+                : null;
         BackgroundJobDetachedMessage detachedMessage =
                 new BackgroundJobDetachedMessage(job.getJobId(), job.getSessionId());
         afterCommit(() -> {
             wakeWaiters(job.getJobId());
             publishDetachedMessage(detachedMessage);
-            eventPublisher.publishEvent(jobDetachedEvent);
+            if (jobDetachedEvent != null) {
+                eventPublisher.publishEvent(jobDetachedEvent);
+            }
         });
-        log.info("Callback tool job moved to background: jobId={} sessionId={} toolCallRecordId={} operator={}",
-                job.getJobId(), job.getSessionId(), toolCallRecordId, operator);
+        log.info("Callback tool job moved to background: jobId={} sessionId={} toolCallRecordId={} operator={} notifyDevice={}",
+                job.getJobId(), job.getSessionId(), toolCallRecordId, operator, notifyDevice);
         return toVO(job);
     }
 

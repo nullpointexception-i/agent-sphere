@@ -73,4 +73,6 @@ export interface LocalToolContext {
     contentType: string,
     fileName: string,
   ) => Promise<ArtifactUploadResult>;
+  /** Report that a running foreground call has been promoted to a session background job. */
+  notifyBackgrounded?: (summary: string) => Promise<void>;
 }

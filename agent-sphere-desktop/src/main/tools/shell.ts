@@ -4,6 +4,7 @@ import type { LocalToolCall, LocalToolContext, LocalToolResult } from './types';
 import {
   ActiveProcessStore,
   collectDescendants,
+  collectProcessGroup,
   isProcessAlive,
   killProcessTree,
   snapshotProcesses,
@@ -11,10 +12,10 @@ import {
 
 const MAX_OUTPUT_CHARS = 64 * 1024;
 const TRACK_INTERVAL_MS = 500;
-const LEFTOVER_MESSAGE =
-  'command exited but left child processes running; they were terminated. Use local_shell_background for long-running processes.';
-const LEFT_OVER_NOTE =
-  '\n[child processes were terminated because this synchronous shell call cannot leave background work]';
+const PROMOTED_LEFTOVER_SUMMARY =
+  'Command exited but left running processes; promoted to a session background task';
+const PROMOTED_TIMEOUT_SUMMARY =
+  'Command exceeded the foreground timeout; promoted to a session background task';
 
 interface ShellArguments {
   argv?: unknown;
@@ -181,6 +182,11 @@ export function executeShell(
       try {
         const snapshot = await snapshotProcesses();
         const descendants = collectDescendants(snapshot, trackedPids);
+        if (detached && child.pid) {
+          for (const pid of collectProcessGroup(snapshot, child.pid)) {
+            descendants.add(pid);
+          }
+        }
         let changed = false;
         for (const pid of descendants) {
           if (!trackedPids.has(pid)) {
@@ -261,6 +267,18 @@ export function executeShell(
       });
     };
 
+    let promotedToBackground = isBackground();
+    const promoteToBackground = async (summary: string): Promise<void> => {
+      if (settled || cancelled || promotedToBackground) return;
+      promotedToBackground = true;
+      control.detach();
+      try {
+        await context.notifyBackgrounded?.(summary);
+      } catch {
+        // Best effort: the backend timeout/cancel path still governs if the callback cannot be delivered.
+      }
+    };
+
     detachUnsubscribe = control.onDetach(() => {
       if (timer) clearTimeout(timer);
     });
@@ -268,15 +286,13 @@ export function executeShell(
     if (!backgroundAtStart) {
       timer = setTimeout(() => {
         if (settled || isBackground()) return;
-        killAll();
-        serialiseAndFinish('FAILED', 'shell_timeout',
-          `command timed out after ${timeoutSec}s`, null);
+        void promoteToBackground(PROMOTED_TIMEOUT_SUMMARY);
       }, timeoutSec * 1000);
     }
 
     trackInterval = setInterval(() => {
       if (settled) return;
-      if (isProcessAlive(child.pid ?? -1)) void refreshTracked();
+      if (trackedPids.size) void refreshTracked();
     }, TRACK_INTERVAL_MS);
     void persistTracked();
     void refreshTracked();
@@ -286,19 +302,16 @@ export function executeShell(
       await refreshTracked();
       const leftover = liveDescendantPids();
       if (leftover.length) {
-        if (isBackground()) {
-          // A background launcher may exit while its server/worker children keep running.
-          while (!settled && !cancelled && liveDescendantPids().length) {
-            await new Promise((resolve) => setTimeout(resolve, TRACK_INTERVAL_MS));
-            await refreshTracked();
-          }
+        if (!isBackground()) {
+          await promoteToBackground(PROMOTED_LEFTOVER_SUMMARY);
           if (settled || cancelled) return;
-        } else {
-          killAll();
-          stderr += LEFT_OVER_NOTE;
-          serialiseAndFinish('FAILED', 'shell_left_background_process', LEFTOVER_MESSAGE, code);
-          return;
         }
+        // A background launcher may exit while its server/worker children keep running.
+        while (!settled && !cancelled && liveDescendantPids().length) {
+          await new Promise((resolve) => setTimeout(resolve, TRACK_INTERVAL_MS));
+          await refreshTracked();
+        }
+        if (settled || cancelled) return;
       }
       if (code === 0) {
         serialiseAndFinish('SUCCEEDED', null, null, code);

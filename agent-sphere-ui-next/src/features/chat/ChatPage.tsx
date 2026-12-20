@@ -228,6 +228,7 @@ export default function ChatPage() {
   const [obsActiveTab, setObsActiveTab] = useState<ObsTab>('usage');
   const [dockWidth, setDockWidth] = useState<number>(readStoredDockWidth);
 
+  const lastRunningBackgroundJobSignatureRef = useRef('');
   const refreshTimerRef = useRef<number | undefined>(undefined);
   const finishClearTimerRef = useRef<number | undefined>(undefined);
   const finishEpochRef = useRef(0);
@@ -411,6 +412,20 @@ export default function ChatPage() {
     () => normalizeRunningBackgroundJobs(backgroundJobsQuery.data),
     [backgroundJobsQuery.data],
   );
+  const runningBackgroundJobSignature = runningBackgroundJobs
+    .map((job) => `${job.jobId ?? ''}:${job.status ?? ''}`)
+    .join('|');
+  useEffect(() => {
+    if (
+      runningBackgroundJobSignature ===
+      lastRunningBackgroundJobSignatureRef.current
+    ) {
+      return;
+    }
+    lastRunningBackgroundJobSignatureRef.current =
+      runningBackgroundJobSignature;
+    if (activeSessionId) void refreshTimeline(activeSessionId);
+  }, [runningBackgroundJobSignature, activeSessionId, refreshTimeline]);
 
   const runtimeState = runtimeStateQuery.data;
   const runtimeRunning = ACTIVE_RUN_STATUSES.has(
@@ -428,16 +443,31 @@ export default function ChatPage() {
     () => mergeCompactionStreamRows(timelineRows, compactionStreams),
     [timelineRows, compactionStreams],
   );
+  const reconciledTimelineRows = useMemo(() => {
+    if (!runningBackgroundJobs.length) return liveTimelineRows;
+    const byCallId = new Map<string, BackgroundJobLike>();
+    for (const job of runningBackgroundJobs) {
+      const callId = String(job?.callId ?? '');
+      if (callId) byCallId.set(callId, job);
+    }
+    if (!byCallId.size) return liveTimelineRows;
+    return liveTimelineRows.map((row) => {
+      if (rowKind(row) !== TIMELINE_KIND.TOOL) return row;
+      const callId = String(row?.content?.callId ?? '');
+      const job = callId ? byCallId.get(callId) : undefined;
+      return job ? toBackgroundJobRow(row, job) : row;
+    });
+  }, [liveTimelineRows, runningBackgroundJobs]);
   const visibleRows = useMemo(
     () =>
       visibleTimelineRows(
         mergeOptimisticTimelineRows(
-          liveTimelineRows,
+          reconciledTimelineRows,
           optimisticMessages,
           activeSessionId,
         ),
       ),
-    [liveTimelineRows, optimisticMessages, activeSessionId],
+    [reconciledTimelineRows, optimisticMessages, activeSessionId],
   );
   timelineRowsRef.current = liveTimelineRows;
   const backgroundableCount = useMemo(

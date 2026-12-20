@@ -104,6 +104,19 @@ export function collectDescendants(
   return result;
 }
 
+/** Collect every process in the same Unix process group as one of the roots. */
+export function collectProcessGroup(
+  snapshot: ProcessSnapshotEntry[],
+  pgid: number,
+): Set<number> {
+  const result = new Set<number>();
+  if (!Number.isFinite(pgid) || pgid <= 0) return result;
+  for (const entry of snapshot) {
+    if (entry.pgid === pgid) result.add(entry.pid);
+  }
+  return result;
+}
+
 export function killProcessTree(pid: number, includeProcessGroup = false): void {
   if (!Number.isFinite(pid) || pid <= 0 || pid === process.pid) return;
   if (IS_WINDOWS) {
@@ -185,16 +198,19 @@ export class ActiveProcessStore {
     await this.persist();
   }
 
-  async cleanupStale(): Promise<void> {
+  async cleanupStale(): Promise<Array<{ commandId: string; runId: number }>> {
     await this.load();
-    if (!this.entries.size) return;
+    if (!this.entries.size) return [];
+    const stale: Array<{ commandId: string; runId: number }> = [];
     for (const entry of this.entries.values()) {
       for (const pid of entry.pids) {
         if (isProcessAlive(pid)) killProcessTree(pid);
       }
+      stale.push({ commandId: entry.commandId, runId: entry.runId });
     }
     this.entries.clear();
     await this.persist();
+    return stale;
   }
 }
 

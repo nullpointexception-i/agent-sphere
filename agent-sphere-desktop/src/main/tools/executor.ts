@@ -78,6 +78,10 @@ export class LocalToolExecutor {
         contentType: string,
         fileName: string,
       ) => Promise<ArtifactUploadResult>;
+      notifyBackgrounded?: (call: LocalToolCall, summary: string) => Promise<void>;
+      reportStaleProcesses?: (
+        entries: Array<{ commandId: string; runId: number }>,
+      ) => Promise<void>;
     },
   ) {
     this.jobs = new LocalJobRegistry(
@@ -95,7 +99,13 @@ export class LocalToolExecutor {
       },
     );
     setTimeout(() => {
-      void this.processStore.cleanupStale();
+      void this.processStore.cleanupStale().then((stale) => {
+        if (stale.length && this.deps.reportStaleProcesses) {
+          void this.deps.reportStaleProcesses(stale).catch((error) => {
+            logger.warn(`Failed to report stale local processes: ${String(error)}`);
+          });
+        }
+      });
     }, 0);
   }
 
@@ -163,6 +173,9 @@ export class LocalToolExecutor {
       minimaxApiKey: process.env.MINIMAX_API_KEY
         || this.deps.settings.getSecrets().minimaxApiKey,
       uploadArtifact: this.deps.uploadArtifact,
+      notifyBackgrounded: this.deps.notifyBackgrounded
+        ? (summary) => this.deps.notifyBackgrounded!(call, summary)
+        : undefined,
     };
 
     if (isShellTool) {

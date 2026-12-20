@@ -52,9 +52,9 @@ export function shellManifest(): LocalToolManifest {
     version: '1.0.0',
     displayName: 'Local shell',
     description:
-      'Run a short local command as an argv array (no shell interpolation) inside the configured workspace. ' +
-      'Only allowlisted executables are accepted. Long-running processes (dev servers, watchers, background jobs) ' +
-      'must use local_shell_background; synchronous commands that leave child processes running fail and clean up.',
+      'Run a local command as an argv array (no shell interpolation) inside the configured workspace. ' +
+      'Only allowlisted executables are accepted. Prefer local_shell_background for known long-running tasks; ' +
+      'if the command times out or leaves child processes running, it is promoted to a session-managed background task.',
     risk: 'CRITICAL',
     platforms: ['win32', 'darwin', 'linux'],
     inputSchema: SHELL_INPUT_SCHEMA as unknown as Record<string, unknown>,

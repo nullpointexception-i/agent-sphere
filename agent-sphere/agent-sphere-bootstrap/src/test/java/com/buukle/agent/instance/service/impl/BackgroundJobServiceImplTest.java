@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -341,6 +342,44 @@ class BackgroundJobServiceImplTest {
         BizException conflict = assertThrows(BizException.class,
                 () -> service.detachToBackground(1L, 11L, "tester"));
         assertEquals(CommonErrorCode.CONFLICT.getCode(), conflict.getErrorCode());
+    }
+
+    @Test
+    void promoteToBackgroundMovesSyncJobWithoutDetachedDeviceEvent() {
+        stored = storedJob(BackgroundJobConstants.DELIVERY_MODE_SYNC, BackgroundJobStatus.RUNNING.name());
+        when(toolCallRecordSpi.getByRunAndCallId(2L, "call-1")).thenReturn(record(11L));
+        when(jobMapper.selectOne(any())).thenReturn(stored);
+        when(jobMapper.update(any(), any())).thenAnswer(inv -> {
+            stored.setDeliveryMode(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND);
+            return 1;
+        });
+
+        BackgroundJobVO result = service.promoteToBackground("job-1");
+
+        assertEquals(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND, result.getDeliveryMode());
+        assertNotNull(result.getDeadlineAt());
+        verify(toolCallRecordSpi).markBackgroundTask(11L);
+        verify(timelineSpi).promoteToolRowToBackgroundJob(eq(1L), eq(2L), eq(11L), eq("job-1"),
+                eq("RUNNING"), eq("LOCAL_DEVICE"), eq("Shell"));
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+        assertTrue(events.getAllValues().stream().noneMatch(e -> e instanceof BackgroundJobDetachedEvent));
+    }
+
+    @Test
+    void promoteToBackgroundIsIdempotentForBackgroundAndTerminalJobs() {
+        stored = storedJob(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND, BackgroundJobStatus.RUNNING.name());
+        when(jobMapper.selectOne(any())).thenAnswer(inv -> stored);
+
+        BackgroundJobVO background = service.promoteToBackground("job-1");
+        assertEquals(BackgroundJobConstants.DELIVERY_MODE_BACKGROUND, background.getDeliveryMode());
+        verify(jobMapper, never()).update(any(), any());
+
+        stored = storedJob(BackgroundJobConstants.DELIVERY_MODE_SYNC, BackgroundJobStatus.SUCCEEDED.name());
+        BackgroundJobVO terminal = service.promoteToBackground("job-1");
+        assertEquals(BackgroundJobStatus.SUCCEEDED.name(), terminal.getStatus());
+        verify(jobMapper, never()).update(any(), any());
+        assertNull(service.promoteToBackground(null));
     }
 
     @Test

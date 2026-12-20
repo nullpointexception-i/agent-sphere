@@ -31,6 +31,12 @@ public interface BackgroundJobSpi {
     /** Convert every running foreground job of the session to background observation. */
     List<BackgroundJobVO> detachAllForeground(Long sessionId, String operator);
 
+    /**
+     * Executor-initiated promotion of a running SYNC local-tool job to background observation.
+     * Idempotent; does not echo a detach event back to the desktop.
+     */
+    BackgroundJobVO promoteToBackground(String jobId);
+
     /** Caller-initiated stop: terminal CANCELLED and one cancellation notification for BACKGROUND jobs. */
     BackgroundJobVO cancel(String jobId, String operator);
 

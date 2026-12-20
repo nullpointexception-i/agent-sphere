@@ -80,6 +80,47 @@ export class RuntimeManager {
       uploadArtifact: (base64, contentType, fileName) =>
         this.deps.api.uploadArtifact(base64, contentType, fileName),
       isToolAuthorized: () => this.toolAuthorization === TOOL_AUTHORIZATION.ALLOW_ALL,
+      notifyBackgrounded: async (call, summary) => {
+        const payload: LocalToolResult = {
+          commandId: call.commandId,
+          runId: call.runId,
+          status: 'RUNNING',
+          jobId: call.commandId,
+          summary,
+        };
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            await this.deps.api.toolCallback(payload);
+            return;
+          } catch (error) {
+            if (attempt === 1) {
+              logger.warn(
+                `Local tool background promotion callback failed: commandId=${call.commandId} error=${String(error)}`,
+              );
+              return;
+            }
+            await delay(250);
+          }
+        }
+      },
+      reportStaleProcesses: async (entries) => {
+        for (const entry of entries) {
+          try {
+            await this.deps.api.toolCallback({
+              commandId: entry.commandId,
+              runId: entry.runId,
+              status: 'FAILED',
+              errorCode: 'desktop_restarted',
+              errorMessage: 'Desktop restarted before the local task completed',
+              summary: 'Desktop restarted before the local task completed',
+            });
+          } catch (error) {
+            logger.warn(
+              `Stale local process callback failed: commandId=${entry.commandId} error=${String(error)}`,
+            );
+          }
+        }
+      },
     });
   }
 

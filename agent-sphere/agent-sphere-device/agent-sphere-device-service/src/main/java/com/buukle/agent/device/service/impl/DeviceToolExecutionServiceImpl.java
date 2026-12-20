@@ -39,6 +39,8 @@ import java.util.UUID;
 public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** Grace beyond the executor timeout so a timeout-to-background promotion callback settles first. */
+    private static final long SYNC_RESULT_GRACE_MS = 5_000L;
 
     private final LocalToolCatalogSpi catalogSpi;
     private final DeviceToolRunService runService;
@@ -153,9 +155,10 @@ public class DeviceToolExecutionServiceImpl implements LocalToolExecutionSpi {
     }
 
     private String awaitSyncResult(String jobId, int timeoutSec) {
-        // Give the executor a short grace beyond its own timeout so its terminal callback settles
-        // first; the backend cancel path remains the fallback for unresponsive executors.
-        long waitMs = Math.max(1000L, Math.min((long) timeoutSec * 1000L + 1000L, 55_000L));
+        // Give the executor a short grace beyond its own timeout so its terminal callback or
+        // auto-background promotion settles first; the backend cancel path remains the fallback
+        // for unresponsive executors.
+        long waitMs = Math.max(1000L, Math.min((long) timeoutSec * 1000L + SYNC_RESULT_GRACE_MS, 55_000L));
         SyncWaitOutcome outcome = backgroundJobSpi.awaitSyncOutcome(jobId, waitMs);
         if (outcome instanceof SyncWaitOutcome.Detached) {
             return running(jobId, BackgroundJobConstants.DETACHED_RECEIPT_MESSAGE);

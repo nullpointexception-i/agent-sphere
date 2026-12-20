@@ -233,6 +233,9 @@ export function SessionChat(props: SessionChatProps = {}) {
   const [clarificationSubmitting, setClarificationSubmitting] = useState(false);
   const [backgroundingAll, setBackgroundingAll] = useState(false);
   const [runningBackgroundJobs, setRunningBackgroundJobs] = useState<any[]>([]);
+  const runningBackgroundJobsRef = useRef<any[]>([]);
+  runningBackgroundJobsRef.current = runningBackgroundJobs;
+  const lastRunningBackgroundJobSignatureRef = useRef('');
   const [stoppingBackgroundJobIds, setStoppingBackgroundJobIds] = useState<
     Record<string, boolean>
   >({});
@@ -908,6 +911,43 @@ export function SessionChat(props: SessionChatProps = {}) {
       void refreshBackgroundJobs(currentSession.id);
     }
   }, [currentSession?.id]);
+
+  useEffect(() => {
+    if (!currentSession?.id) return;
+    const sid = currentSession.id;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      refreshBackgroundJobsCoalesced(sid);
+    }, TIMING.BACKGROUND_JOB_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [currentSession?.id, refreshBackgroundJobsCoalesced]);
+
+  const runningBackgroundJobSignature = runningBackgroundJobs
+    .map((job: any) => `${job?.jobId ?? ''}:${job?.status ?? ''}`)
+    .join('|');
+  useEffect(() => {
+    if (runningBackgroundJobSignature === lastRunningBackgroundJobSignatureRef.current) {
+      return;
+    }
+    lastRunningBackgroundJobSignatureRef.current = runningBackgroundJobSignature;
+    const sid = currentSessionIdRef.current;
+    if (!sid) return;
+    const jobs = runningBackgroundJobsRef.current;
+    if (jobs.length) {
+      setTimeline((prev) =>
+        prev.map((row: any) => {
+          if (row?.kind !== 'tool') return row;
+          const callId = String(row?.content?.callId ?? '');
+          if (!callId) return row;
+          const job = jobs.find(
+            (item: any) => String(item?.callId ?? '') === callId,
+          );
+          return job ? toBackgroundJobRow(row, job) : row;
+        }),
+      );
+    }
+    refreshTailCoalesced(sid);
+  }, [runningBackgroundJobSignature, refreshTailCoalesced]);
 
   useEffect(() => {
     setRunMode(currentSession?.runMode === 'READ_ONLY' ? 'READ_ONLY' : 'WRITE');
