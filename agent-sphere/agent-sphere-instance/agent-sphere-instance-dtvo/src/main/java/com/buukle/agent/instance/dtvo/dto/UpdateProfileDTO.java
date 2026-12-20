@@ -10,8 +10,7 @@ public class UpdateProfileDTO {
     @NotBlank
     @Size(min = 1, max = 64)
     private String displayName;
-    @NotBlank
-    @Size(min = 1, max = 64)
+    @Size(max = 64)
     @Pattern(regexp = "^[a-zA-Z ]*$", message = "English name must be letters or spaces only")
     private String englishName;
     @Size(max = 3000000)

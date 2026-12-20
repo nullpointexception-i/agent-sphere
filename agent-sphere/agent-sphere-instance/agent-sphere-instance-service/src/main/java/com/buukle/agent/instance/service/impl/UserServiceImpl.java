@@ -48,6 +48,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implements UserService {
 
+    private static final int MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
     private final PasswordEncoder passwordEncoder;
     private final PermissionSpi permissionSpi;
     private final RoleSpi roleSpi;
@@ -222,8 +224,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
         if (displayName != null) user.setDisplayName(displayName);
         if (englishName != null) user.setEnglishName(englishName);
         if (avatar != null) {
-            byte[] decoded = java.util.Base64.getDecoder().decode(avatar.contains(",") ? avatar.split(",")[1] : avatar);
-            if (decoded.length > 2 * 1024 * 1024) {
+            String encoded = avatar;
+            int comma = avatar.indexOf(',');
+            if (comma >= 0) {
+                encoded = avatar.substring(comma + 1);
+            }
+            byte[] decoded;
+            try {
+                decoded = java.util.Base64.getDecoder().decode(encoded);
+            } catch (IllegalArgumentException e) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID, "Invalid avatar image data");
+            }
+            if (decoded.length > MAX_AVATAR_BYTES) {
                 throw new BizException(CommonErrorCode.PARAM_INVALID, "Avatar image too large, max 2MB");
             }
             user.setAvatar(avatar);

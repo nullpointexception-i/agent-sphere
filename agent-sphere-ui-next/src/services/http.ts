@@ -48,7 +48,13 @@ function buildUrl(url: string, params?: object): string {
 function resolveErrorMessage(payload: unknown, status: number): string {
   if (payload && typeof payload === 'object') {
     const body = payload as Record<string, unknown>;
-    const candidate = body.message ?? body.error ?? body.detail ?? body.msg;
+    const candidate =
+      body.message ??
+      body.error ??
+      body.detail ??
+      body.msg ??
+      body.userTip ??
+      body.errorMessage;
     if (typeof candidate === 'string' && candidate) return candidate;
   }
   if (typeof payload === 'string' && payload) return payload;

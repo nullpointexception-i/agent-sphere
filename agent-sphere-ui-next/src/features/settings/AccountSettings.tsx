@@ -187,6 +187,13 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
           <Form.Item
             name="displayName"
             label={intl.formatMessage({ id: 'account.displayName' })}
+            rules={[
+              {
+                required: true,
+                whitespace: true,
+                message: intl.formatMessage({ id: 'settings.fieldRequired' }),
+              },
+            ]}
           >
             <Input maxLength={64} />
           </Form.Item>
