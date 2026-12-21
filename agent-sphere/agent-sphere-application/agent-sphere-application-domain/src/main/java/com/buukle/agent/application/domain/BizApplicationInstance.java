@@ -10,7 +10,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** Binds one chat scene to a tenant- or user-owned agent instance. */
+/** Binds one chat scene to an agent instance following the application owner scope. */
 @Data
 @TableName("biz_application_instance")
 public class BizApplicationInstance {
