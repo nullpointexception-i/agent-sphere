@@ -187,6 +187,8 @@ export const API_PATHS = {
     withBase(`/capability/mcp/hub/${hubId}/follow`),
   MCP_HUB_INSTALL: (hubId: number) =>
     withBase(`/capability/mcp/hub/${hubId}/install`),
+  MCP_HUB_TAKEDOWN: (hubId: number) =>
+    withBase(`/capability/mcp/hub/${hubId}/takedown`),
 
   SKILL: withBase('/capability/skill'),
   SKILL_DETAIL: (id: number) => withBase(`/capability/skill/${id}`),
@@ -207,6 +209,8 @@ export const API_PATHS = {
     withBase(`/capability/skill/hub/${hubId}/follow`),
   SKILL_HUB_INSTALL: (hubId: number) =>
     withBase(`/capability/skill/hub/${hubId}/install`),
+  SKILL_HUB_TAKEDOWN: (hubId: number) =>
+    withBase(`/capability/skill/hub/${hubId}/takedown`),
   CLI: withBase('/capability/cli'),
   CLI_DETAIL: (id: number) => withBase(`/capability/cli/${id}`),
   CLI_STATUS: (id: number) => withBase(`/capability/cli/${id}/status`),

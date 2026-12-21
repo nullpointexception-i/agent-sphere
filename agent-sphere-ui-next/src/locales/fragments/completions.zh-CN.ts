@@ -21,7 +21,9 @@ export default {
   'tenantAdmin.completions.description': '描述',
   'tenantAdmin.completions.businessType': '业务类型',
   'tenantAdmin.completions.businessTypeHint':
-    '外部 API 通过 businessType 匹配能力，必须与调用方一致；修改前请同步调用方。',
+    '每个企业同一 businessType 仅允许一个生效的 Completions；外部 API 按 businessType 匹配，修改前请先与所有调用方协调。',
+  'tenantAdmin.completions.inheritedReadOnlyHint':
+    '当前为组织上下文，企业共享 Completions 与 Prompt 版本只读继承。',
   'tenantAdmin.completions.modelRoute': '模型路由',
   'tenantAdmin.completions.modelRouteHint':
     '不绑定路由时仍可保存，但无法执行。',
@@ -49,7 +51,7 @@ export default {
   'tenantAdmin.completions.invalidJson': '请输入合法的 JSON',
   'tenantAdmin.completions.businessTypeConfirmTitle': '确认修改业务类型',
   'tenantAdmin.completions.businessTypeConfirmContent':
-    '修改 businessType 可能影响外部 API 调用方匹配，确定继续吗？',
+    'businessType 在企业内唯一，外部 API 调用方按该值匹配；修改后所有外部调用方都需同步改用新值。确定继续吗？',
   'tenantAdmin.completions.dateRangeWarning':
     '创建时间范围最多选择 {days} 天，已自动截断结束日期。',
   'tenantAdmin.completions.tabInfo': '基本信息',

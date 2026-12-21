@@ -5,6 +5,7 @@ import {
   prettyJson,
   promptVersionLabel,
   resolveActivePromptVersion,
+  resolveEnterpriseDisplayName,
 } from '../completionsModel';
 
 describe('completions model', () => {
@@ -66,5 +67,16 @@ describe('completions model', () => {
     expect(formatRouteOption({ id: 1, modelName: 'deepseek-flash' })).toBe(
       'deepseek-flash',
     );
+  });
+
+  it('resolves the enterprise display name from organization path names', () => {
+    expect(
+      resolveEnterpriseDisplayName({
+        pathNames: ['Platform', 'Acme', 'Org'],
+        tenantName: 'Org',
+      }),
+    ).toBe('Acme');
+    expect(resolveEnterpriseDisplayName({ tenantName: 'Acme' })).toBe('Acme');
+    expect(resolveEnterpriseDisplayName({})).toBe('-');
   });
 });

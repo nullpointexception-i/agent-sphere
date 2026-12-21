@@ -17,8 +17,7 @@ export const TENANT_ADMIN_SECTION = {
   ORGANIZATIONS: 'organizations',
   MEMBERS: 'members',
   ROLES: 'roles',
-  CAPABILITIES: 'capabilities',
-  COMPLETIONS: 'completions',
+  SHARED_RESOURCES: 'sharedResources',
   IDENTITY_PROVIDERS: 'identityProviders',
   APPS: 'apps',
   AUDIT: 'audit',
@@ -26,6 +25,47 @@ export const TENANT_ADMIN_SECTION = {
 
 export type TenantAdminSection =
   (typeof TENANT_ADMIN_SECTION)[keyof typeof TENANT_ADMIN_SECTION];
+
+/** Legacy standalone sections folded into Shared resources and kept for redirecting old links. */
+export const LEGACY_TENANT_ADMIN_SECTION = {
+  CAPABILITIES: 'capabilities',
+  COMPLETIONS: 'completions',
+} as const;
+
+export const SHARED_RESOURCE_TAB = {
+  MODELS: 'models',
+  INSTANCES: 'instances',
+  CAPABILITIES: 'capabilities',
+  COMPLETIONS: 'completions',
+} as const;
+
+export type SharedResourceTab =
+  (typeof SHARED_RESOURCE_TAB)[keyof typeof SHARED_RESOURCE_TAB];
+
+export const SHARED_RESOURCE_TAB_OPTIONS: readonly SharedResourceTab[] = [
+  SHARED_RESOURCE_TAB.MODELS,
+  SHARED_RESOURCE_TAB.INSTANCES,
+  SHARED_RESOURCE_TAB.CAPABILITIES,
+  SHARED_RESOURCE_TAB.COMPLETIONS,
+];
+
+export const DEFAULT_SHARED_RESOURCE_TAB: SharedResourceTab =
+  SHARED_RESOURCE_TAB.MODELS;
+
+export const SHARED_RESOURCE_TAB_LABEL_KEYS: Record<
+  SharedResourceTab,
+  string
+> = {
+  [SHARED_RESOURCE_TAB.MODELS]: 'tenantAdmin.shared.tab.models',
+  [SHARED_RESOURCE_TAB.INSTANCES]: 'tenantAdmin.shared.tab.instances',
+  [SHARED_RESOURCE_TAB.CAPABILITIES]: 'tenantAdmin.shared.tab.capabilities',
+  [SHARED_RESOURCE_TAB.COMPLETIONS]: 'tenantAdmin.shared.tab.completions',
+};
+
+export const TENANT_ADMIN_QUERY_PARAMS = {
+  SECTION: 'section',
+  TAB: 'tab',
+} as const;
 
 export interface TenantAdminSectionMeta {
   key: TenantAdminSection;
@@ -55,17 +95,18 @@ export const TENANT_ADMIN_SECTIONS: TenantAdminSectionMeta[] = [
     permissions: [PERMISSIONS.ADMIN_ROLE_READ],
   },
   {
-    key: TENANT_ADMIN_SECTION.CAPABILITIES,
-    labelId: 'tenantAdmin.nav.capabilities',
+    key: TENANT_ADMIN_SECTION.SHARED_RESOURCES,
+    labelId: 'tenantAdmin.nav.sharedResources',
     permissions: [
+      PERMISSIONS.MODEL_PROVIDER_READ,
+      PERMISSIONS.MODEL_PROVIDER_TENANT,
+      PERMISSIONS.INSTANCE_READ,
+      PERMISSIONS.INSTANCE_TENANT,
       PERMISSIONS.CAPABILITY_MCP_READ,
       PERMISSIONS.CAPABILITY_SKILL_READ,
+      PERMISSIONS.CAPABILITY_CLI_READ,
+      PERMISSIONS.ADMIN_COMPLETIONS_READ,
     ],
-  },
-  {
-    key: TENANT_ADMIN_SECTION.COMPLETIONS,
-    labelId: 'tenantAdmin.nav.completions',
-    permissions: [PERMISSIONS.ADMIN_COMPLETIONS_READ],
   },
   {
     key: TENANT_ADMIN_SECTION.IDENTITY_PROVIDERS,
@@ -181,13 +222,29 @@ export const APPLICATION_ENTRY_MODE_UNKNOWN_KEY =
 
 export type HubKind = (typeof HUB_KIND)[keyof typeof HUB_KIND];
 
-// CLI is part of the hub kind contract; existing admin tabs stay unchanged until the Hub admin work enables them.
-export const HUB_KIND_OPTIONS: HubKind[] = [HUB_KIND.MCP, HUB_KIND.SKILL];
+export const HUB_KIND_OPTIONS: HubKind[] = [
+  HUB_KIND.MCP,
+  HUB_KIND.SKILL,
+  HUB_KIND.CLI,
+];
 
 export const HUB_KIND_PERMISSIONS: Record<HubKind, PermissionCode> = {
   [HUB_KIND.MCP]: PERMISSIONS.CAPABILITY_MCP_READ,
   [HUB_KIND.SKILL]: PERMISSIONS.CAPABILITY_SKILL_READ,
   [HUB_KIND.CLI]: PERMISSIONS.CAPABILITY_CLI_READ,
+};
+
+/**
+ * Hub governance permission backed by a real takedown endpoint.
+ * CLI Hub has no takedown endpoint, so no management permission is claimed for it.
+ */
+export const HUB_KIND_MANAGE_PERMISSIONS: Record<
+  HubKind,
+  PermissionCode | ''
+> = {
+  [HUB_KIND.MCP]: PERMISSIONS.CAPABILITY_MCP_DELETE,
+  [HUB_KIND.SKILL]: PERMISSIONS.CAPABILITY_SKILL_DELETE,
+  [HUB_KIND.CLI]: '',
 };
 
 export const HUB_KIND_LABEL_KEYS: Record<HubKind, string> = {

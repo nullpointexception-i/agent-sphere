@@ -21,7 +21,9 @@ export default {
   'tenantAdmin.completions.description': 'Description',
   'tenantAdmin.completions.businessType': 'Business type',
   'tenantAdmin.completions.businessTypeHint':
-    'External APIs match this capability by businessType. Keep it in sync with callers before changing it.',
+    'Each enterprise allows only one active Completions per businessType. External APIs match by businessType, so coordinate with all callers before changing it.',
+  'tenantAdmin.completions.inheritedReadOnlyHint':
+    'You are in an organization context. Enterprise Completions and prompt versions are inherited read-only.',
   'tenantAdmin.completions.modelRoute': 'Model route',
   'tenantAdmin.completions.modelRouteHint':
     'You can save without a route, but execution will not work until one is bound.',
@@ -50,7 +52,7 @@ export default {
   'tenantAdmin.completions.invalidJson': 'Enter valid JSON',
   'tenantAdmin.completions.businessTypeConfirmTitle': 'Change business type?',
   'tenantAdmin.completions.businessTypeConfirmContent':
-    'Changing businessType may affect external API matching. Continue?',
+    'businessType is unique per enterprise and external API callers match by it. Changing it affects every external caller; make sure they switch to the new value. Continue?',
   'tenantAdmin.completions.dateRangeWarning':
     'The creation time range is limited to {days} days; the end date was adjusted.',
   'tenantAdmin.completions.tabInfo': 'Basic info',

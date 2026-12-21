@@ -89,3 +89,13 @@ export function routeLabelFor(
   const route = routes.find((item) => item.id === routeId);
   return route ? formatRouteOption(route) : `#${routeId}`;
 }
+
+export function resolveEnterpriseDisplayName(context: {
+  pathNames?: string[];
+  tenantName?: string;
+}): string {
+  const names = context.pathNames || [];
+  const enterprisePathIndex = 1;
+  if (names.length > enterprisePathIndex) return names[enterprisePathIndex];
+  return context.tenantName || '-';
+}
