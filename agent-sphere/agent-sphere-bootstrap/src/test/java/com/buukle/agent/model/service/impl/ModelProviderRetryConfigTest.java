@@ -66,6 +66,7 @@ class ModelProviderRetryConfigTest {
         when(registryProvider.getIfAvailable()).thenReturn(null);
         return new ModelProviderServiceImpl(
                 mock(com.buukle.agent.model.service.converter.ModelProviderConverter.class),
+                mock(com.buukle.agent.model.repository.ApiKeyMapper.class),
                 properties, new AgentMetrics(registryProvider), 128);
     }
 }

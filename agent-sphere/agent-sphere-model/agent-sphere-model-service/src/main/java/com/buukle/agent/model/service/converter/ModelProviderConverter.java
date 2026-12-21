@@ -1,6 +1,6 @@
 package com.buukle.agent.model.service.converter;
 
-import com.buukle.agent.common.constant.OwnerScope;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.model.domain.AgentModelProvider;
 import com.buukle.agent.model.dtvo.dto.CreateModelProviderDTO;
 import com.buukle.agent.model.dtvo.enums.ModelProviderEnum;
@@ -43,8 +43,8 @@ public class ModelProviderConverter {
         provider.setConfig(emptyToJson(dto.getConfig()));
         provider.setStatus(ModelProviderEnum.STATUS_ACTIVE);
         provider.setOwnerScope(dto.getOwnerScope() == null || dto.getOwnerScope().isBlank()
-                ? OwnerScope.USER
-                : OwnerScope.normalize(dto.getOwnerScope()));
+                ? ResourceScope.USER
+                : ResourceScope.normalize(dto.getOwnerScope()));
         return provider;
     }
 }

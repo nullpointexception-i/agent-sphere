@@ -10,23 +10,28 @@ public interface RouteSpi {
 
     ModelRouteVO getRoute(Long id);
 
-    /** Owner-scoped default route, or null when not configured. */
+    /**
+     * Personal default route for the current user, falling back to the enterprise default
+     * route when no personal default exists.
+     */
     ModelRouteVO getDefaultRoute();
 
-    /** Personal default route for the given username. */
+    /** Personal default route for the given username; enterprise routes are ignored. */
     ModelRouteVO getUserDefaultRoute(String username);
 
-    /** Tenant-scoped default route for the given tenant. */
+    /** Enterprise shared default route for the given enterprise root tenant; personal routes are ignored. */
     ModelRouteVO getTenantDefaultRoute(Long tenantId);
 
+    /** Internal/runtime routes for one provider; personal UI lists use the explicit scope query. */
     List<ModelRouteVO> listRoutesByProvider(Long providerId, String keyword);
 
     ModelRouteVO updateRoute(Long id, CreateRouteDTO dto);
 
     void deleteRoute(Long id);
 
+    /** Internal/runtime enterprise shared routes; personal UI lists use the explicit scope query. */
     List<ModelRouteVO> listAllRoutes(String keyword);
 
-    /** Tenant-owned routes visible to the caller; a platform admin sees every tenant. */
+    /** Enterprise shared routes for enterprise administrators or platform administrators. */
     List<ModelRouteVO> listSystemRoutes();
 }
