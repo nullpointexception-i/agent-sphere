@@ -8,6 +8,7 @@ import projectsEn from './fragments/projects.en-US';
 import resourcesEn from './fragments/resources.en-US';
 import settingsEn from './fragments/settings.en-US';
 import settingsModelsEn from './fragments/settings-models.en-US';
+import settingsCapabilitiesEn from './fragments/settings-capabilities.en-US';
 import tenantAdminEn from './fragments/tenantAdmin.en-US';
 
 const base = {
@@ -313,6 +314,7 @@ export default {
   ...resourcesEn,
   ...settingsEn,
   ...settingsModelsEn,
+  ...settingsCapabilitiesEn,
   ...tenantAdminEn,
   ...completionsEn,
   ...platformAdminEn,

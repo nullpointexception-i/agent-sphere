@@ -8,6 +8,7 @@ import projectsZh from './fragments/projects.zh-CN';
 import resourcesZh from './fragments/resources.zh-CN';
 import settingsZh from './fragments/settings.zh-CN';
 import settingsModelsZh from './fragments/settings-models.zh-CN';
+import settingsCapabilitiesZh from './fragments/settings-capabilities.zh-CN';
 import tenantAdminZh from './fragments/tenantAdmin.zh-CN';
 
 const base = {
@@ -296,6 +297,7 @@ export default {
   ...resourcesZh,
   ...settingsZh,
   ...settingsModelsZh,
+  ...settingsCapabilitiesZh,
   ...tenantAdminZh,
   ...completionsZh,
   ...platformAdminZh,

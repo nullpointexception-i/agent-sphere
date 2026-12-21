@@ -169,6 +169,10 @@ export const API_PATHS = {
   MCP: withBase('/capability/mcp'),
   MCP_DETAIL: (id: number) => withBase(`/capability/mcp/${id}`),
   MCP_TEST: (id: number) => withBase(`/capability/mcp/${id}/test`),
+  MCP_AUTO_UPDATE: (id: number) =>
+    withBase(`/capability/mcp/${id}/auto-update`),
+  MCP_PUBLISH_STATE: (id: number) =>
+    withBase(`/capability/mcp/${id}/publish-state`),
   MCP_PUBLISH: (id: number) => withBase(`/capability/mcp/${id}/publish`),
   MCP_WITHDRAW: (id: number) => withBase(`/capability/mcp/${id}/withdraw`),
   MCP_TOOLS: (id: number) => withBase(`/capability/mcp/${id}/tools`),
@@ -205,6 +209,7 @@ export const API_PATHS = {
     withBase(`/capability/skill/hub/${hubId}/install`),
   CLI: withBase('/capability/cli'),
   CLI_DETAIL: (id: number) => withBase(`/capability/cli/${id}`),
+  CLI_STATUS: (id: number) => withBase(`/capability/cli/${id}/status`),
   CLI_PUBLISH: (id: number) => withBase(`/capability/cli/${id}/publish`),
   CLI_WITHDRAW: (id: number) => withBase(`/capability/cli/${id}/withdraw`),
   CLI_PUBLISH_STATE: (id: number) =>
