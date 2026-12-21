@@ -17,6 +17,7 @@ export const PLATFORM_ADMIN_QUERY_KEYS = {
   USER_TENANT_ASSIGNMENTS: 'user-tenant-assignments',
   USER_ROLES: 'user-roles',
   ROLE_PERMISSIONS: 'role-permissions',
+  ORGANIZATIONS: 'organizations',
 } as const;
 
 export const PLATFORM_ADMIN_SECTIONS = {
@@ -61,7 +62,10 @@ export const PLATFORM_ADMIN_NAV: PlatformAdminNavItem[] = [
     key: PLATFORM_ADMIN_SECTIONS.TENANTS,
     labelId: 'platformAdmin.tenants',
     descId: 'platformAdmin.tenantsDesc',
-    permissions: [PERMISSIONS.ADMIN_TENANT_READ],
+    permissions: [
+      PERMISSIONS.ADMIN_ENTERPRISE_READ,
+      PERMISSIONS.ADMIN_TENANT_READ,
+    ],
   },
   {
     key: PLATFORM_ADMIN_SECTIONS.USERS,

@@ -1,12 +1,14 @@
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Form, Input, InputNumber, Modal, Select } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   APPLICATION_ENTRY_MODE,
   APPLICATION_STATUS,
   APPLICATION_TYPE,
   APPLICATION_TYPE_OPTIONS,
+  RESOURCE_SCOPE,
 } from '@/constants/status';
+import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import {
@@ -46,12 +48,29 @@ export function ApplicationFormModal({
 }: ApplicationFormModalProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
+  const orgContext = useCurrentOrgContext();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const watchedAppType = Form.useWatch('appType', form) as string | undefined;
+  const watchedVisibility = Form.useWatch('visibility', form) as
+    | string
+    | undefined;
   const currentAppType =
     watchedAppType || app?.appType || APPLICATION_TYPE.CUSTOM;
   const external = currentAppType === APPLICATION_TYPE.EXTERNAL;
+
+  const ownerScopeOptions = useMemo(() => {
+    const scopes = orgContext.isPlatform
+      ? [RESOURCE_SCOPE.PLATFORM]
+      : orgContext.isOrganization
+        ? [RESOURCE_SCOPE.ORGANIZATION]
+        : [RESOURCE_SCOPE.ENTERPRISE];
+    return scopes.map((item) => ({
+      value: item,
+      label: intl.formatMessage({ id: `apps.scope.${item}` }),
+    }));
+  }, [intl, orgContext.isOrganization, orgContext.isPlatform]);
+  const defaultOwnerScope = ownerScopeOptions[0]?.value;
 
   const visibilityOptions = (
     canManageTenant
@@ -83,6 +102,7 @@ export function ApplicationFormModal({
         entryUrl: app.entryUrl,
         activeRule: app.activeRule,
         visibility: app.visibility || APPLICATION_VISIBILITY.PRIVATE,
+        ownerScope: app.ownerScope || defaultOwnerScope,
         sortOrder: app.sortOrder ?? DEFAULT_SORT_ORDER,
         status: app.status || APPLICATION_STATUS.ACTIVE,
         remark: app.remark,
@@ -95,12 +115,13 @@ export function ApplicationFormModal({
         visibility: canManageTenant
           ? APPLICATION_VISIBILITY.TENANT
           : APPLICATION_VISIBILITY.PRIVATE,
+        ownerScope: defaultOwnerScope,
         sortOrder: DEFAULT_SORT_ORDER,
         status: APPLICATION_STATUS.ACTIVE,
         config: '{}',
       });
     }
-  }, [app, canManageTenant, form, open]);
+  }, [app, canManageTenant, defaultOwnerScope, form, open]);
 
   const submit = async () => {
     try {
@@ -253,6 +274,22 @@ export function ApplicationFormModal({
             <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
         </div>
+
+        {canManageTenant &&
+        watchedVisibility === APPLICATION_VISIBILITY.TENANT ? (
+          <Form.Item
+            name="ownerScope"
+            label={intl.formatMessage({ id: 'apps.ownerScope' })}
+            rules={[
+              {
+                required: true,
+                message: intl.formatMessage({ id: 'apps.fieldRequired' }),
+              },
+            ]}
+          >
+            <Select options={ownerScopeOptions} />
+          </Form.Item>
+        ) : null}
 
         {external ? (
           <>

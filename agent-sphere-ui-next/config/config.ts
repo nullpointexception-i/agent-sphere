@@ -34,8 +34,8 @@ export default defineConfig({
           colorBgContainer: '#ffffff',
           colorBgElevated: '#ffffff',
           controlHeight: 36,
-          borderRadius: 10,
-          borderRadiusLG: 18,
+          borderRadius: 8,
+          borderRadiusLG: 12,
           fontSize: 12,
           fontFamily:
             '-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif',

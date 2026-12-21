@@ -25,6 +25,18 @@ public class SysTenant {
     /** Parent tenant id; NULL means root. Only the platform tenant may be root. */
     private Long pid;
 
+    /** Tenant tree node kind: PLATFORM / ENTERPRISE / ORGANIZATION. */
+    private String tenantKind;
+
+    /** Enterprise root id for enterprise and organization nodes; NULL on platform. */
+    private Long rootEnterpriseId;
+
+    /** Materialized tree path, for example /1/2/ or /2/15/. */
+    private String path;
+
+    /** Tree depth: platform 0, enterprise 1, organization 2+. */
+    private Integer depth;
+
     private Integer sortOrder;
 
     private String status;

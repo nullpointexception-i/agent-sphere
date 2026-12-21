@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { history, setLocale, useIntl, useLocation } from '@umijs/max';
 import { Popover, Select } from 'antd';
 import { type ReactNode, useState } from 'react';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { ROUTES } from '@/constants/routes';
@@ -23,6 +24,7 @@ import {
   SettingsModal,
   type SettingsTab,
 } from '@/features/settings/SettingsModal';
+import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
 import { tenantApi } from '@/services/agentSphere/auth';
 import { isSuperAdminUser } from '@/services/auth';
 import { localizedKnownText } from '@/utils/i18nDefaults';
@@ -61,6 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const intl = useIntl();
   const location = useLocation();
   const { user, permissions, logout, switchTenant } = useAuth();
+  const orgContext = useCurrentOrgContext();
   const queryClient = useQueryClient();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('models');
@@ -93,12 +96,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const canInstances = hasPermission(permissions, PERMISSIONS.INSTANCE_READ);
   const canTenantAdmin =
-    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_READ) ||
-    hasPermission(permissions, PERMISSIONS.ADMIN_USER_READ) ||
-    hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ);
+    !orgContext.isPlatform &&
+    (hasPermission(permissions, PERMISSIONS.ADMIN_ORGANIZATION_READ) ||
+      hasPermission(permissions, PERMISSIONS.ADMIN_ORGANIZATION_UPDATE) ||
+      hasPermission(permissions, PERMISSIONS.ADMIN_USER_READ) ||
+      hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ));
   const canPlatformAdmin =
     isSuperAdminUser(user) ||
-    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_CREATE) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_ENTERPRISE_READ) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_ENTERPRISE_CREATE) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_ENTERPRISE_UPDATE) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_ENTERPRISE_DELETE) ||
     hasPermission(permissions, PERMISSIONS.ADMIN_IDENTITY_PROVIDER_READ) ||
     hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS_READ) ||
     hasPermission(permissions, PERMISSIONS.ADMIN_DICTIONARY_READ) ||
@@ -189,7 +197,24 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 
-  const tenantOptions = (tenantsQuery.data || []).map((tenant: any) => ({
+  const memberships = (tenantsQuery.data || []) as Array<{
+    tenantId: number;
+    tenantName?: string;
+    tenantStatus?: string;
+    pathNames?: string[];
+    isCurrent?: boolean;
+  }>;
+  const currentMembership =
+    memberships.find((tenant) => tenant.tenantId === user?.currentTenantId) ||
+    memberships.find((tenant) => tenant.isCurrent);
+  const currentPathNames = currentMembership?.pathNames?.length
+    ? currentMembership.pathNames
+    : [
+        tenantName(currentMembership?.tenantName ?? user?.currentTenantName),
+      ].filter(Boolean);
+  const currentPathLabel = currentPathNames.join(' / ');
+
+  const tenantOptions = memberships.map((tenant) => ({
     value: tenant.tenantId,
     label: tenantName(tenant.tenantName),
     disabled: tenant.tenantStatus !== TENANT_ACTIVE_STATUS,
@@ -215,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className="brand"
           onClick={() => history.push(ROUTES.CHAT)}
         >
-          <span className="brand-mark">A</span>
+          <BrandMark size={34} className="brand-mark" />
           <span className="brand-name">
             {intl.formatMessage({ id: 'app.name' })}
           </span>
@@ -237,17 +262,25 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className="top-right">
-          <Select
-            size="small"
-            variant="borderless"
-            className="tenant-switcher"
-            value={user?.currentTenantId}
-            loading={tenantsQuery.isLoading}
-            placeholder={intl.formatMessage({ id: 'nav.tenant' })}
-            popupMatchSelectWidth={false}
-            onChange={(value) => void handleTenantChange(value)}
-            options={[...tenantOptions, ...fallbackTenantOptions]}
-          />
+          <div
+            className="tenant-context"
+            title={currentPathLabel || intl.formatMessage({ id: 'nav.tenant' })}
+          >
+            {currentPathLabel ? (
+              <span className="tenant-path">{currentPathLabel}</span>
+            ) : null}
+            <Select
+              size="small"
+              variant="borderless"
+              className="tenant-switcher"
+              value={user?.currentTenantId}
+              loading={tenantsQuery.isLoading}
+              placeholder={intl.formatMessage({ id: 'nav.tenant' })}
+              popupMatchSelectWidth={false}
+              onChange={(value) => void handleTenantChange(value)}
+              options={[...tenantOptions, ...fallbackTenantOptions]}
+            />
+          </div>
           <Select
             size="small"
             variant="borderless"

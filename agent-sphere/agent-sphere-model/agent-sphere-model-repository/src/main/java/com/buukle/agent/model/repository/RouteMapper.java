@@ -49,7 +49,7 @@ public interface RouteMapper extends BaseMapper<AgentModelRoute> {
     @Select("""
             SELECT * FROM agent_model_route
             WHERE is_default = TRUE AND delete_flag = 0
-              AND owner_scope = 'TENANT'
+              AND owner_scope IN ('TENANT', 'ENTERPRISE', 'ORGANIZATION', 'PLATFORM')
               AND tenant_id = #{tenantId}
             ORDER BY id DESC
             LIMIT 1
@@ -60,7 +60,7 @@ public interface RouteMapper extends BaseMapper<AgentModelRoute> {
             UPDATE agent_model_route
             SET is_default = FALSE
             WHERE is_default = TRUE AND delete_flag = 0
-              AND owner_scope = 'TENANT'
+              AND owner_scope IN ('TENANT', 'ENTERPRISE', 'ORGANIZATION', 'PLATFORM')
               AND tenant_id = #{tenantId}
             """)
     int clearTenantDefault(@Param("tenantId") Long tenantId);

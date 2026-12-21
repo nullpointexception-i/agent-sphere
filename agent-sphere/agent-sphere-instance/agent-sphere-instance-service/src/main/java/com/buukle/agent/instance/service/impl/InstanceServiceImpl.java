@@ -8,7 +8,12 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.common.constant.CompletionProtocol;
 import com.buukle.agent.common.constant.GroupRouterPrompt;
 import com.buukle.agent.common.constant.OwnerScope;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.ProjectRouterPrompt;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.TenantKind;
+import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
@@ -47,10 +52,42 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public InstanceVO createInstance(CreateInstanceDTO dto) {
+        assertOwnerScopeContext(dto.getOwnerScope());
         prepareImage(dto);
         AgentInstance instance = instanceConverter.toDO(dto);
         save(instance);
         return instanceConverter.toVO(instance);
+    }
+
+    private void assertOwnerScopeContext(String rawScope) {
+        String scope = ResourceScope.normalize(rawScope);
+        if (!ResourceScope.isShared(scope)) {
+            return;
+        }
+        if (AuthContext.isSuperAdmin()) {
+            return;
+        }
+        if (!AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Cannot create a shared instance");
+        }
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null || current.tenantKind() == null) {
+            return;
+        }
+        String kind = TenantKind.normalize(current.tenantKind());
+        if (ResourceScope.ENTERPRISE.equals(scope) && !TenantKind.ENTERPRISE.equals(kind)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Enterprise instances require an enterprise context");
+        }
+        if (ResourceScope.ORGANIZATION.equals(scope) && !TenantKind.ORGANIZATION.equals(kind)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Organization instances require an organization context");
+        }
+        if (ResourceScope.PLATFORM.equals(scope) && !TenantKind.PLATFORM.equals(kind)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Platform instances require the platform context");
+        }
     }
 
     @Override
@@ -210,10 +247,44 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         if (existing == null) {
             throw new BizException(InstanceErrorCode.INSTANCE_NOT_FOUND);
         }
-        // Tenant-owned resources are maintained by tenant administrators.
-        if (OwnerScope.isTenant(existing.getOwnerScope())
-                && com.buukle.agent.common.context.AuthContext.hasPermission(
-                        com.buukle.agent.common.constant.PermissionCodes.INSTANCE_TENANT)) {
+        String ownerScope = ResourceScope.normalize(existing.getOwnerScope());
+        if (ResourceScope.isShared(ownerScope)) {
+            if (!com.buukle.agent.common.context.AuthContext.hasPermission(
+                    com.buukle.agent.common.constant.PermissionCodes.INSTANCE_TENANT)) {
+                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                        "Cannot operate on a shared instance");
+            }
+            TenantScope current = TenantScopeHolder.currentOrFallback();
+            if (current != null && current.tenantKind() != null) {
+                String kind = TenantKind.normalize(current.tenantKind());
+                if (ResourceScope.ENTERPRISE.equals(ownerScope)) {
+                    if (!TenantKind.ENTERPRISE.equals(kind)
+                            || !java.util.Objects.equals(
+                                    current.enterpriseId(), existing.getTenantId())) {
+                        throw new BizException(
+                                com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                                "Enterprise instances can only be maintained in their enterprise context");
+                    }
+                    return;
+                }
+                if (ResourceScope.ORGANIZATION.equals(ownerScope)) {
+                    if (!TenantKind.ORGANIZATION.equals(kind)
+                            || !java.util.Objects.equals(
+                                    current.currentTenantId(), existing.getTenantId())) {
+                        throw new BizException(
+                                com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                                "Organization instances can only be maintained in their organization context");
+                    }
+                    return;
+                }
+                if (ResourceScope.PLATFORM.equals(ownerScope)
+                        && !TenantKind.PLATFORM.equals(kind)) {
+                    throw new BizException(
+                            com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                            "Platform instances can only be maintained in the platform context");
+                }
+            }
+            // Legacy TENANT resources or requests without tenant metadata keep the old admin rule.
             return;
         }
         String owner = com.buukle.agent.common.context.AuthContext.getUsername();
@@ -305,31 +376,44 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     @Override
     public IPage<InstanceVO> pageInstances(int page, int size, String keyword, LocalDateTime startTime,
                                            LocalDateTime endTime, String instanceRole, String scope) {
-        boolean tenantScope = OwnerScope.isTenant(scope);
+        TenantScope currentScope = TenantScopeHolder.currentOrFallback();
+        String resolvedScope = ResourceScope.resolveRequested(
+                scope, currentScope == null ? null : currentScope.tenantKind());
+        boolean sharedScope = OwnerScope.isTenant(resolvedScope);
         String requestedRole = instanceRole == null || instanceRole.isBlank()
-                ? (tenantScope ? "ALL" : InstanceRole.CHAT.value()) : instanceRole.trim().toUpperCase();
+                ? (sharedScope ? "ALL" : InstanceRole.CHAT.value()) : instanceRole.trim().toUpperCase();
         boolean allRoles = "ALL".equals(requestedRole);
         String role = allRoles ? null : InstanceRole.normalize(requestedRole);
-        TenantScope currentScope = TenantScopeHolder.currentOrFallback();
         TenantScope previousScope = TenantScopeHolder.get();
         try {
-            // Tenant resources belong to the tenant, not to one creator: the audit view
-            // must not be narrowed by the self-only created_by filter.
-            if (tenantScope && currentScope != null && currentScope.selfOnly()) {
-                TenantScopeHolder.start(new TenantScope(
-                        currentScope.userId(), currentScope.username(), currentScope.currentTenantId(),
-                        currentScope.visibleTenantIds(), false,
-                        currentScope.manageableTenantIds(), currentScope.subtreeVisible()));
+            // Shared resources belong to the owner scope, not to one creator: the audit view
+            // must not be narrowed by the self-only created_by filter and must see inherited scopes.
+            if (sharedScope) {
+                TenantScope widened = ResourceScopeContext.widenForSharedRead(currentScope);
+                if (widened != null) {
+                    TenantScopeHolder.start(widened);
+                }
             }
-            Page<AgentInstance> p = lambdaQuery()
+            var query = lambdaQuery()
                     .eq(!allRoles, AgentInstance::getInstanceRole, role)
-                    .eq(tenantScope, AgentInstance::getOwnerScope, OwnerScope.TENANT)
-                    .eq(!tenantScope, AgentInstance::getOwnerScope, OwnerScope.USER)
                     .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
                     .ge(startTime != null, AgentInstance::getCreatedAt, startTime)
                     .le(endTime != null, AgentInstance::getCreatedAt, endTime)
-                    .orderByDesc(AgentInstance::getCreatedAt)
-                    .page(new Page<>(page, size));
+                    .orderByDesc(AgentInstance::getCreatedAt);
+            if (sharedScope) {
+                if (ResourceScope.LEGACY_TENANT.equals(resolvedScope)) {
+                    query.in(AgentInstance::getOwnerScope, ResourceScope.sharedScopes());
+                } else {
+                    query.eq(AgentInstance::getOwnerScope, resolvedScope);
+                }
+                Long ownerTenantId = ResourceScopeContext.ownerTenantIdFor(resolvedScope, currentScope);
+                if (ownerTenantId != null) {
+                    query.eq(AgentInstance::getTenantId, ownerTenantId);
+                }
+            } else {
+                query.eq(AgentInstance::getOwnerScope, OwnerScope.USER);
+            }
+            Page<AgentInstance> p = query.page(new Page<>(page, size));
             return p.convert(instanceConverter::toVO);
         } finally {
             if (previousScope == null) {
@@ -345,33 +429,40 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         boolean tenantScope = OwnerScope.isTenant(ownerScope);
         TenantScope previous = TenantScopeHolder.get();
         TenantScope current = TenantScopeHolder.currentOrFallback();
-        boolean widenSelfOnly = current != null && current.selfOnly()
-                && (tenantScope || (ownerUsername != null && !ownerUsername.isBlank()
+        boolean widenSelfOnly = current != null
+                && (tenantScope || (current.selfOnly() && ownerUsername != null && !ownerUsername.isBlank()
                 && !ownerUsername.equals(current.username())));
         try {
-            if (widenSelfOnly) {
+            if (tenantScope) {
+                TenantScope widened = ResourceScopeContext.widenForSharedRead(current);
+                if (widened != null) {
+                    TenantScopeHolder.start(widened);
+                }
+            } else if (widenSelfOnly) {
                 TenantScopeHolder.start(new TenantScope(
                         current.userId(), current.username(), current.currentTenantId(),
                         current.visibleTenantIds(), false,
                         current.manageableTenantIds(), current.subtreeVisible()));
             }
-            return lambdaQuery()
-                    .eq(AgentInstance::getOwnerScope,
-                            tenantScope ? OwnerScope.TENANT : OwnerScope.USER)
+            var query = lambdaQuery()
+                    .in(tenantScope, AgentInstance::getOwnerScope, ResourceScope.sharedScopes())
                     .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
                     .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
                     .isNotNull(AgentInstance::getModelRouteId)
-                    .eq(!tenantScope && ownerUsername != null && !ownerUsername.isBlank(),
-                            AgentInstance::getCreatedBy, ownerUsername)
                     .orderByAsc(AgentInstance::getName)
-                    .orderByAsc(AgentInstance::getId)
-                    .last("LIMIT " + CANDIDATE_LIMIT)
+                    .orderByAsc(AgentInstance::getId);
+            if (!tenantScope) {
+                query.eq(AgentInstance::getOwnerScope, OwnerScope.USER)
+                        .eq(ownerUsername != null && !ownerUsername.isBlank(),
+                                AgentInstance::getCreatedBy, ownerUsername);
+            }
+            return query.last("LIMIT " + CANDIDATE_LIMIT)
                     .list()
                     .stream()
                     .map(instanceConverter::toVO)
                     .toList();
         } finally {
-            if (widenSelfOnly) {
+            if (widenSelfOnly || tenantScope) {
                 if (previous == null) {
                     TenantScopeHolder.clear();
                 } else {

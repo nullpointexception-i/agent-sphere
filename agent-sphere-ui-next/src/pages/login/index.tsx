@@ -1,16 +1,25 @@
 import {
   ApartmentOutlined,
+  ApiOutlined,
+  AppstoreOutlined,
   ArrowRightOutlined,
+  ClockCircleOutlined,
+  DatabaseOutlined,
+  FileTextOutlined,
+  GlobalOutlined,
+  KeyOutlined,
   LockOutlined,
-  LoginOutlined,
+  MessageOutlined,
+  RobotOutlined,
   SafetyCertificateOutlined,
+  TeamOutlined,
   ThunderboltOutlined,
-  UserOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { history, setLocale, useIntl, useLocation } from '@umijs/max';
 import { Alert, App as AntApp, Button, Input } from 'antd';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { ROUTES } from '@/constants/routes';
 import {
   PASSWORD_MIN_LENGTH,
@@ -20,54 +29,35 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/services/agentSphere/auth';
 import { toErrorMessage } from '@/services/http';
+import './login.css';
+import {
+  AUTH_LOCALE_LABEL_KEYS,
+  AUTH_LOCALES,
+  AUTH_SHOWCASE_SLIDES,
+  providerInitial,
+  SHOWCASE_AUTO_ROTATE_MS,
+  type ShowcaseIconKey,
+  SSO_QUERY_ERROR,
+  SSO_QUERY_OTC,
+  safeRedirect,
+} from './loginModel';
 
-const SSO_QUERY_OTC = 'otc';
-const SSO_QUERY_ERROR = 'error';
-
-const AUTH_LOCALES = ['zh-CN', 'en-US'] as const;
-
-const AUTH_LOCALE_LABEL_KEYS: Record<(typeof AUTH_LOCALES)[number], string> = {
-  'zh-CN': 'locale.zh',
-  'en-US': 'locale.en',
+const SHOWCASE_ICON_COMPONENTS: Record<ShowcaseIconKey, ReactNode> = {
+  robot: <RobotOutlined />,
+  api: <ApiOutlined />,
+  app: <AppstoreOutlined />,
+  message: <MessageOutlined />,
+  file: <FileTextOutlined />,
+  clock: <ClockCircleOutlined />,
+  thunder: <ThunderboltOutlined />,
+  team: <TeamOutlined />,
+  lock: <LockOutlined />,
+  global: <GlobalOutlined />,
+  database: <DatabaseOutlined />,
+  key: <KeyOutlined />,
+  apartment: <ApartmentOutlined />,
+  safety: <SafetyCertificateOutlined />,
 };
-
-const AUTH_HERO_FEATURES: Array<{
-  key: string;
-  icon: ReactNode;
-  titleId: string;
-  descId: string;
-}> = [
-  {
-    key: 'agents',
-    icon: <ApartmentOutlined />,
-    titleId: 'auth.featureAgentsTitle',
-    descId: 'auth.featureAgentsDesc',
-  },
-  {
-    key: 'tools',
-    icon: <ThunderboltOutlined />,
-    titleId: 'auth.featureToolsTitle',
-    descId: 'auth.featureToolsDesc',
-  },
-  {
-    key: 'security',
-    icon: <SafetyCertificateOutlined />,
-    titleId: 'auth.featureSecurityTitle',
-    descId: 'auth.featureSecurityDesc',
-  },
-];
-
-const AUTH_CAPABILITY_KEYS = [
-  'auth.chipMcp',
-  'auth.chipSkill',
-  'auth.chipAutomation',
-  'auth.chipSso',
-] as const;
-
-function safeRedirect(raw: string | null): string {
-  if (!raw?.startsWith('/') || raw.startsWith('//')) return ROUTES.CHAT;
-  return raw;
-}
 
 export default function LoginPage() {
   const intl = useIntl();
@@ -81,6 +71,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [ssoLoading, setSsoLoading] = useState<string>();
   const [errorText, setErrorText] = useState('');
+  const [slideIndex, setSlideIndex] = useState(0);
   const ssoHandledRef = useRef(false);
 
   const providersQuery = useQuery({
@@ -88,6 +79,13 @@ export default function LoginPage() {
     queryFn: () => authApi.ssoProviders(),
     enabled: !isRegister,
   });
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSlideIndex((current) => (current + 1) % AUTH_SHOWCASE_SLIDES.length);
+    }, SHOWCASE_AUTO_ROTATE_MS);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (ssoHandledRef.current) return;
@@ -193,74 +191,73 @@ export default function LoginPage() {
     }
   };
 
+  const providers = providersQuery.data || [];
+  const slide = AUTH_SHOWCASE_SLIDES[slideIndex] || AUTH_SHOWCASE_SLIDES[0];
+
   return (
-    <div className="auth-page">
-      <div className="auth-shell">
-        <aside className="auth-showcase">
-          <span
-            aria-hidden="true"
-            className="auth-showcase-orb auth-showcase-orb-one"
-          />
-          <span
-            aria-hidden="true"
-            className="auth-showcase-orb auth-showcase-orb-two"
-          />
-          <span aria-hidden="true" className="auth-showcase-watermark">
-            A
-          </span>
-          <div className="auth-showcase-top">
-            <div className="auth-showcase-mark">A</div>
-            <div>
-              <div className="auth-showcase-name">
-                {intl.formatMessage({ id: 'app.name' })}
-              </div>
-              <div className="auth-showcase-tagline">
-                {intl.formatMessage({ id: 'app.tagline' })}
-              </div>
-            </div>
-          </div>
-          <div className="auth-hero">
-            <span className="auth-hero-badge">
-              {intl.formatMessage({ id: 'auth.heroBadge' })}
-            </span>
-            <h2>{intl.formatMessage({ id: 'auth.heroTitle' })}</h2>
-            <p>{intl.formatMessage({ id: 'auth.heroSubtitle' })}</p>
-          </div>
-          <div className="auth-features">
-            {AUTH_HERO_FEATURES.map((feature) => (
-              <div className="auth-feature" key={feature.key}>
-                <span className="auth-feature-icon">{feature.icon}</span>
-                <div className="auth-feature-copy">
-                  <strong>{intl.formatMessage({ id: feature.titleId })}</strong>
-                  <span className="auth-feature-desc">
-                    {intl.formatMessage({ id: feature.descId })}
-                  </span>
+    <div className="login-page">
+      <div className="login-shell">
+        <aside
+          className="login-showcase"
+          aria-label={intl.formatMessage({ id: 'auth.showcaseLabel' })}
+        >
+          <div className="login-showcase-cards">
+            {slide.cards.map((card) => (
+              <div className="login-workflow-card" key={card.key}>
+                <div className="login-workflow-icons">
+                  {card.icons.map((icon, index) => (
+                    <Fragment key={`${card.key}-${icon}`}>
+                      {index > 0 ? (
+                        <ArrowRightOutlined className="login-workflow-arrow" />
+                      ) : null}
+                      <span className={`login-workflow-icon tone-${card.tone}`}>
+                        {SHOWCASE_ICON_COMPONENTS[icon]}
+                      </span>
+                    </Fragment>
+                  ))}
                 </div>
+                <span className="login-workflow-title">
+                  {intl.formatMessage({ id: card.titleId })}
+                </span>
               </div>
             ))}
           </div>
-          <div className="auth-showcase-chips">
-            {AUTH_CAPABILITY_KEYS.map((key) => (
-              <span className="auth-chip" key={key}>
-                {intl.formatMessage({ id: key })}
-              </span>
-            ))}
+          <div className="login-showcase-bottom">
+            <p className="login-showcase-title">
+              {intl.formatMessage({ id: slide.titleId })}
+            </p>
+            <div className="login-progress">
+              {AUTH_SHOWCASE_SLIDES.map((item, index) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`login-progress-segment ${index === slideIndex ? 'is-active' : ''}`}
+                  aria-label={intl.formatMessage(
+                    { id: 'auth.showcaseSlideLabel' },
+                    { index: index + 1 },
+                  )}
+                  aria-pressed={index === slideIndex}
+                  onClick={() => setSlideIndex(index)}
+                />
+              ))}
+            </div>
           </div>
         </aside>
-        <section className="auth-panel">
-          <div className="auth-panel-top">
-            <div className="auth-mobile-brand">
-              <div className="brand-mark">A</div>
-              <div>
-                <div className="brand-name">
+
+        <section className="login-panel">
+          <div className="login-topbar">
+            <div className="login-mobile-brand">
+              <BrandMark size={34} className="login-mobile-mark" />
+              <div className="login-mobile-copy">
+                <span className="login-mobile-name">
                   {intl.formatMessage({ id: 'app.name' })}
-                </div>
-                <div className="auth-mobile-tagline">
+                </span>
+                <span className="login-mobile-tagline">
                   {intl.formatMessage({ id: 'app.tagline' })}
-                </div>
+                </span>
               </div>
             </div>
-            <div className="auth-locale-switch">
+            <div className="login-locale-switch">
               {AUTH_LOCALES.map((locale) => {
                 const active = intl.locale === locale;
                 return (
@@ -277,42 +274,69 @@ export default function LoginPage() {
               })}
             </div>
           </div>
-          <div className="auth-panel-body">
-            <div className="auth-heading">
-              <span className="auth-eyebrow">
-                {intl.formatMessage({
-                  id: isRegister ? 'auth.registerEyebrow' : 'auth.loginEyebrow',
-                })}
-              </span>
+
+          <div className="login-body">
+            <div className="login-heading">
+              <BrandMark size={52} className="login-logo" />
               <h1>
                 {intl.formatMessage({
-                  id: isRegister ? 'auth.registerTitle' : 'auth.loginTitle',
+                  id: isRegister ? 'auth.registerTitle' : 'auth.welcomeTitle',
                 })}
               </h1>
               <p>
                 {intl.formatMessage({
                   id: isRegister
                     ? 'auth.registerSubtitle'
-                    : 'auth.loginSubtitle',
+                    : 'auth.welcomeSubtitle',
                 })}
               </p>
             </div>
+
             {errorText ? (
               <Alert
-                className="auth-alert"
+                className="login-alert"
                 type="error"
                 showIcon
                 message={errorText}
               />
             ) : null}
-            <div className="form-stack auth-form">
-              <div className="auth-field">
-                <label className="field-label" htmlFor="authUsername">
+
+            {!isRegister && providers.length ? (
+              <>
+                <div className="login-sso-list">
+                  {providers.map((provider) => (
+                    <Button
+                      key={provider.code}
+                      block
+                      className="login-sso-btn"
+                      loading={ssoLoading === provider.code}
+                      onClick={() => void startSso(provider.code)}
+                    >
+                      <span className="login-sso-icon" aria-hidden="true">
+                        {providerInitial(provider.name, provider.code)}
+                      </span>
+                      <span className="login-sso-label">
+                        {intl.formatMessage(
+                          { id: 'auth.ssoSignIn' },
+                          { provider: provider.name || provider.code },
+                        )}
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+                <div className="login-divider">
+                  <span>{intl.formatMessage({ id: 'auth.or' })}</span>
+                </div>
+              </>
+            ) : null}
+
+            <div className="login-form">
+              <div className="login-field">
+                <label className="login-sr-only" htmlFor="authUsername">
                   {intl.formatMessage({ id: 'auth.username' })}
                 </label>
                 <Input
                   id="authUsername"
-                  prefix={<UserOutlined />}
                   placeholder={intl.formatMessage({
                     id: 'auth.usernamePlaceholder',
                   })}
@@ -322,13 +346,12 @@ export default function LoginPage() {
                   onPressEnter={() => void submit()}
                 />
               </div>
-              <div className="auth-field">
-                <label className="field-label" htmlFor="authPassword">
+              <div className="login-field">
+                <label className="login-sr-only" htmlFor="authPassword">
                   {intl.formatMessage({ id: 'auth.password' })}
                 </label>
                 <Input.Password
                   id="authPassword"
-                  prefix={<LockOutlined />}
                   placeholder={intl.formatMessage({
                     id: 'auth.passwordPlaceholder',
                   })}
@@ -343,13 +366,12 @@ export default function LoginPage() {
                 />
               </div>
               {isRegister ? (
-                <div className="auth-field">
-                  <label className="field-label" htmlFor="authRepeatPassword">
+                <div className="login-field">
+                  <label className="login-sr-only" htmlFor="authRepeatPassword">
                     {intl.formatMessage({ id: 'auth.repeatPassword' })}
                   </label>
                   <Input.Password
                     id="authRepeatPassword"
-                    prefix={<LockOutlined />}
                     placeholder={intl.formatMessage({
                       id: 'auth.repeatPasswordPlaceholder',
                     })}
@@ -363,50 +385,20 @@ export default function LoginPage() {
               <Button
                 type="primary"
                 block
-                className="auth-submit"
+                className="login-submit"
                 loading={submitting}
                 onClick={() => void submit()}
               >
-                <span className="auth-submit-content">
-                  <span>
-                    {intl.formatMessage({
-                      id: isRegister ? 'auth.register' : 'auth.login',
-                    })}
-                  </span>
-                  {!submitting ? <ArrowRightOutlined /> : null}
-                </span>
+                {intl.formatMessage({
+                  id: isRegister ? 'auth.register' : 'auth.continue',
+                })}
               </Button>
             </div>
 
-            {!isRegister && (providersQuery.data || []).length ? (
-              <>
-                <div className="auth-divider">
-                  <span>{intl.formatMessage({ id: 'auth.or' })}</span>
-                </div>
-                <div className="form-stack auth-sso-list">
-                  {(providersQuery.data || []).map((provider) => (
-                    <Button
-                      key={provider.code}
-                      block
-                      className="auth-sso-btn"
-                      icon={<LoginOutlined />}
-                      loading={ssoLoading === provider.code}
-                      onClick={() => void startSso(provider.code)}
-                    >
-                      {intl.formatMessage(
-                        { id: 'auth.ssoSignIn' },
-                        { provider: provider.name || provider.code },
-                      )}
-                    </Button>
-                  ))}
-                </div>
-              </>
-            ) : null}
-
-            <div className="auth-footer">
+            <div className="login-switch">
               <button
                 type="button"
-                className="auth-switch-link"
+                className="login-switch-link"
                 onClick={() =>
                   history.push(isRegister ? ROUTES.LOGIN : ROUTES.REGISTER)
                 }
@@ -417,6 +409,10 @@ export default function LoginPage() {
                 <ArrowRightOutlined />
               </button>
             </div>
+
+            <p className="login-terms">
+              {intl.formatMessage({ id: 'auth.termsNotice' })}
+            </p>
           </div>
         </section>
       </div>

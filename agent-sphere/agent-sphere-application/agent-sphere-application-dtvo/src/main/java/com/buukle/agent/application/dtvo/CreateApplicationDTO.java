@@ -32,6 +32,8 @@ public class CreateApplicationDTO {
     @Size(max = 1024)
     private String healthUrl;
     private String visibility;
+    /** Optional explicit shared scope for tenant-visible applications. */
+    private String ownerScope;
     @Size(max = 160)
     private String nameKey;
     @Size(max = 160)

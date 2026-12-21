@@ -126,7 +126,7 @@
 }
 
 .collab-avatar.square {
-  border-radius: 13px;
+  border-radius: 10px;
 }
 
 .collab-avatar.tone-0 {
@@ -177,7 +177,7 @@
   height: 54px;
   display: grid;
   place-items: center;
-  border-radius: 17px;
+  border-radius: 12px;
   background: var(--brand-soft);
   color: var(--brand);
   font-size: 22px;
@@ -186,7 +186,7 @@
 .collab-state.compact .collab-state-icon {
   width: 42px;
   height: 42px;
-  border-radius: 13px;
+  border-radius: 10px;
   font-size: 18px;
 }
 
@@ -924,7 +924,7 @@
   height: 64px;
   display: grid;
   place-items: center;
-  border-radius: 21px;
+  border-radius: 14px;
   background: var(--brand-soft);
   color: var(--brand);
   font-size: 28px;
@@ -1110,7 +1110,7 @@
 .collab-message-bubble {
   max-width: 100%;
   padding: 10px 13px;
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 10px 10px 10px 4px;
   background: var(--surface);
   color: var(--ink-2);
   font-size: 12.5px;
@@ -1121,7 +1121,7 @@
 }
 
 .collab-message.own .collab-message-bubble {
-  border-radius: 14px 14px 4px 14px;
+  border-radius: 10px 10px 4px 10px;
   background: #eaf4ff;
   color: #1f2937;
   box-shadow: none;
@@ -1875,7 +1875,7 @@
   display: grid;
   place-items: center;
   border: 1.5px dashed #d5deea;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--surface);
   color: #93a0b5;
   font-size: 20px;
@@ -2090,7 +2090,7 @@
 
 .collab-avatar-create-hero .ant-avatar {
   flex: none;
-  border-radius: 13px;
+  border-radius: 10px;
   background: linear-gradient(135deg, #5566f5, #7868fa);
 }
 
@@ -2525,7 +2525,7 @@
 .collab-avatar-drawer-header .collab-avatar.size-lg {
   width: 52px;
   height: 52px;
-  border-radius: 15px;
+  border-radius: 10px;
   font-size: 18px;
   box-shadow: 0 8px 20px rgba(85, 102, 245, 0.18);
 }
@@ -3085,7 +3085,7 @@
 
 .collab-capability-section {
   padding: 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--surface-2);
 }
 
@@ -3416,7 +3416,7 @@
   flex-direction: column;
   gap: 16px;
   padding: 18px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }

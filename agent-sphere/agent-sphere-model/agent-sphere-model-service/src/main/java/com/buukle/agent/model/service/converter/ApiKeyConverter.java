@@ -31,6 +31,7 @@ public class ApiKeyConverter {
         vo.setKeyValue(maskApiKey(apiKey.getKeyValue()));
         vo.setExpiresAt(apiKey.getExpiresAt() != null ? apiKey.getExpiresAt().format(DTF) : null);
         vo.setStatus(apiKey.getStatus());
+        vo.setOwnerScope(apiKey.getOwnerScope());
         vo.setCreatedAt(apiKey.getCreatedAt() != null ? apiKey.getCreatedAt().format(DTF) : null);
         vo.setCreatedBy(apiKey.getCreatedBy());
         vo.setUpdatedBy(apiKey.getUpdatedBy());

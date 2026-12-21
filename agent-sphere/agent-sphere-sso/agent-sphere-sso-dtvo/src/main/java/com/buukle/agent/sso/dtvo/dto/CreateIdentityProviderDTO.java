@@ -37,6 +37,10 @@ public class CreateIdentityProviderDTO implements Serializable {
     @Size(max = 5000)
     private String claimMappings;
     private Long defaultRoleId;
+    /** Target enterprise root when created by a platform administrator. */
+    private Long tenantId;
+    /** Optional default organization under that enterprise. */
+    private Long defaultOrgId;
     @Size(max = 20000)
     private String resourceTemplate;
     private Boolean enabled;

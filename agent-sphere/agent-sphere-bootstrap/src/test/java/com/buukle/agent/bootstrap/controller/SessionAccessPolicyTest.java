@@ -2,6 +2,7 @@ package com.buukle.agent.bootstrap.controller;
 
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.SessionTypeCodes;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.SessionSurface;
 import com.buukle.agent.common.context.SessionSurfaceHolder;
@@ -116,6 +117,43 @@ class SessionAccessPolicyTest {
 
         assertTrue(SessionAccessPolicy.canRead(TENANT, "alice", SessionTypeCodes.CONSOLE));
         assertFalse(SessionAccessPolicy.canRead(99L, "alice", SessionTypeCodes.CONSOLE));
+    }
+
+    @Test
+    void platformAdministratorCannotReadEnterpriseConversationByDefault() {
+        login("platformAdmin", true, false);
+        TenantScopeHolder.start(new TenantScope(
+                1L, "platformAdmin", 1L, Set.of(1L, 2L), false, Set.of(1L, 2L), true,
+                TenantKind.PLATFORM, null, "/1/", 0));
+
+        assertFalse(SessionAccessPolicy.canRead(TENANT, "alice", SessionTypeCodes.CONSOLE));
+        assertTrue(SessionAccessPolicy.canRead(1L, "platformAdmin", SessionTypeCodes.CONSOLE));
+    }
+
+    @Test
+    void organizationAdminReadsScopedGroupAndProjectSessionsButCannotWriteOthers() {
+        login("org-admin", true, false);
+        TenantScopeHolder.start(new TenantScope(
+                1L, "org-admin", 10L, Set.of(10L, 11L), false, Set.of(10L), true,
+                TenantKind.ORGANIZATION, 2L, "/1/2/10/", 2));
+        SessionSurfaceHolder.set(SessionSurface.CONSOLE);
+
+        assertTrue(SessionAccessPolicy.canRead(10L, "someone", SessionTypeCodes.GROUP_ROUTER));
+        assertTrue(SessionAccessPolicy.canRead(11L, "someone", SessionTypeCodes.PROJECT_ROUTER));
+        assertFalse(SessionAccessPolicy.canRead(12L, "someone", SessionTypeCodes.GROUP_ROUTER));
+        assertFalse(SessionAccessPolicy.canWrite(10L, "someone", SessionTypeCodes.GROUP_ROUTER));
+        assertFalse(SessionAccessPolicy.canWrite(10L, "someone", SessionTypeCodes.PROJECT_ROUTER, 105L));
+        assertTrue(SessionAccessPolicy.canWrite(10L, "org-admin", SessionTypeCodes.PROJECT_ROUTER, 106L));
+    }
+
+    @Test
+    void superAdminCannotWriteAnotherUsersSession() {
+        login("root", true, true);
+        TenantScopeHolder.start(new TenantScope(
+                1L, "root", 1L, Set.of(1L, 2L), false, Set.of(1L, 2L), true,
+                TenantKind.PLATFORM, null, "/1/", 0));
+
+        assertFalse(SessionAccessPolicy.canWrite(TENANT, "alice", SessionTypeCodes.CONSOLE));
     }
 
     private static void login(String username, boolean tenantAdmin, boolean superAdmin) {

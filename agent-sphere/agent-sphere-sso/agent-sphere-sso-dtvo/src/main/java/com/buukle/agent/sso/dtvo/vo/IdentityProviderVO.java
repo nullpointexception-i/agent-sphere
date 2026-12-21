@@ -22,6 +22,9 @@ public class IdentityProviderVO implements Serializable {
     private Long defaultRoleId;
     private Long tenantId;
     private String tenantName;
+    private String scopeKind;
+    private Long defaultOrgId;
+    private String defaultOrgName;
     private String resourceTemplate;
     private Boolean enabled;
     private String status;

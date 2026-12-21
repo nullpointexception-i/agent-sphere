@@ -2,6 +2,9 @@ package com.buukle.agent.instance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.common.constant.TenantKind;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.instance.domain.AgentAuditLog;
 import com.buukle.agent.instance.dtvo.vo.AuditLogVO;
 import com.buukle.agent.instance.repository.AgentAuditLogMapper;
@@ -21,6 +24,20 @@ public class AuditQueryService {
                                      String resourceType, LocalDateTime startDate, LocalDateTime endDate) {
         LambdaQueryWrapper<AgentAuditLog> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(AgentAuditLog::getDeleteFlag, 0);
+
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        if (scope != null) {
+            if (scope.isPlatform()) {
+                // Platform audit view is limited to platform-tenant operations by default.
+                wrapper.eq(AgentAuditLog::getTenantId, TenantKind.PLATFORM_TENANT_ID);
+            } else {
+                if (scope.visibleTenantIds().isEmpty()) {
+                    wrapper.apply("1 = 0");
+                } else {
+                    wrapper.in(AgentAuditLog::getTenantId, scope.visibleTenantIds());
+                }
+            }
+        }
 
         if (username != null && !username.isEmpty()) {
             wrapper.like(AgentAuditLog::getUsername, username);

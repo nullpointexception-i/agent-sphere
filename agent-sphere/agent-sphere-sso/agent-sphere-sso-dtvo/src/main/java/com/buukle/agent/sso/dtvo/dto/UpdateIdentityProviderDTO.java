@@ -33,6 +33,7 @@ public class UpdateIdentityProviderDTO implements Serializable {
     @Size(max = 5000)
     private String claimMappings;
     private Long defaultRoleId;
+    private Long defaultOrgId;
     private String resourceTemplate;
     private String remark;
 }

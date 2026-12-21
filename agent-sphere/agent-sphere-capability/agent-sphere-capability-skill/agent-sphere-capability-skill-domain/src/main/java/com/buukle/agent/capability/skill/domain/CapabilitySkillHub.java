@@ -16,7 +16,8 @@ import java.time.LocalDateTime;
  * stops future updates from that source.
  *
  * <p>{@code version} is the hub's own counter. Publishing and every content update (including
- * restoring older content) increment it by one; it never decreases and there is no withdraw state.
+ * restoring older content) increment it by one; it never decreases. Withdrawing soft-deletes the
+ * hub entry; installed copies keep their snapshot and stop auto-updating.
  * {@code sourceVersion} records which local version was published last, so the UI can show
  * "has unpublished changes" when the local skill advances past it.
  */
@@ -28,6 +29,8 @@ public class CapabilitySkillHub {
     private Long id;
 
     private Long tenantId;
+    /** Explicit hub library scope: PLATFORM / ENTERPRISE / ORGANIZATION / legacy TENANT. */
+    private String scopeKind;
     private Long sourceSkillId;
     private Long publisherUserId;
     private String name;

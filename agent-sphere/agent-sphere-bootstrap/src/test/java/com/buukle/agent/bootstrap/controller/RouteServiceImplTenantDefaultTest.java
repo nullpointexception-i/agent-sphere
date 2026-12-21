@@ -1,5 +1,8 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.model.domain.AgentApiKey;
@@ -11,15 +14,20 @@ import com.buukle.agent.model.repository.ModelProviderMapper;
 import com.buukle.agent.model.repository.RouteMapper;
 import com.buukle.agent.model.service.converter.RouteConverter;
 import com.buukle.agent.model.service.impl.RouteServiceImpl;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +43,15 @@ class RouteServiceImplTenantDefaultTest {
     private final ApiKeyMapper apiKeyMapper = mock(ApiKeyMapper.class);
     private final RouteServiceImpl service =
             new RouteServiceImpl(new RouteConverter(), providerMapper, apiKeyMapper);
+
+    @BeforeAll
+    static void initTableInfo() {
+        MybatisConfiguration configuration = new MybatisConfiguration();
+        for (Class<?> entity : new Class<?>[]{
+                AgentModelRoute.class, AgentModelProvider.class, AgentApiKey.class}) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, ""), entity);
+        }
+    }
 
     @AfterEach
     void clearScopes() {
@@ -73,5 +90,46 @@ class RouteServiceImplTenantDefaultTest {
         assertNotNull(vo);
         assertEquals(131L, vo.getId());
         assertEquals(107L, vo.getProviderId());
+    }
+
+    @Test
+    void organizationDefaultRouteTakesPriorityOverInheritedEnterpriseRoute() {
+        TenantScopeHolder.start(new TenantScope(
+                1L, "org-user", 10L, Set.of(10L), true, Set.of(10L), true,
+                "ORGANIZATION", 2L, "/1/2/10/", 2));
+        when(routeMapper.selectDefault(anyString())).thenReturn(null);
+
+        AgentModelRoute enterpriseRoute = route(201L, 107L, 2L, "ENTERPRISE", "enterprise-model");
+        AgentModelRoute orgRoute = route(202L, 108L, 10L, "ORGANIZATION", "org-model");
+        when(routeMapper.selectList(any(Wrapper.class)))
+                .thenReturn(List.of(enterpriseRoute, orgRoute));
+
+        AgentModelProvider provider = new AgentModelProvider();
+        provider.setId(107L);
+        provider.setName("Provider");
+        provider.setStatus("ACTIVE");
+        provider.setApiKeyId(76L);
+        when(providerMapper.selectById(anyLong())).thenReturn(provider);
+        when(apiKeyMapper.selectById(76L)).thenReturn(new AgentApiKey());
+
+        ReflectionTestUtils.setField(service, "baseMapper", routeMapper);
+        ModelRouteVO vo = service.getDefaultRoute();
+
+        assertNotNull(vo);
+        assertEquals(202L, vo.getId());
+        assertEquals("org-model", vo.getModelName());
+    }
+
+    private static AgentModelRoute route(Long id, Long providerId, Long tenantId,
+                                         String ownerScope, String modelName) {
+        AgentModelRoute route = new AgentModelRoute();
+        route.setId(id);
+        route.setProviderId(providerId);
+        route.setTenantId(tenantId);
+        route.setOwnerScope(ownerScope);
+        route.setStatus("ACTIVE");
+        route.setIsDefault(true);
+        route.setModelName(modelName);
+        return route;
     }
 }

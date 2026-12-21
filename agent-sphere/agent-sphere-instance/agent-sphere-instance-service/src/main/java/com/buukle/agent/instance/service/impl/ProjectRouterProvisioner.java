@@ -1,9 +1,13 @@
 package com.buukle.agent.instance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.buukle.agent.admin.spi.TenantProvisioningSpi;
+import com.buukle.agent.admin.spi.TenantProvisioningSpi.TenantInfo;
 import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
 import com.buukle.agent.common.constant.OwnerScope;
 import com.buukle.agent.common.constant.ProjectRouterPrompt;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceCapabilityDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
@@ -47,6 +51,7 @@ public class ProjectRouterProvisioner {
     private final InstanceCapabilitySpi capabilitySpi;
     private final RouteSpi routeSpi;
     private final InstanceConverter instanceConverter;
+    private final TenantProvisioningSpi tenantProvisioningSpi;
 
     /**
      * Ensure the tenant has exactly one PROJECT_ROUTER with the project tools bound.
@@ -64,6 +69,9 @@ public class ProjectRouterProvisioner {
             // a self-only request scope would hide them and attempt duplicate inserts.
             com.buukle.agent.common.context.TenantScopeHolder.start(
                     com.buukle.agent.common.context.TenantScope.tenantOnly(tenantId, null));
+            TenantInfo tenantInfo = tenantProvisioningSpi.findTenant(tenantId);
+            String ownerScope = tenantInfo != null && TenantKind.isOrganization(tenantInfo.tenantKind())
+                    ? ResourceScope.ORGANIZATION : ResourceScope.ENTERPRISE;
             AgentInstance instance = find(tenantId);
             if (instance == null) {
                 Long modelRouteId = resolveModelRouteId(tenantId);
@@ -71,7 +79,7 @@ public class ProjectRouterProvisioner {
                     log.warn("Project assistant not provisioned: tenant {} has no model route", tenantId);
                     return null;
                 }
-                instance = create(tenantId, modelRouteId);
+                instance = create(tenantId, modelRouteId, ownerScope);
             }
             bindProjectTools(instance);
             return instanceConverter.toVO(instance);
@@ -92,13 +100,13 @@ public class ProjectRouterProvisioner {
                 .last("LIMIT 1"));
     }
 
-    private AgentInstance create(Long tenantId, Long modelRouteId) {
+    private AgentInstance create(Long tenantId, Long modelRouteId, String ownerScope) {
         AgentInstance instance = new AgentInstance();
         instance.setName(INSTANCE_NAME);
         instance.setDescription(INSTANCE_DESCRIPTION);
         instance.setTenantId(tenantId);
         instance.setInstanceRole(InstanceRole.PROJECT_ROUTER.value());
-        instance.setOwnerScope(OwnerScope.TENANT);
+        instance.setOwnerScope(ownerScope);
         instance.setModelRouteId(modelRouteId);
         instance.setAllowConsoleSession(true);
         instance.setAllowWidgetSession(false);
@@ -111,13 +119,8 @@ public class ProjectRouterProvisioner {
     }
 
     private Long resolveModelRouteId(Long tenantId) {
-        AgentInstance groupRouter = instanceMapper.selectOne(new LambdaQueryWrapper<AgentInstance>()
-                .eq(AgentInstance::getTenantId, tenantId)
-                .eq(AgentInstance::getInstanceRole, InstanceRole.GROUP_ROUTER.value())
-                .isNotNull(AgentInstance::getModelRouteId)
-                .orderByAsc(AgentInstance::getId)
-                .last("LIMIT 1"));
-        if (groupRouter != null) {
+        AgentInstance groupRouter = instanceMapper.selectCurrentByTenant(tenantId);
+        if (groupRouter != null && groupRouter.getModelRouteId() != null) {
             return groupRouter.getModelRouteId();
         }
         ModelRouteVO fallback = routeSpi.getDefaultRoute();

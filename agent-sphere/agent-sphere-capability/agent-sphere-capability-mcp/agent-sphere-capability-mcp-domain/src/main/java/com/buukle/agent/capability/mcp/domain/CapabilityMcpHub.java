@@ -17,6 +17,8 @@ public class CapabilityMcpHub {
     private Long id;
 
     private Long tenantId;
+    /** Explicit hub library scope: PLATFORM / ENTERPRISE / ORGANIZATION / legacy TENANT. */
+    private String scopeKind;
     private Long sourceMcpId;
     private Long publisherUserId;
     private String name;

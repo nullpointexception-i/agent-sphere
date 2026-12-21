@@ -200,10 +200,21 @@ export const HUB_KIND = {
   SKILL: 'SKILL',
 } as const;
 
-export const PROVIDER_SCOPE = {
-  USER: 'USER',
-  TENANT: 'TENANT',
+export const TENANT_KIND = {
+  PLATFORM: 'PLATFORM',
+  ENTERPRISE: 'ENTERPRISE',
+  ORGANIZATION: 'ORGANIZATION',
 } as const;
+
+export const RESOURCE_SCOPE = {
+  USER: 'USER',
+  ENTERPRISE: 'ENTERPRISE',
+  ORGANIZATION: 'ORGANIZATION',
+  PLATFORM: 'PLATFORM',
+} as const;
+
+/** @deprecated Use RESOURCE_SCOPE instead. Kept for legacy imports. */
+export const PROVIDER_SCOPE = RESOURCE_SCOPE;
 
 export const SYSTEM_CONFIG_VALUE_TYPE = {
   STRING: 'STRING',

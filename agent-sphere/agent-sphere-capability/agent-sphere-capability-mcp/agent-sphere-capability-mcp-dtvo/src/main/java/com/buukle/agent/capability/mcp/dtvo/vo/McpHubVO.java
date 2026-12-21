@@ -10,6 +10,7 @@ public class McpHubVO implements Serializable {
 
     private Long id;
     private Long tenantId;
+    private String scopeKind;
     private Long sourceMcpId;
     private Long publisherUserId;
     private String publisherName;

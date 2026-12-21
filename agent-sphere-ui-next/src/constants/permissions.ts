@@ -49,6 +49,27 @@ export const PERMISSIONS = {
   ADMIN_TENANT_UPDATE: 'admin:tenant:update',
   ADMIN_TENANT_DELETE: 'admin:tenant:delete',
   ADMIN_TENANT_ASSIGN: 'admin:tenant:assign',
+  ADMIN_ENTERPRISE_READ: 'admin:enterprise:read',
+  ADMIN_ENTERPRISE_CREATE: 'admin:enterprise:create',
+  ADMIN_ENTERPRISE_UPDATE: 'admin:enterprise:update',
+  ADMIN_ENTERPRISE_DELETE: 'admin:enterprise:delete',
+  ADMIN_ENTERPRISE_ASSIGN: 'admin:enterprise:assign',
+  ADMIN_ENTERPRISE_AUDIT_LOG_READ: 'admin:enterprise:audit-log:read',
+  ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ:
+    'admin:enterprise:identity-provider:read',
+  ADMIN_ENTERPRISE_IDENTITY_PROVIDER_CREATE:
+    'admin:enterprise:identity-provider:create',
+  ADMIN_ENTERPRISE_IDENTITY_PROVIDER_UPDATE:
+    'admin:enterprise:identity-provider:update',
+  ADMIN_ENTERPRISE_IDENTITY_PROVIDER_DELETE:
+    'admin:enterprise:identity-provider:delete',
+  ADMIN_ORGANIZATION_READ: 'admin:organization:read',
+  ADMIN_ORGANIZATION_CREATE: 'admin:organization:create',
+  ADMIN_ORGANIZATION_UPDATE: 'admin:organization:update',
+  ADMIN_ORGANIZATION_DELETE: 'admin:organization:delete',
+  ADMIN_ORGANIZATION_ASSIGN: 'admin:organization:assign',
+  ADMIN_ORGANIZATION_AUDIT_LOG_READ: 'admin:organization:audit-log:read',
+  ORG_CREATE_CHILD: 'org:create-child',
   ADMIN_AUDIT_LOG_READ: 'admin:audit-log:read',
   ADMIN_SETTINGS_READ: 'admin:settings:read',
   ADMIN_SETTINGS_UPDATE: 'admin:settings:update',

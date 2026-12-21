@@ -1,8 +1,10 @@
 import {
+  ApartmentOutlined,
   ApiOutlined,
   AppstoreOutlined,
   AuditOutlined,
   DashboardOutlined,
+  KeyOutlined,
   SafetyOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
@@ -13,7 +15,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { AppsSection } from './sections/AppsSection';
 import { AuditSection } from './sections/AuditSection';
 import { CapabilitiesSection } from './sections/CapabilitiesSection';
+import { IdentityProvidersSection } from './sections/IdentityProvidersSection';
 import { MembersSection } from './sections/MembersSection';
+import { OrganizationsSection } from './sections/OrganizationsSection';
 import { OverviewSection } from './sections/OverviewSection';
 import { RolesSection } from './sections/RolesSection';
 import {
@@ -26,21 +30,27 @@ import './tenantAdmin.css';
 
 const SECTION_ICONS: Record<TenantAdminSection, ReactNode> = {
   [TENANT_ADMIN_SECTION.OVERVIEW]: <DashboardOutlined />,
+  [TENANT_ADMIN_SECTION.ORGANIZATIONS]: <ApartmentOutlined />,
   [TENANT_ADMIN_SECTION.MEMBERS]: <TeamOutlined />,
   [TENANT_ADMIN_SECTION.ROLES]: <SafetyOutlined />,
   [TENANT_ADMIN_SECTION.CAPABILITIES]: <ApiOutlined />,
+  [TENANT_ADMIN_SECTION.IDENTITY_PROVIDERS]: <KeyOutlined />,
   [TENANT_ADMIN_SECTION.APPS]: <AppstoreOutlined />,
   [TENANT_ADMIN_SECTION.AUDIT]: <AuditOutlined />,
 };
 
 function renderSection(section: TenantAdminSection) {
   switch (section) {
+    case TENANT_ADMIN_SECTION.ORGANIZATIONS:
+      return <OrganizationsSection />;
     case TENANT_ADMIN_SECTION.MEMBERS:
       return <MembersSection />;
     case TENANT_ADMIN_SECTION.ROLES:
       return <RolesSection />;
     case TENANT_ADMIN_SECTION.CAPABILITIES:
       return <CapabilitiesSection />;
+    case TENANT_ADMIN_SECTION.IDENTITY_PROVIDERS:
+      return <IdentityProvidersSection />;
     case TENANT_ADMIN_SECTION.APPS:
       return <AppsSection />;
     case TENANT_ADMIN_SECTION.AUDIT:

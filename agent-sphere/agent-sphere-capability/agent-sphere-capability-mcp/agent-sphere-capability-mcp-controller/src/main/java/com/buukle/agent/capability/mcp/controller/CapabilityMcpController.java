@@ -102,8 +102,9 @@ public class CapabilityMcpController extends BaseController {
     public ResponseEntity<?> hub(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String keyword) {
-        return ok(mcpHubService.pageHubMcps(page, size, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String scopeKind) {
+        return ok(mcpHubService.pageHubMcps(page, size, keyword, scopeKind));
     }
 
     @GetMapping("/hub/followed")
@@ -119,8 +120,17 @@ public class CapabilityMcpController extends BaseController {
     @AuditLog(action = "PUBLISH", resourceType = "Capability", resourceId = "#id")
     @RequirePermission(PermissionCodes.CAPABILITY_MCP_CREATE)
     @PostMapping("/{id}/publish")
-    public ResponseEntity<?> publish(@PathVariable Long id) {
-        return ok(mcpHubService.publish(id));
+    public ResponseEntity<?> publish(@PathVariable Long id,
+                                     @RequestParam(required = false) String publishScope) {
+        return ok(mcpHubService.publish(id, publishScope));
+    }
+
+    @AuditLog(action = "WITHDRAW", resourceType = "Capability", resourceId = "#id")
+    @RequirePermission(PermissionCodes.CAPABILITY_MCP_CREATE)
+    @PostMapping("/{id}/withdraw")
+    public ResponseEntity<?> withdraw(@PathVariable Long id) {
+        mcpHubService.withdraw(id);
+        return ok();
     }
 
     @RequirePermission(PermissionCodes.CAPABILITY_MCP_TEST)

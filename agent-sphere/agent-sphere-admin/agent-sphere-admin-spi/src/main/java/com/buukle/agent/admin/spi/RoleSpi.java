@@ -35,6 +35,12 @@ public interface RoleSpi {
         return null;
     }
 
+    /** Default ordinary USER role id for a tenant or organization. */
+    default Long findUserRoleId(Long tenantId) {
+        return findIdByTenantAndCode(
+                tenantId, com.buukle.agent.common.constant.RoleCodes.USER);
+    }
+
     SysRoleVO create(SysRoleVO vo);
 
     SysRoleVO update(Long id, SysRoleVO vo);

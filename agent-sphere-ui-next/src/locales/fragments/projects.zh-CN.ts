@@ -15,6 +15,7 @@ export default {
   'projects.noRequirements': '暂无需求',
   'projects.newRequirement': '新建需求',
   'projects.editRequirement': '编辑需求',
+  'projects.requirementFormHint': '填写需求内容、负责人和时间安排。',
   'projects.requirementTitle': '需求标题',
   'projects.priority': '优先级',
   'projects.back': '返回',

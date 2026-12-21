@@ -1,16 +1,30 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
-import { App as AntApp, Button, Input, Switch, type TableProps } from 'antd';
+import {
+  App as AntApp,
+  Button,
+  Input,
+  Select,
+  Switch,
+  type TableProps,
+} from 'antd';
 import { useMemo, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
-import { HUB_KIND } from '@/constants/status';
+import { HUB_KIND, RESOURCE_SCOPE } from '@/constants/status';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
 import { toErrorMessage } from '@/services/http';
 
 type HubKind = (typeof HUB_KIND)[keyof typeof HUB_KIND];
+const SCOPE_FILTER_ALL = 'ALL';
+const HUB_SCOPE_FILTERS = [
+  SCOPE_FILTER_ALL,
+  RESOURCE_SCOPE.PLATFORM,
+  RESOURCE_SCOPE.ENTERPRISE,
+  RESOURCE_SCOPE.ORGANIZATION,
+] as const;
 
 export function HubSettings() {
   const intl = useIntl();
@@ -19,16 +33,18 @@ export function HubSettings() {
   const [kind, setKind] = useState<HubKind>(HUB_KIND.MCP);
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
+  const [scopeFilter, setScopeFilter] = useState<string>(SCOPE_FILTER_ALL);
   const [autoUpdate, setAutoUpdate] = useState(false);
   const pageSize = PAGINATION.SETTINGS_LIST_PAGE_SIZE;
 
   const hubQuery = useQuery({
-    queryKey: ['hub', kind, page, keyword],
+    queryKey: ['hub', kind, page, keyword, scopeFilter],
     queryFn: () => {
       const params = {
         page,
         size: pageSize,
         keyword: keyword || undefined,
+        scopeKind: scopeFilter === SCOPE_FILTER_ALL ? undefined : scopeFilter,
       };
       if (kind === HUB_KIND.MCP) return capabilityApi.mcpHub(params);
       return capabilityApi.skillHub(params);
@@ -116,6 +132,18 @@ export function HubSettings() {
         dataIndex: 'publisherName',
         width: 130,
         render: (value: string) => value || '-',
+      },
+      {
+        title: intl.formatMessage({ id: 'hub.publishScope' }),
+        dataIndex: 'scopeKind',
+        width: 130,
+        render: (value: string) => (
+          <TagPill tone={value === RESOURCE_SCOPE.PLATFORM ? 'purple' : 'blue'}>
+            {intl.formatMessage({
+              id: `hub.scope.${value || RESOURCE_SCOPE.ORGANIZATION}`,
+            })}
+          </TagPill>
+        ),
       },
       {
         title: intl.formatMessage({ id: 'common.version' }),
@@ -210,6 +238,24 @@ export function HubSettings() {
                 onChange={setAutoUpdate}
               />
             </span>
+            <Select
+              size="small"
+              style={{ width: 150 }}
+              value={scopeFilter}
+              onChange={(value) => {
+                setScopeFilter(value);
+                setPage(PAGINATION.DEFAULT_PAGE);
+              }}
+              options={HUB_SCOPE_FILTERS.map((item) => ({
+                value: item,
+                label: intl.formatMessage({
+                  id:
+                    item === SCOPE_FILTER_ALL
+                      ? 'hub.scopeFilterAll'
+                      : `hub.scope.${item}`,
+                }),
+              }))}
+            />
             <Input.Search
               size="small"
               allowClear

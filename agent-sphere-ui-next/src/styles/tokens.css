@@ -22,10 +22,10 @@
   --purple-soft: #f1edff;
   --teal: #0e9488;
   --teal-soft: #e6f7f5;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
   --shadow-sm: 0 4px 18px rgba(28, 45, 92, 0.04);
   --shadow-md: 0 12px 32px rgba(28, 45, 92, 0.08);
   --shadow-lg: 0 18px 48px rgba(28, 45, 92, 0.14);

@@ -34,7 +34,13 @@ public class AuditLogController extends BaseController {
     private final AuditQueryService auditQueryService;
     private final AuditLogService auditLogService;
 
-    @RequirePermission(PermissionCodes.ADMIN_AUDIT_LOG_READ)
+    @RequirePermission(
+            value = {
+                    PermissionCodes.ADMIN_AUDIT_LOG_READ,
+                    PermissionCodes.ADMIN_ENTERPRISE_AUDIT_LOG_READ,
+                    PermissionCodes.ADMIN_ORGANIZATION_AUDIT_LOG_READ
+            },
+            mode = RequirePermission.MatchMode.OR)
     @GetMapping("/admin/audit-logs")
     public ResponseEntity<Page<AuditLogVO>> list(
             @RequestParam(defaultValue = "1") int page,

@@ -13,6 +13,8 @@ public class ProjectVO {
     private String description;
     private Long ownerUserId;
     private String ownerName;
+    private String visibility;
+    private String ownerScope;
     private String status;
     private LocalDate startDate;
     private LocalDate endDate;

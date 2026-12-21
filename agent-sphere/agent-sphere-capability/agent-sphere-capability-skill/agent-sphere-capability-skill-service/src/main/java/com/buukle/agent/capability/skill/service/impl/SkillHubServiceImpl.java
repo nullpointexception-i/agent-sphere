@@ -22,6 +22,8 @@ import com.buukle.agent.capability.skill.service.SkillHubService;
 import com.buukle.agent.capability.skill.service.converter.CapabilitySkillConverter;
 import com.buukle.agent.capability.skill.service.support.SkillCopyName;
 import com.buukle.agent.capability.skill.spi.SkillHubSpi;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -52,7 +54,8 @@ import java.util.stream.Collectors;
  * platform tenant's hub (the platform-wide library) without any extra sharing switch.
  *
  * <p>Hub versions only increase: every publish call bumps the hub version by one, including a
- * re-publish of older content. There is no withdraw operation.
+ * re-publish of older content. Withdrawing soft-deletes the hub entry and stops auto-updating
+ * installed copies while keeping their snapshots.
  */
 @Slf4j
 @Service
@@ -72,7 +75,7 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
 
     @Override
     @Transactional
-    public HubSkillVO publish(Long skillId) {
+    public HubSkillVO publish(Long skillId, String publishScope) {
         CapabilitySkill skill = skillService.getById(skillId);
         if (skill == null) {
             throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
@@ -80,7 +83,8 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         requireOwnership(skill);
 
         String operator = AuthContext.getUsername();
-        Long tenantId = skill.getTenantId() != null ? skill.getTenantId() : currentTenantId();
+        PublishTarget target = resolvePublishTarget(skill, publishScope);
+        Long tenantId = target.tenantId();
         CapabilitySkillHub hub = findBySource(tenantId, skillId);
         boolean created = hub == null;
         if (created) {
@@ -95,6 +99,7 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
             // Every publish bumps the version, even when content is restored from an older local version.
             hub.setVersion(next(hub.getVersion()));
         }
+        hub.setScopeKind(target.scopeKind());
         hub.setPublisherUserId(AuthContext.getUserId());
         hub.setName(skill.getName());
         hub.setDescription(skill.getDescription());
@@ -107,6 +112,28 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
             hubMapper.updateById(hub);
         }
         return enrich(List.of(hub)).get(0);
+    }
+
+    @Override
+    @Transactional
+    public void withdraw(Long skillId) {
+        CapabilitySkill skill = skillId == null ? null : skillService.getById(skillId);
+        if (skill == null) {
+            throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
+        }
+        requireOwnership(skill);
+        Long tenantId = skill.getTenantId() != null ? skill.getTenantId() : currentTenantId();
+        CapabilitySkillHub hub = findBySource(tenantId, skillId);
+        if (hub == null) {
+            return;
+        }
+        hubMapper.deleteById(hub.getId());
+        skillService.lambdaUpdate()
+                .and(w -> w.eq(CapabilitySkill::getHubSkillId, hub.getId())
+                        .or()
+                        .eq(CapabilitySkill::getOriginSkillId, skillId))
+                .set(CapabilitySkill::getAutoUpdate, false)
+                .update();
     }
 
     @Override
@@ -125,6 +152,7 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         if (hub != null) {
             state.setHubSkillId(hub.getId());
             state.setHubVersion(hub.getVersion());
+            state.setScopeKind(hub.getScopeKind());
             state.setHasUnpublished(versionOf(skill.getVersion()) > versionOf(hub.getSourceVersion()));
         } else {
             state.setHasUnpublished(false);
@@ -132,13 +160,79 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         return state;
     }
 
+    private PublishTarget resolvePublishTarget(CapabilitySkill skill, String requestedScope) {
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        String kind = scope == null ? null : scope.tenantKind();
+        String resolved = requestedScope == null || requestedScope.isBlank()
+                ? ResourceScope.resolveRequested(ResourceScope.LEGACY_TENANT, kind)
+                : ResourceScope.normalize(requestedScope);
+        if (ResourceScope.USER.equals(resolved)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Hub publish scope must be PLATFORM, ENTERPRISE or ORGANIZATION");
+        }
+        if (ResourceScope.PLATFORM.equals(resolved)) {
+            if (!AuthContext.isSuperAdmin()
+                    && (scope == null || !TenantKind.PLATFORM.equals(
+                            TenantKind.normalize(scope.tenantKind())))) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "Only platform administrators can publish to the platform library");
+            }
+            return new PublishTarget(ResourceScope.PLATFORM, TenantKind.PLATFORM_TENANT_ID);
+        }
+        if (ResourceScope.ENTERPRISE.equals(resolved)) {
+            if (scope != null && scope.tenantKind() != null && !scope.isEnterprise()) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "Enterprise library publish requires an enterprise context");
+            }
+            Long enterpriseId = scope != null && scope.enterpriseId() != null
+                    ? scope.enterpriseId()
+                    : (scope != null && scope.currentTenantId() != null
+                            ? scope.currentTenantId() : currentTenantId());
+            if (enterpriseId == null) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID, "Enterprise context is required");
+            }
+            return new PublishTarget(ResourceScope.ENTERPRISE, enterpriseId);
+        }
+        if (ResourceScope.ORGANIZATION.equals(resolved)) {
+            if (scope != null && scope.tenantKind() != null && !scope.isOrganization()) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "Organization library publish requires an organization context");
+            }
+            Long orgId = scope != null && scope.currentTenantId() != null
+                    ? scope.currentTenantId() : currentTenantId();
+            if (orgId == null) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID, "Organization context is required");
+            }
+            return new PublishTarget(ResourceScope.ORGANIZATION, orgId);
+        }
+        if (ResourceScope.LEGACY_TENANT.equals(resolved)) {
+            Long tenantId = skill.getTenantId() != null ? skill.getTenantId() : currentTenantId();
+            return new PublishTarget(ResourceScope.LEGACY_TENANT, tenantId);
+        }
+        throw new BizException(CommonErrorCode.PARAM_INVALID,
+                "Unsupported hub publish scope: " + requestedScope);
+    }
+
+    private record PublishTarget(String scopeKind, Long tenantId) {
+    }
+
     // ==================== browse ====================
 
     @Override
     public IPage<HubSkillVO> pageHubSkills(int page, int size, String keyword) {
+        return pageHubSkills(page, size, keyword, null);
+    }
+
+    @Override
+    public IPage<HubSkillVO> pageHubSkills(int page, int size, String keyword, String scopeKind) {
         Page<CapabilitySkillHub> p = new Page<>(Math.max(1, page), Math.max(1, size));
+        String normalizedScope = scopeKind == null ? null : scopeKind.trim().toUpperCase();
+        boolean filterScope = normalizedScope != null
+                && ResourceScope.sharedScopes().contains(normalizedScope);
         LambdaQueryWrapper<CapabilitySkillHub> qw = Wrappers.<CapabilitySkillHub>lambdaQuery()
                 .in(CapabilitySkillHub::getTenantId, hubTenantIds())
+                .in(CapabilitySkillHub::getScopeKind, ResourceScope.sharedScopes())
+                .eq(filterScope, CapabilitySkillHub::getScopeKind, normalizedScope)
                 .like(keyword != null && !keyword.isBlank(), CapabilitySkillHub::getName,
                         keyword == null ? null : keyword.trim())
                 .orderByDesc(CapabilitySkillHub::getUpdatedAt)
@@ -445,6 +539,7 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         HubSkillVO vo = new HubSkillVO();
         vo.setId(hub.getId());
         vo.setTenantId(hub.getTenantId());
+        vo.setScopeKind(hub.getScopeKind());
         vo.setSourceSkillId(hub.getSourceSkillId());
         vo.setPublisherUserId(hub.getPublisherUserId());
         vo.setPublisherName(hub.getCreatedBy());

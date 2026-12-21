@@ -376,6 +376,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
 
     @Override
     public com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO> listPage(int page, int size) {
+        return listPage(page, size, null);
+    }
+
+    @Override
+    public com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO> listPage(
+            int page, int size, Long tenantId) {
         TenantScope scope = TenantScopeHolder.currentOrFallback();
         if (scope == null || scope.selfOnly()) {
             // SELF_ONLY means the user may only see rows they created. The admin
@@ -383,7 +389,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
             // excluded anyway, so the directory is empty for this visibility.
             return emptyUserPage(page, size);
         }
-        List<Long> userIds = tenantScopeSpi.listUserIdsInTenants(scope.visibleTenantIds());
+        if (tenantId != null && !scope.visibleTenantIds().contains(tenantId)) {
+            return emptyUserPage(page, size);
+        }
+        Set<Long> targetTenantIds = tenantId != null
+                ? Set.of(tenantId) : scope.visibleTenantIds();
+        List<Long> userIds = tenantScopeSpi.listUserIdsInTenants(targetTenantIds);
         if (userIds.isEmpty()) {
             return emptyUserPage(page, size);
         }

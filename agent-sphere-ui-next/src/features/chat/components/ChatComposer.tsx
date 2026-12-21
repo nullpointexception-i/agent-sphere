@@ -371,7 +371,7 @@ export function ChatComposer(props: ChatComposerProps) {
           </button>
           <span className="composer-spacer" />
           {runInline}
-          <div className="composer-switch-wrap">
+          <div className="composer-switch-wrap composer-model-switch">
             <Popover
               open={modelOpen}
               onOpenChange={setModelOpen}
@@ -384,7 +384,10 @@ export function ChatComposer(props: ChatComposerProps) {
                 type="button"
                 className={`composer-switch-btn ${modelOpen ? 'open' : ''}`}
                 disabled={controlsDisabled}
-                title={intl.formatMessage({ id: 'chat.model' })}
+                title={
+                  selectedModel?.label ||
+                  intl.formatMessage({ id: 'chat.model' })
+                }
               >
                 <strong>
                   {selectedModel?.label ||
@@ -394,7 +397,7 @@ export function ChatComposer(props: ChatComposerProps) {
               </button>
             </Popover>
           </div>
-          <div className="composer-switch-wrap">
+          <div className="composer-switch-wrap composer-reasoning-switch">
             <Popover
               open={reasoningOpen}
               onOpenChange={setReasoningOpen}
@@ -421,7 +424,7 @@ export function ChatComposer(props: ChatComposerProps) {
                     intl.formatMessage({
                       id: props.reasoningSupported
                         ? 'chat.reasoningDefault'
-                        : 'chat.reasoningUnsupported',
+                        : 'chat.reasoningUnsupportedShort',
                     })}
                 </span>
                 <DownOutlined />

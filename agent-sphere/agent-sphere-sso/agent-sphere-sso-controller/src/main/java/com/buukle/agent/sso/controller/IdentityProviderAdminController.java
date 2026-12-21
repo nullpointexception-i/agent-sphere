@@ -31,33 +31,60 @@ public class IdentityProviderAdminController extends BaseController {
     private final IdentityProviderService identityProviderService;
 
     @AuditLog(action = "CREATE", resourceType = "IdentityProvider", resourceId = "#result?.body?.id")
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_CREATE)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_CREATE,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_CREATE},
+            mode = RequirePermission.MatchMode.OR)
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody CreateIdentityProviderDTO dto) {
         return created(identityProviderService.createProvider(dto));
     }
 
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ},
+            mode = RequirePermission.MatchMode.OR)
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable Long id) {
         return ok(identityProviderService.getProvider(id));
     }
 
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ},
+            mode = RequirePermission.MatchMode.OR)
     @GetMapping
     public ResponseEntity<?> list(@RequestParam(required = false) String keyword) {
         return ok(identityProviderService.listProviders(keyword));
     }
 
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ},
+            mode = RequirePermission.MatchMode.OR)
+    @GetMapping("/page")
+    public ResponseEntity<?> page(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword) {
+        return ok(identityProviderService.pageProviders(page, size, keyword));
+    }
+
     @AuditLog(action = "UPDATE", resourceType = "IdentityProvider", resourceId = "#id")
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_UPDATE)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_UPDATE,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_UPDATE},
+            mode = RequirePermission.MatchMode.OR)
     @PutMapping("/{id}")
     public ResponseEntity<?> update(@PathVariable Long id, @Valid @RequestBody UpdateIdentityProviderDTO dto) {
         return ok(identityProviderService.updateProvider(id, dto));
     }
 
     @AuditLog(action = "DELETE", resourceType = "IdentityProvider", resourceId = "#id")
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_DELETE)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_DELETE,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_DELETE},
+            mode = RequirePermission.MatchMode.OR)
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id) {
         identityProviderService.deleteProvider(id);
@@ -65,21 +92,30 @@ public class IdentityProviderAdminController extends BaseController {
     }
 
     @AuditLog(action = "SET_ENABLED", resourceType = "IdentityProvider", resourceId = "#id")
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_UPDATE)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_UPDATE,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_UPDATE},
+            mode = RequirePermission.MatchMode.OR)
     @PutMapping("/{id}/enabled")
     public ResponseEntity<?> setEnabled(@PathVariable Long id, @Valid @RequestBody SetProviderEnabledDTO dto) {
         identityProviderService.setEnabled(id, dto.getEnabled());
         return ok();
     }
 
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ},
+            mode = RequirePermission.MatchMode.OR)
     @GetMapping("/resource-template-default")
     public ResponseEntity<?> getDefaultResourceTemplate() {
         return ok(identityProviderService.getDefaultResourceTemplate());
     }
 
     @AuditLog(action = "TEST", resourceType = "IdentityProvider", resourceId = "#id")
-    @RequirePermission(PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ)
+    @RequirePermission(
+            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ,
+                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ},
+            mode = RequirePermission.MatchMode.OR)
     @PostMapping("/{id}/test")
     public ResponseEntity<?> testConnection(@PathVariable Long id) {
         identityProviderService.testConnection(id);

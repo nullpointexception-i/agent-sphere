@@ -8,12 +8,16 @@ public final class SessionListScope {
     /** The caller's own group chats (GROUP_ROUTER sessions created by them). */
     public static final String GROUP = "GROUP";
     /**
-     * All tenant-level conversations; tenant administrators only.
+     * All tenant-level conversations within the current visible scope; tenant administrators only.
      *
-     * <p>Includes group chats plus the tenant-owned project assistant: the project baseline and
-     * every user fork.
+     * <p>Legacy view: includes group chats plus the tenant-owned project assistant (baseline and
+     * every user fork).
      */
     public static final String TENANT = "TENANT";
+    /** Organization administrator management view: all sessions in the organization subtree. */
+    public static final String ORGANIZATION = "ORGANIZATION";
+    /** Enterprise administrator management view: all sessions in the enterprise subtree. */
+    public static final String ENTERPRISE = "ENTERPRISE";
 
     private SessionListScope() {
     }

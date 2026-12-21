@@ -15,6 +15,8 @@ public class AgentApiKey {
     private String keyValue;
     private LocalDateTime expiresAt;
     private String status;
+    /** Ownership scope inherited from the parent model provider. */
+    private String ownerScope;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

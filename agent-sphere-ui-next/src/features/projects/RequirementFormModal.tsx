@@ -2,7 +2,10 @@
 import { DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect } from 'react';
-import { REQUIREMENT_STATUS_LIST } from '@/constants/project';
+import {
+  PROJECT_WORKSPACE_LIMITS,
+  REQUIREMENT_STATUS_LIST,
+} from '@/constants/project';
 import type {
   ProjectMemberVO,
   ProjectVO,
@@ -17,8 +20,7 @@ export interface RequirementFormValues {
   status?: string;
   priority?: number | null;
   assigneeUserId?: number | null;
-  startDate?: dayjs.Dayjs;
-  dueDate?: dayjs.Dayjs;
+  dateRange?: [dayjs.Dayjs | null, dayjs.Dayjs | null] | null;
 }
 
 export interface RequirementFormPayload {
@@ -65,8 +67,13 @@ export function RequirementFormModal({
         status: editing.status,
         priority: editing.priority,
         assigneeUserId: editing.assigneeUserId,
-        startDate: editing.startDate ? dayjs(editing.startDate) : undefined,
-        dueDate: editing.dueDate ? dayjs(editing.dueDate) : undefined,
+        dateRange:
+          editing.startDate || editing.dueDate
+            ? [
+                editing.startDate ? dayjs(editing.startDate) : null,
+                editing.dueDate ? dayjs(editing.dueDate) : null,
+              ]
+            : null,
       });
     } else {
       form.setFieldsValue({ projectId: defaultProjectId });
@@ -76,6 +83,7 @@ export function RequirementFormModal({
 
   const submit = async () => {
     const values = await form.validateFields();
+    const [startDate, dueDate] = values.dateRange ?? [null, null];
     onSubmit(
       {
         title: values.title,
@@ -83,12 +91,8 @@ export function RequirementFormModal({
         status: values.status,
         priority: values.priority ?? undefined,
         assigneeUserId: values.assigneeUserId ?? undefined,
-        startDate: values.startDate
-          ? values.startDate.format('YYYY-MM-DD')
-          : undefined,
-        dueDate: values.dueDate
-          ? values.dueDate.format('YYYY-MM-DD')
-          : undefined,
+        startDate: startDate ? startDate.format('YYYY-MM-DD') : undefined,
+        dueDate: dueDate ? dueDate.format('YYYY-MM-DD') : undefined,
       },
       values.projectId,
     );
@@ -96,11 +100,24 @@ export function RequirementFormModal({
 
   return (
     <Modal
-      className="project-modal"
+      className="project-modal requirement-form-modal"
+      width={PROJECT_WORKSPACE_LIMITS.FORM_MODAL_WIDTH}
+      centered
       open={open}
-      title={intl.formatMessage({
-        id: editing ? 'projects.editRequirement' : 'projects.newRequirement',
-      })}
+      title={
+        <div className="project-modal-title">
+          <span>
+            {intl.formatMessage({
+              id: editing
+                ? 'projects.editRequirement'
+                : 'projects.newRequirement',
+            })}
+          </span>
+          <span className="project-modal-subtitle">
+            {intl.formatMessage({ id: 'projects.requirementFormHint' })}
+          </span>
+        </div>
+      }
       okText={intl.formatMessage({ id: 'projects.save' })}
       cancelText={intl.formatMessage({ id: 'projects.cancel' })}
       confirmLoading={saving}
@@ -108,93 +125,100 @@ export function RequirementFormModal({
       onCancel={onCancel}
       onOk={() => void submit()}
     >
-      <Form form={form} layout="vertical">
-        {!editing ? (
+      <Form form={form} layout="vertical" className="project-modal-form">
+        <div className="project-form-grid">
           <Form.Item
-            name="projectId"
-            label={intl.formatMessage({ id: 'projects.requirementProject' })}
+            name="title"
+            className="project-form-span-2"
+            label={intl.formatMessage({ id: 'projects.requirementTitle' })}
             rules={[
               {
                 required: true,
-                message: intl.formatMessage({ id: 'projects.selectProject' }),
+                message: intl.formatMessage({ id: 'common.required' }),
               },
             ]}
           >
-            <Select
-              options={projects.map((project) => ({
-                value: project.id,
-                label: project.name,
-              }))}
-              onChange={(value?: number) => onProjectChange(value)}
-            />
+            <Input maxLength={256} />
           </Form.Item>
-        ) : null}
-        <Form.Item
-          name="title"
-          label={intl.formatMessage({ id: 'projects.requirementTitle' })}
-          rules={[
-            {
-              required: true,
-              message: intl.formatMessage({ id: 'common.required' }),
-            },
-          ]}
-        >
-          <Input maxLength={256} />
-        </Form.Item>
-        <Form.Item
-          name="description"
-          label={intl.formatMessage({ id: 'projects.description' })}
-        >
-          <Input.TextArea rows={3} />
-        </Form.Item>
-        {editing ? (
           <Form.Item
-            name="status"
-            label={intl.formatMessage({ id: 'projects.status' })}
+            name="description"
+            className="project-form-span-2"
+            label={intl.formatMessage({ id: 'projects.description' })}
+          >
+            <Input.TextArea rows={3} maxLength={4000} />
+          </Form.Item>
+          {!editing ? (
+            <Form.Item
+              name="projectId"
+              label={intl.formatMessage({ id: 'projects.requirementProject' })}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'projects.selectProject' }),
+                },
+              ]}
+            >
+              <Select
+                options={projects.map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                }))}
+                onChange={(value?: number) => onProjectChange(value)}
+              />
+            </Form.Item>
+          ) : (
+            <Form.Item
+              name="status"
+              label={intl.formatMessage({ id: 'projects.status' })}
+            >
+              <Select
+                options={REQUIREMENT_STATUS_LIST.map((status) => ({
+                  value: status,
+                  label: requirementStatusLabel(intl, status),
+                }))}
+              />
+            </Form.Item>
+          )}
+          <Form.Item
+            name="priority"
+            label={intl.formatMessage({ id: 'projects.priority' })}
+          >
+            <InputNumber min={0} max={100} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="assigneeUserId"
+            className="project-form-span-2"
+            label={intl.formatMessage({ id: 'projects.assignee' })}
           >
             <Select
-              options={REQUIREMENT_STATUS_LIST.map((status) => ({
-                value: status,
-                label: requirementStatusLabel(intl, status),
+              allowClear
+              options={members.map((member) => ({
+                value: member.userId,
+                label: member.displayName || `#${member.userId}`,
               }))}
             />
           </Form.Item>
-        ) : null}
-        <Form.Item
-          name="priority"
-          label={intl.formatMessage({ id: 'projects.priority' })}
-        >
-          <InputNumber min={0} max={100} style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          name="assigneeUserId"
-          label={intl.formatMessage({ id: 'projects.assignee' })}
-        >
-          <Select
-            allowClear
-            options={members.map((member) => ({
-              value: member.userId,
-              label: member.displayName || `#${member.userId}`,
-            }))}
-          />
-        </Form.Item>
-        <Form.Item
-          name="startDate"
-          label={intl.formatMessage({ id: 'projects.startDate' })}
-        >
-          <DatePicker style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          name="dueDate"
-          label={intl.formatMessage({ id: 'projects.dueDate' })}
-        >
-          <DatePicker style={{ width: '100%' }} />
-        </Form.Item>
-        {!editing ? (
-          <div className="project-form-hint">
-            {intl.formatMessage({ id: 'projects.requirementKeyAuto' })}
-          </div>
-        ) : null}
+          <Form.Item
+            name="dateRange"
+            className="project-form-span-2"
+            label={intl.formatMessage({ id: 'projects.dateRange' })}
+          >
+            <DatePicker.RangePicker
+              allowEmpty={[true, true]}
+              format="YYYY-MM-DD"
+              style={{ width: '100%' }}
+              placeholder={[
+                intl.formatMessage({ id: 'projects.startDate' }),
+                intl.formatMessage({ id: 'projects.dueDate' }),
+              ]}
+            />
+          </Form.Item>
+          {!editing ? (
+            <div className="project-form-hint project-form-span-2">
+              {intl.formatMessage({ id: 'projects.requirementKeyAuto' })}
+            </div>
+          ) : null}
+        </div>
       </Form>
     </Modal>
   );

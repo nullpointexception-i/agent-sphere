@@ -1,13 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
-import { Button, type TableProps } from 'antd';
+import { Button, Select, type TableProps } from 'antd';
 import { useMemo, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
+import { TENANT_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
 import { adminApi } from '@/services/agentSphere/api';
 import { AssignRolesModal } from '../components/AssignRolesModal';
 import { QueryFeedback } from '../components/QueryFeedback';
@@ -20,6 +22,7 @@ import {
 import {
   type AdminUser,
   EMPTY_VALUE,
+  type OrganizationItem,
   resolveLabelKey,
   resolveUserRoles,
   roleDisplayName,
@@ -30,7 +33,11 @@ import {
 export function MembersSection() {
   const intl = useIntl();
   const { permissions } = useAuth();
+  const orgContext = useCurrentOrgContext();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
+  const [tenantFilter, setTenantFilter] = useState<number | undefined>(
+    undefined,
+  );
   const [assignTarget, setAssignTarget] = useState<AdminUser | null>(null);
 
   const canReadUsers = hasPermission(permissions, PERMISSIONS.ADMIN_USER_READ);
@@ -38,11 +45,50 @@ export function MembersSection() {
     permissions,
     PERMISSIONS.ADMIN_ROLE_ASSIGN,
   );
+  const canFilterOrganization = hasPermission(permissions, [
+    PERMISSIONS.ADMIN_ORGANIZATION_READ,
+    PERMISSIONS.ADMIN_ENTERPRISE_READ,
+  ]);
+
+  const organizationsQuery = useQuery({
+    queryKey: [...TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS, 'member-filter'],
+    queryFn: () =>
+      adminApi.organizationsPage({
+        page: PAGINATION.DEFAULT_PAGE,
+        size: PAGINATION.SELECTOR_LIMIT,
+        all: true,
+        status: TENANT_STATUS.ACTIVE,
+      }),
+    enabled: canFilterOrganization,
+  });
+  const organizationOptions = useMemo(() => {
+    const options: Array<{ value: number; label: string }> = [];
+    if (orgContext.tenantId && orgContext.tenantName) {
+      options.push({
+        value: orgContext.tenantId,
+        label: orgContext.tenantName,
+      });
+    }
+    const records = (organizationsQuery.data?.records ||
+      []) as OrganizationItem[];
+    for (const item of records) {
+      if (item.id === orgContext.tenantId) continue;
+      options.push({
+        value: item.id,
+        label: item.path ? `${item.name} (${item.path})` : item.name,
+      });
+    }
+    return options;
+  }, [orgContext.tenantId, orgContext.tenantName, organizationsQuery.data]);
 
   const usersQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.USERS, page],
+    queryKey: [...TENANT_ADMIN_QUERY_KEYS.USERS, page, tenantFilter],
     queryFn: () =>
-      adminApi.usersPage({ page, size: PAGINATION.COMPACT_PAGE_SIZE }),
+      adminApi.usersPage({
+        page,
+        size: PAGINATION.COMPACT_PAGE_SIZE,
+        tenantId: tenantFilter,
+      }),
     enabled: canReadUsers,
   });
 
@@ -137,6 +183,27 @@ export function MembersSection() {
       <p className="tenant-admin-section-desc">
         {intl.formatMessage({ id: 'tenantAdmin.members.description' })}
       </p>
+      {canFilterOrganization ? (
+        <div className="tenant-admin-filters">
+          <Select
+            size="small"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            style={{ width: 280 }}
+            value={tenantFilter}
+            loading={organizationsQuery.isLoading}
+            placeholder={intl.formatMessage({
+              id: 'tenantAdmin.members.organizationFilter',
+            })}
+            options={organizationOptions}
+            onChange={(value) => {
+              setTenantFilter(value);
+              setPage(PAGINATION.DEFAULT_PAGE);
+            }}
+          />
+        </div>
+      ) : null}
       <QueryFeedback
         loading={usersQuery.isLoading}
         error={usersQuery.error}

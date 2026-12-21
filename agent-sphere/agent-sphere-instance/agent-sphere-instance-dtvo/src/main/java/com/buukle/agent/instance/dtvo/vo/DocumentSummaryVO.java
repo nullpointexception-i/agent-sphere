@@ -15,6 +15,7 @@ public class DocumentSummaryVO implements Serializable {
     private Long sessionId;
     private Long instanceId;
     private Long folderId;
+    private String ownerScope;
     private String createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

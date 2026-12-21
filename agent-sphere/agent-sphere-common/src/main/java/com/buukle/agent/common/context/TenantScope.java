@@ -28,6 +28,11 @@ public final class TenantScope {
     private final Set<Long> manageableTenantIds;
     /** True when visibility is TENANT_SUBTREE: descendants are in scope. */
     private final boolean subtreeVisible;
+    /** Tenant tree metadata resolved from {@code sys_tenant}. */
+    private final String tenantKind;
+    private final Long rootEnterpriseId;
+    private final String path;
+    private final Integer depth;
 
     public TenantScope(Long userId, String username, Long currentTenantId,
                        Set<Long> visibleTenantIds, boolean selfOnly,
@@ -39,6 +44,14 @@ public final class TenantScope {
     public TenantScope(Long userId, String username, Long currentTenantId,
                        Set<Long> visibleTenantIds, boolean selfOnly,
                        Set<Long> manageableTenantIds, boolean subtreeVisible) {
+        this(userId, username, currentTenantId, visibleTenantIds, selfOnly,
+                manageableTenantIds, subtreeVisible, null, null, null, null);
+    }
+
+    public TenantScope(Long userId, String username, Long currentTenantId,
+                       Set<Long> visibleTenantIds, boolean selfOnly,
+                       Set<Long> manageableTenantIds, boolean subtreeVisible,
+                       String tenantKind, Long rootEnterpriseId, String path, Integer depth) {
         this.userId = userId;
         this.username = username;
         this.currentTenantId = currentTenantId;
@@ -47,6 +60,16 @@ public final class TenantScope {
         this.manageableTenantIds = immutableCopy(
                 manageableTenantIds == null ? visibleTenantIds : manageableTenantIds);
         this.subtreeVisible = subtreeVisible;
+        this.tenantKind = tenantKind;
+        this.rootEnterpriseId = rootEnterpriseId;
+        this.path = path;
+        this.depth = depth;
+    }
+
+    public TenantScope withSelfOnly(boolean value) {
+        return new TenantScope(userId, username, currentTenantId, visibleTenantIds,
+                value, manageableTenantIds, subtreeVisible,
+                tenantKind, rootEnterpriseId, path, depth);
     }
 
     public static TenantScope empty(Long userId, String username) {
@@ -97,6 +120,39 @@ public final class TenantScope {
 
     public Set<Long> manageableTenantIds() {
         return manageableTenantIds;
+    }
+
+    public String tenantKind() {
+        return tenantKind;
+    }
+
+    public Long rootEnterpriseId() {
+        return rootEnterpriseId;
+    }
+
+    /** Enterprise root id for enterprise and organization scopes; null on platform. */
+    public Long enterpriseId() {
+        return rootEnterpriseId;
+    }
+
+    public String path() {
+        return path;
+    }
+
+    public Integer depth() {
+        return depth;
+    }
+
+    public boolean isPlatform() {
+        return com.buukle.agent.common.constant.TenantKind.isPlatform(tenantKind);
+    }
+
+    public boolean isEnterprise() {
+        return com.buukle.agent.common.constant.TenantKind.isEnterprise(tenantKind);
+    }
+
+    public boolean isOrganization() {
+        return com.buukle.agent.common.constant.TenantKind.isOrganization(tenantKind);
     }
 
     public boolean isEmptyScope() {

@@ -99,8 +99,9 @@ public class CapabilitySkillController extends BaseController {
     public ResponseEntity<?> hub(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String keyword) {
-        return ok(skillHubService.pageHubSkills(page, size, keyword));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String scopeKind) {
+        return ok(skillHubService.pageHubSkills(page, size, keyword, scopeKind));
     }
 
     @RequirePermission(PermissionCodes.CAPABILITY_SKILL_READ)
@@ -118,8 +119,17 @@ public class CapabilitySkillController extends BaseController {
     @AuditLog(action = "PUBLISH", resourceType = "Capability", resourceId = "#id")
     @RequirePermission(PermissionCodes.CAPABILITY_SKILL_PUBLISH)
     @PostMapping("/{id}/publish")
-    public ResponseEntity<?> publish(@PathVariable Long id) {
-        return ok(skillHubService.publish(id));
+    public ResponseEntity<?> publish(@PathVariable Long id,
+                                     @RequestParam(required = false) String publishScope) {
+        return ok(skillHubService.publish(id, publishScope));
+    }
+
+    @AuditLog(action = "WITHDRAW", resourceType = "Capability", resourceId = "#id")
+    @RequirePermission(PermissionCodes.CAPABILITY_SKILL_PUBLISH)
+    @PostMapping("/{id}/withdraw")
+    public ResponseEntity<?> withdraw(@PathVariable Long id) {
+        skillHubService.withdraw(id);
+        return ok();
     }
 
     @RequirePermission(PermissionCodes.CAPABILITY_SKILL_READ)

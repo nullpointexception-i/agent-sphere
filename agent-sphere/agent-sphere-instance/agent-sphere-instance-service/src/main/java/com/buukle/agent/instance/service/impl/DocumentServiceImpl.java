@@ -3,7 +3,10 @@ package com.buukle.agent.instance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
@@ -68,6 +71,7 @@ public class DocumentServiceImpl implements DocumentSpi {
     public Long create(DocumentVO vo) {
         AgentDocument entity = toEntity(vo);
         entity.setVersion(1);
+        entity.setOwnerScope(resolveOwnerScope(vo.getOwnerScope()));
         if (entity.getFolderId() == null) {
             entity.setFolderId(instanceFolderId(vo));
         }
@@ -143,15 +147,33 @@ public class DocumentServiceImpl implements DocumentSpi {
         String username = AuthContext.getUsername();
         Long tenantId = TenantContext.get();
         try {
-            // Wiki pages are readable across the tenant, not only by their creator.
-            if (username != null && !username.isBlank() && tenantId != null) {
+            // Shared wiki pages are readable across the inherited organization scope.
+            TenantScope current = TenantScopeHolder.currentOrFallback();
+            if (current != null) {
+                TenantScopeHolder.start(ResourceScopeContext.widenForSharedRead(current));
+            } else if (username != null && !username.isBlank() && tenantId != null) {
                 TenantScopeHolder.start(TenantScope.tenantOnly(tenantId, username));
             }
             AgentDocument entity = mapper.selectById(id);
-            return entity != null ? toVo(entity) : null;
+            if (entity == null || !isReadable(entity)) {
+                return null;
+            }
+            return toVo(entity);
         } finally {
             restoreScope(saved);
         }
+    }
+
+    private boolean isReadable(AgentDocument entity) {
+        String scope = ResourceScope.normalize(entity.getOwnerScope());
+        if (ResourceScope.isShared(scope) || AuthContext.isSuperAdmin()) {
+            return true;
+        }
+        String username = AuthContext.getUsername();
+        if (username == null || username.isBlank()) {
+            return true;
+        }
+        return Objects.equals(username, entity.getCreatedBy());
     }
 
     @Override
@@ -225,12 +247,18 @@ public class DocumentServiceImpl implements DocumentSpi {
         }
         TenantScope saved = TenantScopeHolder.get();
         try {
-            // Team docs are readable by the whole tenant, but they are not personal
-            // data: drop selfOnly for this query only, never the tenant condition.
-            TenantScopeHolder.start(TenantScope.tenantOnly(tenantId, username));
+            // Team docs cover inherited shared document scopes; personal USER docs stay private.
+            TenantScope current = TenantScopeHolder.currentOrFallback();
+            TenantScope readScope = current != null
+                    ? ResourceScopeContext.widenForSharedRead(current)
+                    : TenantScope.tenantOnly(tenantId, username);
+            if (readScope != null) {
+                TenantScopeHolder.start(readScope);
+            }
             Page<AgentDocument> p = mapper.selectPage(
                     new Page<>(Math.max(1, page), Math.max(1, size)),
                     new LambdaQueryWrapper<AgentDocument>()
+                            .in(AgentDocument::getOwnerScope, ResourceScope.sharedScopes())
                             .and(w -> w.ne(AgentDocument::getCreatedBy, username)
                                     .or().isNull(AgentDocument::getCreatedBy))
                             .and(keyword != null && !keyword.isBlank(),
@@ -309,6 +337,7 @@ public class DocumentServiceImpl implements DocumentSpi {
     public String createShareToken(Long documentId) {
         AgentDocument doc = mapper.selectById(documentId);
         if (doc == null) return null;
+        assertCanWrite(doc);
         if (doc.getShareToken() != null) return doc.getShareToken();
         String token = UUID.randomUUID().toString().replace("-", "");
         AgentDocument update = new AgentDocument();
@@ -762,6 +791,7 @@ public class DocumentServiceImpl implements DocumentSpi {
         e.setInstanceId(vo.getInstanceId());
         e.setRunId(vo.getRunId());
         e.setFolderId(vo.getFolderId());
+        e.setOwnerScope(vo.getOwnerScope());
         e.setCreatedBy(vo.getCreatedBy());
         return e;
     }
@@ -778,6 +808,7 @@ public class DocumentServiceImpl implements DocumentSpi {
         vo.setFolderId(e.getFolderId());
         vo.setRunId(e.getRunId());
         vo.setShareToken(e.getShareToken());
+        vo.setOwnerScope(e.getOwnerScope());
         vo.setCreatedBy(e.getCreatedBy());
         vo.setUpdatedBy(e.getUpdatedBy());
         vo.setCreatedAt(e.getCreatedAt());
@@ -794,6 +825,7 @@ public class DocumentServiceImpl implements DocumentSpi {
         vo.setSessionId(e.getSessionId());
         vo.setInstanceId(e.getInstanceId());
         vo.setFolderId(e.getFolderId());
+        vo.setOwnerScope(e.getOwnerScope());
         vo.setCreatedBy(e.getCreatedBy());
         vo.setCreatedAt(e.getCreatedAt());
         vo.setUpdatedAt(e.getUpdatedAt());
@@ -803,6 +835,41 @@ public class DocumentServiceImpl implements DocumentSpi {
                 : content.substring(0, Math.min(PREVIEW_CHARS, content.length())));
         vo.setCommentCount(0L);
         return vo;
+    }
+
+    private static String resolveOwnerScope(String requested) {
+        if (requested == null || requested.isBlank()) {
+            return ResourceScope.USER;
+        }
+        String raw = requested.trim().toUpperCase();
+        if (ResourceScope.USER.equals(raw)) {
+            return ResourceScope.USER;
+        }
+        boolean admin = AuthContext.isSuperAdmin()
+                || AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_ENTERPRISE_READ)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_ORGANIZATION_READ);
+        if (!admin) {
+            return ResourceScope.USER;
+        }
+        String resolved = ResourceScope.resolveRequested(raw, ResourceScopeContext.currentTenantKind());
+        if (ResourceScope.USER.equals(resolved)) {
+            return ResourceScope.USER;
+        }
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current != null && current.tenantKind() != null) {
+            String kind = TenantKind.normalize(current.tenantKind());
+            if (ResourceScope.ENTERPRISE.equals(resolved) && !TenantKind.ENTERPRISE.equals(kind)) {
+                return ResourceScope.USER;
+            }
+            if (ResourceScope.ORGANIZATION.equals(resolved) && !TenantKind.ORGANIZATION.equals(kind)) {
+                return ResourceScope.USER;
+            }
+            if (ResourceScope.PLATFORM.equals(resolved) && !TenantKind.PLATFORM.equals(kind)) {
+                return ResourceScope.USER;
+            }
+        }
+        return resolved;
     }
 
     /** Workspace team documents are read-only: only the creator (or a super admin) may write. */

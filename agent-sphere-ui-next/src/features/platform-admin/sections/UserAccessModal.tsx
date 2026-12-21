@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
+import { TENANT_KIND } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
@@ -146,6 +147,48 @@ export function UserAccessModal({ user, onClose }: UserAccessModalProps) {
     }
     return Array.from(merged.values());
   }, [rolesByUserQuery.data, rolesQuery.data]);
+
+  const roleGroups = useMemo(() => {
+    const tenants = (tenantsQuery.data || []) as Tenant[];
+    const byId = new Map(tenants.map((item) => [item.id, item]));
+    const groups = new Map<
+      string,
+      { key: string; label: string; roles: Role[] }
+    >();
+    for (const role of roleOptions) {
+      let key = 'platform';
+      let label = intl.formatMessage({
+        id: 'platformAdmin.user.roleGroupPlatform',
+      });
+      if (!role.platformRole && role.tenantId != null) {
+        const node = byId.get(role.tenantId);
+        let enterprise = node;
+        if (node?.tenantKind === TENANT_KIND.ORGANIZATION) {
+          enterprise = node.rootEnterpriseId
+            ? byId.get(node.rootEnterpriseId)
+            : node;
+        }
+        if (enterprise) {
+          key = `enterprise-${enterprise.id}`;
+          label = intl.formatMessage(
+            { id: 'platformAdmin.user.roleGroupEnterprise' },
+            { name: enterprise.name },
+          );
+        } else {
+          key = `tenant-${role.tenantId}`;
+          label = intl.formatMessage(
+            { id: 'platformAdmin.user.roleGroupEnterprise' },
+            { name: role.tenantName || String(role.tenantId) },
+          );
+        }
+      }
+      if (!groups.has(key)) {
+        groups.set(key, { key, label, roles: [] });
+      }
+      groups.get(key)?.roles.push(role);
+    }
+    return Array.from(groups.values());
+  }, [intl, roleOptions, tenantsQuery.data]);
 
   const updateRow = (tenantId: number, patch: Partial<TenantDraftRow>) => {
     setTenantRows((previous) =>
@@ -360,19 +403,28 @@ export function UserAccessModal({ user, onClose }: UserAccessModalProps) {
         </div>
       ) : roleOptions.length ? (
         <div className="color-card soft platform-admin-check-list">
-          {roleOptions.map((role) => (
-            <div className="platform-admin-check-row" key={role.id}>
-              <Checkbox
-                checked={selectedRoleIds.includes(role.id)}
-                disabled={!canAssignRoles}
-                onChange={(event) => toggleRole(role.id, event.target.checked)}
-              />
-              <span>
-                <strong>{roleDisplayName(role)}</strong>{' '}
-                <span className="faint">
-                  {[role.code, role.tenantName].filter(Boolean).join(' · ')}
-                </span>
-              </span>
+          {roleGroups.map((group) => (
+            <div key={group.key}>
+              <div className="section-title">
+                <span>{group.label}</span>
+              </div>
+              {group.roles.map((role) => (
+                <div className="platform-admin-check-row" key={role.id}>
+                  <Checkbox
+                    checked={selectedRoleIds.includes(role.id)}
+                    disabled={!canAssignRoles}
+                    onChange={(event) =>
+                      toggleRole(role.id, event.target.checked)
+                    }
+                  />
+                  <span>
+                    <strong>{roleDisplayName(role)}</strong>{' '}
+                    <span className="faint">
+                      {[role.code, role.tenantName].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                </div>
+              ))}
             </div>
           ))}
         </div>

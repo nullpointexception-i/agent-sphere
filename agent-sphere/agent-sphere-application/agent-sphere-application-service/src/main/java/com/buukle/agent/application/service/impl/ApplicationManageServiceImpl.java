@@ -28,9 +28,14 @@ import com.buukle.agent.application.service.validation.SceneConfigValidator;
 import com.buukle.agent.application.service.ApplicationInstanceService;
 import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.PageResult;
@@ -86,6 +91,15 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
     public PageResult<ApplicationVO> page(String keyword, String appType, String status,
                                           String visibility, Long ownerUserId,
                                           Boolean includeSystem, int page, int pageSize) {
+        return page(keyword, appType, status, visibility, null, ownerUserId,
+                includeSystem, page, pageSize);
+    }
+
+    @Override
+    public PageResult<ApplicationVO> page(String keyword, String appType, String status,
+                                          String visibility, String ownerScope,
+                                          Long ownerUserId,
+                                          Boolean includeSystem, int page, int pageSize) {
         int size = Math.max(1, Math.min(pageSize, MAX_PAGE_SIZE));
         LambdaQueryWrapper<BizApplication> wrapper = manageWrapper();
         if (StringUtils.hasText(keyword)) {
@@ -101,6 +115,10 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         }
         if (StringUtils.hasText(visibility)) {
             wrapper.eq(BizApplication::getVisibility, visibility.trim().toUpperCase(Locale.ROOT));
+        }
+        if (StringUtils.hasText(ownerScope)) {
+            wrapper.eq(BizApplication::getOwnerScope,
+                    ResourceScope.normalize(ownerScope.trim()));
         }
         if (ownerUserId != null) {
             wrapper.eq(BizApplication::getOwnerUserId, ownerUserId);
@@ -177,7 +195,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             throw new BizException(CommonErrorCode.FORBIDDEN,
                     "only tenant administrators can assign an owner");
         }
-        app.setVisibility(normalizeVisibility(dto.getVisibility(), tenantAdmin));
+        String visibility = normalizeVisibility(dto.getVisibility(), tenantAdmin);
+        app.setVisibility(visibility);
+        app.setOwnerScope(resolveOwnerScope(dto.getOwnerScope(), visibility, tenantAdmin));
         app.setOwnerUserId(tenantAdmin
                 ? resolveOwner(dto.getOwnerUserId(), userId) : userId);
         app.setSortOrder(normalizeSort(dto.getSortOrder()));
@@ -240,6 +260,10 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         }
         if (requestedVisibility != null) {
             app.setVisibility(requestedVisibility);
+        }
+        if (StringUtils.hasText(dto.getOwnerScope()) || requestedVisibility != null) {
+            app.setOwnerScope(resolveOwnerScope(dto.getOwnerScope(),
+                    app.getVisibility(), tenantAdmin));
         }
         if (dto.getOwnerUserId() != null && !dto.getOwnerUserId().equals(app.getOwnerUserId())) {
             if (!canManageTenant()) {
@@ -505,8 +529,8 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         Long userId = currentUser();
         LambdaQueryWrapper<BizApplication> wrapper = new LambdaQueryWrapper<>();
         if (!AuthContext.isSuperAdmin()) {
-            wrapper.and(w -> w.eq(BizApplication::getTenantId, 0L)
-                    .or().eq(BizApplication::getTenantId, tenantId));
+            java.util.Set<Long> allowedTenantIds = allowedTenantIds(tenantId);
+            wrapper.in(BizApplication::getTenantId, allowedTenantIds);
             if (!canManageTenant()) {
                 wrapper.and(w -> w.eq(BizApplication::getOwnerUserId, userId)
                         .or().inSql(BizApplication::getId,
@@ -523,12 +547,14 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             return app;
         }
         Long tenantId = currentTenant();
-        boolean sameTenant = tenantId.equals(app.getTenantId());
-        boolean platform = Long.valueOf(0L).equals(app.getTenantId());
-        if (!(sameTenant || platform)) {
+        boolean allowedTenant = allowedTenantIds(tenantId).contains(app.getTenantId());
+        if (!allowedTenant) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
         }
-        if (canManageTenant() || VISIBILITY_TENANT.equals(app.getVisibility())) {
+        if (VISIBILITY_TENANT.equals(app.getVisibility())) {
+            return app;
+        }
+        if (canManageTenant() && canManageApplicationScope(app)) {
             return app;
         }
         Long userId = currentUser();
@@ -548,13 +574,50 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         }
         Long tenantId = currentTenant();
         if (Long.valueOf(0L).equals(app.getTenantId())
-                || !tenantId.equals(app.getTenantId())) {
+                || !allowedTenantIds(tenantId).contains(app.getTenantId())) {
             throw new BizException(CommonErrorCode.FORBIDDEN, "application is outside your tenant");
         }
-        if (canManageTenant() || currentUser().equals(app.getOwnerUserId())) {
+        if (canManageTenant() && canManageApplicationScope(app)) {
+            return app;
+        }
+        if (currentUser().equals(app.getOwnerUserId())) {
             return app;
         }
         throw new BizException(CommonErrorCode.FORBIDDEN, "only the owner or a tenant administrator can modify it");
+    }
+
+    private java.util.Set<Long> allowedTenantIds(Long tenantId) {
+        java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
+        ids.add(0L);
+        if (tenantId != null) {
+            ids.add(tenantId);
+        }
+        ids.addAll(ResourceScopeContext.inheritedOwnerIds());
+        return ids;
+    }
+
+    private boolean canManageApplicationScope(BizApplication app) {
+        String scope = ResourceScope.normalize(app.getOwnerScope());
+        if (!ResourceScope.isShared(scope)) {
+            return true;
+        }
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null || current.tenantKind() == null) {
+            return true;
+        }
+        String kind = TenantKind.normalize(current.tenantKind());
+        if (ResourceScope.ENTERPRISE.equals(scope)) {
+            return TenantKind.ENTERPRISE.equals(kind)
+                    && java.util.Objects.equals(current.enterpriseId(), app.getTenantId());
+        }
+        if (ResourceScope.ORGANIZATION.equals(scope)) {
+            return TenantKind.ORGANIZATION.equals(kind)
+                    && java.util.Objects.equals(current.currentTenantId(), app.getTenantId());
+        }
+        if (ResourceScope.PLATFORM.equals(scope)) {
+            return TenantKind.PLATFORM.equals(kind);
+        }
+        return true;
     }
 
     private BizApplication requireById(Long id) {
@@ -669,6 +732,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         vo.setAllowedOrigins(app.getAllowedOrigins());
         vo.setHealthUrl(app.getHealthUrl());
         vo.setVisibility(app.getVisibility());
+        vo.setOwnerScope(app.getOwnerScope());
         vo.setOwnerUserId(app.getOwnerUserId());
         UserIdentityVO owner = userSpi.identity(app.getOwnerUserId());
         if (owner != null) {
@@ -741,6 +805,23 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported status: " + raw);
         }
         return status;
+    }
+
+    private static String resolveOwnerScope(String requested, String visibility, boolean tenantAdmin) {
+        if (!VISIBILITY_TENANT.equals(visibility)) {
+            return ResourceScope.USER;
+        }
+        if (!tenantAdmin) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "only tenant administrators can create shared applications");
+        }
+        String raw = StringUtils.hasText(requested) ? requested.trim() : ResourceScope.LEGACY_TENANT;
+        String resolved = ResourceScope.resolveRequested(raw, ResourceScopeContext.currentTenantKind());
+        if (ResourceScope.USER.equals(resolved)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "shared applications require a shared owner scope");
+        }
+        return resolved;
     }
 
     private static String normalizeVisibility(String raw, boolean tenantAdmin) {

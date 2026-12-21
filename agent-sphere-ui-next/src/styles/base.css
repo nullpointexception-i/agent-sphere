@@ -58,16 +58,9 @@ textarea {
 }
 
 .brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #5968ff, #846dff);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 16px;
-  font-weight: 800;
-  box-shadow: 0 7px 16px rgba(97, 111, 255, 0.26);
+  display: block;
+  flex: none;
+  filter: drop-shadow(0 4px 8px rgba(77, 107, 255, 0.16));
 }
 
 .brand-name {
@@ -127,6 +120,24 @@ textarea {
   margin-left: auto;
 }
 
+.tenant-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 320px;
+}
+
+.tenant-path {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #667085;
+}
+
 .avatar-btn {
   width: 36px;
   height: 36px;
@@ -182,6 +193,27 @@ textarea {
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 18px;
+}
+
+.page-heading-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.page-heading-back.ant-btn {
+  flex: none;
+  height: 26px;
+  margin-top: 1px;
+  padding-inline: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.page-heading-back.ant-btn:not(:disabled):hover {
+  background: transparent;
+  color: var(--brand);
 }
 
 .page-heading h1 {
@@ -343,7 +375,7 @@ textarea {
   grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 30px;
+  border-radius: 14px;
   background: var(--surface);
   box-shadow:
     0 36px 100px rgba(34, 52, 118, 0.14),
@@ -451,7 +483,7 @@ textarea {
   display: grid;
   place-items: center;
   border: none;
-  border-radius: 13px;
+  border-radius: 10px;
   background: linear-gradient(135deg, #5566f5, #7c68f8);
   box-shadow: 0 10px 22px rgba(85, 102, 245, 0.28);
   color: #fff;
@@ -526,7 +558,7 @@ textarea {
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid rgba(255, 255, 255, 0.95);
-  border-radius: 14px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.74);
   box-shadow: 0 8px 24px rgba(45, 62, 124, 0.06);
   backdrop-filter: blur(10px);
@@ -928,7 +960,7 @@ textarea {
   }
 
   .auth-shell {
-    border-radius: 22px;
+    border-radius: 14px;
   }
 
   .auth-panel {
@@ -1246,7 +1278,7 @@ textarea {
 .user-bubble {
   max-width: 76%;
   padding: 10px 15px;
-  border-radius: 18px;
+  border-radius: 12px;
   background: #eaf4ff;
   color: #1f2937;
   font-size: 13px;
@@ -1436,6 +1468,18 @@ textarea {
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
+}
+
+.composer-model-switch {
+  max-width: 200px;
+}
+
+.composer-reasoning-switch {
+  flex: none;
+}
+
+.composer-reasoning-switch .composer-switch-btn {
+  flex: none;
 }
 
 .composer-switch {
@@ -1762,7 +1806,7 @@ textarea {
   flex-direction: column;
   gap: 14px;
   padding: 16px 16px 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: 0 6px 20px rgba(28, 45, 92, 0.04);
 }
@@ -2004,7 +2048,7 @@ textarea {
 }
 
 .settings-modal .ant-modal-content {
-  border-radius: 18px;
+  border-radius: 12px;
   padding: 0;
   overflow: hidden;
 }
@@ -2147,7 +2191,7 @@ textarea {
 
   .workspace-card {
     margin: 0 8px 8px;
-    border-radius: 16px;
+    border-radius: 12px;
   }
 }
 
@@ -2605,7 +2649,7 @@ textarea {
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--surface-2);
 }
 
@@ -3013,7 +3057,7 @@ textarea {
 
 .instance-editor-section {
   padding: 12px 14px 4px;
-  border-radius: 13px;
+  border-radius: 10px;
   background: var(--surface-2);
 }
 
@@ -3855,7 +3899,7 @@ textarea {
 .im-message-bubble {
   max-width: 78%;
   padding: 9px 13px;
-  border-radius: 15px;
+  border-radius: 10px;
   background: #fff;
   color: var(--ink-2);
   font-size: 12.5px;
@@ -4571,7 +4615,7 @@ textarea {
   flex-wrap: wrap;
   gap: 12px 24px;
   padding: 14px 16px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--surface-2);
 }
 

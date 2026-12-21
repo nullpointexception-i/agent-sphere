@@ -7,7 +7,7 @@ export default {
   'platformAdmin.dictionariesDesc':
     'Maintain system dictionary entries used by business pages.',
   'platformAdmin.tenantsDesc':
-    'Manage the tenant hierarchy, status, and lifecycle.',
+    'Manage enterprise tenants, status, and lifecycle.',
   'platformAdmin.usersDesc':
     'Browse platform users and manage their tenant and role assignments.',
   'platformAdmin.rolesDesc': 'Maintain roles and assign permission sets.',
@@ -46,18 +46,23 @@ export default {
   'platformAdmin.status.disabled': 'Disabled',
   'platformAdmin.status.enabled': 'Enabled',
   'platformAdmin.status.unknown': 'Unknown',
-  'platformAdmin.overview.tenantsHint': 'Manageable tenant count',
+  'platformAdmin.overview.tenantsHint': 'Enterprise total',
   'platformAdmin.overview.usersHint': 'Backend paginated total',
   'platformAdmin.overview.rolesHint': 'Backend paginated total',
   'platformAdmin.overview.auditHint': 'Backend paginated total',
   'platformAdmin.tenant.parent': 'Parent tenant',
   'platformAdmin.tenant.parentPlaceholder': 'Select parent tenant',
-  'platformAdmin.tenant.createTitle': 'Create tenant',
-  'platformAdmin.tenant.editTitle': 'Edit tenant',
-  'platformAdmin.tenant.deleteTitle': 'Delete tenant',
-  'platformAdmin.tenant.deleteDesc': 'Delete tenant {name}?',
+  'platformAdmin.tenant.createTitle': 'Create enterprise',
+  'platformAdmin.tenant.editTitle': 'Edit enterprise',
+  'platformAdmin.tenant.deleteTitle': 'Delete enterprise',
+  'platformAdmin.tenant.deleteDesc': 'Delete enterprise {name}?',
   'platformAdmin.tenant.restrictionHint':
-    'Platform and default tenants are protected and cannot be disabled or deleted; backend rejections are shown directly.',
+    'Enterprises are always created directly under the platform; protected enterprises cannot be disabled or deleted, and backend rejections are shown directly.',
+  'platformAdmin.organizationCount': 'Organizations',
+  'platformAdmin.memberCount': 'Members',
+  'platformAdmin.resources': 'Shared resources',
+  'platformAdmin.resourceSummary':
+    'Providers {providers} / Routes {routes} / Instances {instances}',
   'platformAdmin.user.accessAction': 'Tenants & roles',
   'platformAdmin.user.accessTitle': '{name} · Tenants & roles',
   'platformAdmin.user.username': 'User',
@@ -69,6 +74,8 @@ export default {
     'This account cannot assign tenants or roles; the dialog is read-only.',
   'platformAdmin.user.tenantsSection': 'Tenant assignments',
   'platformAdmin.user.rolesSection': 'Role assignments',
+  'platformAdmin.user.roleGroupPlatform': 'Platform roles',
+  'platformAdmin.user.roleGroupEnterprise': 'Enterprise: {name}',
   'platformAdmin.user.assigned': 'Assigned',
   'platformAdmin.user.visibility': 'Visibility',
   'platformAdmin.user.current': 'Current',
@@ -117,6 +124,10 @@ export default {
   'platformAdmin.identityProvider.defaultRole': 'Default role',
   'platformAdmin.identityProvider.defaultRolePlaceholder':
     'Select default role',
+  'platformAdmin.identityProvider.enterprise': 'Enterprise',
+  'platformAdmin.identityProvider.defaultOrg': 'Default organization',
+  'platformAdmin.identityProvider.defaultOrgPlaceholder':
+    'Optional default organization',
   'platformAdmin.identityProvider.resourceTemplate': 'Resource template',
   'platformAdmin.identityProvider.enabled': 'Enabled',
   'platformAdmin.identityProvider.claimMappings': 'Claim mappings',

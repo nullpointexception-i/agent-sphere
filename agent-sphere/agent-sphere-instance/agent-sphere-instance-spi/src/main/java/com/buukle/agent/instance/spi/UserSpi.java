@@ -57,6 +57,12 @@ public interface UserSpi {
 
     com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO> listPage(int page, int size);
 
+    /** Directory page optionally filtered to one tenant/organization inside the caller's visible scope. */
+    default com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO> listPage(
+            int page, int size, Long tenantId) {
+        return listPage(page, size);
+    }
+
     /** Safe contact fields for the C-end workspace; never exposes token/email/permissions. */
     Page<WorkspaceContactVO> pageContacts(int page, int size, String keyword);
 

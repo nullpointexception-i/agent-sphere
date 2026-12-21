@@ -49,12 +49,15 @@ public class SessionController extends BaseController {
                                   @RequestParam(required = false) String keyword,
                                   @RequestParam(required = false) String scope,
                                   @RequestParam(required = false) String role) {
-        if (SessionListScope.TENANT.equalsIgnoreCase(scope)
+        boolean adminScope = SessionListScope.TENANT.equalsIgnoreCase(scope)
+                || SessionListScope.ORGANIZATION.equalsIgnoreCase(scope)
+                || SessionListScope.ENTERPRISE.equalsIgnoreCase(scope);
+        if (adminScope
                 && !AuthContext.isSuperAdmin()
                 && !AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)) {
             throw new com.buukle.agent.common.exception.BizException(
                     com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Tenant conversations require tenant administrator permission");
+                    "Conversation management scope requires administrator permission");
         }
         return ok(sessionService.listSessions(offset, limit, keyword, scope, role));
     }

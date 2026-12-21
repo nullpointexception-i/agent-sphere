@@ -15,4 +15,5 @@ public class HubPublishStateVO implements Serializable {
     private Integer localVersion;
     /** The local skill is ahead of the published snapshot. */
     private Boolean hasUnpublished;
+    private String scopeKind;
 }

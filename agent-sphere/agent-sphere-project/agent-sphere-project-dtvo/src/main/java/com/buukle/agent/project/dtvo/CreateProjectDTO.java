@@ -12,6 +12,8 @@ public class CreateProjectDTO {
     @Size(max = 128)
     private String name;
     private String description;
+    private String visibility;
+    private String ownerScope;
     private LocalDate startDate;
     private LocalDate endDate;
 }

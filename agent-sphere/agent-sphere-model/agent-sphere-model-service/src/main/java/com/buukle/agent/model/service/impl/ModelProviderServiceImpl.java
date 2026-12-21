@@ -3,7 +3,13 @@ package com.buukle.agent.model.service.impl;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.constant.OwnerScope;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.ResourceScopeContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.metrics.AgentMetrics;
 import com.buukle.agent.model.domain.AgentModelProvider;
@@ -85,6 +91,9 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
 
     @Override
     public ModelProviderVO createProvider(CreateModelProviderDTO dto) {
+        String scope = ResourceScope.normalize(dto.getOwnerScope());
+        assertOwnerScopeContext(scope);
+        dto.setOwnerScope(scope);
         AgentModelProvider provider = modelProviderConverter.toDO(dto);
         save(provider);
         return modelProviderConverter.toVO(provider);
@@ -115,32 +124,36 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
     @Override
     public com.baomidou.mybatisplus.core.metadata.IPage<ModelProviderVO> pageProviders(
             int page, int size, String keyword, String scope) {
-        boolean tenantScope = OwnerScope.isTenant(scope);
-        com.buukle.agent.common.context.TenantScope currentScope =
-                com.buukle.agent.common.context.TenantScopeHolder.currentOrFallback();
-        com.buukle.agent.common.context.TenantScope previousScope =
-                com.buukle.agent.common.context.TenantScopeHolder.get();
+        TenantScope currentScope = TenantScopeHolder.currentOrFallback();
+        String resolvedScope = ResourceScope.resolveRequested(
+                scope, currentScope == null ? null : currentScope.tenantKind());
+        boolean sharedScope = ResourceScope.isShared(resolvedScope);
+        TenantScope previousScope = TenantScopeHolder.get();
         try {
-            if (tenantScope && currentScope != null && currentScope.selfOnly()) {
-                com.buukle.agent.common.context.TenantScopeHolder.start(
-                        new com.buukle.agent.common.context.TenantScope(
-                                currentScope.userId(), currentScope.username(),
-                                currentScope.currentTenantId(), currentScope.visibleTenantIds(),
-                                false, currentScope.manageableTenantIds(),
-                                currentScope.subtreeVisible()));
+            if (sharedScope) {
+                TenantScope widened = ResourceScopeContext.widenForSharedRead(currentScope);
+                if (widened != null) {
+                    TenantScopeHolder.start(widened);
+                }
             }
-            return lambdaQuery()
-                    .eq(AgentModelProvider::getOwnerScope, tenantScope ? OwnerScope.TENANT : OwnerScope.USER)
+            var query = lambdaQuery()
+                    .eq(AgentModelProvider::getOwnerScope, resolvedScope)
                     .like(keyword != null && !keyword.isBlank(), AgentModelProvider::getName, keyword)
-                    .orderByDesc(AgentModelProvider::getCreatedAt)
-                    .page(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
+                    .orderByDesc(AgentModelProvider::getCreatedAt);
+            if (sharedScope) {
+                Long ownerTenantId = ResourceScopeContext.ownerTenantIdFor(resolvedScope, currentScope);
+                if (ownerTenantId != null) {
+                    query.eq(AgentModelProvider::getTenantId, ownerTenantId);
+                }
+            }
+            return query.page(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
                             Math.max(1, page), Math.max(1, size)))
                     .convert(modelProviderConverter::toVO);
         } finally {
             if (previousScope == null) {
-                com.buukle.agent.common.context.TenantScopeHolder.clear();
+                TenantScopeHolder.clear();
             } else {
-                com.buukle.agent.common.context.TenantScopeHolder.start(previousScope);
+                TenantScopeHolder.start(previousScope);
             }
         }
     }
@@ -157,6 +170,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
         AgentModelProvider provider = modelProviderConverter.toDO(dto);
         provider.setId(id);
         provider.setOwnerScope(existing.getOwnerScope());
+        provider.setTenantId(existing.getTenantId());
         if (dto.getApiKeyId() == null) {
             provider.setApiKeyId(existing.getApiKeyId());
         }
@@ -183,14 +197,66 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
         return provider;
     }
 
-    /** Tenant-owned providers may only be maintained by tenant administrators. */
+    /** Shared providers may only be maintained by administrators of the owning scope. */
     private void requireTenantPermission(AgentModelProvider provider) {
-        if (OwnerScope.isTenant(provider.getOwnerScope())
-                && !AuthContext.isSuperAdmin()
-                && !AuthContext.hasPermission(
-                        com.buukle.agent.common.constant.PermissionCodes.MODEL_PROVIDER_TENANT)) {
+        String scope = ResourceScope.normalize(provider.getOwnerScope());
+        if (!ResourceScope.isShared(scope)) {
+            return;
+        }
+        if (AuthContext.isSuperAdmin()) {
+            return;
+        }
+        if (!AuthContext.hasPermission(PermissionCodes.MODEL_PROVIDER_TENANT)) {
             throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Cannot operate on a tenant-owned provider");
+                    "Cannot operate on a shared provider");
+        }
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null || current.tenantKind() == null) {
+            return;
+        }
+        String kind = TenantKind.normalize(current.tenantKind());
+        if (ResourceScope.ENTERPRISE.equals(scope)) {
+            if (!TenantKind.ENTERPRISE.equals(kind)
+                    || !java.util.Objects.equals(current.enterpriseId(), provider.getTenantId())) {
+                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                        "Enterprise providers can only be maintained in their enterprise context");
+            }
+            return;
+        }
+        if (ResourceScope.ORGANIZATION.equals(scope)) {
+            if (!TenantKind.ORGANIZATION.equals(kind)
+                    || !java.util.Objects.equals(current.currentTenantId(), provider.getTenantId())) {
+                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                        "Organization providers can only be maintained in their organization context");
+            }
+            return;
+        }
+        if (ResourceScope.PLATFORM.equals(scope) && !TenantKind.PLATFORM.equals(kind)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Platform providers can only be maintained in the platform context");
+        }
+    }
+
+    private void assertOwnerScopeContext(String scope) {
+        if (!ResourceScope.isShared(scope)) {
+            return;
+        }
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null || current.tenantKind() == null) {
+            return;
+        }
+        String kind = TenantKind.normalize(current.tenantKind());
+        if (ResourceScope.ENTERPRISE.equals(scope) && !TenantKind.ENTERPRISE.equals(kind)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Enterprise providers require an enterprise context");
+        }
+        if (ResourceScope.ORGANIZATION.equals(scope) && !TenantKind.ORGANIZATION.equals(kind)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Organization providers require an organization context");
+        }
+        if (ResourceScope.PLATFORM.equals(scope) && !TenantKind.PLATFORM.equals(kind)) {
+            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                    "Platform providers require the platform context");
         }
     }
 

@@ -16,7 +16,10 @@ public final class TenantConstants {
     public static final String VISIBILITY_TENANT = "TENANT";
     public static final String VISIBILITY_TENANT_SUBTREE = "TENANT_SUBTREE";
 
+    /** Legacy role code retained for compatibility with old data and callers. */
     public static final String ROLE_TENANT_ADMIN = "TENANT_ADMIN";
+    public static final String ROLE_ENTERPRISE_ADMIN = "ENTERPRISE_ADMIN";
+    public static final String ROLE_ORG_ADMIN = "ORG_ADMIN";
     public static final String ROLE_USER = "USER";
 
     private TenantConstants() {

@@ -16,6 +16,8 @@ export default {
   'projects.noRequirements': 'No requirements',
   'projects.newRequirement': 'New requirement',
   'projects.editRequirement': 'Edit requirement',
+  'projects.requirementFormHint':
+    'Add the requirement details, owner, and schedule.',
   'projects.requirementTitle': 'Requirement title',
   'projects.priority': 'Priority',
   'projects.back': 'Back',

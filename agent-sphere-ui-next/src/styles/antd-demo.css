@@ -333,7 +333,7 @@ textarea.ant-input {
 }
 .ant-select-dropdown,
 .ant-picker-dropdown .ant-picker-panel-container {
-  border-radius: 14px;
+  border-radius: 10px;
   padding: 7px;
   box-shadow: 0 18px 46px rgba(28, 45, 92, 0.16);
 }
@@ -369,7 +369,7 @@ textarea.ant-input {
 .ant-modal .ant-modal-content {
   padding: 0;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: 12px;
   box-shadow: 0 18px 48px rgba(28, 45, 92, 0.14);
 }
 .ant-modal .ant-modal-header {
@@ -457,7 +457,7 @@ textarea.ant-input {
 /* Dropdowns and popovers */
 .ant-dropdown .ant-dropdown-menu {
   padding: 7px;
-  border-radius: 14px;
+  border-radius: 10px;
   box-shadow: 0 18px 46px rgba(28, 45, 92, 0.16);
 }
 .ant-dropdown .ant-dropdown-menu-item {
@@ -480,7 +480,7 @@ textarea.ant-input {
 }
 .ant-popover .ant-popover-inner {
   padding: 0;
-  border-radius: 13px;
+  border-radius: 10px;
   box-shadow: 0 16px 38px rgba(28, 45, 92, 0.16);
 }
 .ant-popover .ant-popover-inner-content {
@@ -578,7 +578,7 @@ textarea.ant-input {
   max-height: 70vh;
   overflow-y: auto;
   padding: 7px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: #fff;
 }
 .menu-head {
@@ -834,11 +834,39 @@ textarea.ant-input {
   margin-top: -2vh;
 }
 .chat-empty-inner .chat-watermark {
-  font-size: clamp(74px, 9.6vw, 122px);
+  display: inline-block;
+  padding: 0 0.12em 0.08em;
+  font-size: clamp(84px, 11vw, 138px);
   font-weight: 800;
   letter-spacing: -0.065em;
   line-height: 0.95;
-  color: #edf1fa;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(255, 255, 255, 0) 44%,
+      rgba(100, 116, 139, 0.1) 56%,
+      rgba(255, 255, 255, 0.28) 100%
+    ),
+    linear-gradient(
+      102deg,
+      rgba(148, 163, 184, 0) 0%,
+      rgba(148, 163, 184, 0.2) 14%,
+      rgba(226, 232, 240, 0.95) 32%,
+      rgba(148, 163, 184, 0.34) 46%,
+      rgba(248, 250, 252, 0.98) 59%,
+      rgba(148, 163, 184, 0.3) 73%,
+      rgba(203, 213, 225, 0.62) 86%,
+      rgba(148, 163, 184, 0) 100%
+    );
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  transform: skewX(-8deg);
+  transform-origin: center;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.8))
+    drop-shadow(0 8px 16px rgba(100, 116, 139, 0.1));
   margin-bottom: 12px;
   user-select: none;
 }
@@ -973,7 +1001,7 @@ textarea.ant-input {
   color: #1f2937;
   font-size: 11.5px;
   white-space: nowrap;
-  flex: none;
+  flex: 0 1 auto;
   overflow: hidden;
   cursor: pointer;
   max-width: 220px;
@@ -983,6 +1011,7 @@ textarea.ant-input {
   background: #f4f6fb;
 }
 .composer-switch-btn strong {
+  min-width: 0;
   font-size: 12px;
   font-weight: 700;
   color: #1f2937;
@@ -1046,7 +1075,7 @@ textarea.ant-input {
 .settings-modal .ant-modal-content {
   padding: 0;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: 12px;
   border: 1px solid #e3e8f2;
   box-shadow: 0 18px 48px rgba(28, 45, 92, 0.14);
 }

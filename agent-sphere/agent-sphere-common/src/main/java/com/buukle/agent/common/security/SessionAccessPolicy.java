@@ -2,6 +2,7 @@ package com.buukle.agent.common.security;
 
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.SessionTypeCodes;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.SessionSurface;
 import com.buukle.agent.common.context.SessionSurfaceHolder;
@@ -33,8 +34,15 @@ public final class SessionAccessPolicy {
     }
 
     public static boolean canRead(Long tenantId, String createdBy, String sessionType) {
-        if (AuthContext.isSuperAdmin()) {
-            return true;
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        if (isPlatformAdminContext(scope) && !isPlatformTenant(tenantId)) {
+            // Platform administrators default to aggregate/audit views and must not read
+            // enterprise conversation content without a separate audited grant.
+            return false;
+        }
+        if (AuthContext.isSuperAdmin() && !isPlatformAdminContext(scope)
+                && !isPlatformTenant(tenantId)) {
+            return false;
         }
         if (!tenantVisible(tenantId)) {
             return false;
@@ -68,13 +76,11 @@ public final class SessionAccessPolicy {
             // Internal sessions are read-only from the console; only system/runtime callers may run them.
             return AuthContext.isSuperAdmin() && systemSurface();
         }
-        if (AuthContext.isSuperAdmin()) {
-            return true;
-        }
         // Background/system tasks have no username; they are trusted callers.
         if (AuthContext.getUsername() == null) {
             return true;
         }
+        // Write access belongs only to the creator; administrators have read-only management views.
         return isOwner(createdBy);
     }
 
@@ -94,6 +100,15 @@ public final class SessionAccessPolicy {
     private static boolean tenantVisible(Long tenantId) {
         TenantScope scope = TenantScopeHolder.currentOrFallback();
         return scope == null || tenantId == null || scope.visibleTo(tenantId);
+    }
+
+    private static boolean isPlatformAdminContext(TenantScope scope) {
+        return scope != null && scope.isPlatform()
+                && (AuthContext.isSuperAdmin() || AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT));
+    }
+
+    private static boolean isPlatformTenant(Long tenantId) {
+        return tenantId != null && tenantId == TenantKind.PLATFORM_TENANT_ID;
     }
 
     private static boolean isOwner(String createdBy) {

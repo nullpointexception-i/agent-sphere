@@ -23,7 +23,10 @@ export function OverviewSection() {
   const intl = useIntl();
   const { permissions } = useAuth();
 
-  const canTenants = hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_READ);
+  const canTenants = hasPermission(permissions, [
+    PERMISSIONS.ADMIN_ENTERPRISE_READ,
+    PERMISSIONS.ADMIN_TENANT_READ,
+  ]);
   const canUsers = hasPermission(permissions, PERMISSIONS.ADMIN_USER_READ);
   const canRoles = hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ);
   const canAudit = hasPermission(permissions, PERMISSIONS.ADMIN_AUDIT_LOG_READ);
@@ -34,7 +37,11 @@ export function OverviewSection() {
       PLATFORM_ADMIN_QUERY_KEYS.OVERVIEW,
       'tenants',
     ],
-    queryFn: () => adminApi.tenantsList(),
+    queryFn: () =>
+      adminApi.enterprisesPage({
+        page: PAGINATION.DEFAULT_PAGE,
+        size: COUNT_ONLY_PAGE_SIZE,
+      }),
     enabled: canTenants,
   });
   const usersQuery = useQuery({
@@ -85,7 +92,7 @@ export function OverviewSection() {
       hintId: 'platformAdmin.overview.tenantsHint',
       loading: tenantsQuery.isLoading,
       error: tenantsQuery.isError,
-      value: tenantsQuery.data?.length ?? 0,
+      value: tenantsQuery.data?.total ?? 0,
     });
   }
   if (canUsers) {

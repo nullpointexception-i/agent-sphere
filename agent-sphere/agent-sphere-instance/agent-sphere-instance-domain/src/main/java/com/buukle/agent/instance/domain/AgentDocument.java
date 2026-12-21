@@ -28,6 +28,8 @@ public class AgentDocument {
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private String updatedBy;
     private String shareToken;
+    /** Explicit ownership scope: PLATFORM / ENTERPRISE / ORGANIZATION / USER / legacy TENANT. */
+    private String ownerScope;
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)

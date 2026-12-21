@@ -24,6 +24,7 @@ public class ApplicationVO {
     private String allowedOrigins;
     private String healthUrl;
     private String visibility;
+    private String ownerScope;
     private Long ownerUserId;
     private String ownerName;
     private Integer sortOrder;

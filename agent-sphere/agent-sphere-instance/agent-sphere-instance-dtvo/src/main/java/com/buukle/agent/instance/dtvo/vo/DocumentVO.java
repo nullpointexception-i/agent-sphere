@@ -17,6 +17,7 @@ public class DocumentVO implements Serializable {
     private Long folderId;
     private Long runId;
     private String shareToken;
+    private String ownerScope;
     private String createdBy;
     private String updatedBy;
     private LocalDateTime createdAt;

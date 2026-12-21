@@ -336,6 +336,11 @@ export function buildApplicationPayload(
     entryUrl: external ? trimToUndefined(values.entryUrl) : undefined,
     activeRule: external ? trimToUndefined(values.activeRule) : undefined,
     visibility: values.visibility || APPLICATION_VISIBILITY.PRIVATE,
+    ownerScope:
+      (values.visibility || APPLICATION_VISIBILITY.PRIVATE) ===
+      APPLICATION_VISIBILITY.TENANT
+        ? values.ownerScope || undefined
+        : undefined,
     sortOrder: values.sortOrder ?? DEFAULT_SORT_ORDER,
     status: values.status || APPLICATION_STATUS.ACTIVE,
     remark: trimToUndefined(values.remark),

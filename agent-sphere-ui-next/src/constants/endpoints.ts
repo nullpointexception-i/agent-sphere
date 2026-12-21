@@ -28,6 +28,16 @@ export const API_PATHS = {
   TENANT_CURRENT_INSTANCE: (id: number) =>
     withBase(`/admin/tenants/${id}/current-instance`),
 
+  ADMIN_ENTERPRISES: withBase('/admin/enterprises'),
+  ADMIN_ENTERPRISE_DETAIL: (id: number) => withBase(`/admin/enterprises/${id}`),
+  ADMIN_ENTERPRISE_STATUS: (id: number) =>
+    withBase(`/admin/enterprises/${id}/status`),
+  ENTERPRISE_ORGANIZATIONS: withBase('/enterprise/organizations'),
+  ENTERPRISE_ORGANIZATION_DETAIL: (id: number) =>
+    withBase(`/enterprise/organizations/${id}`),
+  ENTERPRISE_ORGANIZATION_STATUS: (id: number) =>
+    withBase(`/enterprise/organizations/${id}/status`),
+
   INSTANCES: withBase('/instance/instances'),
   INSTANCES_ALL: withBase('/instance/instances/all'),
   INSTANCES_BATCH: withBase('/instance/instances/batch'),
@@ -152,6 +162,7 @@ export const API_PATHS = {
   MCP_DETAIL: (id: number) => withBase(`/capability/mcp/${id}`),
   MCP_TEST: (id: number) => withBase(`/capability/mcp/${id}/test`),
   MCP_PUBLISH: (id: number) => withBase(`/capability/mcp/${id}/publish`),
+  MCP_WITHDRAW: (id: number) => withBase(`/capability/mcp/${id}/withdraw`),
   MCP_TOOLS: (id: number) => withBase(`/capability/mcp/${id}/tools`),
   MCP_TOOL_CALL: (id: number, toolName: string) =>
     withBase(
@@ -171,6 +182,7 @@ export const API_PATHS = {
   SKILL_VISIBILITY: (id: number) =>
     withBase(`/capability/skill/${id}/visibility`),
   SKILL_PUBLISH: (id: number) => withBase(`/capability/skill/${id}/publish`),
+  SKILL_WITHDRAW: (id: number) => withBase(`/capability/skill/${id}/withdraw`),
   SKILL_PUBLISH_STATE: (id: number) =>
     withBase(`/capability/skill/${id}/publish-state`),
   SKILL_AUTO_UPDATE: (id: number) =>
@@ -375,6 +387,7 @@ export const API_PATHS = {
     withBase(`/admin/permissions/role/${roleId}`),
   ADMIN_AUDIT_LOGS: withBase('/admin/audit-logs'),
   ADMIN_IDENTITY_PROVIDERS: withBase('/admin/identity-providers'),
+  ADMIN_IDENTITY_PROVIDERS_PAGE: withBase('/admin/identity-providers/page'),
   ADMIN_IDENTITY_PROVIDER_DETAIL: (id: number) =>
     withBase(`/admin/identity-providers/${id}`),
   ADMIN_IDENTITY_PROVIDER_ENABLED: (id: number) =>

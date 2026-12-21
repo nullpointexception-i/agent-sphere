@@ -17,6 +17,7 @@ export interface ApplicationVO {
   allowedOrigins?: string;
   healthUrl?: string;
   visibility?: string;
+  ownerScope?: string;
   ownerUserId?: number;
   ownerName?: string;
   sortOrder?: number;
@@ -101,6 +102,7 @@ export interface ApplicationFormValues {
   entryUrl?: string;
   activeRule?: string;
   visibility?: string;
+  ownerScope?: string;
   sortOrder?: number | null;
   status?: string;
   remark?: string;

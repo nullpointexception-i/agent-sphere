@@ -1,5 +1,26 @@
 export const EMPTY_VALUE = '-';
 
+export interface OrganizationItem {
+  id: number;
+  code: string;
+  name: string;
+  pid?: number | null;
+  parentName?: string | null;
+  tenantKind?: string | null;
+  rootEnterpriseId?: number | null;
+  path?: string | null;
+  depth?: number | null;
+  sortOrder?: number | null;
+  status?: string | null;
+  remark?: string | null;
+  createdAt?: string | null;
+  organizationCount?: number | null;
+  memberCount?: number | null;
+  providerCount?: number | null;
+  routeCount?: number | null;
+  instanceCount?: number | null;
+}
+
 export interface AdminUserRole {
   id?: number;
   code?: string;
@@ -91,6 +112,12 @@ export interface TenantMembership {
   tenantCode?: string;
   tenantName?: string;
   tenantStatus?: string;
+  tenantKind?: string | null;
+  rootEnterpriseId?: number | null;
+  parentId?: number | null;
+  path?: string | null;
+  depth?: number | null;
+  pathNames?: string[];
   visibility?: string;
   isCurrent?: boolean;
   manageable?: boolean;

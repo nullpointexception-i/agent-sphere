@@ -29,6 +29,7 @@ export default {
   'chat.reasoningNone': 'Off',
   'chat.reasoningDefault': 'Default',
   'chat.reasoningUnsupported': 'Not supported by this model route',
+  'chat.reasoningUnsupportedShort': 'Unsupported',
   'chat.reasoningInfeasible': 'Unavailable with the current output limit',
   'chat.runSettings': 'Run settings',
   'chat.runMode': 'Run mode',

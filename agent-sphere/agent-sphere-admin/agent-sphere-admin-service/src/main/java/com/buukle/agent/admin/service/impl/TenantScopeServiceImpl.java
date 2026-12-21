@@ -9,6 +9,7 @@ import com.buukle.agent.admin.repository.SysUserTenantMapper;
 import com.buukle.agent.admin.spi.TenantScopeSpi;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.constant.TenantKind;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -59,7 +60,9 @@ public class TenantScopeServiceImpl implements TenantScopeSpi {
                 log.warn("[Tenant] user has no current tenant userId={}", userId);
                 return TenantScope.empty(userId, username);
             }
-            if (!isTenantActive(current.getTenantId())) {
+            SysTenant currentTenant = tenantMapper.selectById(current.getTenantId());
+            if (currentTenant == null
+                    || !TenantConstants.STATUS_ACTIVE.equals(currentTenant.getStatus())) {
                 log.warn("[Tenant] current tenant is disabled userId={} tenantId={}",
                         userId, current.getTenantId());
                 return TenantScope.empty(userId, username);
@@ -86,7 +89,11 @@ public class TenantScopeServiceImpl implements TenantScopeSpi {
                     visible,
                     TenantConstants.VISIBILITY_SELF_ONLY.equals(visibility),
                     manageable,
-                    TenantConstants.VISIBILITY_TENANT_SUBTREE.equals(visibility));
+                    TenantConstants.VISIBILITY_TENANT_SUBTREE.equals(visibility),
+                    TenantKind.normalize(currentTenant.getTenantKind()),
+                    currentTenant.getRootEnterpriseId(),
+                    currentTenant.getPath(),
+                    currentTenant.getDepth());
         } catch (Exception e) {
             log.error("[Tenant] failed to resolve scope, fail closed userId={}", userId, e);
             return TenantScope.empty(userId, username);

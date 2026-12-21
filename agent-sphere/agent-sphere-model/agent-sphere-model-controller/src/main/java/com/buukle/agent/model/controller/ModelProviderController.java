@@ -3,9 +3,10 @@ package com.buukle.agent.model.controller;
 
 
 import com.buukle.agent.common.constant.ApiPrefix;
-import com.buukle.agent.common.constant.OwnerScope;
 import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.annotation.AuditLog;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.annotation.RequirePermission;
@@ -33,15 +34,13 @@ public class ModelProviderController extends BaseController {
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody CreateModelProviderDTO dto,
                                     @RequestParam(required = false) String scope) {
-        if (OwnerScope.isTenant(scope)) {
-            if (!AuthContext.isSuperAdmin()
-                    && !AuthContext.hasPermission(PermissionCodes.MODEL_PROVIDER_TENANT)) {
-                return ResponseEntity.status(403).build();
-            }
-            dto.setOwnerScope(OwnerScope.TENANT);
-        } else {
-            dto.setOwnerScope(OwnerScope.USER);
+        String resolvedScope = ResourceScopeContext.resolveRequestedScope(scope);
+        if (ResourceScope.isShared(resolvedScope)
+                && !AuthContext.isSuperAdmin()
+                && !AuthContext.hasPermission(PermissionCodes.MODEL_PROVIDER_TENANT)) {
+            return ResponseEntity.status(403).build();
         }
+        dto.setOwnerScope(resolvedScope);
         return created(modelProviderService.createProvider(dto));
     }
 
@@ -67,12 +66,13 @@ public class ModelProviderController extends BaseController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String scope) {
-        if (OwnerScope.isTenant(scope)
+        String resolvedScope = ResourceScopeContext.resolveRequestedScope(scope);
+        if (ResourceScope.isShared(resolvedScope)
                 && !AuthContext.isSuperAdmin()
                 && !AuthContext.hasPermission(PermissionCodes.MODEL_PROVIDER_TENANT)) {
             return ResponseEntity.status(403).build();
         }
-        return ok(modelProviderService.pageProviders(page, size, keyword, scope));
+        return ok(modelProviderService.pageProviders(page, size, keyword, resolvedScope));
     }
 
     @GetMapping("/companies")

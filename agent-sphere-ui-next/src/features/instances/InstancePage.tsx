@@ -26,7 +26,7 @@ import {
   Spin,
   Switch,
 } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -42,10 +42,15 @@ import {
   COMMON_STATUS,
   COMPLETION_PROTOCOL,
   COMPLETION_PROTOCOL_OPTIONS,
-  PROVIDER_SCOPE,
+  RESOURCE_SCOPE,
   SECURITY_LEVEL_LABEL_KEYS,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import {
+  isInheritedResourceScope,
+  resolveResourceScopes,
+  useCurrentOrgContext,
+} from '@/hooks/useCurrentOrgContext';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
 import { deviceApi } from '@/services/agentSphere/devices';
 import { instanceApi } from '@/services/agentSphere/instances';
@@ -134,7 +139,8 @@ export function InstancePage() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
-  const [scope, setScope] = useState<string>(PROVIDER_SCOPE.USER);
+  const orgContext = useCurrentOrgContext();
+  const [scope, setScope] = useState<string>(RESOURCE_SCOPE.USER);
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
@@ -152,8 +158,22 @@ export function InstancePage() {
 
   const canTenantScope =
     hasPermission(permissions, PERMISSIONS.INSTANCE_TENANT) ||
-    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_CREATE);
-  const canCreate = hasPermission(permissions, PERMISSIONS.INSTANCE_CREATE);
+    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_CREATE) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_ENTERPRISE_CREATE);
+  const scopeTabs = useMemo(
+    () => resolveResourceScopes(orgContext, canTenantScope),
+    [
+      canTenantScope,
+      orgContext.isEnterprise,
+      orgContext.isOrganization,
+      orgContext.isPlatform,
+    ],
+  );
+  const inheritedScope = isInheritedResourceScope(scope, orgContext);
+  const canCreate =
+    !inheritedScope &&
+    hasPermission(permissions, PERMISSIONS.INSTANCE_CREATE) &&
+    (scope === RESOURCE_SCOPE.USER || canTenantScope);
   const canUpdate = hasPermission(permissions, PERMISSIONS.INSTANCE_UPDATE);
   const canDelete = hasPermission(permissions, PERMISSIONS.INSTANCE_DELETE);
   const canBind = hasPermission(
@@ -657,6 +677,10 @@ export function InstancePage() {
       <PageHeader
         title={intl.formatMessage({ id: 'instances.title' })}
         description={intl.formatMessage({ id: 'instances.description' })}
+        back={{
+          label: intl.formatMessage({ id: 'common.back' }),
+          onClick: () => history.push(ROUTES.CHAT),
+        }}
         extra={
           <div className="inline-actions">
             <Input.Search
@@ -682,21 +706,28 @@ export function InstancePage() {
           </div>
         }
       />
-      {canTenantScope ? (
-        <div className="pill-tabs" style={{ marginBottom: 14 }}>
-          {[PROVIDER_SCOPE.USER, PROVIDER_SCOPE.TENANT].map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={scope === item ? 'active' : ''}
-              onClick={() => {
-                setScope(item);
-                setPage(PAGINATION.DEFAULT_PAGE);
-              }}
-            >
-              {intl.formatMessage({ id: `instances.scope.${item}` })}
-            </button>
-          ))}
+      {scopeTabs.length > 1 ? (
+        <div className="inline-actions" style={{ marginBottom: 14 }}>
+          <div className="pill-tabs">
+            {scopeTabs.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={scope === item ? 'active' : ''}
+                onClick={() => {
+                  setScope(item);
+                  setPage(PAGINATION.DEFAULT_PAGE);
+                }}
+              >
+                {intl.formatMessage({ id: `instances.scope.${item}` })}
+              </button>
+            ))}
+          </div>
+          {inheritedScope ? (
+            <TagPill tone="default">
+              {intl.formatMessage({ id: 'instances.scope.readOnlyInherited' })}
+            </TagPill>
+          ) : null}
         </div>
       ) : null}
       <div className="color-card">
@@ -763,13 +794,17 @@ export function InstancePage() {
                   </TagPill>
                   <TagPill
                     tone={
-                      record.ownerScope === PROVIDER_SCOPE.TENANT
-                        ? 'blue'
-                        : 'default'
+                      record.ownerScope === RESOURCE_SCOPE.USER
+                        ? 'default'
+                        : 'blue'
                     }
                   >
                     {intl.formatMessage({
-                      id: `instances.scope.${record.ownerScope || 'USER'}`,
+                      id: `instances.scope.${
+                        RESOURCE_SCOPE[
+                          record.ownerScope as keyof typeof RESOURCE_SCOPE
+                        ] || RESOURCE_SCOPE.USER
+                      }`,
                     })}
                   </TagPill>
                 </div>
@@ -778,37 +813,52 @@ export function InstancePage() {
             {
               title: intl.formatMessage({ id: 'common.actions' }),
               width: 280,
-              render: (_: unknown, record: any) => (
-                <div className="table-actions">
-                  <Button
-                    size="small"
-                    className="table-action-primary"
-                    icon={<LinkOutlined />}
-                    onClick={() => openBindingModal(record)}
-                  >
-                    {intl.formatMessage({ id: 'instances.capabilities' })}
-                  </Button>
-                  {canUpdate ? (
+              render: (_: unknown, record: any) => {
+                const readOnlyRecord = isInheritedResourceScope(
+                  record.ownerScope,
+                  orgContext,
+                );
+                if (readOnlyRecord) {
+                  return (
+                    <span className="faint">
+                      {intl.formatMessage({
+                        id: 'instances.scope.readOnlyInherited',
+                      })}
+                    </span>
+                  );
+                }
+                return (
+                  <div className="table-actions">
                     <Button
                       size="small"
-                      icon={<EditOutlined />}
-                      onClick={() => openEditor(record)}
+                      className="table-action-primary"
+                      icon={<LinkOutlined />}
+                      onClick={() => openBindingModal(record)}
                     >
-                      {intl.formatMessage({ id: 'common.edit' })}
+                      {intl.formatMessage({ id: 'instances.capabilities' })}
                     </Button>
-                  ) : null}
-                  {canDelete ? (
-                    <Button
-                      size="small"
-                      danger
-                      icon={<DeleteOutlined />}
-                      onClick={() => removeInstance(record)}
-                    >
-                      {intl.formatMessage({ id: 'common.delete' })}
-                    </Button>
-                  ) : null}
-                </div>
-              ),
+                    {canUpdate ? (
+                      <Button
+                        size="small"
+                        icon={<EditOutlined />}
+                        onClick={() => openEditor(record)}
+                      >
+                        {intl.formatMessage({ id: 'common.edit' })}
+                      </Button>
+                    ) : null}
+                    {canDelete ? (
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        onClick={() => removeInstance(record)}
+                      >
+                        {intl.formatMessage({ id: 'common.delete' })}
+                      </Button>
+                    ) : null}
+                  </div>
+                );
+              },
             },
           ]}
         />

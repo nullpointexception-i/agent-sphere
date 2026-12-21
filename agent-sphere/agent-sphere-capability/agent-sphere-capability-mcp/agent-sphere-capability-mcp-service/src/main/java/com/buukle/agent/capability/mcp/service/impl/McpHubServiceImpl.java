@@ -21,6 +21,8 @@ import com.buukle.agent.capability.mcp.service.converter.CapabilityMcpConverter;
 import com.buukle.agent.capability.mcp.service.mcp.McpTransportClient;
 import com.buukle.agent.capability.mcp.service.mcp.McpTransportFactory;
 import com.buukle.agent.capability.mcp.spi.McpHubSpi;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -63,7 +65,7 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
 
     @Override
     @Transactional
-    public McpHubVO publish(Long mcpId) {
+    public McpHubVO publish(Long mcpId, String publishScope) {
         CapabilityMcp mcp = mcpMapper.selectById(mcpId);
         if (mcp == null) {
             throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
@@ -71,7 +73,8 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         requireOwnership(mcp);
 
         String operator = AuthContext.getUsername();
-        Long tenantId = mcp.getTenantId() != null ? mcp.getTenantId() : currentTenantId();
+        PublishTarget target = resolvePublishTarget(mcp, publishScope);
+        Long tenantId = target.tenantId();
         CapabilityMcpHub hub = findBySource(tenantId, mcpId);
         boolean created = hub == null;
         if (created) {
@@ -87,6 +90,7 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
             hub.setVersion(next(hub.getVersion()));
             hub.setStatus(STATUS_ACTIVE);
         }
+        hub.setScopeKind(target.scopeKind());
         hub.setPublisherUserId(AuthContext.getUserId());
         hub.setName(mcp.getName());
         hub.setDescription(mcp.getDescription());
@@ -109,13 +113,98 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         return enrich(List.of(hub)).get(0);
     }
 
+    @Override
+    @Transactional
+    public void withdraw(Long mcpId) {
+        CapabilityMcp mcp = mcpId == null ? null : mcpMapper.selectById(mcpId);
+        if (mcp == null) {
+            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+        }
+        requireOwnership(mcp);
+        Long tenantId = mcp.getTenantId() != null ? mcp.getTenantId() : currentTenantId();
+        CapabilityMcpHub hub = findBySource(tenantId, mcpId);
+        if (hub == null) {
+            return;
+        }
+        hubMapper.deleteById(hub.getId());
+        mcpMapper.update(null, Wrappers.<CapabilityMcp>lambdaUpdate()
+                .eq(CapabilityMcp::getHubMcpId, hub.getId())
+                .set(CapabilityMcp::getAutoUpdate, false));
+    }
+
+    private PublishTarget resolvePublishTarget(CapabilityMcp mcp, String requestedScope) {
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        String kind = scope == null ? null : scope.tenantKind();
+        String resolved = requestedScope == null || requestedScope.isBlank()
+                ? ResourceScope.resolveRequested(ResourceScope.LEGACY_TENANT, kind)
+                : ResourceScope.normalize(requestedScope);
+        if (ResourceScope.USER.equals(resolved)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Hub publish scope must be PLATFORM, ENTERPRISE or ORGANIZATION");
+        }
+        if (ResourceScope.PLATFORM.equals(resolved)) {
+            if (!AuthContext.isSuperAdmin()
+                    && (scope == null || !TenantKind.PLATFORM.equals(
+                            TenantKind.normalize(scope.tenantKind())))) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "Only platform administrators can publish to the platform library");
+            }
+            return new PublishTarget(ResourceScope.PLATFORM, TenantKind.PLATFORM_TENANT_ID);
+        }
+        if (ResourceScope.ENTERPRISE.equals(resolved)) {
+            if (scope != null && scope.tenantKind() != null && !scope.isEnterprise()) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "Enterprise library publish requires an enterprise context");
+            }
+            Long enterpriseId = scope != null && scope.enterpriseId() != null
+                    ? scope.enterpriseId()
+                    : (scope != null && scope.currentTenantId() != null
+                            ? scope.currentTenantId() : currentTenantId());
+            if (enterpriseId == null) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID, "Enterprise context is required");
+            }
+            return new PublishTarget(ResourceScope.ENTERPRISE, enterpriseId);
+        }
+        if (ResourceScope.ORGANIZATION.equals(resolved)) {
+            if (scope != null && scope.tenantKind() != null && !scope.isOrganization()) {
+                throw new BizException(CommonErrorCode.FORBIDDEN,
+                        "Organization library publish requires an organization context");
+            }
+            Long orgId = scope != null && scope.currentTenantId() != null
+                    ? scope.currentTenantId() : currentTenantId();
+            if (orgId == null) {
+                throw new BizException(CommonErrorCode.PARAM_INVALID, "Organization context is required");
+            }
+            return new PublishTarget(ResourceScope.ORGANIZATION, orgId);
+        }
+        if (ResourceScope.LEGACY_TENANT.equals(resolved)) {
+            Long tenantId = mcp.getTenantId() != null ? mcp.getTenantId() : currentTenantId();
+            return new PublishTarget(ResourceScope.LEGACY_TENANT, tenantId);
+        }
+        throw new BizException(CommonErrorCode.PARAM_INVALID,
+                "Unsupported hub publish scope: " + requestedScope);
+    }
+
+    private record PublishTarget(String scopeKind, Long tenantId) {
+    }
+
     // ==================== browse ====================
 
     @Override
     public IPage<McpHubVO> pageHubMcps(int page, int size, String keyword) {
+        return pageHubMcps(page, size, keyword, null);
+    }
+
+    @Override
+    public IPage<McpHubVO> pageHubMcps(int page, int size, String keyword, String scopeKind) {
         Page<CapabilityMcpHub> p = new Page<>(Math.max(1, page), Math.max(1, size));
+        String normalizedScope = scopeKind == null ? null : scopeKind.trim().toUpperCase();
+        boolean filterScope = normalizedScope != null
+                && ResourceScope.sharedScopes().contains(normalizedScope);
         LambdaQueryWrapper<CapabilityMcpHub> qw = Wrappers.<CapabilityMcpHub>lambdaQuery()
                 .in(CapabilityMcpHub::getTenantId, hubTenantIds())
+                .in(CapabilityMcpHub::getScopeKind, ResourceScope.sharedScopes())
+                .eq(filterScope, CapabilityMcpHub::getScopeKind, normalizedScope)
                 .eq(CapabilityMcpHub::getStatus, STATUS_ACTIVE)
                 .like(keyword != null && !keyword.isBlank(), CapabilityMcpHub::getName,
                         keyword == null ? null : keyword.trim())
@@ -395,6 +484,7 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         McpHubVO vo = new McpHubVO();
         vo.setId(hub.getId());
         vo.setTenantId(hub.getTenantId());
+        vo.setScopeKind(hub.getScopeKind());
         vo.setSourceMcpId(hub.getSourceMcpId());
         vo.setPublisherUserId(hub.getPublisherUserId());
         vo.setPublisherName(hub.getCreatedBy());

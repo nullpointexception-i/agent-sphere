@@ -93,7 +93,7 @@ class TenantResourceProvisionerTest {
         ArgumentCaptor<CreateModelProviderDTO> providerCaptor =
                 ArgumentCaptor.forClass(CreateModelProviderDTO.class);
         verify(modelProviderSpi).createProvider(providerCaptor.capture());
-        assertEquals(OwnerScope.TENANT, providerCaptor.getValue().getOwnerScope());
+        assertEquals(OwnerScope.ENTERPRISE, providerCaptor.getValue().getOwnerScope());
         assertNull(providerCaptor.getValue().getApiKeyId());
 
         ArgumentCaptor<CreateRouteDTO> routeCaptor =
@@ -105,7 +105,7 @@ class TenantResourceProvisionerTest {
         ArgumentCaptor<CreateInstanceDTO> instanceCaptor =
                 ArgumentCaptor.forClass(CreateInstanceDTO.class);
         verify(instanceSpi).createInstance(instanceCaptor.capture());
-        assertEquals(OwnerScope.TENANT, instanceCaptor.getValue().getOwnerScope());
+        assertEquals(OwnerScope.ENTERPRISE, instanceCaptor.getValue().getOwnerScope());
         assertEquals(InstanceRole.GROUP_ROUTER.value(),
                 instanceCaptor.getValue().getInstanceRole());
         assertEquals(22L, instanceCaptor.getValue().getModelRouteId());
@@ -119,7 +119,7 @@ class TenantResourceProvisionerTest {
         ModelProviderVO provider = new ModelProviderVO();
         provider.setId(11L);
         provider.setName("Tenant Provider");
-        provider.setOwnerScope(OwnerScope.TENANT);
+        provider.setOwnerScope(OwnerScope.ENTERPRISE);
         given(modelProviderSpi.listProviders("Tenant Provider")).willReturn(List.of(provider));
 
         ModelRouteVO route = new ModelRouteVO();
@@ -133,7 +133,7 @@ class TenantResourceProvisionerTest {
         Page<InstanceVO> page = new Page<>();
         page.setRecords(List.of(instance));
         given(instanceSpi.pageInstances(
-                1, 100, "Tenant Router", null, null, "GROUP_ROUTER", OwnerScope.TENANT))
+                1, 100, "Tenant Router", null, null, "GROUP_ROUTER", OwnerScope.ENTERPRISE))
                 .willReturn(page);
 
         Long current = provisioner().ensure(tenant(), "tester");

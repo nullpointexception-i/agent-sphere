@@ -4,11 +4,20 @@ export interface Tenant {
   name: string;
   pid?: number | null;
   parentName?: string | null;
+  tenantKind?: string | null;
+  rootEnterpriseId?: number | null;
+  path?: string | null;
+  depth?: number | null;
   sortOrder?: number | null;
   status?: string | null;
   remark?: string | null;
   currentInstanceId?: number | null;
   createdAt?: string | null;
+  organizationCount?: number | null;
+  memberCount?: number | null;
+  providerCount?: number | null;
+  routeCount?: number | null;
+  instanceCount?: number | null;
   manageable?: boolean;
   children?: Tenant[];
 }
@@ -89,8 +98,11 @@ export interface IdentityProvider {
   scopes?: string | null;
   claimMappings?: string | null;
   defaultRoleId?: number | null;
+  defaultOrgId?: number | null;
+  defaultOrgName?: string | null;
   tenantId?: number | null;
   tenantName?: string | null;
+  scopeKind?: string | null;
   resourceTemplate?: string | null;
   enabled?: boolean | null;
   status?: string | null;

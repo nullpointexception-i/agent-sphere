@@ -3,7 +3,8 @@ import { request } from '../http';
 import type { PageParams, PageResult } from './types';
 
 export const adminApi = {
-  usersPage: (params: PageParams) => request<PageResult<any>>(API_PATHS.ADMIN_USERS, { params }),
+  usersPage: (params: PageParams & { tenantId?: number }) =>
+    request<PageResult<any>>(API_PATHS.ADMIN_USERS, { params }),
   rolesPage: (params: PageParams) => request<PageResult<any>>(API_PATHS.ADMIN_ROLES, { params }),
   rolesList: () => request<any[]>(API_PATHS.ADMIN_ROLES_ALL),
   rolesByUser: (userId: number) => request<any[]>(API_PATHS.ADMIN_ROLES_BY_USER(userId)),
@@ -44,6 +45,50 @@ export const adminApi = {
       method: 'POST',
       data: { userId, assignments },
     }),
+  enterprisesPage: (params: PageParams & { keyword?: string; status?: string }) =>
+    request<PageResult<any>>(API_PATHS.ADMIN_ENTERPRISES, { params }),
+  createEnterprise: (data: any) =>
+    request<any>(API_PATHS.ADMIN_ENTERPRISES, { method: 'POST', data }),
+  updateEnterprise: (id: number, data: any) =>
+    request<any>(API_PATHS.ADMIN_ENTERPRISE_DETAIL(id), {
+      method: 'PUT',
+      data,
+    }),
+  setEnterpriseStatus: (id: number, status: string) =>
+    request<void>(API_PATHS.ADMIN_ENTERPRISE_STATUS(id), {
+      method: 'PUT',
+      params: { status },
+    }),
+  deleteEnterprise: (id: number) =>
+    request<void>(API_PATHS.ADMIN_ENTERPRISE_DETAIL(id), { method: 'DELETE' }),
+  organizationsPage: (
+    params: PageParams & {
+      parentId?: number;
+      keyword?: string;
+      status?: string;
+      all?: boolean;
+    },
+  ) =>
+    request<PageResult<any>>(API_PATHS.ENTERPRISE_ORGANIZATIONS, { params }),
+  createOrganization: (data: any) =>
+    request<any>(API_PATHS.ENTERPRISE_ORGANIZATIONS, {
+      method: 'POST',
+      data,
+    }),
+  updateOrganization: (id: number, data: any) =>
+    request<any>(API_PATHS.ENTERPRISE_ORGANIZATION_DETAIL(id), {
+      method: 'PUT',
+      data,
+    }),
+  setOrganizationStatus: (id: number, status: string) =>
+    request<void>(API_PATHS.ENTERPRISE_ORGANIZATION_STATUS(id), {
+      method: 'PUT',
+      params: { status },
+    }),
+  deleteOrganization: (id: number) =>
+    request<void>(API_PATHS.ENTERPRISE_ORGANIZATION_DETAIL(id), {
+      method: 'DELETE',
+    }),
 
   auditLogs: (
     params: PageParams & {
@@ -70,6 +115,8 @@ export const adminApi = {
 
   identityProviders: (keyword?: string) =>
     request<any[]>(API_PATHS.ADMIN_IDENTITY_PROVIDERS, { params: { keyword } }),
+  identityProvidersPage: (params: PageParams & { keyword?: string }) =>
+    request<PageResult<any>>(API_PATHS.ADMIN_IDENTITY_PROVIDERS_PAGE, { params }),
   createIdentityProvider: (data: any) =>
     request<any>(API_PATHS.ADMIN_IDENTITY_PROVIDERS, { method: 'POST', data }),
   updateIdentityProvider: (id: number, data: any) =>

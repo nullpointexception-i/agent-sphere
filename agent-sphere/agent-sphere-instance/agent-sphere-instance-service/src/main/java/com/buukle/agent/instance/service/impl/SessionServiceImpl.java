@@ -202,6 +202,10 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     @Override
     public List<SessionVO> listSessions(int offset, int limit, String keyword, String scope, String role) {
         boolean tenantScope = SessionListScope.TENANT.equalsIgnoreCase(scope);
+        boolean organizationScope = SessionListScope.ORGANIZATION.equalsIgnoreCase(scope);
+        boolean enterpriseScope = SessionListScope.ENTERPRISE.equalsIgnoreCase(scope);
+        boolean adminAllScope = organizationScope || enterpriseScope;
+        boolean adminScope = tenantScope || adminAllScope;
         boolean groupScope = SessionListScope.GROUP.equalsIgnoreCase(scope);
         String requestedRole = role == null || role.isBlank()
                 ? ROLE_USER : role.trim().toUpperCase();
@@ -216,17 +220,39 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
         TenantScope previousScope = TenantScopeHolder.get();
         try {
             TenantScope currentScope = TenantScopeHolder.currentOrFallback();
-            if (tenantAdmin && !groupScope && currentScope != null && currentScope.selfOnly()) {
-                // Tenant administrators may read tenant sessions even when their assignment is SELF_ONLY.
-                TenantScopeHolder.start(new TenantScope(
-                        currentScope.userId(), currentScope.username(), currentScope.currentTenantId(),
-                        currentScope.visibleTenantIds(), false,
-                        currentScope.manageableTenantIds(), currentScope.subtreeVisible()));
+            if (adminScope) {
+                if (currentScope != null && currentScope.isPlatform()) {
+                    throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                            "Platform administrators cannot read enterprise conversations");
+                }
+                if (AuthContext.isSuperAdmin()
+                        && (currentScope == null || currentScope.isPlatform())) {
+                    throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                            "Platform administrators cannot read enterprise conversations");
+                }
+                if (!tenantAdmin) {
+                    throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                            "Conversation management scope requires administrator permission");
+                }
+                if (enterpriseScope && (currentScope == null || !currentScope.isEnterprise())) {
+                    throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                            "Enterprise conversation scope requires an enterprise context");
+                }
+                if (organizationScope && (currentScope == null || !currentScope.isOrganization())) {
+                    throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
+                            "Organization conversation scope requires an organization context");
+                }
+            }
+            if (tenantAdmin && adminScope && currentScope != null && currentScope.selfOnly()) {
+                // Administrators may read scoped sessions even when their assignment is SELF_ONLY.
+                TenantScopeHolder.start(currentScope.withSelfOnly(false));
             }
             var query = lambdaQuery()
                     .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
                     .like(keyword != null && !keyword.isBlank(), AgentSession::getTitle, keyword);
-            if (tenantScope) {
+            if (adminAllScope) {
+                // Administrator management view: all sessions inside visible/manageable scope.
+            } else if (tenantScope) {
                 // Tenant conversations include group chats and the tenant-owned project assistant:
                 // its canonical baseline plus every user fork (forks have a parent session).
                 query.and(w -> w
@@ -243,10 +269,8 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
                 // Legacy rows may have a null session_type; they are console conversations.
                 query.and(w -> w.in(AgentSession::getSessionType, sessionTypes)
                         .or().isNull(AgentSession::getSessionType));
-                if (!tenantAdmin) {
-                    // Tenant visibility level must not expose other users' conversations.
-                    query.eq(AgentSession::getCreatedBy, username);
-                }
+                // Personal view always belongs to the current user, even for administrators.
+                query.eq(AgentSession::getCreatedBy, username);
             }
             List<SessionVO> result = query
                     .orderByDesc(AgentSession::getUpdatedAt)

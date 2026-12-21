@@ -1,4 +1,4 @@
-.project-workspace {
+﻿.project-workspace {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -51,7 +51,7 @@
   min-height: 168px;
   padding: 14px;
   border: 1px solid #eef2fa;
-  border-radius: 14px;
+  border-radius: 10px;
   background: #fff;
   box-shadow: 0 2px 10px rgba(28, 45, 92, 0.04);
   cursor: pointer;
@@ -136,7 +136,7 @@
   height: 560px;
   padding: 12px;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: 10px;
   background: #f7f9fe;
   overflow: hidden;
   transition:
@@ -270,6 +270,196 @@
 .project-form-hint {
   color: #8b96a9;
   font-size: 11px;
+}
+
+.project-modal.requirement-form-modal .ant-modal-content,
+.project-modal .ant-modal-content {
+  border-radius: 12px;
+}
+
+.project-modal .ant-modal-header {
+  margin: 0;
+  padding: 20px 24px 10px;
+  border-bottom: none;
+  background: transparent;
+}
+
+.project-modal .ant-modal-body {
+  padding: 4px 24px 8px;
+}
+
+.project-modal .ant-modal-footer {
+  margin: 0;
+  padding: 14px 24px 20px;
+  border-top: 1px solid #f1f4fa;
+}
+
+.project-modal .ant-modal-close {
+  top: 16px;
+  right: 16px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.project-modal-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 30px;
+}
+
+.project-modal-subtitle {
+  color: #8b96a9;
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1.5;
+}
+
+.project-modal-form .ant-form-item {
+  margin-bottom: 12px;
+}
+
+.project-modal-form .ant-form-item-label {
+  padding-bottom: 4px;
+}
+
+.project-modal-form .ant-form-item-label > label {
+  color: #475467;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.project-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+}
+
+.project-form-span-2 {
+  grid-column: 1 / -1;
+}
+
+.project-modal .ant-input,
+.project-modal .ant-input.ant-input-outlined,
+.project-modal .ant-input-affix-wrapper,
+.project-modal .ant-input-number,
+.project-modal .ant-select:not(.ant-select-borderless),
+.project-modal .ant-picker,
+.project-modal .ant-picker.ant-picker-outlined {
+  width: 100%;
+  height: 32px;
+  padding: 4px 2px;
+  border: none;
+  border-bottom: 1px solid #dce3ef;
+  border-radius: 0;
+  background: transparent;
+  color: #1f2937;
+  font-size: 12px;
+  box-shadow: none;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.project-modal textarea.ant-input {
+  height: auto;
+  min-height: 64px;
+  padding: 6px 2px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.project-modal .ant-input-number {
+  padding: 4px 2px;
+}
+
+.project-modal .ant-input-number .ant-input-number-input {
+  height: 30px;
+  padding: 0 2px;
+}
+
+.project-modal .ant-select:not(.ant-select-borderless) {
+  padding: 0;
+}
+
+.project-modal .ant-select:not(.ant-select-borderless) .ant-select-selector {
+  min-height: 30px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.project-modal
+  .ant-select:not(.ant-select-borderless)
+  .ant-select-selection-item,
+.project-modal
+  .ant-select:not(.ant-select-borderless)
+  .ant-select-selection-placeholder {
+  line-height: 30px;
+}
+
+.project-modal .ant-picker {
+  padding: 4px 2px;
+}
+
+.project-modal .ant-picker .ant-picker-input > input {
+  font-size: 12px;
+}
+
+.project-modal .ant-input:hover:not(:disabled):not(.ant-input-disabled),
+.project-modal
+  .ant-input-affix-wrapper:hover:not(.ant-input-affix-wrapper-disabled),
+.project-modal .ant-input-number:hover:not(.ant-input-number-disabled),
+.project-modal .ant-select:not(.ant-select-borderless):hover,
+.project-modal .ant-picker:hover {
+  border-bottom-color: #b7c3d8;
+}
+
+.project-modal .ant-input:focus,
+.project-modal .ant-input.ant-input-outlined:focus,
+.project-modal .ant-input-affix-wrapper:focus-within,
+.project-modal .ant-input-number-focused,
+.project-modal .ant-select:not(.ant-select-borderless).ant-select-focused,
+.project-modal .ant-picker-focused {
+  border: none;
+  border-bottom-color: #5566f5;
+  outline: none;
+  background: rgba(85, 102, 245, 0.035);
+  box-shadow: inset 0 -1px 0 0 #5566f5;
+}
+
+.project-modal .project-form-hint {
+  margin-top: -2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f7f9fc;
+  color: #8b96a9;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .project-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-form-span-2 {
+    grid-column: auto;
+  }
+
+  .project-modal .ant-modal-header {
+    padding: 18px 18px 8px;
+  }
+
+  .project-modal .ant-modal-body {
+    padding: 4px 18px 8px;
+  }
+
+  .project-modal .ant-modal-footer {
+    padding: 12px 18px 18px;
+  }
 }
 
 .project-rich-content {
@@ -796,7 +986,7 @@
   flex-wrap: wrap;
   margin-bottom: 16px;
   padding: 12px 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -817,7 +1007,7 @@
   min-height: 190px;
   padding: 16px;
   border: none;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   transition:
@@ -942,7 +1132,7 @@
 .project-workspace .project-board-column {
   height: 560px;
   padding: 12px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
 }
@@ -1291,7 +1481,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 16px;
+  border-radius: 12px;
   background: rgba(247, 249, 254, 0.55);
   pointer-events: none;
 }

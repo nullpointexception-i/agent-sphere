@@ -23,6 +23,8 @@ import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
 import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.PageResult;
@@ -142,7 +144,10 @@ public class ApplicationServiceImpl implements ApplicationService {
         app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
         app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
         app.setHealthUrl(trimToNull(dto.getHealthUrl()));
-        app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : VISIBILITY_TENANT);
+        String visibility = StringUtils.hasText(dto.getVisibility())
+                ? dto.getVisibility() : VISIBILITY_TENANT;
+        app.setVisibility(visibility);
+        app.setOwnerScope(resolveOwnerScope(dto.getOwnerScope(), visibility));
         app.setOwnerUserId(userId);
         app.setSortOrder(dto.getSortOrder() == null ? 100 : dto.getSortOrder());
         app.setStatus(STATUS_ACTIVE);
@@ -194,7 +199,14 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setHealthUrl(trimToNull(dto.getHealthUrl()));
             }
         }
-        app.setVisibility(StringUtils.hasText(dto.getVisibility()) ? dto.getVisibility() : app.getVisibility());
+        String previousVisibility = app.getVisibility();
+        String nextVisibility = StringUtils.hasText(dto.getVisibility())
+                ? dto.getVisibility() : previousVisibility;
+        app.setVisibility(nextVisibility);
+        if (StringUtils.hasText(dto.getOwnerScope())
+                || !nextVisibility.equals(previousVisibility)) {
+            app.setOwnerScope(resolveOwnerScope(dto.getOwnerScope(), nextVisibility));
+        }
         if (dto.getSortOrder() != null) {
             app.setSortOrder(dto.getSortOrder());
         }
@@ -367,15 +379,14 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         Long tenantId = currentTenant();
         Long userId = currentUser();
-        boolean sameTenant = tenantId.equals(app.getTenantId());
-        boolean platform = Long.valueOf(0L).equals(app.getTenantId());
+        boolean allowedTenant = allowedTenantIds(tenantId).contains(app.getTenantId());
         boolean member = memberMapper.selectCount(new LambdaQueryWrapper<BizApplicationMember>()
                 .eq(BizApplicationMember::getApplicationId, app.getId())
                 .eq(BizApplicationMember::getUserId, userId)) > 0;
         boolean visible = VISIBILITY_TENANT.equals(app.getVisibility())
                 || (userId != null && userId.equals(app.getOwnerUserId()))
                 || member;
-        if (!(platform || sameTenant) || !visible) {
+        if (!allowedTenant || !visible) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
         }
         return app;
@@ -390,15 +401,34 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     private LambdaQueryWrapper<BizApplication> visibleWrapper(Long tenantId, Long userId) {
+        java.util.Set<Long> tenantIds = allowedTenantIds(tenantId);
         return new LambdaQueryWrapper<BizApplication>()
                 .eq(BizApplication::getStatus, STATUS_ACTIVE)
-                .and(w -> w.eq(BizApplication::getTenantId, 0L)
-                        .or().eq(BizApplication::getTenantId, tenantId))
+                .in(BizApplication::getTenantId, tenantIds)
                 .and(w -> w.eq(BizApplication::getVisibility, VISIBILITY_TENANT)
                         .or().eq(BizApplication::getOwnerUserId, userId)
                         .or().inSql(BizApplication::getId,
                                 "select application_id from biz_application_member where delete_flag = false and user_id = "
                                         + userId + " and tenant_id = " + tenantId));
+    }
+
+    private java.util.Set<Long> allowedTenantIds(Long tenantId) {
+        java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
+        ids.add(0L);
+        if (tenantId != null) {
+            ids.add(tenantId);
+        }
+        ids.addAll(ResourceScopeContext.inheritedOwnerIds());
+        return ids;
+    }
+
+    private static String resolveOwnerScope(String requested, String visibility) {
+        if (!VISIBILITY_TENANT.equals(visibility)) {
+            return ResourceScope.USER;
+        }
+        String raw = StringUtils.hasText(requested) ? requested.trim() : ResourceScope.LEGACY_TENANT;
+        String resolved = ResourceScope.resolveRequested(raw, ResourceScopeContext.currentTenantKind());
+        return ResourceScope.USER.equals(resolved) ? ResourceScope.LEGACY_TENANT : resolved;
     }
 
     private static String normalizeAppType(String raw) {
@@ -451,6 +481,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         vo.setAllowedOrigins(app.getAllowedOrigins());
         vo.setHealthUrl(app.getHealthUrl());
         vo.setVisibility(app.getVisibility());
+        vo.setOwnerScope(app.getOwnerScope());
         vo.setOwnerUserId(app.getOwnerUserId());
         vo.setSortOrder(app.getSortOrder());
         vo.setStatus(app.getStatus());

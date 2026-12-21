@@ -26,7 +26,8 @@ public class AdminUserController extends BaseController {
     @GetMapping
     public ResponseEntity<Page<UserVO>> list(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ok(userSpi.listPage(page, size));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long tenantId) {
+        return ok(userSpi.listPage(page, size, tenantId));
     }
 }

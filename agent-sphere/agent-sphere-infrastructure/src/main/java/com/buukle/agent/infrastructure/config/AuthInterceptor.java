@@ -7,8 +7,11 @@ import com.buukle.agent.common.constant.ApiPrefix;
 import com.buukle.agent.common.constant.ApiPaths;
 import com.buukle.agent.common.constant.HttpHeaders;import com.buukle.agent.admin.spi.PermissionSpi;
 import com.buukle.agent.admin.spi.TenantScopeSpi;
+import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
+import com.buukle.agent.common.context.OrgScope;
+import com.buukle.agent.common.context.OrgScopeHolder;
 import com.buukle.agent.common.context.SessionSurfaceHolder;
 import com.buukle.agent.common.context.SessionSurfaceResolver;
 import com.buukle.agent.common.context.TenantContext;
@@ -123,14 +126,13 @@ public class AuthInterceptor implements HandlerInterceptor {
         // Tenant administrators read tenant-wide data (providers, sessions, runs); SELF_ONLY only
         // restricts ordinary users.
         if (scope.selfOnly()
-                && (isSuperAdmin || AuthContext.hasPermission(
-                        com.buukle.agent.common.constant.PermissionCodes.INSTANCE_TENANT))) {
-            scope = new TenantScope(
-                    scope.userId(), scope.username(), scope.currentTenantId(),
-                    scope.visibleTenantIds(), false,
-                    scope.manageableTenantIds(), scope.subtreeVisible());
+                && (isSuperAdmin || isScopedAdministrator())) {
+            scope = scope.withSelfOnly(false);
             TenantScopeHolder.start(scope);
         }
+        OrgScopeHolder.start(OrgScope.from(
+                scope,
+                tenantScopeSpi.ancestorTenantIds(scope.currentTenantId())));
 
         if (handler instanceof HandlerMethod hm) {
             Class<?> beanType = ClassUtils.getUserClass(hm.getBeanType());
@@ -146,6 +148,13 @@ public class AuthInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    private boolean isScopedAdministrator() {
+        return AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_ENTERPRISE_READ)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_ORGANIZATION_READ)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_TENANT_READ);
+    }
+
     private void writeUnauthorized(HttpServletResponse response) throws IOException {
         response.setStatus(HttpStatus.UNAUTHORIZED.value());
         response.setContentType("application/json;charset=UTF-8");
@@ -155,6 +164,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
         TenantScopeHolder.clear();
+        OrgScopeHolder.clear();
         TenantUtil.stop();
         TenantContext.clear();
         LocaleContext.clear();

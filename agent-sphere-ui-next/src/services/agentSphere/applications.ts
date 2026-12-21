@@ -6,6 +6,7 @@ export interface ApplicationPageParams {
   page: number;
   pageSize: number;
   keyword?: string;
+  ownerScope?: string;
 }
 
 export const applicationApi = {
@@ -39,6 +40,7 @@ export const applicationApi = {
     appType?: string;
     status?: string;
     visibility?: string;
+    ownerScope?: string;
     includeSystem?: boolean;
   }) => request<PageResult<any>>(API_PATHS.APPLICATION_MANAGE_APPS, { params }),
   manageDetail: (id: number) => request<any>(API_PATHS.APPLICATION_MANAGE_DETAIL(id)),

@@ -21,10 +21,15 @@ import {
   COMMON_STATUS,
   COMPLETION_PROTOCOL,
   COMPLETION_PROTOCOL_OPTIONS,
-  PROVIDER_SCOPE,
   REASONING_SETTING,
+  RESOURCE_SCOPE,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import {
+  isInheritedResourceScope,
+  resolveResourceScopes,
+  useCurrentOrgContext,
+} from '@/hooks/useCurrentOrgContext';
 import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
 
@@ -69,7 +74,8 @@ export function ModelsSettings() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
-  const [scope, setScope] = useState<string>(PROVIDER_SCOPE.USER);
+  const orgContext = useCurrentOrgContext();
+  const [scope, setScope] = useState<string>(RESOURCE_SCOPE.USER);
   const [providerPage, setProviderPage] = useState<number>(
     PAGINATION.DEFAULT_PAGE,
   );
@@ -85,13 +91,23 @@ export function ModelsSettings() {
 
   const canTenantProvider =
     hasPermission(permissions, PERMISSIONS.MODEL_PROVIDER_TENANT) ||
-    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_CREATE);
-  const canCreateProvider = hasPermission(
-    permissions,
-    scope === PROVIDER_SCOPE.TENANT
-      ? PERMISSIONS.MODEL_PROVIDER_TENANT
-      : PERMISSIONS.MODEL_PROVIDER_CREATE,
+    hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_CREATE) ||
+    hasPermission(permissions, PERMISSIONS.ADMIN_ENTERPRISE_CREATE);
+  const scopeTabs = useMemo(
+    () => resolveResourceScopes(orgContext, canTenantProvider),
+    [
+      canTenantProvider,
+      orgContext.isEnterprise,
+      orgContext.isOrganization,
+      orgContext.isPlatform,
+    ],
   );
+  const inheritedScope = isInheritedResourceScope(scope, orgContext);
+  const canCreateProvider =
+    !inheritedScope &&
+    (scope === RESOURCE_SCOPE.USER
+      ? hasPermission(permissions, PERMISSIONS.MODEL_PROVIDER_CREATE)
+      : canTenantProvider);
   const canUpdateProvider = hasPermission(
     permissions,
     PERMISSIONS.MODEL_PROVIDER_UPDATE,
@@ -387,9 +403,9 @@ export function ModelsSettings() {
           <div className="section-title">
             <span>{intl.formatMessage({ id: 'models.providers' })}</span>
             <div className="inline-actions">
-              {canTenantProvider ? (
+              {scopeTabs.length > 1 ? (
                 <div className="pill-tabs">
-                  {[PROVIDER_SCOPE.USER, PROVIDER_SCOPE.TENANT].map((item) => (
+                  {scopeTabs.map((item) => (
                     <button
                       key={item}
                       type="button"
@@ -403,6 +419,13 @@ export function ModelsSettings() {
                     </button>
                   ))}
                 </div>
+              ) : null}
+              {inheritedScope ? (
+                <TagPill tone="default">
+                  {intl.formatMessage({
+                    id: 'models.scope.readOnlyInherited',
+                  })}
+                </TagPill>
               ) : null}
               <Input.Search
                 size="small"
@@ -463,33 +486,49 @@ export function ModelsSettings() {
               {
                 title: intl.formatMessage({ id: 'common.actions' }),
                 width: 220,
-                render: (_: unknown, record: any) => (
-                  <div className="table-actions">
-                    <Button
-                      size="small"
-                      onClick={() => setKeysProvider(record)}
-                    >
-                      {intl.formatMessage({ id: 'settings.apiKeys' })}
-                    </Button>
-                    {canUpdateProvider ? (
-                      <Button
-                        size="small"
-                        onClick={() => openProviderModal(record)}
-                      >
-                        {intl.formatMessage({ id: 'common.edit' })}
-                      </Button>
-                    ) : null}
-                    {canDeleteProvider ? (
-                      <Button
-                        size="small"
-                        danger
-                        onClick={() => confirmDeleteProvider(record)}
-                      >
-                        {intl.formatMessage({ id: 'common.delete' })}
-                      </Button>
-                    ) : null}
-                  </div>
-                ),
+                render: (_: unknown, record: any) => {
+                  const readOnlyRecord = isInheritedResourceScope(
+                    record.ownerScope,
+                    orgContext,
+                  );
+                  return (
+                    <div className="table-actions">
+                      {!readOnlyRecord ? (
+                        <>
+                          <Button
+                            size="small"
+                            onClick={() => setKeysProvider(record)}
+                          >
+                            {intl.formatMessage({ id: 'settings.apiKeys' })}
+                          </Button>
+                          {canUpdateProvider ? (
+                            <Button
+                              size="small"
+                              onClick={() => openProviderModal(record)}
+                            >
+                              {intl.formatMessage({ id: 'common.edit' })}
+                            </Button>
+                          ) : null}
+                          {canDeleteProvider ? (
+                            <Button
+                              size="small"
+                              danger
+                              onClick={() => confirmDeleteProvider(record)}
+                            >
+                              {intl.formatMessage({ id: 'common.delete' })}
+                            </Button>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="faint">
+                          {intl.formatMessage({
+                            id: 'models.scope.readOnlyInherited',
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  );
+                },
               },
             ]}
           />

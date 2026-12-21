@@ -42,6 +42,8 @@ public class IdentityProviderConverter {
         vo.setClaimMappings(provider.getClaimMappings());
         vo.setDefaultRoleId(provider.getDefaultRoleId());
         vo.setTenantId(provider.getTenantId());
+        vo.setScopeKind(provider.getScopeKind());
+        vo.setDefaultOrgId(provider.getDefaultOrgId());
         vo.setResourceTemplate(provider.getResourceTemplate());
         vo.setEnabled(provider.getEnabled());
         vo.setStatus(provider.getStatus());

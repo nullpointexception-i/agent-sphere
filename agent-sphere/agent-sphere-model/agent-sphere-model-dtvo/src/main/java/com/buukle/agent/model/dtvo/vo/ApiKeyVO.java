@@ -12,6 +12,7 @@ public class ApiKeyVO implements Serializable {
     private String keyValue;
     private String expiresAt;
     private String status;
+    private String ownerScope;
     private String createdAt;
     private String createdBy;
     private String updatedBy;

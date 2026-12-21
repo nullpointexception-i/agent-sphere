@@ -202,6 +202,16 @@ export function OverviewSection() {
               </span>
               <strong>{tenantId ?? EMPTY_VALUE}</strong>
             </div>
+            <div className="obs-row">
+              <span>
+                {intl.formatMessage({ id: 'tenantAdmin.overview.path' })}
+              </span>
+              <strong>
+                {currentTenant?.pathNames?.length
+                  ? currentTenant.pathNames.join(' / ')
+                  : EMPTY_VALUE}
+              </strong>
+            </div>
           </div>
         )}
       </QueryFeedback>

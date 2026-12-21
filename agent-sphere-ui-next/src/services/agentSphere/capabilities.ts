@@ -16,8 +16,15 @@ export const capabilityApi = {
   mcpTools: (id: number) => request<any[]>(API_PATHS.MCP_TOOLS(id)),
   mcpCallTool: (id: number, toolName: string, args: Record<string, unknown>) =>
     request<any>(API_PATHS.MCP_TOOL_CALL(id, toolName), { method: 'POST', data: args }),
-  mcpPublish: (id: number) => request<any>(API_PATHS.MCP_PUBLISH(id), { method: 'POST' }),
-  mcpHub: (params: PageParams) => request<PageResult<any>>(API_PATHS.MCP_HUB, { params }),
+  mcpPublish: (id: number, publishScope?: string) =>
+    request<any>(API_PATHS.MCP_PUBLISH(id), {
+      method: 'POST',
+      params: publishScope ? { publishScope } : undefined,
+    }),
+  mcpWithdraw: (id: number) =>
+    request<any>(API_PATHS.MCP_WITHDRAW(id), { method: 'POST' }),
+  mcpHub: (params: PageParams & { scopeKind?: string }) =>
+    request<PageResult<any>>(API_PATHS.MCP_HUB, { params }),
   mcpHubDetail: (hubId: number) => request<any>(API_PATHS.MCP_HUB_DETAIL(hubId)),
   mcpHubFollowed: () => request<any[]>(API_PATHS.MCP_HUB_FOLLOWED),
   mcpHubFollow: (hubId: number) =>
@@ -36,11 +43,18 @@ export const capabilityApi = {
   skillDelete: (id: number) => request<void>(API_PATHS.SKILL_DETAIL(id), { method: 'DELETE' }),
   skillUpdateStatus: (id: number, status: string) =>
     request<any>(API_PATHS.SKILL_STATUS(id), { method: 'PUT', data: { status } }),
-  skillPublish: (id: number) => request<any>(API_PATHS.SKILL_PUBLISH(id), { method: 'POST' }),
+  skillPublish: (id: number, publishScope?: string) =>
+    request<any>(API_PATHS.SKILL_PUBLISH(id), {
+      method: 'POST',
+      params: publishScope ? { publishScope } : undefined,
+    }),
+  skillWithdraw: (id: number) =>
+    request<any>(API_PATHS.SKILL_WITHDRAW(id), { method: 'POST' }),
   skillPublishState: (id: number) => request<any>(API_PATHS.SKILL_PUBLISH_STATE(id)),
   skillSetAutoUpdate: (id: number, autoUpdate: boolean) =>
     request<any>(API_PATHS.SKILL_AUTO_UPDATE(id), { method: 'PUT', data: { autoUpdate } }),
-  skillHub: (params: PageParams) => request<PageResult<any>>(API_PATHS.SKILL_HUB, { params }),
+  skillHub: (params: PageParams & { scopeKind?: string }) =>
+    request<PageResult<any>>(API_PATHS.SKILL_HUB, { params }),
   skillHubDetail: (hubId: number) => request<any>(API_PATHS.SKILL_HUB_DETAIL(hubId)),
   skillHubFollowed: () => request<any[]>(API_PATHS.SKILL_HUB_FOLLOWED),
   skillHubFollow: (hubId: number) =>

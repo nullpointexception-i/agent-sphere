@@ -13,6 +13,7 @@ public class HubSkillVO implements Serializable {
 
     private Long id;
     private Long tenantId;
+    private String scopeKind;
     private Long sourceSkillId;
     private Long publisherUserId;
     private String publisherName;

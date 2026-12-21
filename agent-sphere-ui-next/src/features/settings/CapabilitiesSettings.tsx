@@ -42,11 +42,13 @@ import {
   COMMON_STATUS,
   MCP_SERVER_TYPE,
   MCP_SERVER_TYPE_OPTIONS,
+  RESOURCE_SCOPE,
   SECURITY_LEVEL,
   SECURITY_LEVEL_LABEL_KEYS,
   SECURITY_LEVEL_OPTIONS,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
 import { toErrorMessage } from '@/services/http';
 
@@ -134,6 +136,19 @@ export function CapabilitiesSettings() {
   const [toolResult, setToolResult] = useState('');
   const [toolCallError, setToolCallError] = useState('');
   const [callingTool, setCallingTool] = useState(false);
+  const [publishRecord, setPublishRecord] = useState<any>(null);
+  const [publishScope, setPublishScope] = useState<string>('');
+  const orgContext = useCurrentOrgContext();
+  const publishTargetOptions = useMemo(() => {
+    if (orgContext.isPlatform) return [RESOURCE_SCOPE.PLATFORM];
+    if (orgContext.isEnterprise) return [RESOURCE_SCOPE.ENTERPRISE];
+    if (orgContext.isOrganization) return [RESOURCE_SCOPE.ORGANIZATION];
+    return [];
+  }, [
+    orgContext.isEnterprise,
+    orgContext.isOrganization,
+    orgContext.isPlatform,
+  ]);
   const [form] = Form.useForm();
 
   const isBuiltin = category === CAPABILITY_TYPE.BUILTIN;
@@ -200,6 +215,53 @@ export function CapabilitiesSettings() {
     permissions,
     PERMISSIONS.CAPABILITY_SKILL_PUBLISH,
   );
+
+  const openPublishModal = (record: any) => {
+    setPublishRecord(record);
+    setPublishScope(publishTargetOptions[0] || '');
+  };
+
+  const submitPublish = async () => {
+    if (!publishRecord || !publishScope) return;
+    try {
+      if (category === CAPABILITY_TYPE.MCP) {
+        await capabilityApi.mcpPublish(publishRecord.id, publishScope);
+      } else {
+        await capabilityApi.skillPublish(publishRecord.id, publishScope);
+      }
+      message.success(
+        intl.formatMessage({ id: 'capabilities.publishSuccess' }),
+      );
+      setPublishRecord(null);
+      invalidate();
+    } catch (error) {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({ id: 'settings.actionFailed' }),
+        ),
+      );
+    }
+  };
+
+  const withdrawShared = (record: any) => {
+    modal.confirm({
+      title: intl.formatMessage({ id: 'capabilities.withdraw' }),
+      content: intl.formatMessage(
+        { id: 'capabilities.withdrawConfirm' },
+        { name: record.name },
+      ),
+      okButtonProps: { danger: true },
+      onOk: () =>
+        runAction(
+          () =>
+            category === CAPABILITY_TYPE.MCP
+              ? capabilityApi.mcpWithdraw(record.id)
+              : capabilityApi.skillWithdraw(record.id),
+          'capabilities.withdrawSuccess',
+        ),
+    });
+  };
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['settings-capabilities'] });
@@ -703,15 +765,7 @@ export function CapabilitiesSettings() {
               </Button>
             ) : null}
             {category === CAPABILITY_TYPE.MCP && canPublishMcp ? (
-              <Button
-                size="small"
-                onClick={() =>
-                  void runAction(
-                    () => capabilityApi.mcpPublish(record.id),
-                    'capabilities.publishSuccess',
-                  )
-                }
-              >
+              <Button size="small" onClick={() => openPublishModal(record)}>
                 {intl.formatMessage({
                   id: record.hubMcpId
                     ? 'capabilities.republish'
@@ -720,20 +774,26 @@ export function CapabilitiesSettings() {
               </Button>
             ) : null}
             {category === CAPABILITY_TYPE.SKILL && canPublishSkill ? (
-              <Button
-                size="small"
-                onClick={() =>
-                  void runAction(
-                    () => capabilityApi.skillPublish(record.id),
-                    'capabilities.publishSuccess',
-                  )
-                }
-              >
+              <Button size="small" onClick={() => openPublishModal(record)}>
                 {intl.formatMessage({
                   id: record.hubSkillId
                     ? 'capabilities.republish'
                     : 'common.publish',
                 })}
+              </Button>
+            ) : null}
+            {(category === CAPABILITY_TYPE.MCP &&
+              record.hubMcpId &&
+              canPublishMcp) ||
+            (category === CAPABILITY_TYPE.SKILL &&
+              record.hubSkillId &&
+              canPublishSkill) ? (
+              <Button
+                size="small"
+                danger
+                onClick={() => withdrawShared(record)}
+              >
+                {intl.formatMessage({ id: 'capabilities.withdraw' })}
               </Button>
             ) : null}
             {canUpdate ? (
@@ -1225,6 +1285,33 @@ export function CapabilitiesSettings() {
             <pre className="code-output mcp-call-result">{toolResult}</pre>
           </>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(publishRecord)}
+        title={intl.formatMessage({ id: 'hub.publishScope' })}
+        onCancel={() => setPublishRecord(null)}
+        onOk={() => void submitPublish()}
+        okText={intl.formatMessage({
+          id:
+            publishRecord?.hubMcpId || publishRecord?.hubSkillId
+              ? 'capabilities.republish'
+              : 'common.publish',
+        })}
+        cancelText={intl.formatMessage({ id: 'common.cancel' })}
+        okButtonProps={{ disabled: !publishScope }}
+        destroyOnHidden
+      >
+        <p className="faint">{publishRecord?.name}</p>
+        <Select
+          style={{ width: '100%' }}
+          value={publishScope || undefined}
+          onChange={setPublishScope}
+          options={publishTargetOptions.map((item) => ({
+            value: item,
+            label: intl.formatMessage({ id: `hub.scope.${item}` }),
+          }))}
+        />
       </Modal>
     </>
   );

@@ -41,6 +41,33 @@ public final class PermissionCodes {
     public static final String ADMIN_TENANT_UPDATE = "admin:tenant:update";
     public static final String ADMIN_TENANT_DELETE = "admin:tenant:delete";
     public static final String ADMIN_TENANT_ASSIGN = "admin:tenant:assign";
+
+    // ---- enterprise / organization ----
+    public static final String ADMIN_ENTERPRISE = "admin:enterprise";
+    public static final String ADMIN_ENTERPRISE_READ = "admin:enterprise:read";
+    public static final String ADMIN_ENTERPRISE_CREATE = "admin:enterprise:create";
+    public static final String ADMIN_ENTERPRISE_UPDATE = "admin:enterprise:update";
+    public static final String ADMIN_ENTERPRISE_DELETE = "admin:enterprise:delete";
+    public static final String ADMIN_ENTERPRISE_ASSIGN = "admin:enterprise:assign";
+    public static final String ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ =
+            "admin:enterprise:identity-provider:read";
+    public static final String ADMIN_ENTERPRISE_IDENTITY_PROVIDER_CREATE =
+            "admin:enterprise:identity-provider:create";
+    public static final String ADMIN_ENTERPRISE_IDENTITY_PROVIDER_UPDATE =
+            "admin:enterprise:identity-provider:update";
+    public static final String ADMIN_ENTERPRISE_IDENTITY_PROVIDER_DELETE =
+            "admin:enterprise:identity-provider:delete";
+    public static final String ADMIN_ENTERPRISE_AUDIT_LOG_READ =
+            "admin:enterprise:audit-log:read";
+    public static final String ADMIN_ORGANIZATION = "admin:organization";
+    public static final String ADMIN_ORGANIZATION_READ = "admin:organization:read";
+    public static final String ADMIN_ORGANIZATION_CREATE = "admin:organization:create";
+    public static final String ADMIN_ORGANIZATION_UPDATE = "admin:organization:update";
+    public static final String ADMIN_ORGANIZATION_DELETE = "admin:organization:delete";
+    public static final String ADMIN_ORGANIZATION_ASSIGN = "admin:organization:assign";
+    public static final String ADMIN_ORGANIZATION_AUDIT_LOG_READ =
+            "admin:organization:audit-log:read";
+    public static final String ORG_CREATE_CHILD = "org:create-child";
     public static final String ADMIN_TASKS_CREATE = "admin:tasks:create";
     public static final String ADMIN_TASKS_READ = "admin:tasks:read";
     public static final String ADMIN_TASKS_UPDATE = "admin:tasks:update";

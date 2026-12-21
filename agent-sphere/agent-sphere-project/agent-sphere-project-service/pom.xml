@@ -14,6 +14,7 @@
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-project-domain</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-project-dtvo</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-common</artifactId></dependency>
+        <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-admin-spi</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-instance-spi</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-superagent-spi</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-capability-builtin-tool-spi</artifactId></dependency>

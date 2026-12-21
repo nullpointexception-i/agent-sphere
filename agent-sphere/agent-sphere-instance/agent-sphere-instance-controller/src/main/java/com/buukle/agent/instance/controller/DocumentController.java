@@ -56,7 +56,9 @@ public class DocumentController extends BaseController {
             if (DocumentListScope.MINE.equalsIgnoreCase(scope)) {
                 return ok(documentSpi.listMine(username, keyword, folderId, page, size));
             }
-            if (DocumentListScope.TEAM.equalsIgnoreCase(scope)) {
+            if (DocumentListScope.TEAM.equalsIgnoreCase(scope)
+                    || DocumentListScope.ORGANIZATION.equalsIgnoreCase(scope)
+                    || DocumentListScope.ENTERPRISE.equalsIgnoreCase(scope)) {
                 return ok(documentSpi.listTeam(username, TenantContext.get(), keyword, page, size));
             }
             throw new BizException(CommonErrorCode.PARAM_INVALID,

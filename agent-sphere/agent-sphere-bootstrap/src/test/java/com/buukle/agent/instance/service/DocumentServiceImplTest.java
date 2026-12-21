@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -18,6 +20,7 @@ import com.buukle.agent.instance.dtvo.dto.CreateDocumentFolderDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateDocumentCommentDTO;
 import com.buukle.agent.instance.dtvo.vo.DocumentCommentVO;
 import com.buukle.agent.instance.dtvo.vo.DocumentSummaryVO;
+import com.buukle.agent.instance.dtvo.vo.DocumentVO;
 import com.buukle.agent.instance.repository.AgentDocumentCommentMapper;
 import com.buukle.agent.instance.repository.AgentDocumentFolderMapper;
 import com.buukle.agent.instance.repository.AgentDocumentMapper;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -111,6 +115,101 @@ class DocumentServiceImplTest {
         assertEquals(1, result.getRecords().size());
         assertTrue(TenantScopeHolder.get().selfOnly(), "previous scope must be restored");
         assertEquals("elvin", TenantScopeHolder.get().username());
+    }
+
+    @Test
+    void nonAdminRequestingSharedScopeGetsPrivateDocument() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUsername("elvin");
+        DocumentVO vo = new DocumentVO();
+        vo.setTitle("private.md");
+        vo.setContent("body");
+        vo.setCreatedBy("elvin");
+        vo.setOwnerScope("ENTERPRISE");
+        given(mapper.insert(any(AgentDocument.class))).willAnswer(invocation -> {
+            AgentDocument entity = invocation.getArgument(0);
+            entity.setId(88L);
+            return 1;
+        });
+
+        service.create(vo);
+
+        ArgumentCaptor<AgentDocument> captor = ArgumentCaptor.forClass(AgentDocument.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals("USER", captor.getValue().getOwnerScope());
+    }
+
+    @Test
+    void enterpriseAdminCanCreateEnterpriseSharedDocument() {
+        DocumentServiceImpl service = service();
+        TenantScopeHolder.start(new TenantScope(
+                1L, "enterprise-admin", 2L, Set.of(2L), false, Set.of(2L), true,
+                TenantKind.ENTERPRISE, 2L, "/1/2/", 1));
+        AuthContext.setUsername("enterprise-admin");
+        AuthContext.setPermissions(Set.of(PermissionCodes.INSTANCE_TENANT));
+        DocumentVO vo = new DocumentVO();
+        vo.setTitle("handbook.md");
+        vo.setContent("body");
+        vo.setCreatedBy("enterprise-admin");
+        vo.setOwnerScope("ENTERPRISE");
+        given(mapper.insert(any(AgentDocument.class))).willAnswer(invocation -> {
+            AgentDocument entity = invocation.getArgument(0);
+            entity.setId(89L);
+            return 1;
+        });
+
+        service.create(vo);
+
+        ArgumentCaptor<AgentDocument> captor = ArgumentCaptor.forClass(AgentDocument.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals("ENTERPRISE", captor.getValue().getOwnerScope());
+    }
+
+    @Test
+    void orgMemberCanListInheritedEnterpriseSharedDocuments() {
+        DocumentServiceImpl service = service();
+        TenantScope saved = new TenantScope(
+                7L, "org-member", 10L, Set.of(10L), true, Set.of(10L), true,
+                TenantKind.ORGANIZATION, 2L, "/1/2/10/", 2);
+        TenantScopeHolder.start(saved);
+        when(mapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(invocation -> {
+            TenantScope active = TenantScopeHolder.get();
+            assertFalse(active.selfOnly());
+            assertTrue(active.visibleTenantIds().containsAll(Set.of(1L, 2L, 10L)));
+            AgentDocument shared = document(12L, "handbook.md", "enterprise-admin");
+            shared.setOwnerScope("ENTERPRISE");
+            return page(shared);
+        });
+        given(commentMapper.countByDocumentIds(any())).willReturn(List.of());
+
+        PageResult<DocumentSummaryVO> result = service.listTeam(
+                "org-member", 10L, null, 1, 20);
+
+        assertEquals(1, result.getRecords().size());
+        assertTrue(TenantScopeHolder.get().selfOnly());
+    }
+
+    @Test
+    void nonOwnerCannotReadAnotherUsersPrivateDocument() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUsername("elvin");
+        TenantContext.set(9L);
+        AgentDocument privateDoc = document(20L, "private.md", "other");
+        privateDoc.setOwnerScope("USER");
+        when(mapper.selectById(20L)).thenReturn(privateDoc);
+
+        assertEquals(null, service.getById(20L));
+    }
+
+    @Test
+    void nonOwnerCannotShareTeamDocument() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUsername("elvin");
+        AgentDocument sharedDoc = document(21L, "team.md", "enterprise-admin");
+        sharedDoc.setOwnerScope("ENTERPRISE");
+        when(mapper.selectById(21L)).thenReturn(sharedDoc);
+
+        assertThrows(BizException.class, () -> service.createShareToken(21L));
     }
 
     @Test
@@ -233,6 +332,7 @@ class DocumentServiceImplTest {
         document.setContent("# quarter");
         document.setContentType("markdown");
         document.setVersion(1);
+        document.setOwnerScope("TENANT");
         return document;
     }
 

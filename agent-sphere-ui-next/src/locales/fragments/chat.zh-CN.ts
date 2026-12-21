@@ -27,6 +27,7 @@ export default {
   'chat.reasoningNone': '关闭',
   'chat.reasoningDefault': '默认',
   'chat.reasoningUnsupported': '当前模型路由不支持思考强度',
+  'chat.reasoningUnsupportedShort': '不支持',
   'chat.reasoningInfeasible': '当前输出上限下不可用',
   'chat.runSettings': '运行设置',
   'chat.runMode': '运行模式',

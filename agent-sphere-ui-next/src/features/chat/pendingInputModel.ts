@@ -1,9 +1,9 @@
+import { ACTIVE_INPUT_MODE } from '@/constants/status';
 import {
   INPUT_MESSAGE_STATUS,
   TIMELINE_KIND,
   TIMELINE_STATE,
 } from '@/constants/timeline';
-import { ACTIVE_INPUT_MODE } from '@/constants/status';
 import { rowKind, rowState, type TimelineRow } from '@/models/timeline';
 
 export const PENDING_INPUT_STATUS = {

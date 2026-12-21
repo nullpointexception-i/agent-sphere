@@ -11,7 +11,9 @@ import {
   Select,
 } from 'antd';
 import { useEffect, useState } from 'react';
+import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
+import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { TENANT_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,6 +26,8 @@ import {
   MODAL_WIDTH_COMPACT,
   PLATFORM_ADMIN_QUERY_KEYS,
   PLATFORM_ADMIN_QUERY_ROOT,
+  PLATFORM_PAGE_SIZE,
+  SEARCH_INPUT_WIDTH,
 } from '../constants';
 import type { Tenant } from '../types';
 import { formatText } from '../utils';
@@ -35,19 +39,41 @@ export function TenantsSection() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
+  const [keyword, setKeyword] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Tenant | null>(null);
   const [form] = Form.useForm();
 
-  const canCreate = hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_CREATE);
-  const canUpdate = hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_UPDATE);
-  const canDelete = hasPermission(permissions, PERMISSIONS.ADMIN_TENANT_DELETE);
+  const canCreate = hasPermission(
+    permissions,
+    PERMISSIONS.ADMIN_ENTERPRISE_CREATE,
+  );
+  const canUpdate = hasPermission(
+    permissions,
+    PERMISSIONS.ADMIN_ENTERPRISE_UPDATE,
+  );
+  const canDelete = hasPermission(
+    permissions,
+    PERMISSIONS.ADMIN_ENTERPRISE_DELETE,
+  );
 
-  const tenantsQuery = useQuery({
-    queryKey: [PLATFORM_ADMIN_QUERY_ROOT, PLATFORM_ADMIN_QUERY_KEYS.TENANTS],
-    queryFn: () => adminApi.tenantsList(),
+  const enterprisesQuery = useQuery({
+    queryKey: [
+      PLATFORM_ADMIN_QUERY_ROOT,
+      PLATFORM_ADMIN_QUERY_KEYS.TENANTS,
+      page,
+      keyword,
+    ],
+    queryFn: () =>
+      adminApi.enterprisesPage({
+        page,
+        size: PLATFORM_PAGE_SIZE,
+        keyword: keyword || undefined,
+      }),
   });
-  const tenants = (tenantsQuery.data || []) as Tenant[];
+  const enterprises = (enterprisesQuery.data?.records || []) as Tenant[];
+  const total = enterprisesQuery.data?.total || 0;
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
@@ -62,7 +88,6 @@ export function TenantsSection() {
       form.setFieldsValue({
         code: editing.code,
         name: editing.name,
-        pid: editing.pid ?? undefined,
         sortOrder: editing.sortOrder ?? DEFAULT_SORT_ORDER,
         status: editing.status || TENANT_STATUS.ACTIVE,
         remark: editing.remark,
@@ -81,13 +106,12 @@ export function TenantsSection() {
       const payload = {
         code: values.code.trim(),
         name: values.name.trim(),
-        pid: values.pid ?? null,
         sortOrder: values.sortOrder ?? DEFAULT_SORT_ORDER,
         status: values.status || TENANT_STATUS.ACTIVE,
         remark: values.remark?.trim() || null,
       };
-      if (editing) await adminApi.updateTenant(editing.id, payload);
-      else await adminApi.createTenant(payload);
+      if (editing) await adminApi.updateEnterprise(editing.id, payload);
+      else await adminApi.createEnterprise(payload);
       message.success(
         intl.formatMessage({
           id: editing ? 'platformAdmin.updated' : 'platformAdmin.created',
@@ -113,7 +137,7 @@ export function TenantsSection() {
         record.status === TENANT_STATUS.ACTIVE
           ? TENANT_STATUS.DISABLED
           : TENANT_STATUS.ACTIVE;
-      await adminApi.setTenantStatus(record.id, next);
+      await adminApi.setEnterpriseStatus(record.id, next);
       message.success(intl.formatMessage({ id: 'platformAdmin.saved' }));
       invalidate();
     } catch (error) {
@@ -126,7 +150,7 @@ export function TenantsSection() {
     }
   };
 
-  const removeTenant = (record: Tenant) => {
+  const removeEnterprise = (record: Tenant) => {
     modal.confirm({
       title: intl.formatMessage({ id: 'platformAdmin.tenant.deleteTitle' }),
       content: intl.formatMessage(
@@ -136,7 +160,7 @@ export function TenantsSection() {
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
-          await adminApi.deleteTenant(record.id);
+          await adminApi.deleteEnterprise(record.id);
           message.success(intl.formatMessage({ id: 'platformAdmin.deleted' }));
           invalidate();
         } catch (error) {
@@ -151,29 +175,28 @@ export function TenantsSection() {
     });
   };
 
-  const parentOptions = tenants
-    .filter((tenant) => !editing || tenant.id !== editing.id)
-    .map((tenant) => ({
-      value: tenant.id,
-      label: `${tenant.name} (${tenant.code})`,
-      disabled: tenant.status === TENANT_STATUS.DISABLED,
-    }));
-
   return (
     <>
       <div className="platform-admin-toolbar">
         <div className="faint">
-          {intl.formatMessage(
-            { id: 'common.total' },
-            { total: tenants.length },
-          )}
+          {intl.formatMessage({ id: 'common.total' }, { total })}
         </div>
         <div className="inline-actions">
+          <Input.Search
+            size="small"
+            allowClear
+            style={{ width: SEARCH_INPUT_WIDTH }}
+            placeholder={intl.formatMessage({ id: 'common.search' })}
+            onSearch={(value) => {
+              setKeyword(value.trim());
+              setPage(PAGINATION.DEFAULT_PAGE);
+            }}
+          />
           <Button
             size="small"
             icon={<ReloadOutlined />}
-            loading={tenantsQuery.isFetching}
-            onClick={() => void tenantsQuery.refetch()}
+            loading={enterprisesQuery.isFetching}
+            onClick={() => void enterprisesQuery.refetch()}
           >
             {intl.formatMessage({ id: 'common.refresh' })}
           </Button>
@@ -202,8 +225,8 @@ export function TenantsSection() {
       <div className="color-card">
         <DataTable
           rowKey="id"
-          loading={tenantsQuery.isLoading}
-          dataSource={tenants}
+          loading={enterprisesQuery.isLoading}
+          dataSource={enterprises}
           locale={{ emptyText: intl.formatMessage({ id: 'common.empty' }) }}
           columns={[
             {
@@ -214,16 +237,37 @@ export function TenantsSection() {
               ),
             },
             {
-              title: intl.formatMessage({ id: 'platformAdmin.tenant.parent' }),
-              dataIndex: 'parentName',
-              width: 180,
-              render: (value?: string | null) => formatText(value),
-            },
-            {
               title: intl.formatMessage({ id: 'platformAdmin.sortOrder' }),
               dataIndex: 'sortOrder',
               width: 90,
               render: (value?: number | null) => formatText(value),
+            },
+            {
+              title: intl.formatMessage({
+                id: 'platformAdmin.organizationCount',
+              }),
+              dataIndex: 'organizationCount',
+              width: 120,
+              render: (value?: number | null) => value ?? 0,
+            },
+            {
+              title: intl.formatMessage({ id: 'platformAdmin.memberCount' }),
+              dataIndex: 'memberCount',
+              width: 110,
+              render: (value?: number | null) => value ?? 0,
+            },
+            {
+              title: intl.formatMessage({ id: 'platformAdmin.resources' }),
+              width: 190,
+              render: (_: unknown, record: Tenant) =>
+                intl.formatMessage(
+                  { id: 'platformAdmin.resourceSummary' },
+                  {
+                    providers: record.providerCount ?? 0,
+                    routes: record.routeCount ?? 0,
+                    instances: record.instanceCount ?? 0,
+                  },
+                ),
             },
             {
               title: intl.formatMessage({ id: 'common.status' }),
@@ -271,7 +315,7 @@ export function TenantsSection() {
                           <Button
                             size="small"
                             danger
-                            onClick={() => removeTenant(record)}
+                            onClick={() => removeEnterprise(record)}
                           >
                             {intl.formatMessage({ id: 'common.delete' })}
                           </Button>
@@ -282,6 +326,12 @@ export function TenantsSection() {
                 ]
               : []),
           ]}
+        />
+        <BackendPagination
+          page={page}
+          pageSize={PLATFORM_PAGE_SIZE}
+          total={total}
+          onChange={(next) => setPage(next)}
         />
       </div>
 
@@ -311,7 +361,7 @@ export function TenantsSection() {
                 },
               ]}
             >
-              <Input maxLength={64} />
+              <Input maxLength={50} />
             </Form.Item>
             <Form.Item
               name="name"
@@ -325,44 +375,16 @@ export function TenantsSection() {
                 },
               ]}
             >
-              <Input maxLength={128} />
+              <Input maxLength={100} />
             </Form.Item>
           </div>
           <div className="form-grid two">
-            <Form.Item
-              name="pid"
-              label={intl.formatMessage({ id: 'platformAdmin.tenant.parent' })}
-              rules={
-                editing
-                  ? []
-                  : [
-                      {
-                        required: true,
-                        message: intl.formatMessage({
-                          id: 'platformAdmin.fieldRequired',
-                        }),
-                      },
-                    ]
-              }
-            >
-              <Select
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                placeholder={intl.formatMessage({
-                  id: 'platformAdmin.tenant.parentPlaceholder',
-                })}
-                options={parentOptions}
-              />
-            </Form.Item>
             <Form.Item
               name="sortOrder"
               label={intl.formatMessage({ id: 'platformAdmin.sortOrder' })}
             >
               <InputNumber min={0} style={{ width: '100%' }} />
             </Form.Item>
-          </div>
-          <div className="form-grid two">
             <Form.Item
               name="status"
               label={intl.formatMessage({ id: 'common.status' })}
@@ -379,13 +401,13 @@ export function TenantsSection() {
                 }))}
               />
             </Form.Item>
-            <Form.Item
-              name="remark"
-              label={intl.formatMessage({ id: 'platformAdmin.remark' })}
-            >
-              <Input maxLength={500} />
-            </Form.Item>
           </div>
+          <Form.Item
+            name="remark"
+            label={intl.formatMessage({ id: 'platformAdmin.remark' })}
+          >
+            <Input maxLength={500} />
+          </Form.Item>
         </Form>
       </Modal>
     </>

@@ -4,8 +4,15 @@ import com.buukle.agent.common.value.KeyedList;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.admin.spi.TenantScopeSpi;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.PageResult;
@@ -68,6 +75,7 @@ public class ProjectServiceImpl implements ProjectService {
     private static final String STATUS_ACTIVE = ProjectStatus.ACTIVE.value();
     private static final String STATUS_ARCHIVED = ProjectStatus.ARCHIVED.value();
     private static final String VISIBILITY_PRIVATE = "PRIVATE";
+    private static final String VISIBILITY_TENANT = "TENANT";
     private static final String ROLE_OWNER = ProjectMemberRole.OWNER.value();
     private static final String ROLE_MANAGER = ProjectMemberRole.MANAGER.value();
     private static final String ROLE_MEMBER = ProjectMemberRole.MEMBER.value();
@@ -89,17 +97,21 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectContextEventService contextEventService;
     private final RequirementCommentService commentService;
     private final ApplicationEventPublisher eventPublisher;
+    private final TenantScopeSpi tenantScopeSpi;
 
     @Override
     public PageResult<ProjectVO> page(String keyword, int page, int pageSize) {
         Long tenantId = currentTenant();
         Long userId = currentUser();
+        java.util.Set<Long> allowedTenants = allowedTenantIds(tenantId);
         LambdaQueryWrapper<PmProject> wrapper = new LambdaQueryWrapper<PmProject>()
-                .eq(PmProject::getTenantId, tenantId)
+                .in(PmProject::getTenantId, allowedTenants)
                 .eq(PmProject::getStatus, STATUS_ACTIVE)
-                .inSql(PmProject::getId,
-                        "select project_id from pm_project_member where delete_flag = false and user_id = "
-                                + userId + " and tenant_id = " + tenantId);
+                .and(w -> w.eq(PmProject::getVisibility, VISIBILITY_TENANT)
+                        .or().eq(PmProject::getOwnerUserId, userId)
+                        .or().inSql(PmProject::getId,
+                                "select project_id from pm_project_member where delete_flag = false and user_id = "
+                                        + userId));
         if (StringUtils.hasText(keyword)) {
             wrapper.and(w -> w.like(PmProject::getName, keyword)
                     .or().like(PmProject::getProjectKey, keyword)
@@ -139,7 +151,17 @@ public class ProjectServiceImpl implements ProjectService {
         project.setName(dto.getName().trim());
         project.setDescription(dto.getDescription());
         project.setOwnerUserId(userId);
-        project.setVisibility(VISIBILITY_PRIVATE);
+        String visibility = StringUtils.hasText(dto.getVisibility())
+                ? dto.getVisibility().trim().toUpperCase() : VISIBILITY_PRIVATE;
+        if (!VISIBILITY_PRIVATE.equals(visibility) && !VISIBILITY_TENANT.equals(visibility)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported visibility: " + dto.getVisibility());
+        }
+        if (VISIBILITY_TENANT.equals(visibility) && !canManageSharedProject()) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "only administrators can create shared projects");
+        }
+        project.setVisibility(visibility);
+        project.setOwnerScope(resolveOwnerScope(dto.getOwnerScope(), visibility));
         project.setStatus(STATUS_ACTIVE);
         project.setStartDate(dto.getStartDate());
         project.setEndDate(dto.getEndDate());
@@ -228,19 +250,20 @@ public class ProjectServiceImpl implements ProjectService {
     @Override
     @Transactional
     public void addMember(Long projectId, AddProjectMemberDTO dto) {
-        requireManager(projectId);
+        PmProject project = requireManager(projectId);
         Long existing = memberMapper.selectCount(new LambdaQueryWrapper<PmProjectMember>()
                 .eq(PmProjectMember::getProjectId, projectId)
                 .eq(PmProjectMember::getUserId, dto.getUserId()));
         if (existing > 0) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "member already exists");
         }
+        assertUserInProjectScope(project, dto.getUserId());
         PmProjectMember member = new PmProjectMember();
         member.setProjectId(projectId);
         member.setUserId(dto.getUserId());
         member.setMemberRole(StringUtils.hasText(dto.getMemberRole()) ? dto.getMemberRole() : ROLE_MEMBER);
         member.setJoinedAt(LocalDateTime.now());
-        member.setTenantId(currentTenant());
+        member.setTenantId(project.getTenantId());
         memberMapper.insert(member);
         recordContext(projectId, null, ProjectContextEventType.MEMBER.value(),
                 "Member added: " + displayName(dto.getUserId()) + " by " + currentDisplayName());
@@ -465,24 +488,28 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private PmProject requireVisible(Long id) {
-        return requireMember(id);
+        return requireRole(id, ROLE_VIEWER, true);
     }
 
     private PmProject requireMember(Long projectId) {
-        return requireRole(projectId, ROLE_VIEWER);
+        return requireRole(projectId, ROLE_VIEWER, false);
     }
 
     private PmProject requireManager(Long projectId) {
-        return requireRole(projectId, ROLE_MANAGER);
+        return requireRole(projectId, ROLE_MANAGER, false);
     }
 
     private PmProject requireOwner(Long projectId) {
-        return requireRole(projectId, ROLE_OWNER);
+        return requireRole(projectId, ROLE_OWNER, false);
     }
 
     private PmProject requireRole(Long projectId, String minimumRole) {
+        return requireRole(projectId, minimumRole, false);
+    }
+
+    private PmProject requireRole(Long projectId, String minimumRole, boolean allowSharedViewer) {
         PmProject project = projectMapper.selectById(projectId);
-        if (project == null || !currentTenant().equals(project.getTenantId())) {
+        if (project == null || !allowedTenantIds(currentTenant()).contains(project.getTenantId())) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "project not found");
         }
         Long userId = currentUser();
@@ -492,10 +519,34 @@ public class ProjectServiceImpl implements ProjectService {
         PmProjectMember member = memberMapper.selectOne(new LambdaQueryWrapper<PmProjectMember>()
                 .eq(PmProjectMember::getProjectId, projectId)
                 .eq(PmProjectMember::getUserId, userId));
-        if (member == null || ProjectMemberRole.rankOf(member.getMemberRole()) < roleRank(minimumRole)) {
-            throw new BizException(CommonErrorCode.FORBIDDEN, "project permission denied");
+        if (member != null && ProjectMemberRole.rankOf(member.getMemberRole()) >= roleRank(minimumRole)) {
+            return project;
         }
-        return project;
+        if (allowSharedViewer && VISIBILITY_TENANT.equals(project.getVisibility())) {
+            return project;
+        }
+        throw new BizException(CommonErrorCode.FORBIDDEN, "project permission denied");
+    }
+
+    private void assertUserInProjectScope(PmProject project, Long userId) {
+        if (userId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "userId is required");
+        }
+        java.util.Set<Long> visibleTenants = TenantScopeHolder.get() != null
+                ? TenantScopeHolder.get().visibleTenantIds()
+                : ResourceScopeContext.inheritedOwnerIds();
+        if (visibleTenants == null || visibleTenants.isEmpty()) {
+            visibleTenants = java.util.Set.of(project.getTenantId());
+        }
+        java.util.Set<Long> scopeTenants = new java.util.LinkedHashSet<>(visibleTenants);
+        scopeTenants.add(project.getTenantId());
+        java.util.Set<Long> orgMembers = tenantScopeSpi == null
+                ? java.util.Set.of(userId)
+                : new java.util.LinkedHashSet<>(tenantScopeSpi.listUserIdsInTenants(scopeTenants));
+        if (!orgMembers.contains(userId)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "project member must belong to the project organization scope");
+        }
     }
 
     private PmRequirement requireRequirement(Long id) {
@@ -530,6 +581,8 @@ public class ProjectServiceImpl implements ProjectService {
         vo.setDescription(project.getDescription());
         vo.setOwnerUserId(project.getOwnerUserId());
         vo.setOwnerName(displayName(project.getOwnerUserId(), identities));
+        vo.setVisibility(project.getVisibility());
+        vo.setOwnerScope(project.getOwnerScope());
         vo.setStatus(project.getStatus());
         vo.setStartDate(project.getStartDate());
         vo.setEndDate(project.getEndDate());
@@ -622,6 +675,31 @@ public class ProjectServiceImpl implements ProjectService {
             return identity.getEnglishName();
         }
         return identity.getUsername();
+    }
+
+    private java.util.Set<Long> allowedTenantIds(Long tenantId) {
+        java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
+        if (tenantId != null) {
+            ids.add(tenantId);
+        }
+        ids.addAll(ResourceScopeContext.inheritedOwnerIds());
+        return ids;
+    }
+
+    private boolean canManageSharedProject() {
+        return AuthContext.isSuperAdmin()
+                || AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_ENTERPRISE_READ)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_ORGANIZATION_READ);
+    }
+
+    private static String resolveOwnerScope(String requested, String visibility) {
+        if (!VISIBILITY_TENANT.equals(visibility)) {
+            return ResourceScope.USER;
+        }
+        String raw = StringUtils.hasText(requested) ? requested.trim() : ResourceScope.LEGACY_TENANT;
+        String resolved = ResourceScope.resolveRequested(raw, ResourceScopeContext.currentTenantKind());
+        return ResourceScope.USER.equals(resolved) ? ResourceScope.LEGACY_TENANT : resolved;
     }
 
     private Long currentTenant() {

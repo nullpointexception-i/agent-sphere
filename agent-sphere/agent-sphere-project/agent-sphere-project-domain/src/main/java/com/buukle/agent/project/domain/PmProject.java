@@ -21,6 +21,8 @@ public class PmProject {
     private String description;
     private Long ownerUserId;
     private String visibility;
+    /** Explicit ownership scope: PLATFORM / ENTERPRISE / ORGANIZATION / USER / legacy TENANT. */
+    private String ownerScope;
     private String status;
     private LocalDate startDate;
     private LocalDate endDate;

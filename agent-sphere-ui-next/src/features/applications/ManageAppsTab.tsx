@@ -8,7 +8,11 @@ import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
-import { APPLICATION_STATUS, APPLICATION_TYPE } from '@/constants/status';
+import {
+  APPLICATION_STATUS,
+  APPLICATION_TYPE,
+  RESOURCE_SCOPE,
+} from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
@@ -42,6 +46,7 @@ export function ManageAppsTab() {
   const [appType, setAppType] = useState<string>();
   const [status, setStatus] = useState<string>();
   const [visibility, setVisibility] = useState<string>();
+  const [ownerScope, setOwnerScope] = useState<string>();
   const [includeSystem, setIncludeSystem] = useState(true);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ApplicationVO | null>(null);
@@ -69,6 +74,7 @@ export function ManageAppsTab() {
       appType,
       status,
       visibility,
+      ownerScope,
       includeSystem,
     ],
     queryFn: () =>
@@ -79,6 +85,7 @@ export function ManageAppsTab() {
         appType: appType || undefined,
         status: status || undefined,
         visibility: visibility || undefined,
+        ownerScope: ownerScope || undefined,
         includeSystem,
       }),
   });
@@ -197,6 +204,20 @@ export function ManageAppsTab() {
                   }
                 >
                   {intl.formatMessage({ id: visibilityLabelKey(value) })}
+                </TagPill>
+              ),
+            },
+            {
+              title: intl.formatMessage({ id: 'apps.ownerScope' }),
+              dataIndex: 'ownerScope',
+              width: 130,
+              render: (value: string | undefined) => (
+                <TagPill
+                  tone={value === RESOURCE_SCOPE.USER ? 'default' : 'blue'}
+                >
+                  {intl.formatMessage({
+                    id: `apps.scope.${value || RESOURCE_SCOPE.USER}`,
+                  })}
                 </TagPill>
               ),
             },
@@ -393,6 +414,25 @@ export function ManageAppsTab() {
           }))}
           onChange={(value?: string) => {
             setVisibility(value);
+            setPage(PAGINATION.DEFAULT_PAGE);
+          }}
+        />
+        <Select
+          allowClear
+          className="apps-manage-filter"
+          value={ownerScope}
+          placeholder={intl.formatMessage({ id: 'apps.filterOwnerScope' })}
+          options={[
+            RESOURCE_SCOPE.USER,
+            RESOURCE_SCOPE.ENTERPRISE,
+            RESOURCE_SCOPE.ORGANIZATION,
+            RESOURCE_SCOPE.PLATFORM,
+          ].map((item) => ({
+            value: item,
+            label: intl.formatMessage({ id: `apps.scope.${item}` }),
+          }))}
+          onChange={(value?: string) => {
+            setOwnerScope(value);
             setPage(PAGINATION.DEFAULT_PAGE);
           }}
         />

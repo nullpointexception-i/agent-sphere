@@ -63,12 +63,13 @@ public class ApplicationManageController extends BaseController {
             @RequestParam(required = false) String appType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String visibility,
+            @RequestParam(required = false) String ownerScope,
             @RequestParam(required = false) Long ownerUserId,
             @RequestParam(required = false) Boolean includeSystem,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return ok(applicationManageService.page(keyword, appType, status, visibility,
-                ownerUserId, includeSystem, page, pageSize));
+                ownerScope, ownerUserId, includeSystem, page, pageSize));
     }
 
     @GetMapping("/apps/{id}")

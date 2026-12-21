@@ -235,9 +235,11 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
         SsoOidcClient.IdTokenClaims claims = ssoOidcClient.exchangeAndVerify(
                 identityProvider, code, callbackUrl, codeVerifier, nonce);
 
+        Long targetTenantId = identityProvider.getDefaultOrgId() != null
+                ? identityProvider.getDefaultOrgId() : identityProvider.getTenantId();
         SsoProvisioningService.ProvisionResult provision = provisioningService.provisionOrGet(
                 providerCode, claims.subject(), claims.email(), claims.name(), claims.preferredUsername(),
-                identityProvider.getTenantId(), identityProvider.getDefaultRoleId());
+                targetTenantId, identityProvider.getDefaultRoleId());
 
         if (provision.created()) {
             // First provisioning: create private user resource copies from the identity provider's resource template

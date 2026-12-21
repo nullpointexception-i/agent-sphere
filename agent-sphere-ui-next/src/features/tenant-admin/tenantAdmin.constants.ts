@@ -13,9 +13,11 @@ import {
 
 export const TENANT_ADMIN_SECTION = {
   OVERVIEW: 'overview',
+  ORGANIZATIONS: 'organizations',
   MEMBERS: 'members',
   ROLES: 'roles',
   CAPABILITIES: 'capabilities',
+  IDENTITY_PROVIDERS: 'identityProviders',
   APPS: 'apps',
   AUDIT: 'audit',
 } as const;
@@ -36,6 +38,11 @@ export const TENANT_ADMIN_SECTIONS: TenantAdminSectionMeta[] = [
     permissions: [],
   },
   {
+    key: TENANT_ADMIN_SECTION.ORGANIZATIONS,
+    labelId: 'tenantAdmin.nav.organizations',
+    permissions: [PERMISSIONS.ADMIN_ORGANIZATION_READ],
+  },
+  {
     key: TENANT_ADMIN_SECTION.MEMBERS,
     labelId: 'tenantAdmin.nav.members',
     permissions: [PERMISSIONS.ADMIN_USER_READ],
@@ -54,6 +61,11 @@ export const TENANT_ADMIN_SECTIONS: TenantAdminSectionMeta[] = [
     ],
   },
   {
+    key: TENANT_ADMIN_SECTION.IDENTITY_PROVIDERS,
+    labelId: 'tenantAdmin.nav.identityProviders',
+    permissions: [PERMISSIONS.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ],
+  },
+  {
     key: TENANT_ADMIN_SECTION.APPS,
     labelId: 'tenantAdmin.nav.apps',
     permissions: [PERMISSIONS.APPLICATION_READ],
@@ -61,7 +73,11 @@ export const TENANT_ADMIN_SECTIONS: TenantAdminSectionMeta[] = [
   {
     key: TENANT_ADMIN_SECTION.AUDIT,
     labelId: 'tenantAdmin.nav.audit',
-    permissions: [PERMISSIONS.ADMIN_AUDIT_LOG_READ],
+    permissions: [
+      PERMISSIONS.ADMIN_AUDIT_LOG_READ,
+      PERMISSIONS.ADMIN_ENTERPRISE_AUDIT_LOG_READ,
+      PERMISSIONS.ADMIN_ORGANIZATION_AUDIT_LOG_READ,
+    ],
   },
 ];
 
@@ -75,6 +91,7 @@ export function canAccessTenantAdminSection(
 
 export const TENANT_ADMIN_QUERY_KEYS = {
   OVERVIEW: ['tenant-admin', 'overview'] as const,
+  ORGANIZATIONS: ['tenant-admin', 'organizations'] as const,
   TENANTS_MINE: ['my-tenants'] as const,
   USERS: ['tenant-admin', 'users'] as const,
   ROLES: ['tenant-admin', 'roles'] as const,
