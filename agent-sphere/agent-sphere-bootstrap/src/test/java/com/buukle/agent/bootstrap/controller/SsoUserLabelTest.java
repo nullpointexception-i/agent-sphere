@@ -1,8 +1,6 @@
 package com.buukle.agent.bootstrap.controller;
 
 import com.buukle.agent.common.value.KeyedList;
-
-import com.buukle.agent.resource.template.UserResourceProvisioner;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.instance.spi.UserSpi;
@@ -19,7 +17,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.redisson.api.RedissonClient;
-import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
 import java.util.Map;
@@ -44,8 +41,6 @@ class SsoUserLabelTest {
     @Mock
     SsoProvisioningService provisioningService;
     @Mock
-    ObjectProvider<UserResourceProvisioner> userResourceProvisionerProvider;
-    @Mock
     UserSpi userSpi;
     @Mock
     RedissonClient redissonClient;
@@ -57,7 +52,7 @@ class SsoUserLabelTest {
     @BeforeEach
     void setUp() {
         service = new SsoServiceImpl(identityProviderMapper, ssoIdentityMapper, ssoOidcClient,
-                provisioningService, userResourceProvisionerProvider, userSpi, redissonClient,
+                provisioningService, userSpi, redissonClient,
                 new AgentRuntimeProperties(), systemConfigSpi);
     }
 

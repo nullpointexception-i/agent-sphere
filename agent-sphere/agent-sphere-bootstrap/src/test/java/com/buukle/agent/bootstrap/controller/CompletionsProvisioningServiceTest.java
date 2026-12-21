@@ -7,7 +7,13 @@ import com.buukle.agent.completions.dtvo.CreateCompletionsDTO;
 import com.buukle.agent.completions.dtvo.TenantCompletionProvisionDTO;
 import com.buukle.agent.completions.service.CompletionsPromptService;
 import com.buukle.agent.completions.service.CompletionsService;
+import com.buukle.agent.common.constant.TenantKind;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
+import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.completions.service.impl.CompletionsProvisioningServiceImpl;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -16,9 +22,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -35,6 +43,28 @@ class CompletionsProvisioningServiceTest {
 
     @InjectMocks
     CompletionsProvisioningServiceImpl provisioningService;
+
+    @BeforeEach
+    void enterEnterpriseScope() {
+        TenantScopeHolder.start(new TenantScope(
+                null, "system", 9L, Set.of(9L), false, Set.of(9L), false,
+                TenantKind.ENTERPRISE, 9L, "/1/9/", 1));
+    }
+
+    @AfterEach
+    void clearScope() {
+        TenantScopeHolder.clear();
+    }
+
+    @Test
+    void rejectsNonEnterpriseScope() {
+        TenantScopeHolder.start(TenantScope.tenantOnly(10L, "user"));
+        TenantCompletionProvisionDTO dto = new TenantCompletionProvisionDTO();
+        dto.setName("Default");
+
+        assertThrows(BizException.class, () -> provisioningService.ensureTenantCompletion(dto));
+        verify(completionsService, never()).create(any());
+    }
 
     @Test
     void skipsExistingCompletionWithSameBusinessType() {

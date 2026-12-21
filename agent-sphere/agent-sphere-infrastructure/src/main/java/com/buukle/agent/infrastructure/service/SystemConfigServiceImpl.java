@@ -147,9 +147,6 @@ public class SystemConfigServiceImpl implements SystemConfigSpi {
 
     @PostConstruct
     public void init() {
-        // Clear empty-value cache left over from direct SQL changes to the DB (e.g. after V62 fills
-        // user.resource-template from empty to the template)
-        invalidateCache(SystemConfigKeys.USER_RESOURCE_TEMPLATE);
         get(SystemConfigKeys.AES_KEY);
     }
 }

@@ -25,7 +25,6 @@ public class IdentityProviderVO implements Serializable {
     private String scopeKind;
     private Long defaultOrgId;
     private String defaultOrgName;
-    private String resourceTemplate;
     private Boolean enabled;
     private String status;
     private String remark;

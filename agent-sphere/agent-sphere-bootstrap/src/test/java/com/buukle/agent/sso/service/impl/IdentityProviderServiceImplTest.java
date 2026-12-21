@@ -3,7 +3,6 @@ package com.buukle.agent.sso.service.impl;
 import com.buukle.agent.admin.spi.RoleSpi;
 import com.buukle.agent.admin.spi.TenantProvisioningSpi;
 import com.buukle.agent.admin.spi.TenantProvisioningSpi.TenantInfo;
-import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -43,8 +42,6 @@ class IdentityProviderServiceImplTest {
     @Mock
     private SsoOidcClient ssoOidcClient;
     @Mock
-    private SystemConfigSpi systemConfigSpi;
-    @Mock
     private TenantProvisioningSpi tenantProvisioningSpi;
     @Mock
     private RoleSpi roleSpi;
@@ -56,7 +53,6 @@ class IdentityProviderServiceImplTest {
         service = new IdentityProviderServiceImpl(
                 identityProviderConverter,
                 ssoOidcClient,
-                systemConfigSpi,
                 tenantProvisioningSpi,
                 roleSpi);
         ReflectionTestUtils.setField(service, "baseMapper", identityProviderMapper);
