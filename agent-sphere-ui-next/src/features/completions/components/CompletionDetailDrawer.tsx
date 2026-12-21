@@ -19,6 +19,7 @@ import {
 import {
   COMPLETIONS_CALLS_PAGE_SIZE,
   COMPLETIONS_QUERY_KEYS,
+  COMPLETIONS_STATUS,
 } from '../constants';
 import { CompletionCallsTab } from './CompletionCallsTab';
 import { PromptVersionsTab } from './PromptVersionsTab';
@@ -129,7 +130,7 @@ export function CompletionDetailDrawer({
     {
       label: intl.formatMessage({ id: 'tenantAdmin.completions.status' }),
       value:
-        detail?.status === 'ACTIVE'
+        detail?.status === COMPLETIONS_STATUS.ACTIVE
           ? intl.formatMessage({ id: 'tenantAdmin.completions.activeStatus' })
           : detail?.status || '-',
     },

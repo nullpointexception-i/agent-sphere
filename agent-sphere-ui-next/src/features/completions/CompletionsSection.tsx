@@ -37,9 +37,10 @@ import { CompletionFormModal } from './components/CompletionFormModal';
 import {
   COMPLETIONS_DATE_RANGE_MAX_DAYS,
   COMPLETIONS_PAGE_SIZE,
-  COMPLETIONS_QUERY_GROUP,
   COMPLETIONS_QUERY_KEYS,
-  COMPLETIONS_QUERY_ROOT,
+  COMPLETIONS_STATUS,
+  completionsModelRoutesQueryKey,
+  completionsQueryPrefix,
 } from './constants';
 import './completions.css';
 
@@ -96,7 +97,7 @@ export function CompletionsSection() {
   }, [tenantId]);
 
   const routesQuery = useQuery({
-    queryKey: ['completions-model-routes', tenantId],
+    queryKey: completionsModelRoutesQueryKey(tenantId),
     queryFn: () => modelApi.routes(),
     enabled: queryEnabled,
   });
@@ -126,7 +127,7 @@ export function CompletionsSection() {
 
   const invalidateList = () => {
     void queryClient.invalidateQueries({
-      queryKey: [COMPLETIONS_QUERY_ROOT, COMPLETIONS_QUERY_GROUP],
+      queryKey: completionsQueryPrefix(tenantId),
     });
   };
 
@@ -261,8 +262,10 @@ export function CompletionsSection() {
       dataIndex: 'status',
       width: 100,
       render: (value?: string | null) => (
-        <TagPill tone={value === 'ACTIVE' ? 'green' : 'default'}>
-          {value === 'ACTIVE'
+        <TagPill
+          tone={value === COMPLETIONS_STATUS.ACTIVE ? 'green' : 'default'}
+        >
+          {value === COMPLETIONS_STATUS.ACTIVE
             ? intl.formatMessage({ id: 'tenantAdmin.completions.activeStatus' })
             : value || '-'}
         </TagPill>

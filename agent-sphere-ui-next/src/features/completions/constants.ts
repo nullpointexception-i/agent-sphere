@@ -1,4 +1,5 @@
 import { PAGINATION } from '@/constants/pagination';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 export const COMPLETIONS_PAGE_SIZE = PAGINATION.COMPACT_PAGE_SIZE;
 export const COMPLETIONS_CALLS_PAGE_SIZE = PAGINATION.COMPACT_PAGE_SIZE;
@@ -11,9 +12,17 @@ export const COMPLETIONS_MAX_LENGTH = {
   businessType: 64,
   remark: 500,
 } as const;
-export const COMPLETIONS_DEFAULT_STATUS = 'ACTIVE';
+export const COMPLETIONS_STATUS = {
+  ACTIVE: 'ACTIVE',
+} as const;
 export const COMPLETIONS_QUERY_ROOT = 'tenant-admin';
 export const COMPLETIONS_QUERY_GROUP = 'completions';
+
+export const completionsQueryPrefix = (tenantId: number | undefined) =>
+  tenantQueryKey(tenantId, COMPLETIONS_QUERY_ROOT, COMPLETIONS_QUERY_GROUP);
+
+export const completionsModelRoutesQueryKey = (tenantId: number | undefined) =>
+  tenantQueryKey(tenantId, 'completions-model-routes');
 
 export const COMPLETIONS_QUERY_KEYS = {
   list: (
@@ -23,45 +32,45 @@ export const COMPLETIONS_QUERY_KEYS = {
     startTime: string,
     endTime: string,
   ) =>
-    [
+    tenantQueryKey(
+      tenantId,
       COMPLETIONS_QUERY_ROOT,
       COMPLETIONS_QUERY_GROUP,
       'list',
-      tenantId,
       page,
       keyword,
       startTime,
       endTime,
-    ] as const,
+    ),
   detail: (tenantId: number | undefined, id: number | null) =>
-    [
+    tenantQueryKey(
+      tenantId,
       COMPLETIONS_QUERY_ROOT,
       COMPLETIONS_QUERY_GROUP,
       'detail',
-      tenantId,
       id,
-    ] as const,
+    ),
   prompts: (tenantId: number | undefined, id: number | null) =>
-    [
+    tenantQueryKey(
+      tenantId,
       COMPLETIONS_QUERY_ROOT,
       COMPLETIONS_QUERY_GROUP,
       'prompts',
-      tenantId,
       id,
-    ] as const,
+    ),
   calls: (
     tenantId: number | undefined,
     id: number | null,
     page: number,
     size: number,
   ) =>
-    [
+    tenantQueryKey(
+      tenantId,
       COMPLETIONS_QUERY_ROOT,
       COMPLETIONS_QUERY_GROUP,
       'calls',
-      tenantId,
       id,
       page,
       size,
-    ] as const,
+    ),
 } as const;
