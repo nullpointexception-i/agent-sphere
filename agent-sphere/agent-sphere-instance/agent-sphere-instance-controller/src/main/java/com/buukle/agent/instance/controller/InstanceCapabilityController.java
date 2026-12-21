@@ -16,15 +16,21 @@ import com.buukle.agent.capability.skill.spi.CapabilitySkillSpi;
 import com.buukle.agent.capability.skill.spi.SkillHubSpi;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.annotation.RequirePermission;
+import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.ResourceAccessPolicy;
 import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolCatalogSpi;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolConstants;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
 import com.buukle.agent.common.util.BaseController;
+import com.buukle.agent.instance.domain.AgentInstanceCapability;
 import com.buukle.agent.instance.dtvo.dto.BatchCreateInstanceCapabilityDTO;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceCapabilityDTO;
+import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
 import com.buukle.agent.instance.dtvo.vo.CapabilityFullVO;
 import com.buukle.agent.instance.dtvo.vo.CapabilityVO;
 import com.buukle.agent.instance.service.InstanceCapabilityService;
+import com.buukle.agent.instance.service.InstanceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +38,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -42,6 +50,7 @@ import java.util.stream.Collectors;
 @WithTenant
 public class InstanceCapabilityController extends BaseController {
     private final InstanceCapabilityService instanceCapabilityService;
+    private final InstanceService instanceService;
     private final CapabilityMcpSpi capabilityMcpSpi;
     private final McpHubSpi mcpHubSpi;
     private final CapabilitySkillSpi capabilitySkillSpi;
@@ -52,30 +61,48 @@ public class InstanceCapabilityController extends BaseController {
 
     @GetMapping
     public ResponseEntity<?> list(@RequestParam Long instanceId) {
+        instanceService.getInstance(instanceId);
         return ok(instanceCapabilityService.getCapabilitiesByInstance(instanceId));
     }
 
     @RequirePermission(PermissionCodes.INSTANCE_CAPABILITY_BIND)
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody CreateInstanceCapabilityDTO dto) {
+        instanceService.getWritableInstance(dto.getInstanceId());
+        assertCapabilityBindable(dto.getCapabilityType(), dto.getCapabilityId(), dto.getCapabilityKey());
         return created(instanceCapabilityService.createCapability(dto));
     }
 
     @RequirePermission(PermissionCodes.INSTANCE_CAPABILITY_BIND)
     @PostMapping("/batch")
     public ResponseEntity<?> batchCreate(@Valid @RequestBody BatchCreateInstanceCapabilityDTO dto) {
+        if (dto.getCapabilities() != null) {
+            for (BatchCreateInstanceCapabilityDTO.CapabilityItem item : dto.getCapabilities()) {
+                if (item.getInstanceId() == null) {
+                    throw new BizException(CommonErrorCode.PARAM_INVALID, "instanceId is required");
+                }
+                instanceService.getWritableInstance(item.getInstanceId());
+                assertCapabilityBindable(item.getCapabilityType(), item.getCapabilityId(),
+                        item.getCapabilityKey());
+            }
+        }
         return created(instanceCapabilityService.batchCreateCapabilities(dto));
     }
 
     @RequirePermission(PermissionCodes.INSTANCE_CAPABILITY_UNBIND)
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id) {
+        AgentInstanceCapability binding = instanceCapabilityService.getById(id);
+        if (binding != null) {
+            instanceService.getWritableInstance(binding.getInstanceId());
+        }
         instanceCapabilityService.deleteCapability(id);
         return ok();
     }
 
     @GetMapping("/full")
     public ResponseEntity<?> listFull(@RequestParam Long instanceId) {
+        instanceService.getInstance(instanceId);
         List<CapabilityVO> caps = instanceCapabilityService.getCapabilitiesByInstance(instanceId);
         List<Long> mcpIds = new ArrayList<>();
         List<Long> mcpHubIds = new ArrayList<>();
@@ -213,5 +240,75 @@ public class InstanceCapabilityController extends BaseController {
             result.add(vo);
         }
         return ok(result);
+    }
+
+    private void assertCapabilityBindable(String capabilityType, Long capabilityId,
+                                          String capabilityKey) {
+        ResourceAccessPolicy.requireCurrentUsername();
+        String type = capabilityType == null ? "" : capabilityType.trim().toLowerCase(Locale.ROOT);
+        switch (type) {
+            case InstanceCapabilityEnum.CAPABILITY_TYPE_MCP -> assertLocalMcpOwned(capabilityId);
+            case InstanceCapabilityEnum.CAPABILITY_TYPE_SKILL -> assertLocalSkillOwned(capabilityId);
+            case InstanceCapabilityEnum.CAPABILITY_TYPE_CLI -> assertLocalCliOwned(capabilityId);
+            case InstanceCapabilityEnum.CAPABILITY_TYPE_MCP_HUB -> {
+                Long id = requireCapabilityId(capabilityId);
+                if (mcpHubSpi.getHubMcp(id) == null) {
+                    throw forbidden("MCP hub capability is not accessible");
+                }
+            }
+            case InstanceCapabilityEnum.CAPABILITY_TYPE_SKILL_HUB -> {
+                Long id = requireCapabilityId(capabilityId);
+                if (skillHubSpi.getHubSkill(id) == null) {
+                    throw forbidden("Skill hub capability is not accessible");
+                }
+            }
+            case InstanceCapabilityEnum.CAPABILITY_TYPE_BUILTIN -> requireCapabilityId(capabilityId);
+            case InstanceCapabilityEnum.CAPABILITY_TYPE_LOCAL_TOOL -> {
+                if (capabilityKey == null || capabilityKey.isBlank()) {
+                    throw new BizException(CommonErrorCode.PARAM_INVALID,
+                            "capabilityKey is required for local tools");
+                }
+            }
+            default -> throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Unsupported capability type: " + capabilityType);
+        }
+    }
+
+    private void assertLocalMcpOwned(Long capabilityId) {
+        Long id = requireCapabilityId(capabilityId);
+        McpVO mcp = capabilityMcpSpi.getMcp(id);
+        String username = ResourceAccessPolicy.requireCurrentUsername();
+        if (mcp == null || !Objects.equals(username, mcp.getCreatedBy())) {
+            throw forbidden("MCP capability is not owned by the current user");
+        }
+    }
+
+    private void assertLocalSkillOwned(Long capabilityId) {
+        Long id = requireCapabilityId(capabilityId);
+        SkillVO skill = capabilitySkillSpi.getSkill(id);
+        String username = ResourceAccessPolicy.requireCurrentUsername();
+        if (skill == null || !Objects.equals(username, skill.getCreatedBy())) {
+            throw forbidden("Skill capability is not owned by the current user");
+        }
+    }
+
+    private void assertLocalCliOwned(Long capabilityId) {
+        Long id = requireCapabilityId(capabilityId);
+        CliVO cli = capabilityCliSpi.getCli(id);
+        String username = ResourceAccessPolicy.requireCurrentUsername();
+        if (cli == null || !Objects.equals(username, cli.getCreatedBy())) {
+            throw forbidden("CLI capability is not owned by the current user");
+        }
+    }
+
+    private static Long requireCapabilityId(Long capabilityId) {
+        if (capabilityId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "capabilityId is required");
+        }
+        return capabilityId;
+    }
+
+    private static BizException forbidden(String message) {
+        return new BizException(CommonErrorCode.FORBIDDEN, message);
     }
 }

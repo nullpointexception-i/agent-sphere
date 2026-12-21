@@ -3,8 +3,8 @@ package com.buukle.agent.instance.service.converter;
 
 import com.buukle.agent.common.constant.CompletionProtocol;
 import com.buukle.agent.common.constant.GroupRouterPrompt;
-import com.buukle.agent.common.constant.OwnerScope;
 import com.buukle.agent.common.constant.ProjectRouterPrompt;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.instance.dtvo.enums.InstanceRole;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
@@ -88,8 +88,8 @@ public class InstanceConverter {
         instance.setInstanceRole(dto.getInstanceRole() == null || dto.getInstanceRole().isBlank()
                 ? InstanceRole.CHAT.value() : InstanceRole.normalize(dto.getInstanceRole()));
         instance.setOwnerScope(dto.getOwnerScope() == null || dto.getOwnerScope().isBlank()
-                ? OwnerScope.USER
-                : OwnerScope.normalize(dto.getOwnerScope()));
+                ? ResourceScope.USER
+                : ResourceScope.normalize(dto.getOwnerScope()));
         instance.setStatus(InstanceEnum.STATUS_ENABLED);
         return instance;
     }

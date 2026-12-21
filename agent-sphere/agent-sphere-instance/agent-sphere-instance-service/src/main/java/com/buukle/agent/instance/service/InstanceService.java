@@ -9,6 +9,9 @@ import com.buukle.agent.instance.spi.InstanceSpi;
 public interface InstanceService extends IService<AgentInstance>, InstanceSpi {
     InstanceVO createInstance(CreateInstanceDTO dto);
 
+    /** Returns an instance after validating that the current user may modify it. */
+    InstanceVO getWritableInstance(Long id);
+
     InstanceVO setModelRoute(Long id, Long modelRouteId);
 
     /** Provisioning entry used by tenant bootstrap; the same contract as {@link InstanceSpi#ensureProjectRouter}. */

@@ -6,7 +6,6 @@ import com.buukle.agent.common.constant.ApiPrefix;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.context.AuthContext;
-import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.annotation.AuditLog;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.annotation.RequirePermission;
@@ -22,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequestMapping(ApiPrefix.V1 + "/instance/instances")
@@ -35,14 +35,17 @@ public class InstanceController extends BaseController {
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody CreateInstanceDTO dto,
                                     @RequestParam(required = false) String scope) {
-        String resolvedScope = ResourceScopeContext.resolveRequestedScope(scope);
-        if (ResourceScope.isShared(resolvedScope)
-                && !AuthContext.isSuperAdmin()
-                && !AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)) {
+        if (ResourceScope.isShared(scope) && !canManageSharedInstances()) {
             return ResponseEntity.status(403).build();
         }
-        dto.setOwnerScope(resolvedScope);
+        dto.setOwnerScope(scope == null || scope.isBlank()
+                ? ResourceScope.USER
+                : scope.trim().toUpperCase(Locale.ROOT));
         return created(instanceService.createInstance(dto));
+    }
+
+    private static boolean canManageSharedInstances() {
+        return AuthContext.isSuperAdmin() || AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT);
     }
 
     @GetMapping("/all")
@@ -64,13 +67,10 @@ public class InstanceController extends BaseController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime,
             @RequestParam(required = false) String instanceRole,
             @RequestParam(required = false) String scope) {
-        String resolvedScope = ResourceScopeContext.resolveRequestedScope(scope);
-        if (ResourceScope.isShared(resolvedScope)
-                && !AuthContext.isSuperAdmin()
-                && !AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)) {
+        if (ResourceScope.isShared(scope) && !canManageSharedInstances()) {
             return ResponseEntity.status(403).build();
         }
-        return ok(instanceService.pageInstances(page, size, keyword, startTime, endTime, instanceRole, resolvedScope));
+        return ok(instanceService.pageInstances(page, size, keyword, startTime, endTime, instanceRole, scope));
     }
 
     @GetMapping("/{id}")
