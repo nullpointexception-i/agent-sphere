@@ -284,7 +284,6 @@ export default {
   'hub.publishScope': 'Publish target',
   'hub.scope.PLATFORM': 'Platform library',
   'hub.scope.ENTERPRISE': 'Enterprise library',
-  'hub.scope.ORGANIZATION': 'Organization library',
   'hub.scope.LOCAL': 'Local',
   'hub.scopeFilterAll': 'All sources',
   'devices.devices': 'Devices',

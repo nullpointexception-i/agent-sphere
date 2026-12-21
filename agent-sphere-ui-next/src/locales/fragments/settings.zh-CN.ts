@@ -282,7 +282,6 @@ export default {
   'hub.publishScope': '发布目标',
   'hub.scope.PLATFORM': '平台官方库',
   'hub.scope.ENTERPRISE': '企业库',
-  'hub.scope.ORGANIZATION': '组织库',
   'hub.scope.LOCAL': '本地',
   'hub.scopeFilterAll': '全部来源',
   'devices.devices': '设备',
