@@ -14,6 +14,13 @@ export const capabilityApi = {
     request<any>(API_PATHS.MCP_DETAIL(id), { method: 'PUT', data }),
   mcpDelete: (id: number) => request<void>(API_PATHS.MCP_DETAIL(id), { method: 'DELETE' }),
   mcpTest: (id: number) => request<any>(API_PATHS.MCP_TEST(id), { method: 'POST' }),
+  mcpSetAutoUpdate: (id: number, autoUpdate: boolean) =>
+    request<any>(API_PATHS.MCP_AUTO_UPDATE(id), {
+      method: 'PUT',
+      data: { autoUpdate },
+    }),
+  mcpPublishState: (id: number) =>
+    request<any>(API_PATHS.MCP_PUBLISH_STATE(id)),
   mcpTools: (id: number) => request<any[]>(API_PATHS.MCP_TOOLS(id)),
   mcpCallTool: (id: number, toolName: string, args: Record<string, unknown>) =>
     request<any>(API_PATHS.MCP_TOOL_CALL(id, toolName), { method: 'POST', data: args }),
@@ -71,6 +78,11 @@ export const capabilityApi = {
   cliCreate: (data: any) => request<any>(API_PATHS.CLI, { method: 'POST', data }),
   cliUpdate: (id: number, data: any) => request<any>(API_PATHS.CLI_DETAIL(id), { method: 'PUT', data }),
   cliDelete: (id: number) => request<void>(API_PATHS.CLI_DETAIL(id), { method: 'DELETE' }),
+  cliUpdateStatus: (id: number, status: string) =>
+    request<any>(API_PATHS.CLI_STATUS(id), {
+      method: 'PUT',
+      data: { status },
+    }),
   cliPublish: (id: number, publishScope?: string) =>
     request<any>(API_PATHS.CLI_PUBLISH(id), {
       method: 'POST',
