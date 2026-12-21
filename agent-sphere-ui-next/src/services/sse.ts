@@ -1,4 +1,5 @@
 import { TIMING } from '@/constants/timing';
+import { resolveApiUrl } from '@/utils/runtimeEnv';
 
 export interface SseCallbacks {
   onOpen?: () => void;
@@ -24,7 +25,7 @@ export async function connectSse(
     controller.abort();
   }, TIMING.SSE_CONNECT_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
+    const response = await fetch(resolveApiUrl(url), {
       cache: 'no-store',
       headers: {
         Authorization: `Bearer ${token}`,

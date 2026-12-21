@@ -1,5 +1,6 @@
 import { AUTH_HEADER, BEARER_PREFIX } from '@/constants/api';
 import { getToken } from '@/services/auth';
+import { resolveApiUrl } from '@/utils/runtimeEnv';
 import { ATTACHMENT_DOWNLOAD_FALLBACK_NAME } from './constants';
 import type { MessageAttachment } from './model';
 
@@ -10,7 +11,7 @@ export async function downloadImAttachment(
     throw new Error('Attachment URL is missing');
   }
   const token = getToken();
-  const response = await fetch(attachment.url, {
+  const response = await fetch(resolveApiUrl(attachment.url), {
     cache: 'no-store',
     headers: token ? { [AUTH_HEADER]: `${BEARER_PREFIX}${token}` } : undefined,
   });

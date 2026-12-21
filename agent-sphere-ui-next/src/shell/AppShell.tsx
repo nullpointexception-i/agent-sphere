@@ -1,6 +1,8 @@
 import {
   AppstoreOutlined,
+  CloudServerOutlined,
   ClusterOutlined,
+  DesktopOutlined,
   GlobalOutlined,
   KeyOutlined,
   LogoutOutlined,
@@ -20,6 +22,7 @@ import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { ROUTES } from '@/constants/routes';
 import { TENANT_DEFAULT_NAME_IDS } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { ServerSettingsModal } from '@/features/desktop/ServerSettingsModal';
 import {
   SettingsModal,
   type SettingsTab,
@@ -29,6 +32,7 @@ import { tenantApi } from '@/services/agentSphere/auth';
 import { isSuperAdminUser } from '@/services/auth';
 import { toErrorMessage } from '@/services/http';
 import { localizedKnownText } from '@/utils/i18nDefaults';
+import { isDesktop } from '@/utils/runtimeEnv';
 
 const NAV_ICONS: Record<string, ReactNode> = {
   chat: <MessageOutlined />,
@@ -70,6 +74,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('models');
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [serverSettingsOpen, setServerSettingsOpen] = useState(false);
+  const desktop = isDesktop();
 
   const tenantsQuery = useQuery({
     queryKey: ['my-tenants'],
@@ -176,6 +182,32 @@ export function AppShell({ children }: { children: ReactNode }) {
               {intl.formatMessage({ id: 'nav.platformAdmin' })}
             </button>
           ) : null}
+        </>
+      ) : null}
+      {desktop ? (
+        <>
+          <div className="menu-section-label">
+            {intl.formatMessage({ id: 'desktop.title' })}
+          </div>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setAvatarOpen(false);
+              setServerSettingsOpen(true);
+            }}
+          >
+            <CloudServerOutlined />
+            {intl.formatMessage({ id: 'desktop.menu.serverSettings' })}
+          </button>
+          <button
+            type="button"
+            className={`menu-item ${location.pathname.startsWith(ROUTES.DESKTOP_STATUS) ? 'active' : ''}`}
+            onClick={() => navigate(ROUTES.DESKTOP_STATUS)}
+          >
+            <DesktopOutlined />
+            {intl.formatMessage({ id: 'desktop.menu.deviceStatus' })}
+          </button>
         </>
       ) : null}
       <div className="menu-section-label">
@@ -342,6 +374,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         onTabChange={setSettingsTab}
         onClose={() => setSettingsOpen(false)}
       />
+      {desktop ? (
+        <ServerSettingsModal
+          open={serverSettingsOpen}
+          onClose={() => setServerSettingsOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

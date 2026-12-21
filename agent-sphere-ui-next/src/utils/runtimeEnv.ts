@@ -15,6 +15,7 @@ declare global {
 }
 
 export function isDesktop(): boolean {
+  if (typeof window === 'undefined') return false;
   return Boolean(window.__AS_RUNTIME__?.desktop);
 }
 
@@ -25,7 +26,46 @@ export function getApiOrigin(): string {
 
 export function getWebOrigin(): string {
   if (typeof window === 'undefined') return '';
-  return window.__AS_RUNTIME__?.webOrigin || window.location.origin;
+  return (window.__AS_RUNTIME__?.webOrigin || window.location.origin).replace(
+    /\/+$/,
+    '',
+  );
+}
+
+/** Dynamic API base: relative on the web, absolute in the desktop runtime. */
+export function getApiBase(): string {
+  const origin = getApiOrigin();
+  return origin ? `${origin}/api/v1` : '/api/v1';
+}
+
+/**
+ * Resolves a backend-returned path such as `/api/v1/files/abc` against the
+ * desktop API origin. Absolute URLs and other schemes are left untouched.
+ */
+export function resolveApiUrl(url?: string | null): string {
+  const value = (url ?? '').trim();
+  if (!value) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) {
+    return value;
+  }
+  if (!value.startsWith('/')) return value;
+  const origin = getApiOrigin();
+  return origin ? `${origin}${value}` : value;
+}
+
+/** Builds an absolute web URL for links opened outside the renderer. */
+export function resolveWebUrl(path?: string | null): string {
+  const value = (path ?? '').trim();
+  if (!value) return getWebOrigin();
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) {
+    return value;
+  }
+  const base = getWebOrigin();
+  try {
+    return new URL(value.startsWith('/') ? value : `/${value}`, base).href;
+  } catch {
+    return value;
+  }
 }
 
 /** Desktop client version, empty in the web build. */

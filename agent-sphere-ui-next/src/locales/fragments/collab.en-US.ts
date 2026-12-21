@@ -384,4 +384,14 @@ export default {
   'collab.addAvatarPlaceholder': 'Select avatars to invite',
   'collab.contactsAvatarShortcutHint':
     'Open the avatar list to create or manage avatars',
+  'collab.stream.failed': 'Reply failed',
+  'collab.stream.stopped': 'Stopped',
+  'collab.stream.waiting': 'Processing…',
+  'collab.stream.toolCalling': 'Calling {tool}',
+  'collab.stream.thinking': 'Thinking…',
+  'collab.stream.awaitingUser': 'Waiting for your reply',
+  'collab.stream.replying': 'Replying',
+  'collab.stream.done': 'Done',
+  'collab.stream.thoughtFor': 'Thought for {seconds}s',
+  'collab.stream.agentFallback': 'Digital avatar',
 } as const;

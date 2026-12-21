@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "cross-env PORT=8002 NODE_NO_WARNINGS=1 UMI_ENV=dev MOCK=none max dev",
     "build": "max build",
+    "build:desktop": "cross-env UMI_ENV=desktop max build",
     "biome": "biome check --write",
     "biome:lint": "biome lint",
     "lint": "npm run biome:lint && npm run tsc",

@@ -12,6 +12,16 @@ export default [
     wrappers: [APP_WRAPPER],
   },
   {
+    path: '/chat-lite',
+    component: './chat-lite/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
+    path: '/chat-lite/:sessionId',
+    component: './chat-lite/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
     path: '/chat',
     component: './chat/index',
     wrappers: [APP_WRAPPER],
@@ -19,6 +29,11 @@ export default [
   {
     path: '/chat/:sessionId',
     component: './chat/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
+    path: '/account/desktop-status',
+    component: './account/desktop-status/index',
     wrappers: [APP_WRAPPER],
   },
   {

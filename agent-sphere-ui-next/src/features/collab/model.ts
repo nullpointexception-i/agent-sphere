@@ -79,6 +79,7 @@ export interface ImConversationSummary {
   lastMessageAt?: string;
   pinnedMessage?: ImMessage | null;
   selfConversation?: boolean;
+  threadId?: number;
   myRole?: string;
   allowMemberInvite?: boolean;
   participants?: ImParticipant[];

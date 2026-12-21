@@ -1,6 +1,6 @@
 # AgentSphere Desktop
 
-Electron client for AgentSphere. It packages the existing `agent-sphere-ui` bundle and
+Electron client for AgentSphere. It packages the `agent-sphere-ui-next` bundle and
 acts as a local runtime connector for opencode and Codex.
 
 ## Prerequisites
@@ -15,28 +15,29 @@ acts as a local runtime connector for opencode and Codex.
 ```bash
 npm install
 npm run icons        # generates resources/tray.png and resources/icon.png
-npm run build:main   # bundles main + preload
-
-# terminal 1: UI dev server
-npm --prefix ../agent-sphere-ui run dev
-
-# terminal 2: Electron against the dev server
-npm run dev
+npm run dev          # starts UI Next dev server (:8002) and Electron together
 ```
 
-The app loads `app://bundle/` in production and `AS_DEV_URL` in development.
+`npm run dev` starts the `agent-sphere-ui-next` dev server on `http://localhost:8002`
+and launches Electron with `AS_DEV_URL=http://localhost:8002`. `npm run build:main`
+bundles the main process and preload only.
+
+The app loads `app://bundle/chat-lite` in production and `AS_DEV_URL` in development.
+Both the Electron shell and the UI Next bundle are built from this repository; the
+old `agent-sphere-ui` project is kept only as a fallback reference.
 
 ## Build
 
 ```bash
 npm run typecheck
 npm run build:main
-npm run build:ui       # writes ../agent-sphere-ui/dist-desktop
+npm run build:ui       # writes ../agent-sphere-ui-next/dist-desktop
 npm run package:win    # NSIS installer under release/
 ```
 
-`electron-builder.yml` maps `../agent-sphere-ui/dist-desktop` to the `renderer`
-resource.
+`electron-builder.yml` maps `../agent-sphere-ui-next/dist-desktop` to the `renderer`
+resource. `npm run build:ui` runs `npm run build:desktop` in `agent-sphere-ui-next`
+(`UMI_ENV=desktop`, output directory `dist-desktop`).
 
 ## Configuration
 
