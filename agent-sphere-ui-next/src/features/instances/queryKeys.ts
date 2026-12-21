@@ -1,3 +1,4 @@
+import { RESOURCE_SCOPE } from '@/constants/status';
 import { tenantQueryKey } from '@/utils/queryKeys';
 
 export const instanceQueryKeys = {
@@ -11,8 +12,19 @@ export const instanceQueryKeys = {
   ) => tenantQueryKey(tenantId, 'instances-page', page, scope, keyword),
   pagePrefix: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'instances-page'),
-  modelRoutes: (tenantId: number | null | undefined) =>
-    tenantQueryKey(tenantId, 'instances-model-routes'),
+  sharedPage: (
+    tenantId: number | null | undefined,
+    scope: string,
+    page: number,
+    keyword: string,
+  ) =>
+    tenantQueryKey(tenantId, 'instance-shared-page', scope, page, keyword),
+  sharedPagePrefix: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'instance-shared-page'),
+  modelRoutes: (
+    tenantId: number | null | undefined,
+    scope: string = RESOURCE_SCOPE.USER,
+  ) => tenantQueryKey(tenantId, 'instances-model-routes', scope),
   capabilitiesFull: (
     tenantId: number | null | undefined,
     instanceId?: number,
@@ -33,6 +45,5 @@ export const instanceQueryKeys = {
     tenantId: number | null | undefined,
     bindingType: string,
     locale: string,
-  ) =>
-    tenantQueryKey(tenantId, 'worker-capability-options', bindingType, locale),
+  ) => tenantQueryKey(tenantId, 'worker-capability-options', bindingType, locale),
 } as const;

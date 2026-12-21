@@ -3,6 +3,7 @@ import chatZh from './fragments/chat.zh-CN';
 import collabZh from './fragments/collab.zh-CN';
 import completionsZh from './fragments/completions.zh-CN';
 import desktopZh from './fragments/desktop.zh-CN';
+import instancesZh from './fragments/instances.zh-CN';
 import platformAdminZh from './fragments/platformAdmin.zh-CN';
 import projectsZh from './fragments/projects.zh-CN';
 import resourcesZh from './fragments/resources.zh-CN';
@@ -293,6 +294,7 @@ export default {
   ...appsZh,
   ...projectsZh,
   ...resourcesZh,
+  ...instancesZh,
   ...settingsZh,
   ...tenantAdminZh,
   ...completionsZh,
