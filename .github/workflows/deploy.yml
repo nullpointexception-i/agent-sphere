@@ -79,7 +79,7 @@ jobs:
     - name: Build & push frontend
       uses: docker/build-push-action@v6
       with:
-        context: agent-sphere-ui
+        context: agent-sphere-ui-next
         push: true
         build-args: COMMIT_HASH=${{ steps.tag.outputs.sha }}
         tags: ${{ vars.ACR_REGISTRY }}/agent-sphere-frontend:${{ steps.tag.outputs.sha }}
