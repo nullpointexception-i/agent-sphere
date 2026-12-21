@@ -8,20 +8,20 @@ import com.buukle.agent.capability.skill.dtvo.vo.SkillVO;
 import java.util.List;
 
 /**
- * Tenant-scoped Skill Hub: publish from a local skill, browse the tenant + ancestor hubs,
- * follow without copying, or install a copy.
+ * Two-level Skill Hub: publish from a local skill into the platform or enterprise library,
+ * browse visible hub entries, follow without copying, or install a private copy.
  */
 public interface SkillHubService {
 
     /**
-     * Publish (or re-publish) one local skill into its tenant hub.
+     * Publish (or re-publish) one local skill into the platform or enterprise hub.
      *
      * <p>Each call bumps the hub version by one, even when the content is identical or when the
-     * author restored older content. There is deliberately no withdraw operation.
+     * author restored older content.
      */
     HubSkillVO publish(Long skillId, String publishScope);
 
-    /** Legacy entry point: resolves the publish target scope from the current tenant kind. */
+    /** Entry point without explicit scope: resolves the publish target from the current tenant context. */
     default HubSkillVO publish(Long skillId) {
         return publish(skillId, null);
     }
@@ -35,10 +35,10 @@ public interface SkillHubService {
     /** Publish state of one local skill (used for the "my skills" badges). */
     HubPublishStateVO publishState(Long skillId);
 
-    /** Hub entries of the current tenant plus every ancestor tenant. */
+    /** Hub entries visible to the current tenant (platform + its enterprise root). */
     IPage<HubSkillVO> pageHubSkills(int page, int size, String keyword);
 
-    /** Hub entries filtered by explicit hub scope (PLATFORM / ENTERPRISE / ORGANIZATION). */
+    /** Hub entries filtered by explicit hub scope (PLATFORM / ENTERPRISE). */
     default IPage<HubSkillVO> pageHubSkills(int page, int size, String keyword, String scopeKind) {
         return pageHubSkills(page, size, keyword);
     }
@@ -57,4 +57,7 @@ public interface SkillHubService {
 
     /** Install a hub entry as a local copy; {@code autoUpdate} keeps it aligned with the hub. */
     SkillVO install(Long hubId, Boolean autoUpdate);
+
+    /** Administrator takedown of a hub entry (platform or enterprise governance). */
+    void takedown(Long hubId);
 }

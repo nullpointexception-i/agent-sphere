@@ -10,6 +10,7 @@ import com.buukle.agent.capability.mcp.domain.CapabilityMcpFollow;
 import com.buukle.agent.capability.mcp.domain.CapabilityMcpHub;
 import com.buukle.agent.capability.mcp.dtvo.enums.McpCapabilityEnum;
 import com.buukle.agent.capability.mcp.dtvo.vo.McpHubVO;
+import com.buukle.agent.capability.mcp.dtvo.vo.McpPublishStateVO;
 import com.buukle.agent.capability.mcp.dtvo.vo.McpToolInfoVO;
 import com.buukle.agent.capability.mcp.dtvo.vo.McpVO;
 import com.buukle.agent.capability.mcp.exception.CapabilityMcpErrorCode;
@@ -21,6 +22,7 @@ import com.buukle.agent.capability.mcp.service.converter.CapabilityMcpConverter;
 import com.buukle.agent.capability.mcp.service.mcp.McpTransportClient;
 import com.buukle.agent.capability.mcp.service.mcp.McpTransportFactory;
 import com.buukle.agent.capability.mcp.spi.McpHubSpi;
+import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
@@ -29,6 +31,7 @@ import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.ResourceAccessPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,12 +43,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * MCP Hub with two library levels: PLATFORM (platform tenant, global) and
+ * ENTERPRISE (enterprise root tenant, visible to the enterprise and its organizations).
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -53,6 +61,11 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
 
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String STATUS_ACTIVE = "ACTIVE";
+    private static final List<String> HUB_SCOPE_KINDS = List.of(
+            ResourceScope.PLATFORM, ResourceScope.ENTERPRISE);
+    private static final String HUB_ADMIN_PERMISSION = PermissionCodes.INSTANCE_TENANT;
+    private static final Long PLATFORM_TENANT_ID_VALUE = TenantKind.PLATFORM_TENANT_ID;
+    private static final String PUBLISH_SCOPE_INVALID = "Hub publish scope must be PLATFORM or ENTERPRISE";
 
     private final McpMapper mcpMapper;
     private final McpHubMapper hubMapper;
@@ -66,14 +79,9 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
     @Override
     @Transactional
     public McpHubVO publish(Long mcpId, String publishScope) {
-        CapabilityMcp mcp = mcpMapper.selectById(mcpId);
-        if (mcp == null) {
-            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
-        }
-        requireOwnership(mcp);
-
-        String operator = AuthContext.getUsername();
-        PublishTarget target = resolvePublishTarget(mcp, publishScope);
+        CapabilityMcp mcp = requireOwnedMcp(mcpId);
+        String operator = ResourceAccessPolicy.requireCurrentUsername();
+        PublishTarget target = resolvePublishTarget(publishScope);
         Long tenantId = target.tenantId();
         CapabilityMcpHub hub = findBySource(tenantId, mcpId);
         boolean created = hub == null;
@@ -84,19 +92,18 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
             hub.setVersion(1);
             hub.setInstallCount(0);
             hub.setFollowCount(0);
-            hub.setStatus(STATUS_ACTIVE);
             hub.setCreatedBy(operator);
         } else {
             hub.setVersion(next(hub.getVersion()));
-            hub.setStatus(STATUS_ACTIVE);
         }
         hub.setScopeKind(target.scopeKind());
+        hub.setStatus(STATUS_ACTIVE);
         hub.setPublisherUserId(AuthContext.getUserId());
         hub.setName(mcp.getName());
         hub.setDescription(mcp.getDescription());
         hub.setServerUrl(mcp.getServerUrl());
         hub.setServerType(mcp.getServerType());
-        // Product decision: MCP Hub shares the auth config with the tenant and its descendants.
+        // The published snapshot keeps the auth config; it is only exposed through the hub entry.
         hub.setAuthConfig(mcp.getAuthConfig());
         hub.setToolDefinitions(mcp.getToolDefinitions());
         hub.setCompressEnabled(Boolean.TRUE.equals(mcp.getCompressEnabled()));
@@ -116,73 +123,55 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
     @Override
     @Transactional
     public void withdraw(Long mcpId) {
-        CapabilityMcp mcp = mcpId == null ? null : mcpMapper.selectById(mcpId);
-        if (mcp == null) {
-            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+        CapabilityMcp mcp = requireOwnedMcp(mcpId);
+        String operator = ResourceAccessPolicy.requireCurrentUsername();
+        List<CapabilityMcpHub> hubs = findActiveHubsBySource(mcp.getId());
+        for (CapabilityMcpHub hub : hubs) {
+            hubMapper.deleteById(hub.getId());
+            stopAutoUpdateForHub(hub.getId(), operator);
         }
-        requireOwnership(mcp);
-        Long tenantId = mcp.getTenantId() != null ? mcp.getTenantId() : currentTenantId();
-        CapabilityMcpHub hub = findBySource(tenantId, mcpId);
-        if (hub == null) {
-            return;
-        }
-        hubMapper.deleteById(hub.getId());
-        mcpMapper.update(null, Wrappers.<CapabilityMcp>lambdaUpdate()
-                .eq(CapabilityMcp::getHubMcpId, hub.getId())
-                .set(CapabilityMcp::getAutoUpdate, false));
     }
 
-    private PublishTarget resolvePublishTarget(CapabilityMcp mcp, String requestedScope) {
-        TenantScope scope = TenantScopeHolder.currentOrFallback();
-        String kind = scope == null ? null : scope.tenantKind();
-        String resolved = requestedScope == null || requestedScope.isBlank()
-                ? ResourceScope.resolveRequested(ResourceScope.LEGACY_TENANT, kind)
-                : ResourceScope.normalize(requestedScope);
-        if (ResourceScope.USER.equals(resolved)) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "Hub publish scope must be PLATFORM, ENTERPRISE or ORGANIZATION");
+    @Override
+    public McpPublishStateVO publishState(Long mcpId) {
+        CapabilityMcp mcp = requireOwnedMcp(mcpId);
+        McpPublishStateVO state = new McpPublishStateVO();
+        state.setMcpId(mcp.getId());
+        CapabilityMcpHub hub = findLatestActiveHubBySource(mcp.getId());
+        boolean published = hub != null;
+        state.setPublished(published);
+        state.setHasUnpublished(false);
+        if (hub != null) {
+            state.setHubMcpId(hub.getId());
+            state.setHubVersion(hub.getVersion());
+            state.setScopeKind(hub.getScopeKind());
+            state.setHasUnpublished(hasUnpublished(mcp, hub));
+        }
+        return state;
+    }
+
+    private PublishTarget resolvePublishTarget(String requestedScope) {
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
+        String raw = requestedScope == null ? null : requestedScope.trim();
+        String resolved;
+        if (raw == null || raw.isEmpty()) {
+            resolved = isPlatformContext(scope) ? ResourceScope.PLATFORM : ResourceScope.ENTERPRISE;
+        } else {
+            resolved = raw.toUpperCase(Locale.ROOT);
         }
         if (ResourceScope.PLATFORM.equals(resolved)) {
-            if (!AuthContext.isSuperAdmin()
-                    && (scope == null || !TenantKind.PLATFORM.equals(
-                            TenantKind.normalize(scope.tenantKind())))) {
-                throw new BizException(CommonErrorCode.FORBIDDEN,
-                        "Only platform administrators can publish to the platform library");
-            }
-            return new PublishTarget(ResourceScope.PLATFORM, TenantKind.PLATFORM_TENANT_ID);
+            ResourceAccessPolicy.assertPlatformAdmin(HUB_ADMIN_PERMISSION);
+            return new PublishTarget(ResourceScope.PLATFORM, PLATFORM_TENANT_ID_VALUE);
         }
         if (ResourceScope.ENTERPRISE.equals(resolved)) {
-            if (scope != null && scope.tenantKind() != null && !scope.isEnterprise()) {
+            Long enterpriseId = resolveEnterpriseRootId(scope);
+            if (enterpriseId == null) {
                 throw new BizException(CommonErrorCode.FORBIDDEN,
                         "Enterprise library publish requires an enterprise context");
             }
-            Long enterpriseId = scope != null && scope.enterpriseId() != null
-                    ? scope.enterpriseId()
-                    : (scope != null && scope.currentTenantId() != null
-                            ? scope.currentTenantId() : currentTenantId());
-            if (enterpriseId == null) {
-                throw new BizException(CommonErrorCode.PARAM_INVALID, "Enterprise context is required");
-            }
             return new PublishTarget(ResourceScope.ENTERPRISE, enterpriseId);
         }
-        if (ResourceScope.ORGANIZATION.equals(resolved)) {
-            if (scope != null && scope.tenantKind() != null && !scope.isOrganization()) {
-                throw new BizException(CommonErrorCode.FORBIDDEN,
-                        "Organization library publish requires an organization context");
-            }
-            Long orgId = scope != null && scope.currentTenantId() != null
-                    ? scope.currentTenantId() : currentTenantId();
-            if (orgId == null) {
-                throw new BizException(CommonErrorCode.PARAM_INVALID, "Organization context is required");
-            }
-            return new PublishTarget(ResourceScope.ORGANIZATION, orgId);
-        }
-        if (ResourceScope.LEGACY_TENANT.equals(resolved)) {
-            Long tenantId = mcp.getTenantId() != null ? mcp.getTenantId() : currentTenantId();
-            return new PublishTarget(ResourceScope.LEGACY_TENANT, tenantId);
-        }
-        throw new BizException(CommonErrorCode.PARAM_INVALID,
-                "Unsupported hub publish scope: " + requestedScope);
+        throw new BizException(CommonErrorCode.PARAM_INVALID, PUBLISH_SCOPE_INVALID);
     }
 
     private record PublishTarget(String scopeKind, Long tenantId) {
@@ -198,18 +187,19 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
     @Override
     public IPage<McpHubVO> pageHubMcps(int page, int size, String keyword, String scopeKind) {
         Page<CapabilityMcpHub> p = new Page<>(Math.max(1, page), Math.max(1, size));
-        String normalizedScope = scopeKind == null ? null : scopeKind.trim().toUpperCase();
-        boolean filterScope = normalizedScope != null
-                && ResourceScope.sharedScopes().contains(normalizedScope);
+        String normalizedScope = normalizeScopeFilter(scopeKind);
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
+        Long enterpriseRootId = resolveEnterpriseRootId(scope);
         LambdaQueryWrapper<CapabilityMcpHub> qw = Wrappers.<CapabilityMcpHub>lambdaQuery()
-                .in(CapabilityMcpHub::getTenantId, hubTenantIds())
-                .in(CapabilityMcpHub::getScopeKind, ResourceScope.sharedScopes())
-                .eq(filterScope, CapabilityMcpHub::getScopeKind, normalizedScope)
                 .eq(CapabilityMcpHub::getStatus, STATUS_ACTIVE)
                 .like(keyword != null && !keyword.isBlank(), CapabilityMcpHub::getName,
                         keyword == null ? null : keyword.trim())
                 .orderByDesc(CapabilityMcpHub::getUpdatedAt)
                 .orderByDesc(CapabilityMcpHub::getId);
+        applyHubVisibility(qw, enterpriseRootId);
+        if (normalizedScope != null) {
+            qw.eq(CapabilityMcpHub::getScopeKind, normalizedScope);
+        }
         IPage<CapabilityMcpHub> rows = hubMapper.selectPage(p, qw);
         Page<McpHubVO> result = new Page<>(rows.getCurrent(), rows.getSize(), rows.getTotal());
         result.setRecords(enrich(rows.getRecords()));
@@ -228,6 +218,7 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         if (userId == null) {
             return List.of();
         }
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
         List<Long> hubIds = followMapper.selectList(Wrappers.<CapabilityMcpFollow>lambdaQuery()
                         .eq(CapabilityMcpFollow::getUserId, userId))
                 .stream().map(CapabilityMcpFollow::getHubMcpId).distinct().toList();
@@ -235,7 +226,7 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
             return List.of();
         }
         List<CapabilityMcpHub> hubs = hubMapper.selectBatchIds(hubIds).stream()
-                .filter(h -> STATUS_ACTIVE.equals(h.getStatus()))
+                .filter(h -> isVisibleHub(h, scope))
                 .toList();
         return enrich(hubs);
     }
@@ -259,7 +250,7 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
             return;
         }
         CapabilityMcpFollow follow = new CapabilityMcpFollow();
-        follow.setTenantId(currentTenantId());
+        follow.setTenantId(ResourceAccessPolicy.requireCurrentTenantId());
         follow.setUserId(userId);
         follow.setHubMcpId(hubId);
         follow.setCreatedAt(LocalDateTime.now());
@@ -295,9 +286,10 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
             throw new BizException(CommonErrorCode.FORBIDDEN,
                     "Publisher cannot install their own hub MCP");
         }
-        String operator = AuthContext.getUsername();
+        String operator = ResourceAccessPolicy.requireCurrentUsername();
+        Long tenantId = ResourceAccessPolicy.requireCurrentTenantId();
         CapabilityMcp copy = new CapabilityMcp();
-        copy.setName(uniqueCopyName(hub.getName(), operator));
+        copy.setName(uniqueCopyName(hub.getName(), operator, tenantId));
         copy.setDescription(hub.getDescription());
         copy.setServerUrl(hub.getServerUrl());
         copy.setServerType(hub.getServerType());
@@ -312,6 +304,7 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         copy.setAutoUpdate(Boolean.TRUE.equals(autoUpdate));
         copy.setOriginVersion(versionOf(hub.getVersion()));
         copy.setSyncedAt(LocalDateTime.now());
+        copy.setTenantId(tenantId);
         copy.setCreatedBy(operator);
         copy.setUpdatedBy(operator);
         mcpMapper.insert(copy);
@@ -322,6 +315,39 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         return converter.toVO(copy);
     }
 
+    @Override
+    @Transactional
+    public void takedown(Long hubId) {
+        if (hubId == null) {
+            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+        }
+        CapabilityMcpHub hub = hubMapper.selectById(hubId);
+        if (hub == null || !STATUS_ACTIVE.equals(hub.getStatus())) {
+            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+        }
+        authorizeHubGovernance(hub);
+        String operator = ResourceAccessPolicy.requireCurrentUsername();
+        hubMapper.deleteById(hubId);
+        stopAutoUpdateForHub(hubId, operator);
+    }
+
+    private void authorizeHubGovernance(CapabilityMcpHub hub) {
+        if (ResourceScope.PLATFORM.equals(hub.getScopeKind())) {
+            ResourceAccessPolicy.assertPlatformAdmin(HUB_ADMIN_PERMISSION);
+            if (!PLATFORM_TENANT_ID_VALUE.equals(hub.getTenantId())) {
+                throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+            }
+            return;
+        }
+        if (ResourceScope.ENTERPRISE.equals(hub.getScopeKind())) {
+            ResourceAccessPolicy.assertEnterpriseShared(
+                    ResourceScope.ENTERPRISE, hub.getTenantId(), hub.getTenantId(),
+                    HUB_ADMIN_PERMISSION);
+            return;
+        }
+        throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+    }
+
     // ==================== runtime SPI ====================
 
     @Override
@@ -329,22 +355,27 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         if (hubIds == null || hubIds.isEmpty()) {
             return List.of();
         }
-        List<Long> visible = runtimeVisibleTenants();
+        TenantScope scope = runtimeScope();
+        if (scope == null) {
+            return List.of();
+        }
         return hubMapper.selectBatchIds(hubIds).stream()
-                .filter(h -> STATUS_ACTIVE.equals(h.getStatus()))
-                .filter(h -> visible == null || visible.contains(h.getTenantId()))
+                .filter(h -> isVisibleHub(h, scope))
                 .map(this::toMcpVO)
                 .toList();
     }
 
     @Override
     public McpVO getHubMcp(Long hubId) {
-        CapabilityMcpHub hub = hubId == null ? null : hubMapper.selectById(hubId);
-        if (hub == null || !STATUS_ACTIVE.equals(hub.getStatus())) {
+        if (hubId == null) {
             return null;
         }
-        List<Long> visible = runtimeVisibleTenants();
-        if (visible != null && !visible.contains(hub.getTenantId())) {
+        TenantScope scope = runtimeScope();
+        if (scope == null) {
+            return null;
+        }
+        CapabilityMcpHub hub = hubMapper.selectById(hubId);
+        if (!isVisibleHub(hub, scope)) {
             return null;
         }
         return toMcpVO(hub);
@@ -372,16 +403,56 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         if (serverUrl == null || serverUrl.isBlank()) {
             return null;
         }
-        CapabilityMcpHub hub = hubMapper.selectOne(Wrappers.<CapabilityMcpHub>lambdaQuery()
-                .in(CapabilityMcpHub::getTenantId, hubTenantIds())
+        TenantScope scope = runtimeScope();
+        if (scope == null) {
+            return null;
+        }
+        LambdaQueryWrapper<CapabilityMcpHub> qw = Wrappers.<CapabilityMcpHub>lambdaQuery()
                 .eq(CapabilityMcpHub::getStatus, STATUS_ACTIVE)
                 .eq(CapabilityMcpHub::getServerUrl, serverUrl)
                 .orderByDesc(CapabilityMcpHub::getUpdatedAt)
-                .last("LIMIT 1"));
+                .last("LIMIT 1");
+        applyHubVisibility(qw, resolveEnterpriseRootId(scope));
+        CapabilityMcpHub hub = hubMapper.selectOne(qw);
         return hub == null ? null : toMcpVO(hub);
     }
 
+    // ==================== governance ====================
+
+    private void stopAutoUpdateForHub(Long hubId, String operator) {
+        if (hubId == null) {
+            return;
+        }
+        TenantScope savedScope = TenantScopeHolder.get();
+        Long savedTenantId = TenantContext.get();
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        try {
+            mcpMapper.update(null, Wrappers.<CapabilityMcp>lambdaUpdate()
+                    .eq(CapabilityMcp::getHubMcpId, hubId)
+                    .set(CapabilityMcp::getAutoUpdate, false)
+                    .set(CapabilityMcp::getUpdatedBy, operator));
+        } finally {
+            if (savedScope != null) {
+                TenantScopeHolder.start(savedScope);
+            }
+            if (savedTenantId != null) {
+                TenantContext.set(savedTenantId);
+            }
+        }
+    }
+
     // ==================== helpers ====================
+
+    private CapabilityMcp requireOwnedMcp(Long mcpId) {
+        CapabilityMcp mcp = mcpId == null ? null : mcpMapper.selectById(mcpId);
+        if (mcp == null) {
+            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+        }
+        ResourceAccessPolicy.assertPersonalOwnership(ResourceScope.USER,
+                mcp.getCreatedBy(), mcp.getTenantId());
+        return mcp;
+    }
 
     private CapabilityMcpHub findBySource(Long tenantId, Long mcpId) {
         if (tenantId == null || mcpId == null) {
@@ -393,28 +464,117 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
                 .last("LIMIT 1"));
     }
 
+    private List<CapabilityMcpHub> findActiveHubsBySource(Long mcpId) {
+        if (mcpId == null) {
+            return List.of();
+        }
+        return hubMapper.selectList(Wrappers.<CapabilityMcpHub>lambdaQuery()
+                .eq(CapabilityMcpHub::getSourceMcpId, mcpId)
+                .in(CapabilityMcpHub::getScopeKind, HUB_SCOPE_KINDS)
+                .orderByDesc(CapabilityMcpHub::getUpdatedAt)
+                .orderByDesc(CapabilityMcpHub::getId));
+    }
+
+    private CapabilityMcpHub findLatestActiveHubBySource(Long mcpId) {
+        if (mcpId == null) {
+            return null;
+        }
+        List<CapabilityMcpHub> hubs = hubMapper.selectList(Wrappers.<CapabilityMcpHub>lambdaQuery()
+                .eq(CapabilityMcpHub::getSourceMcpId, mcpId)
+                .in(CapabilityMcpHub::getScopeKind, HUB_SCOPE_KINDS)
+                .orderByDesc(CapabilityMcpHub::getUpdatedAt)
+                .orderByDesc(CapabilityMcpHub::getId)
+                .last("LIMIT 1"));
+        return hubs == null || hubs.isEmpty() ? null : hubs.get(0);
+    }
+
     private CapabilityMcpHub requireVisibleHub(Long hubId) {
         if (hubId == null) {
             throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
         }
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
         CapabilityMcpHub hub = hubMapper.selectById(hubId);
-        if (hub == null || !STATUS_ACTIVE.equals(hub.getStatus())) {
-            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
-        }
-        if (!AuthContext.isSuperAdmin() && !hubTenantIds().contains(hub.getTenantId())) {
+        if (!isVisibleHub(hub, scope)) {
             throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
         }
         return hub;
     }
 
-    private void requireOwnership(CapabilityMcp mcp) {
-        if (AuthContext.isSuperAdmin()) {
-            return;
+    private TenantScope runtimeScope() {
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        if (scope == null || scope.currentTenantId() == null) {
+            return null;
         }
-        if (!Objects.equals(AuthContext.getUsername(), mcp.getCreatedBy())) {
-            throw new BizException(CommonErrorCode.FORBIDDEN,
-                    "Not allowed to publish another user's MCP");
+        return scope;
+    }
+
+    private boolean isVisibleHub(CapabilityMcpHub hub, TenantScope scope) {
+        if (hub == null || !STATUS_ACTIVE.equals(hub.getStatus()) || scope == null) {
+            return false;
         }
+        if (ResourceScope.PLATFORM.equals(hub.getScopeKind())) {
+            return PLATFORM_TENANT_ID_VALUE.equals(hub.getTenantId());
+        }
+        if (ResourceScope.ENTERPRISE.equals(hub.getScopeKind())) {
+            Long enterpriseRootId = resolveEnterpriseRootId(scope);
+            return enterpriseRootId != null && enterpriseRootId.equals(hub.getTenantId());
+        }
+        return false;
+    }
+
+    private void applyHubVisibility(LambdaQueryWrapper<CapabilityMcpHub> qw, Long enterpriseRootId) {
+        qw.and(w -> {
+            w.and(p -> p.eq(CapabilityMcpHub::getScopeKind, ResourceScope.PLATFORM)
+                    .eq(CapabilityMcpHub::getTenantId, PLATFORM_TENANT_ID_VALUE));
+            if (enterpriseRootId != null) {
+                w.or(p -> p.eq(CapabilityMcpHub::getScopeKind, ResourceScope.ENTERPRISE)
+                        .eq(CapabilityMcpHub::getTenantId, enterpriseRootId));
+            }
+        });
+    }
+
+    private String normalizeScopeFilter(String scopeKind) {
+        if (scopeKind == null || scopeKind.isBlank()) {
+            return null;
+        }
+        String normalized = scopeKind.trim().toUpperCase(Locale.ROOT);
+        if (!HUB_SCOPE_KINDS.contains(normalized)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Hub scope filter must be PLATFORM or ENTERPRISE");
+        }
+        return normalized;
+    }
+
+    private static boolean isPlatformContext(TenantScope scope) {
+        return scope.isPlatform()
+                || (scope.tenantKind() == null
+                && PLATFORM_TENANT_ID_VALUE.equals(scope.currentTenantId()));
+    }
+
+    private Long resolveEnterpriseRootId(TenantScope scope) {
+        if (scope == null) {
+            return null;
+        }
+        Long current = scope.currentTenantId();
+        if (current == null || PLATFORM_TENANT_ID_VALUE.equals(current) || scope.isPlatform()) {
+            return null;
+        }
+        if (scope.isEnterprise()) {
+            return current;
+        }
+        if (scope.enterpriseId() != null) {
+            return scope.enterpriseId();
+        }
+        List<Long> ancestors = tenantScopeSpi == null ? null : tenantScopeSpi.ancestorTenantIds(current);
+        Long rootCandidate = null;
+        if (ancestors != null) {
+            for (Long ancestor : ancestors) {
+                if (ancestor != null && !PLATFORM_TENANT_ID_VALUE.equals(ancestor)) {
+                    rootCandidate = ancestor;
+                }
+            }
+        }
+        return rootCandidate;
     }
 
     private boolean isPublisher(CapabilityMcpHub hub) {
@@ -423,10 +583,15 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
             return Objects.equals(userId, hub.getPublisherUserId());
         }
         String username = AuthContext.getUsername();
-        CapabilityMcp source = hub.getSourceMcpId() == null ? null : mcpMapper.selectById(hub.getSourceMcpId());
-        return source != null
-                ? Objects.equals(username, source.getCreatedBy())
-                : Objects.equals(username, hub.getCreatedBy());
+        if (username == null || username.isBlank()) {
+            return false;
+        }
+        CapabilityMcp source = hub.getSourceMcpId() == null ? null
+                : mcpMapper.selectById(hub.getSourceMcpId());
+        if (source != null) {
+            return Objects.equals(username, source.getCreatedBy());
+        }
+        return Objects.equals(username, hub.getCreatedBy());
     }
 
     private List<McpHubVO> enrich(List<CapabilityMcpHub> hubs) {
@@ -448,19 +613,23 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
 
         Map<Long, CapabilityMcp> installed = Collections.emptyMap();
         if (username != null && !hubIds.isEmpty()) {
+            Long tenantId = ResourceAccessPolicy.requireCurrentTenantId();
             installed = mcpMapper.selectList(Wrappers.<CapabilityMcp>lambdaQuery()
+                            .eq(CapabilityMcp::getTenantId, tenantId)
                             .eq(CapabilityMcp::getCreatedBy, username)
                             .in(CapabilityMcp::getHubMcpId, hubIds))
                     .stream()
                     .filter(m -> m.getHubMcpId() != null)
-                    .collect(Collectors.toMap(CapabilityMcp::getHubMcpId, Function.identity(), (a, b) -> a));
+                    .collect(Collectors.toMap(CapabilityMcp::getHubMcpId, Function.identity(),
+                            (a, b) -> a));
         }
 
         List<Long> sourceIds = hubs.stream().map(CapabilityMcpHub::getSourceMcpId)
                 .filter(Objects::nonNull).distinct().toList();
         Map<Long, CapabilityMcp> sources = sourceIds.isEmpty() ? Collections.emptyMap()
                 : mcpMapper.selectBatchIds(sourceIds).stream()
-                        .collect(Collectors.toMap(CapabilityMcp::getId, Function.identity(), (a, b) -> a));
+                        .collect(Collectors.toMap(CapabilityMcp::getId, Function.identity(),
+                                (a, b) -> a));
 
         List<McpHubVO> result = new ArrayList<>(hubs.size());
         for (CapabilityMcpHub hub : hubs) {
@@ -527,51 +696,33 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
         return vo;
     }
 
-    private String uniqueCopyName(String base, String operator) {
+    private String uniqueCopyName(String base, String operator, Long tenantId) {
         String name = base == null || base.isBlank() ? "MCP" : base;
         String candidate = name.length() > 56 ? name.substring(0, 56) : name;
-        if (countByName(candidate, operator) == 0) {
+        if (countByName(candidate, operator, tenantId) == 0) {
             return candidate;
         }
         for (int i = 2; i < 100; i++) {
             String suffix = " (" + i + ")";
             String next = (candidate.length() + suffix.length() > 64
                     ? candidate.substring(0, 64 - suffix.length()) : candidate) + suffix;
-            if (countByName(next, operator) == 0) {
+            if (countByName(next, operator, tenantId) == 0) {
                 return next;
             }
         }
         return candidate + "-" + System.currentTimeMillis();
     }
 
-    private long countByName(String name, String operator) {
+    private long countByName(String name, String operator, Long tenantId) {
         return mcpMapper.selectCount(Wrappers.<CapabilityMcp>lambdaQuery()
-                .eq(CapabilityMcp::getName, name)
-                .eq(CapabilityMcp::getCreatedBy, operator));
+                .eq(CapabilityMcp::getTenantId, tenantId)
+                .eq(CapabilityMcp::getCreatedBy, operator)
+                .eq(CapabilityMcp::getName, name));
     }
 
-    private Long currentTenantId() {
-        Long tenantId = TenantContext.get();
-        if (tenantId != null) {
-            return tenantId;
-        }
-        TenantScope scope = TenantScopeHolder.currentOrFallback();
-        return scope == null ? null : scope.currentTenantId();
-    }
-
-    private List<Long> hubTenantIds() {
-        Long current = currentTenantId();
-        if (current == null) {
-            return List.of(-1L);
-        }
-        List<Long> ids = tenantScopeSpi.ancestorTenantIds(current);
-        return ids == null || ids.isEmpty() ? List.of(current) : ids;
-    }
-
-    /** Runtime visibility: current tenant plus ancestors; null means no filtering. */
-    private List<Long> runtimeVisibleTenants() {
-        Long current = currentTenantId();
-        return current == null ? null : hubTenantIds();
+    private static boolean hasUnpublished(CapabilityMcp mcp, CapabilityMcpHub hub) {
+        return mcp.getUpdatedAt() != null && hub.getUpdatedAt() != null
+                && mcp.getUpdatedAt().isAfter(hub.getUpdatedAt());
     }
 
     private static int versionOf(Integer version) {

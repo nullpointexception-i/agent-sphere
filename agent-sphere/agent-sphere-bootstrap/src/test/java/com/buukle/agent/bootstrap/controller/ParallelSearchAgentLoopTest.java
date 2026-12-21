@@ -181,6 +181,11 @@ class ParallelSearchAgentLoopTest {
             ReflectionTestUtils.setField(mcp, "mapperClass", McpMapper.class);
             CreateMcpDTO config = JSON.readValue(Files.readString(EXAMPLE), CreateMcpDTO.class);
             config.setServerUrl(endpoint);
+            com.buukle.agent.common.context.AuthContext.setUsername("tester");
+            com.buukle.agent.common.context.AuthContext.setUserId(1L);
+            com.buukle.agent.common.context.TenantContext.set(2L);
+            com.buukle.agent.common.context.TenantScopeHolder.start(
+                    com.buukle.agent.common.context.TenantScope.tenantOnly(2L, "tester"));
             mcp.createMcp(config);
 
             RedissonClient redis = mock(RedissonClient.class);
@@ -351,6 +356,9 @@ class ParallelSearchAgentLoopTest {
             System.out.printf("Parallel MCP agent loop completed: source=%s; search characters=%d; fetched body characters=%d; model turns=%d%n",
                     selectedUrl.get(), searchChars.get(), fetchChars.get(), turns.get());
         } finally {
+            com.buukle.agent.common.context.AuthContext.clear();
+            com.buukle.agent.common.context.TenantContext.clear();
+            com.buukle.agent.common.context.TenantScopeHolder.clear();
             factory.evictClient(MCP_ID);
         }
     }

@@ -13,6 +13,9 @@ import com.buukle.agent.capability.skill.repository.SkillSyncRunRowVO;
 import com.buukle.agent.capability.skill.service.CapabilitySkillService;
 import com.buukle.agent.common.config.SystemConfigKeys;
 import com.buukle.agent.common.config.SystemConfigSpi;
+import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.support.AbstractRecordedTask;
 import com.buukle.agent.util.json.JsonUtils;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -158,7 +161,28 @@ public class SkillSyncRunner extends AbstractRecordedTask<SkillSyncRunVO, String
 
     // ==================== Actual sweep ====================
 
+    /**
+     * The sweep updates installed copies across tenants; clear any request-derived tenant scope so
+     * row-level isolation does not limit a scheduled or manually triggered round to one tenant.
+     */
     private SkillSyncRunVO sweep(Long recordId, String operator, long startedAtMillis) {
+        TenantScope savedScope = TenantScopeHolder.get();
+        Long savedTenantId = TenantContext.get();
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        try {
+            return sweepAllCopies(recordId, operator, startedAtMillis);
+        } finally {
+            if (savedScope != null) {
+                TenantScopeHolder.start(savedScope);
+            }
+            if (savedTenantId != null) {
+                TenantContext.set(savedTenantId);
+            }
+        }
+    }
+
+    private SkillSyncRunVO sweepAllCopies(Long recordId, String operator, long startedAtMillis) {
         int sizeLimit = Math.max(batchSize, 1);
         int scanned = 0;
         int updated = 0;

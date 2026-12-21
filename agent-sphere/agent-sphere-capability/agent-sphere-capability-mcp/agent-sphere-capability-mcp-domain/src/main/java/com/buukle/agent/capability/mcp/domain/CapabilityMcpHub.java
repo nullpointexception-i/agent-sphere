@@ -17,7 +17,7 @@ public class CapabilityMcpHub {
     private Long id;
 
     private Long tenantId;
-    /** Explicit hub library scope: PLATFORM / ENTERPRISE / ORGANIZATION / legacy TENANT. */
+    /** Explicit hub library scope: PLATFORM / ENTERPRISE. */
     private String scopeKind;
     private Long sourceMcpId;
     private Long publisherUserId;
@@ -25,7 +25,7 @@ public class CapabilityMcpHub {
     private String description;
     private String serverUrl;
     private String serverType;
-    /** Shared with the tenant and ancestor-visible child tenants. */
+    /** Snapshot auth config exposed through the hub entry. */
     private String authConfig;
     private String toolDefinitions;
     private Boolean compressEnabled;
