@@ -19,6 +19,18 @@ public class CapabilityCli {
     private String accessMode;
     private String securityLevel;
     private String approvalScope;
+    /** Local content version: bumped on every content edit; starts at 1. */
+    private Integer version;
+    /** Hub entry this local CLI was installed from; null for local originals. */
+    private Long hubCliId;
+    /** Whether this installed copy keeps following the hub entry automatically. */
+    private Boolean autoUpdate;
+    /** Hub version already synchronized into this copy (optimistic-lock field). */
+    private Integer originVersion;
+    /** Last successful synchronization timestamp (display snapshot). */
+    private LocalDateTime syncedAt;
+    /** Hub version last synchronized into this copy (display snapshot). */
+    private Integer syncedFromVersion;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)
