@@ -44,6 +44,12 @@ import {
   stopBackgroundJobRow,
   toBackgroundJobRow,
 } from '@/features/chat/backgroundJobModel';
+import {
+  buildSessionPath,
+  CHAT_SURFACE_BASE_PATH,
+  type ChatSurface,
+  normalizeChatBasePath,
+} from '@/features/chat/chatSurface';
 import { BackgroundJobDock } from '@/features/chat/components/BackgroundJobDock';
 import { ChatComposer } from '@/features/chat/components/ChatComposer';
 import {
@@ -197,6 +203,10 @@ interface SessionChatProps {
   sessionId?: number;
   trainingMode?: boolean;
   embedded?: boolean;
+  /** Visual surface: console keeps full chrome; minimal hides console-only panels. */
+  surface?: ChatSurface;
+  /** Route base path for session navigation; defaults by surface. */
+  basePath?: string;
   onSseStatusChange?: (connected: boolean) => void;
 }
 
@@ -204,6 +214,8 @@ export function SessionChat({
   sessionId: sessionIdOverride,
   trainingMode = false,
   embedded = false,
+  surface = 'console',
+  basePath,
   onSseStatusChange,
 }: SessionChatProps = {}) {
   const intl = useIntl();
@@ -213,6 +225,10 @@ export function SessionChat({
   const routeSessionId =
     sessionIdOverride ?? parsePositiveInt(params.sessionId);
   const embeddedMode = trainingMode || embedded;
+  const minimal = surface === 'minimal';
+  const resolvedBasePath = normalizeChatBasePath(
+    basePath ?? CHAT_SURFACE_BASE_PATH[surface],
+  );
   const compactDock = useMediaQuery(
     `(max-width: ${DOCK_LAYOUT.COMPACT_BREAKPOINT}px)`,
   );
@@ -1052,7 +1068,7 @@ export function SessionChat({
           queryKey: ['session-detail', created.id],
         });
         rememberSelectedInstance(id);
-        history.push(ROUTES.CHAT_DETAIL(created.id));
+        history.push(buildSessionPath(resolvedBasePath, created.id));
       }
       return created;
     } catch (error) {
@@ -1067,7 +1083,7 @@ export function SessionChat({
   };
 
   const handleSelectSession = (id: number) => {
-    history.push(ROUTES.CHAT_DETAIL(id));
+    history.push(buildSessionPath(resolvedBasePath, id));
   };
 
   const handleCloseTab = (session: any) => {
@@ -1090,10 +1106,10 @@ export function SessionChat({
     if (remainingTabs.length) {
       const target = remainingTabs[remainingTabs.length - 1];
       rememberActiveSession(Number(closingInstanceId), target.id);
-      history.push(ROUTES.CHAT_DETAIL(target.id));
+      history.push(buildSessionPath(resolvedBasePath, target.id));
     } else {
       rememberActiveSession(Number(closingInstanceId), undefined);
-      history.push(ROUTES.CHAT);
+      history.push(resolvedBasePath);
     }
   };
 
@@ -1152,10 +1168,10 @@ export function SessionChat({
         if (remainingTabs.length) {
           const target = remainingTabs[remainingTabs.length - 1];
           rememberActiveSession(Number(closingInstanceId), target.id);
-          history.push(ROUTES.CHAT_DETAIL(target.id));
+          history.push(buildSessionPath(resolvedBasePath, target.id));
         } else {
           rememberActiveSession(Number(closingInstanceId), undefined);
-          history.push(ROUTES.CHAT);
+          history.push(resolvedBasePath);
         }
       }
       return true;
@@ -1199,10 +1215,10 @@ export function SessionChat({
         if (remainingTabs.length) {
           const target = remainingTabs[remainingTabs.length - 1];
           rememberActiveSession(Number(closingInstanceId), target.id);
-          history.push(ROUTES.CHAT_DETAIL(target.id));
+          history.push(buildSessionPath(resolvedBasePath, target.id));
         } else {
           rememberActiveSession(Number(closingInstanceId), undefined);
-          history.push(ROUTES.CHAT);
+          history.push(resolvedBasePath);
         }
       }
       return true;
@@ -1223,7 +1239,7 @@ export function SessionChat({
       (tab) => String(tab.agentInstanceId) === String(nextId),
     );
     if (!targetTabs.length) {
-      history.push(ROUTES.CHAT);
+      history.push(resolvedBasePath);
       return;
     }
     const rememberedId = activeSessionByInstanceRef.current[String(nextId)];
@@ -1231,7 +1247,7 @@ export function SessionChat({
       targetTabs.find((tab) => Number(tab.id) === Number(rememberedId)) ||
       targetTabs[targetTabs.length - 1];
     rememberActiveSession(nextId, target.id);
-    history.push(ROUTES.CHAT_DETAIL(target.id));
+    history.push(buildSessionPath(resolvedBasePath, target.id));
   };
 
   const handlePickFile = async (file: File) => {
@@ -1619,7 +1635,7 @@ export function SessionChat({
       maxInputTokens,
     ) || 0;
   const hasDock =
-    !embeddedMode && obsTabs.length > 0 && Boolean(activeSessionId);
+    !embeddedMode && !minimal && obsTabs.length > 0 && Boolean(activeSessionId);
   const showInlineDock = hasDock && !compactDock;
   const showDockDrawer = hasDock && compactDock;
   const instanceSubtitles = useMemo(() => {
@@ -1703,7 +1719,7 @@ export function SessionChat({
 
   return (
     <div
-      className={`chat-page${trainingMode ? ' chat-page-training' : ''}${embedded ? ' chat-page-embedded' : ''}`}
+      className={`chat-page${trainingMode ? ' chat-page-training' : ''}${embedded ? ' chat-page-embedded' : ''}${minimal ? ' chat-page-minimal' : ''}`}
     >
       {!embeddedMode ? (
         <SessionStrip
@@ -1760,76 +1776,85 @@ export function SessionChat({
                       {intl.formatMessage({ id: 'chat.sseReconnecting' })}
                     </span>
                   ) : null}
-                  <button
-                    type="button"
-                    className={`head-icon-btn ${
-                      obsActiveTab === 'tools' && obsTabs.includes('tools')
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() => toggleObsTab('tools')}
-                    title={intl.formatMessage({ id: 'chat.toolsTab' })}
-                    aria-label={intl.formatMessage({ id: 'chat.toolsTab' })}
-                  >
-                    <ToolOutlined />
-                  </button>
-                  <button
-                    type="button"
-                    className={`head-icon-btn ${
-                      obsActiveTab === 'usage' && obsTabs.includes('usage')
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() => toggleObsTab('usage')}
-                    title={intl.formatMessage({ id: 'chat.usageTab' })}
-                    aria-label={intl.formatMessage({ id: 'chat.usageTab' })}
-                  >
-                    <BarChartOutlined />
-                  </button>
-                  <button
-                    type="button"
-                    className={`head-icon-btn ${
-                      obsActiveTab === 'auth' && obsTabs.includes('auth')
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() => toggleObsTab('auth')}
-                    title={intl.formatMessage({ id: 'chat.authorizedTab' })}
-                    aria-label={intl.formatMessage({
-                      id: 'chat.authorizedTab',
-                    })}
-                  >
-                    <KeyOutlined />
-                  </button>
-                  <button
-                    type="button"
-                    className={`head-icon-btn ${
-                      obsActiveTab === 'runs' && obsTabs.includes('runs')
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() => toggleObsTab('runs')}
-                    title={intl.formatMessage({ id: 'chat.runsTab' })}
-                    aria-label={intl.formatMessage({ id: 'chat.runsTab' })}
-                  >
-                    <HistoryOutlined />
-                  </button>
-                  <button
-                    type="button"
-                    className={`ctx-meter-btn ${
-                      obsActiveTab === 'context' && obsTabs.includes('context')
-                        ? 'active'
-                        : ''
-                    }`}
-                    onClick={() => toggleObsTab('context')}
-                    title={intl.formatMessage({ id: 'chat.contextTab' })}
-                    aria-label={intl.formatMessage({ id: 'chat.contextTab' })}
-                  >
-                    {contextRing(contextPercentValue)}
-                    <span>
-                      {formatTokens(usageForRingQuery.data?.latestPromptTokens)}
-                    </span>
-                  </button>
+                  {!minimal ? (
+                    <>
+                      <button
+                        type="button"
+                        className={`head-icon-btn ${
+                          obsActiveTab === 'tools' && obsTabs.includes('tools')
+                            ? 'active'
+                            : ''
+                        }`}
+                        onClick={() => toggleObsTab('tools')}
+                        title={intl.formatMessage({ id: 'chat.toolsTab' })}
+                        aria-label={intl.formatMessage({ id: 'chat.toolsTab' })}
+                      >
+                        <ToolOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className={`head-icon-btn ${
+                          obsActiveTab === 'usage' && obsTabs.includes('usage')
+                            ? 'active'
+                            : ''
+                        }`}
+                        onClick={() => toggleObsTab('usage')}
+                        title={intl.formatMessage({ id: 'chat.usageTab' })}
+                        aria-label={intl.formatMessage({ id: 'chat.usageTab' })}
+                      >
+                        <BarChartOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className={`head-icon-btn ${
+                          obsActiveTab === 'auth' && obsTabs.includes('auth')
+                            ? 'active'
+                            : ''
+                        }`}
+                        onClick={() => toggleObsTab('auth')}
+                        title={intl.formatMessage({ id: 'chat.authorizedTab' })}
+                        aria-label={intl.formatMessage({
+                          id: 'chat.authorizedTab',
+                        })}
+                      >
+                        <KeyOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className={`head-icon-btn ${
+                          obsActiveTab === 'runs' && obsTabs.includes('runs')
+                            ? 'active'
+                            : ''
+                        }`}
+                        onClick={() => toggleObsTab('runs')}
+                        title={intl.formatMessage({ id: 'chat.runsTab' })}
+                        aria-label={intl.formatMessage({ id: 'chat.runsTab' })}
+                      >
+                        <HistoryOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className={`ctx-meter-btn ${
+                          obsActiveTab === 'context' &&
+                          obsTabs.includes('context')
+                            ? 'active'
+                            : ''
+                        }`}
+                        onClick={() => toggleObsTab('context')}
+                        title={intl.formatMessage({ id: 'chat.contextTab' })}
+                        aria-label={intl.formatMessage({
+                          id: 'chat.contextTab',
+                        })}
+                      >
+                        {contextRing(contextPercentValue)}
+                        <span>
+                          {formatTokens(
+                            usageForRingQuery.data?.latestPromptTokens,
+                          )}
+                        </span>
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
               {showEmptyCanvas ? (

@@ -11,6 +11,7 @@
       "!**/src/services",
       "!**/mock",
       "!**/dist",
+      "!**/dist-desktop",
       "!**/public",
       "!**/coverage",
       "!**/node_modules",

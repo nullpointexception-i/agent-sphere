@@ -26,8 +26,10 @@ import {
   TOOL_AUTHORIZATION,
   TOOL_RISK,
 } from '@/constants/status';
+import { LocalToolsSettingsModal } from '@/features/desktop/LocalToolsSettingsModal';
 import { deviceApi } from '@/services/agentSphere/devices';
 import { toErrorMessage } from '@/services/http';
+import { isDesktop } from '@/utils/runtimeEnv';
 
 function riskTone(value?: string): TagTone {
   if (value === TOOL_RISK.CRITICAL) return 'red';
@@ -40,8 +42,10 @@ export function DevicesSettings() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
+  const [localToolsOpen, setLocalToolsOpen] = useState(false);
   const [issuedToken, setIssuedToken] = useState('');
   const [form] = Form.useForm();
+  const desktop = isDesktop();
 
   const summaryQuery = useQuery({
     queryKey: ['settings-devices-summary'],
@@ -174,6 +178,26 @@ export function DevicesSettings() {
         <h3>{intl.formatMessage({ id: 'settings.devices' })}</h3>
         <p>{intl.formatMessage({ id: 'settings.devicesDesc' })}</p>
       </div>
+
+      {desktop ? (
+        <div className="desktop-tools-entry-card">
+          <div className="desktop-tools-entry-copy">
+            <strong>
+              {intl.formatMessage({ id: 'desktop.localTools.entryTitle' })}
+            </strong>
+            <span>
+              {intl.formatMessage({ id: 'desktop.localTools.entryDesc' })}
+            </span>
+          </div>
+          <Button
+            size="small"
+            icon={<ToolOutlined />}
+            onClick={() => setLocalToolsOpen(true)}
+          >
+            {intl.formatMessage({ id: 'desktop.localTools.entryOpen' })}
+          </Button>
+        </div>
+      ) : null}
 
       {primaryDevice ? (
         <div className="device-card">
@@ -431,6 +455,13 @@ export function DevicesSettings() {
         </p>
         <pre className="code-output">{issuedToken}</pre>
       </Modal>
+
+      {desktop ? (
+        <LocalToolsSettingsModal
+          open={localToolsOpen}
+          onClose={() => setLocalToolsOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

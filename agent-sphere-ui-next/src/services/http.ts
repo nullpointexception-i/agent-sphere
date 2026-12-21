@@ -1,4 +1,5 @@
 import { AUTH_HEADER, BEARER_PREFIX, JSON_HEADERS } from '@/constants/api';
+import { resolveApiUrl } from '@/utils/runtimeEnv';
 import { getToken } from './auth';
 
 type QueryValue = string | number | boolean | null | undefined;
@@ -75,12 +76,15 @@ export async function request<T>(url: string, options: RequestOptions = {}): Pro
     headers['Content-Type'] = 'application/json';
     body = JSON.stringify(options.data);
   }
-  const response = await fetch(buildUrl(url, options.params), {
+  const response = await fetch(
+    resolveApiUrl(buildUrl(url, options.params)),
+    {
     method: options.method || 'GET',
     headers,
     body,
     cache: 'no-store',
-  });
+    },
+  );
   if (response.ok && options.responseType === 'blob') {
     return (await response.blob()) as T;
   }

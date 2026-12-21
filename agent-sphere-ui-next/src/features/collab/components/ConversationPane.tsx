@@ -11,12 +11,31 @@ import { Button } from 'antd';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { UPLOAD_ACCEPT } from '@/constants/ui';
 import type { StoredUser } from '@/services/auth';
-import { COLLAB_UI, IM_CONVERSATION_TYPE, IM_SENDER_TYPE } from '../constants';
+import { getDesktopBridge } from '@/utils/desktopBridge';
+import {
+  appendLocalChunk,
+  beginAgentStream,
+  failAgentStream,
+  finalizeAgentStream,
+  peekAgentStream,
+  resetAgentStream,
+  useAgentStream,
+} from '../agentStreamStore';
+import {
+  AGENT_STREAM_LIMITS,
+  AGENT_STREAM_TERMINAL_TASK_STATUSES,
+  AGENT_STREAM_TIMING,
+  COLLAB_UI,
+  IM_CONVERSATION_TYPE,
+  IM_SENDER_TYPE,
+  TASK_STATUS,
+} from '../constants';
 import {
   conversationTitle,
   type ImConversationSummary,
   type ImMessage,
 } from '../model';
+import { AgentStreamBubble } from './AgentStreamBubble';
 import { CollabAvatar } from './CollabAvatar';
 import { CollabState } from './CollabState';
 import { GroupSettingsPanel } from './GroupSettingsPanel';
@@ -71,6 +90,101 @@ export function ConversationPane({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const agentStream = useAgentStream(activeId);
+
+  useEffect(() => {
+    if (!activeId) return;
+    resetAgentStream(activeId);
+  }, [activeId]);
+
+  useEffect(() => {
+    const bridge = getDesktopBridge();
+    const threadId = conversation?.threadId;
+    if (!bridge || !activeId || !threadId) return undefined;
+    const finishedTasks = new Set<number>();
+    const timers = new Set<number>();
+    const rememberFinished = (taskId: number) => {
+      finishedTasks.add(taskId);
+      if (finishedTasks.size > AGENT_STREAM_LIMITS.FINISHED_TASK_MEMORY) {
+        const oldest = finishedTasks.values().next().value;
+        if (oldest !== undefined) finishedTasks.delete(oldest);
+      }
+    };
+    const unsubscribeChunk = bridge.events.onChunk((chunk) => {
+      if (chunk.threadId !== threadId || finishedTasks.has(chunk.taskId)) {
+        return;
+      }
+      appendLocalChunk(activeId, {
+        taskId: chunk.taskId,
+        agentId: chunk.agentId,
+        phase: chunk.phase,
+        delta: chunk.delta,
+      });
+    });
+    const unsubscribeTask = bridge.events.onTask((task) => {
+      if (task.threadId !== threadId) return;
+      if (!AGENT_STREAM_TERMINAL_TASK_STATUSES.has(task.status)) return;
+      rememberFinished(task.taskId);
+      if (task.status === TASK_STATUS.FAILED) {
+        if (!peekAgentStream(activeId)) beginAgentStream(activeId);
+        const state = peekAgentStream(activeId);
+        if (state?.taskId && state.taskId !== task.taskId) return;
+        if (state && !state.finalized) {
+          failAgentStream(
+            activeId,
+            task.error || intl.formatMessage({ id: 'collab.stream.failed' }),
+          );
+        }
+        return;
+      }
+      if (task.status === TASK_STATUS.CANCELLED) {
+        if (!peekAgentStream(activeId)) return;
+        const state = peekAgentStream(activeId);
+        if (state?.taskId && state.taskId !== task.taskId) return;
+        if (state && !state.finalized) {
+          failAgentStream(
+            activeId,
+            task.error || intl.formatMessage({ id: 'collab.stream.stopped' }),
+          );
+        }
+        return;
+      }
+      if (task.status === TASK_STATUS.COMPLETED) {
+        const timer = window.setTimeout(() => {
+          timers.delete(timer);
+          const state = peekAgentStream(activeId);
+          if (state?.taskId && state.taskId !== task.taskId) return;
+          if (state && !state.finalized) finalizeAgentStream(activeId);
+        }, AGENT_STREAM_TIMING.TASK_COMPLETE_GRACE_MS);
+        timers.add(timer);
+      }
+    });
+    return () => {
+      unsubscribeChunk();
+      unsubscribeTask();
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, [activeId, conversation?.threadId, intl]);
+
+  useEffect(() => {
+    if (!activeId || !agentStream || agentStream.finalized) return;
+    const lastAgentMessage = [...messages]
+      .reverse()
+      .find(
+        (message) =>
+          message.senderType === IM_SENDER_TYPE.AGENT && message.createdAt,
+      );
+    if (!lastAgentMessage?.createdAt) return;
+    const createdAt = new Date(lastAgentMessage.createdAt).getTime();
+    if (
+      Number.isFinite(createdAt) &&
+      createdAt >=
+        agentStream.startedAt - AGENT_STREAM_TIMING.MESSAGE_FINALIZE_SKEW_MS
+    ) {
+      finalizeAgentStream(activeId, lastAgentMessage.seq);
+    }
+  }, [activeId, messages, agentStream?.finalized, agentStream?.startedAt]);
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -119,6 +233,9 @@ export function ConversationPane({
     conversation?.participants?.some(
       (participant) => participant.participantType === IM_SENDER_TYPE.AGENT,
     ),
+  );
+  const agentParticipant = conversation?.participants?.find(
+    (participant) => participant.participantType === IM_SENDER_TYPE.AGENT,
   );
   const meta = isGroup
     ? intl.formatMessage(
@@ -227,6 +344,17 @@ export function ConversationPane({
                   pending
                 />
               ))}
+              {agentStream && hasAgentParticipant ? (
+                <AgentStreamBubble
+                  state={agentStream}
+                  agentName={
+                    agentParticipant?.displayName ||
+                    agentParticipant?.username ||
+                    undefined
+                  }
+                  agentAvatar={agentParticipant?.avatar}
+                />
+              ) : null}
             </>
           )}
         </div>

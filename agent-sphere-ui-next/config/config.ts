@@ -2,11 +2,13 @@ import { defineConfig } from '@umijs/max';
 import proxy from './proxy';
 import routes from './routes';
 
+const isDesktopBuild = process.env.UMI_ENV === 'desktop';
+
 export default defineConfig({
   hash: true,
   esbuildMinifyIIFE: true,
   routes,
-  proxy: proxy.dev,
+  proxy: isDesktopBuild ? {} : proxy.dev,
   title: 'AgentSphere',
   mock: {},
   history: {

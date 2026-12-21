@@ -3,6 +3,8 @@ export const ROUTES = {
   REGISTER: '/user/register',
   CHAT: '/chat',
   CHAT_DETAIL: (sessionId: string | number) => `/chat/${sessionId}`,
+  CHAT_LITE: '/chat-lite',
+  CHAT_LITE_DETAIL: (sessionId: string | number) => `/chat-lite/${sessionId}`,
   INSTANCES: '/instances',
   COLLAB: '/collab',
   COLLAB_DETAIL: (conversationId: string | number) =>
@@ -15,6 +17,7 @@ export const ROUTES = {
     `/collab?tab=avatars&agentId=${agentId}`,
   TENANT_ADMIN: '/tenant-admin',
   PLATFORM_ADMIN: '/platform-admin',
+  DESKTOP_STATUS: '/account/desktop-status',
 } as const;
 
 export const TOP_NAV_ITEMS = [

@@ -7,7 +7,7 @@ files:
   - dist/**
   - package.json
 extraResources:
-  - from: ../agent-sphere-ui/dist-desktop
+  - from: ../agent-sphere-ui-next/dist-desktop
     to: renderer
   - from: resources/tray.png
     to: tray.png

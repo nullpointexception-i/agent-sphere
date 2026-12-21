@@ -9,6 +9,7 @@ import type {
   ProjectMemberVO,
   RequirementVO,
 } from '@/services/agentSphere/project';
+import { getApiOrigin, resolveApiUrl } from '@/utils/runtimeEnv';
 
 export function isRequirementOverdue(
   requirement: Pick<RequirementVO, 'dueDate' | 'status'>,
@@ -62,8 +63,11 @@ export function sanitizeRichText(value?: string | null): string {
   const allowedAttributes: Record<string, Set<string>> = {
     img: new Set(['src', 'alt', 'title']),
   };
+  const apiOrigin = getApiOrigin();
   const isSafeImageSource = (source: string) =>
-    /^data:image\//i.test(source) || source.startsWith('/api/v1/files/');
+    /^data:image\//i.test(source) ||
+    source.startsWith('/api/v1/files/') ||
+    (Boolean(apiOrigin) && source.startsWith(`${apiOrigin}/api/v1/files/`));
   const cleanChildren = (parent: Element) => {
     for (const child of Array.from(parent.children)) {
       const tag = child.tagName.toLowerCase();
@@ -89,6 +93,13 @@ export function sanitizeRichText(value?: string | null): string {
           !isSafeImageSource(attribute.value)
         ) {
           child.removeAttribute(attribute.name);
+          continue;
+        }
+        if (tag === 'img' && attribute.name === 'src') {
+          const resolved = resolveApiUrl(attribute.value);
+          if (resolved && resolved !== attribute.value) {
+            child.setAttribute('src', resolved);
+          }
         }
       }
       cleanChildren(child);

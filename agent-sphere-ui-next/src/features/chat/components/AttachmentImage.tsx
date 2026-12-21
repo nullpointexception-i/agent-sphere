@@ -4,6 +4,7 @@ import { ImageLightbox } from '@/components/ui/ImageLightbox';
 import { AUTH_HEADER, BEARER_PREFIX } from '@/constants/api';
 import { API_PATHS } from '@/constants/endpoints';
 import { getToken } from '@/services/auth';
+import { resolveApiUrl } from '@/utils/runtimeEnv';
 
 interface AttachmentImageProps {
   fileKey?: string | null;
@@ -33,7 +34,10 @@ export function AttachmentImage({
     const headers: Record<string, string> = token
       ? { [AUTH_HEADER]: `${BEARER_PREFIX}${token}` }
       : {};
-    fetch(API_PATHS.FILE_DETAIL(fileKey), { headers, cache: 'no-store' })
+    fetch(resolveApiUrl(API_PATHS.FILE_DETAIL(fileKey)), {
+      headers,
+      cache: 'no-store',
+    })
       .then((response) => {
         if (!response.ok) throw new Error(String(response.status));
         return response.blob();

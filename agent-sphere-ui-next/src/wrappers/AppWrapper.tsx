@@ -9,10 +9,17 @@ function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname.startsWith(path));
 }
 
+function isMinimalSurfacePath(pathname: string): boolean {
+  return (
+    pathname === ROUTES.CHAT_LITE || pathname.startsWith(`${ROUTES.CHAT_LITE}/`)
+  );
+}
+
 export default function AppWrapper() {
   const { pathname, search } = useLocation();
   const { loading, user } = useAuth();
   const isPublic = isPublicPath(pathname);
+  const minimalSurface = isMinimalSurfacePath(pathname);
 
   useEffect(() => {
     if (!isPublic && !loading && !user) {
@@ -30,6 +37,7 @@ export default function AppWrapper() {
       </div>
     );
   }
+  if (minimalSurface) return <Outlet />;
   return (
     <AppShell>
       <Outlet />

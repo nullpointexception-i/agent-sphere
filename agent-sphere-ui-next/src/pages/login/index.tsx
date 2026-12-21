@@ -27,8 +27,10 @@ import {
   USERNAME_PATTERN,
 } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { ServerSettingsEntry } from '@/features/desktop/ServerSettingsModal';
 import { authApi } from '@/services/agentSphere/auth';
 import { toErrorMessage } from '@/services/http';
+import { getAppVersion, isDesktop, resolveWebUrl } from '@/utils/runtimeEnv';
 import './login.css';
 import {
   AUTH_LOCALE_LABEL_KEYS,
@@ -65,6 +67,8 @@ export default function LoginPage() {
   const { login, register, ssoExchange } = useAuth();
   const { message } = AntApp.useApp();
   const isRegister = location.pathname === ROUTES.REGISTER;
+  const desktop = isDesktop();
+  const defaultRoute = desktop ? ROUTES.CHAT_LITE : ROUTES.CHAT;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [repeatPassword, setRepeatPassword] = useState('');
@@ -109,7 +113,7 @@ export default function LoginPage() {
           '',
           `${window.location.pathname}${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`,
         );
-        history.replace(safeRedirect(redirect));
+        history.replace(safeRedirect(redirect, defaultRoute));
       } catch (error) {
         setErrorText(
           toErrorMessage(error, intl.formatMessage({ id: 'auth.ssoFailed' })),
@@ -119,7 +123,7 @@ export default function LoginPage() {
         setSubmitting(false);
       }
     })();
-  }, [intl, location.search, ssoExchange]);
+  }, [defaultRoute, intl, location.search, ssoExchange]);
 
   const validate = (): boolean => {
     const trimmed = username.trim();
@@ -157,7 +161,7 @@ export default function LoginPage() {
       if (isRegister) await register(username.trim(), password, repeatPassword);
       else await login(username.trim(), password);
       const params = new URLSearchParams(location.search);
-      history.replace(safeRedirect(params.get('redirect')));
+      history.replace(safeRedirect(params.get('redirect'), defaultRoute));
     } catch (error) {
       const fallback = intl.formatMessage({
         id: isRegister ? 'auth.registerFailed' : 'auth.loginFailed',
@@ -175,7 +179,7 @@ export default function LoginPage() {
     try {
       const result = await authApi.ssoAuthorize(
         provider,
-        `${window.location.origin}${ROUTES.LOGIN}`,
+        resolveWebUrl(ROUTES.LOGIN),
       );
       if (result?.authorizeUrl) {
         window.location.href = result.authorizeUrl;
@@ -196,6 +200,15 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
+      <ServerSettingsEntry className="desktop-login-entry" />
+      {desktop ? (
+        <div className="desktop-login-version">
+          {intl.formatMessage(
+            { id: 'desktop.version' },
+            { version: getAppVersion() || '-' },
+          )}
+        </div>
+      ) : null}
       <div className="login-shell">
         <aside
           className="login-showcase"

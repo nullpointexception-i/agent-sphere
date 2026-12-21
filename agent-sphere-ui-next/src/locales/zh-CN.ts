@@ -1,6 +1,7 @@
 import appsZh from './fragments/apps.zh-CN';
 import chatZh from './fragments/chat.zh-CN';
 import collabZh from './fragments/collab.zh-CN';
+import desktopZh from './fragments/desktop.zh-CN';
 import platformAdminZh from './fragments/platformAdmin.zh-CN';
 import projectsZh from './fragments/projects.zh-CN';
 import settingsZh from './fragments/settings.zh-CN';
@@ -292,4 +293,5 @@ export default {
   ...settingsZh,
   ...tenantAdminZh,
   ...platformAdminZh,
+  ...desktopZh,
 } as const;

@@ -6,8 +6,8 @@
   "type": "module",
   "main": "dist/main/index.js",
   "scripts": {
-    "dev": "concurrently -k -n ui,electron \"npm --prefix ../agent-sphere-ui run dev\" \"npm run build:main && cross-env AS_DEV_URL=http://localhost:8000 AS_DEFAULT_SERVER_URL=http://localhost:8080 electron .\"",
-    "build:ui": "npm --prefix ../agent-sphere-ui run build:desktop",
+    "dev": "concurrently -k -n ui,electron \"npm --prefix ../agent-sphere-ui-next run dev\" \"npm run build:main && cross-env AS_DEV_URL=http://localhost:8002 AS_DEFAULT_SERVER_URL=http://localhost:8080 electron .\"",
+    "build:ui": "npm --prefix ../agent-sphere-ui-next run build:desktop",
     "build:main": "node scripts/build-main.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "npm run typecheck && npm run build:main",

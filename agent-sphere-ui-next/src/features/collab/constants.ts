@@ -222,6 +222,68 @@ export const IM_MESSAGE_RESET_EVENTS = new Set<string>([
 
 export const IM_MESSAGE_CATCH_UP_MAX_PAGES = 5;
 
+export const AGENT_STREAM_PHASE = {
+  WAITING: 'waiting',
+  THINKING: 'thinking',
+  TOOL: 'tool',
+  REPLY: 'reply',
+  AWAITING: 'awaiting',
+  DONE: 'done',
+  FAILED: 'failed',
+  CANCELLED: 'cancelled',
+} as const;
+
+export type AgentStreamPhase =
+  (typeof AGENT_STREAM_PHASE)[keyof typeof AGENT_STREAM_PHASE];
+
+export const AGENT_STREAM_EVENT_PHASE = {
+  THINKING: 'thinking',
+  REPLY: 'reply',
+  STATUS: 'status',
+} as const;
+
+export const AGENT_STREAM_STATUS = {
+  STARTED: 'started',
+  TOOL_PENDING: 'tool_pending',
+  TOOL_COMPLETED: 'completed',
+  TOOL_SUCCEEDED: 'succeeded',
+  TOOL_FAILED: 'failed',
+  TOOL_CANCELLED: 'cancelled',
+  TOOL_AWAITING_USER: 'awaiting_user',
+} as const;
+
+export const AGENT_STREAM_TERMINAL_TASK_STATUSES = new Set<string>([
+  TASK_STATUS.COMPLETED,
+  TASK_STATUS.FAILED,
+  TASK_STATUS.CANCELLED,
+]);
+
+export const AGENT_STREAM_TIMING = {
+  STALL_RECOVER_MS: 30_000,
+  HARD_TIMEOUT_MS: 5 * 60_000,
+  WATCHDOG_TICK_MS: 2_000,
+  FINISHED_PRUNE_MS: 600,
+  WAITING_FALLBACK_MS: 30_000,
+  TASK_COMPLETE_GRACE_MS: 1_500,
+  DONE_REFETCH_DELAY_MS: 800,
+  MESSAGE_FINALIZE_SKEW_MS: 1_000,
+} as const;
+
+export const AGENT_STREAM_LIMITS = {
+  FINISHED_TASK_MEMORY: 20,
+} as const;
+
+export const AGENT_STREAM_PHASE_LABEL_KEYS: Record<string, string> = {
+  [AGENT_STREAM_PHASE.FAILED]: 'collab.stream.failed',
+  [AGENT_STREAM_PHASE.CANCELLED]: 'collab.stream.stopped',
+  [AGENT_STREAM_PHASE.WAITING]: 'collab.stream.waiting',
+  [AGENT_STREAM_PHASE.TOOL]: 'collab.stream.toolCalling',
+  [AGENT_STREAM_PHASE.THINKING]: 'collab.stream.thinking',
+  [AGENT_STREAM_PHASE.AWAITING]: 'collab.stream.awaitingUser',
+  [AGENT_STREAM_PHASE.REPLY]: 'collab.stream.replying',
+  [AGENT_STREAM_PHASE.DONE]: 'collab.stream.done',
+};
+
 export const ATTACHMENT_IMAGE_CONTENT_TYPE_PREFIX = 'image/';
 export const ATTACHMENT_DOWNLOAD_FALLBACK_NAME = 'attachment';
 

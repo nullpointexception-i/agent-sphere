@@ -12,6 +12,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { imApi } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
 import {
+  applyAgentStreamEvent,
+  beginAgentStream,
+  finalizeAgentStream,
+  resetAgentStream,
+} from '../agentStreamStore';
+import {
   ATTACHMENT_IMAGE_CONTENT_TYPE_PREFIX,
   COLLAB_CONVERSATION_ACTION,
   COLLAB_QUERY_KEYS,
@@ -178,6 +184,9 @@ export function ConversationsTab({
       }
       if (event.type === IM_STREAM_EVENT.MESSAGE_CREATED) {
         needCatchUp = true;
+        if (event.senderType === IM_SENDER_TYPE.AGENT) {
+          finalizeAgentStream(Number(currentActiveId), event.seq);
+        }
       } else if (IM_MESSAGE_RESET_EVENTS.has(event.type)) {
         needReset = true;
       } else if (
@@ -189,6 +198,7 @@ export function ConversationsTab({
       }
     }
     if (needReset) {
+      resetAgentStream(Number(currentActiveId));
       resetMessages();
       return;
     }
@@ -228,12 +238,23 @@ export function ConversationsTab({
       });
       void catchUpNewer();
     },
-    onEvent: scheduleRefresh,
+    onEvent: (eventType, data) => {
+      if (eventType === IM_STREAM_EVENT.AGENT_STREAM) {
+        applyAgentStreamEvent({ ...data, type: eventType });
+        return;
+      }
+      scheduleRefresh(eventType, data);
+    },
   });
 
   const detail = (conversationDetailQuery.data || activeConversation) as
     | ImConversationSummary
     | undefined;
+  const activeHasAgent = Boolean(
+    detail?.participants?.some(
+      (participant) => participant.participantType === IM_SENDER_TYPE.AGENT,
+    ),
+  );
   const maxMessageSeq = useMemo(() => maxSeqOfMessages(messages), [messages]);
   const latestSeq = Math.max(Number(detail?.lastSeq ?? 0), maxMessageSeq ?? 0);
   const unread = Number(detail?.unread ?? 0);
@@ -345,6 +366,7 @@ export function ConversationsTab({
     forceScrollRef.current = true;
     setPendingMessages((previous) => [...previous, pendingMessage]);
     setSending(true);
+    if (activeHasAgent) beginAgentStream(conversationId);
     try {
       const sent = await imApi.sendMessage(conversationId, {
         clientMsgId,
@@ -356,6 +378,7 @@ export function ConversationsTab({
       );
       acceptSentMessage(conversationId, sent);
     } catch (error) {
+      if (activeHasAgent) resetAgentStream(conversationId);
       setPendingMessages((previous) =>
         previous.filter((item) => item.clientMsgId !== clientMsgId),
       );
@@ -372,6 +395,7 @@ export function ConversationsTab({
     if (!activeId || uploading) return;
     const conversationId = activeId;
     setUploading(true);
+    if (activeHasAgent) beginAgentStream(conversationId);
     try {
       const attachment = await imApi.uploadAttachment(conversationId, file);
       const type = attachment.contentType.startsWith(
@@ -387,6 +411,7 @@ export function ConversationsTab({
       forceScrollRef.current = true;
       acceptSentMessage(conversationId, sent);
     } catch (error) {
+      if (activeHasAgent) resetAgentStream(conversationId);
       message.error(
         toErrorMessage(
           error,

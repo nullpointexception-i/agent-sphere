@@ -45,7 +45,7 @@ jobs:
           node-version: 22
 
       - name: Install UI dependencies
-        working-directory: agent-sphere-ui
+        working-directory: agent-sphere-ui-next
         run: npm install --no-audit --no-fund
 
       - name: Install desktop dependencies
@@ -53,8 +53,14 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Build desktop renderer
-        working-directory: agent-sphere-ui
+        working-directory: agent-sphere-ui-next
         run: npm run build:desktop
+
+      - name: Verify desktop renderer bundle
+        shell: bash
+        run: |
+          test -f agent-sphere-ui-next/dist-desktop/index.html
+          grep -q "AgentSphere" agent-sphere-ui-next/dist-desktop/index.html
 
       - name: Typecheck and bundle desktop main
         working-directory: agent-sphere-desktop

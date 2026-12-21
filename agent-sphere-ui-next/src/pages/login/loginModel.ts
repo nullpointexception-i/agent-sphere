@@ -175,8 +175,11 @@ export const AUTH_SHOWCASE_SLIDES: ShowcaseSlide[] = [
   },
 ];
 
-export function safeRedirect(raw: string | null): string {
-  if (!raw?.startsWith('/') || raw.startsWith('//')) return ROUTES.CHAT;
+export function safeRedirect(
+  raw: string | null,
+  fallback: string = ROUTES.CHAT,
+): string {
+  if (!raw?.startsWith('/') || raw.startsWith('//')) return fallback;
   return raw;
 }
 
