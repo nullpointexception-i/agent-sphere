@@ -448,7 +448,7 @@ public class TenantService implements TenantProvisioningSpi {
                 "Enterprise Admin", "Enterprise administrator for " + tenant.getName());
         createRoleFromTemplate(tenant, TenantConstants.ROLE_USER,
                 "User", "Tenant ordinary user for " + tenant.getName());
-        applyTenantResources(tenant);
+        provisionEnterpriseResources(tenant);
         return tenant;
     }
 
@@ -515,7 +515,6 @@ public class TenantService implements TenantProvisioningSpi {
                 "Organization Admin", "Organization administrator for " + tenant.getName());
         createRoleFromTemplate(tenant, TenantConstants.ROLE_USER,
                 "User", "Tenant ordinary user for " + tenant.getName());
-        applyTenantResources(tenant);
         return tenant;
     }
 
@@ -762,33 +761,12 @@ public class TenantService implements TenantProvisioningSpi {
         }
     }
 
-    /** Runs the tenant resource template and stores the current GROUP_ROUTER instance. */
-    private void applyTenantResources(SysTenant tenant) {
-        ensureTenantResources(tenant, operatorName());
-    }
-
-    /**
-     * Idempotently ensures a tenant's default resources. Startup repair calls this for the default
-     * tenant only; tenant creation calls it for the newly created tenant.
-     */
-    @Transactional
-    public void ensureTenantResources(Long tenantId, String operator) {
-        if (tenantId == null) {
+    /** Runs the enterprise resource template once on enterprise creation and stores the GROUP_ROUTER. */
+    private void provisionEnterpriseResources(SysTenant tenant) {
+        if (!TenantKind.isEnterprise(tenant.getTenantKind())) {
             return;
         }
-        SysTenant tenant = tenantMapper.selectById(tenantId);
-        if (tenant == null || !TenantConstants.STATUS_ACTIVE.equals(tenant.getStatus())) {
-            return;
-        }
-        ensureTenantResources(tenant, operator);
-    }
-
-    private void ensureTenantResources(SysTenant tenant, String operator) {
-        if (TenantKind.ORGANIZATION.equals(TenantKind.normalize(tenant.getTenantKind()))) {
-            tenantResourceProvisioner.ensureCompletions(tenant, operator);
-            return;
-        }
-        Long currentInstanceId = tenantResourceProvisioner.ensure(tenant, operator);
+        Long currentInstanceId = tenantResourceProvisioner.provision(tenant, operatorName());
         if (currentInstanceId == null
                 || currentInstanceId.equals(tenant.getCurrentInstanceId())) {
             return;

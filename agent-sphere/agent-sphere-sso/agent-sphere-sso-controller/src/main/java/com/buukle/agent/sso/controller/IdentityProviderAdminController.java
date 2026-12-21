@@ -102,15 +102,6 @@ public class IdentityProviderAdminController extends BaseController {
         return ok();
     }
 
-    @RequirePermission(
-            value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ,
-                    PermissionCodes.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ},
-            mode = RequirePermission.MatchMode.OR)
-    @GetMapping("/resource-template-default")
-    public ResponseEntity<?> getDefaultResourceTemplate() {
-        return ok(identityProviderService.getDefaultResourceTemplate());
-    }
-
     @AuditLog(action = "TEST", resourceType = "IdentityProvider", resourceId = "#id")
     @RequirePermission(
             value = {PermissionCodes.ADMIN_IDENTITY_PROVIDER_READ,

@@ -34,6 +34,5 @@ public class UpdateIdentityProviderDTO implements Serializable {
     private String claimMappings;
     private Long defaultRoleId;
     private Long defaultOrgId;
-    private String resourceTemplate;
     private String remark;
 }

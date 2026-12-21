@@ -12,7 +12,6 @@ import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
-import com.buukle.agent.common.event.UserRegisteredEvent;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.AvatarGenerator;
 import com.buukle.agent.common.util.TokenHasher;
@@ -32,7 +31,6 @@ import com.buukle.agent.instance.repository.UserMapper;
 import com.buukle.agent.instance.service.UserService;
 import com.buukle.agent.instance.spi.UserTokenSpi;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -53,7 +51,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
     private final PasswordEncoder passwordEncoder;
     private final PermissionSpi permissionSpi;
     private final RoleSpi roleSpi;
-    private final ApplicationEventPublisher eventPublisher;
     private final UserTokenSpi userTokenSpi;
     private final TenantScopeSpi tenantScopeSpi;
 
@@ -343,14 +340,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
         List<Long> initialRoleIds = resolveInitialRoleIds(roleSpi, defaultRoleId, targetTenantId);
         if (!initialRoleIds.isEmpty()) {
             roleSpi.assignRoles(user.getId(), initialRoleIds);
-        }
-        // Self-service registration (not SSO provisioning): publish an event to trigger the resource
-        // initialization template (NativeUserResourceProvisioner)
-        if (defaultRoleId == null) {
-            UserRegisteredEvent event = new UserRegisteredEvent();
-            event.setUserId(user.getId());
-            event.setUsername(user.getUsername());
-            eventPublisher.publishEvent(event);
         }
         // Auto-login
         IssuedTokenVO issued = userTokenSpi.issue(

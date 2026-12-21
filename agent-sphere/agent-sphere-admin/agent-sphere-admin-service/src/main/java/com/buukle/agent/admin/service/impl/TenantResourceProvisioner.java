@@ -6,14 +6,13 @@ import com.buukle.agent.admin.dtvo.enums.TenantResourceTemplateType;
 import com.buukle.agent.common.config.SystemConfigKeys;
 import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.common.constant.CompletionProtocol;
-import com.buukle.agent.common.constant.OwnerScope;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
-import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.completions.dtvo.TenantCompletionProvisionDTO;
 import com.buukle.agent.completions.spi.CompletionsProvisioningSpi;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
@@ -36,15 +35,16 @@ import org.springframework.util.StringUtils;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 
 /**
- * Creates a tenant's default resources from {@code tenant.resource-template}.
+ * Creates an enterprise's default shared resources once when the enterprise is created.
  *
- * <p>Unlike user provisioning, every created resource is tenant-owned
- * ({@code owner_scope = TENANT}): tenant administrators can see and maintain them,
- * and ordinary users cannot. No API key is created here; the tenant administrator
- * fills it in later.
+ * <p>Only {@code ENTERPRISE} tenants are provisioned; organizations and the platform tenant
+ * receive no resource copies and inherit enterprise resources instead. Every created resource is
+ * enterprise-owned ({@code owner_scope = ENTERPRISE}, {@code tenant_id = enterprise root}). No API
+ * key is created here; the enterprise administrator fills it in later. MCP/Skill/CLI/Application/
+ * Document resources are intentionally not supported by this template.
  */
 @Slf4j
 @Service
@@ -53,6 +53,8 @@ public class TenantResourceProvisioner {
 
     private static final long DEFAULT_MAX_INPUT_TOKENS = 128000L;
     private static final long DEFAULT_MAX_OUTPUT_TOKENS = 4096L;
+    private static final int LOOKUP_PAGE = 1;
+    private static final int LOOKUP_SIZE = 100;
 
     private final SystemConfigSpi systemConfigSpi;
     private final ModelProviderSpi modelProviderSpi;
@@ -61,109 +63,51 @@ public class TenantResourceProvisioner {
     private final CompletionsProvisioningSpi completionsProvisioningSpi;
 
     /**
-     * @return the GROUP_ROUTER instance that should become the tenant's current instance, or null
+     * Idempotently provisions the default enterprise resource set from {@code tenant.resource-template}.
+     *
+     * @return the GROUP_ROUTER instance that should become the enterprise's current instance, or null
      */
     public Long provision(SysTenant tenant, String operator) {
-        return ensure(tenant, operator);
-    }
-
-    /**
-     * Idempotently ensures the tenant's default resources exist.
-     *
-     * <p>Existing tenant-owned providers/routes/instances are reused, so the default tenant can be
-     * checked on every boot without creating duplicates.
-     *
-     * @return the GROUP_ROUTER instance that should become the tenant's current instance, or null
-     */
-    public Long ensure(SysTenant tenant, String operator) {
         if (tenant == null || tenant.getId() == null) {
+            return null;
+        }
+        if (!TenantKind.isEnterprise(tenant.getTenantKind())) {
             return null;
         }
         String template = systemConfigSpi.get(SystemConfigKeys.TENANT_RESOURCE_TEMPLATE, "");
         if (!StringUtils.hasText(template)) {
             return null;
         }
+        Long enterpriseId = tenant.getRootEnterpriseId() != null
+                ? tenant.getRootEnterpriseId() : tenant.getId();
         Long previousTenant = TenantContext.get();
         TenantScope previousScope = TenantScopeHolder.get();
         try {
-            TenantContext.set(tenant.getId());
-            TenantScopeHolder.start(tenantScope(tenant, operator));
-            String sharedScope = TenantKind.isOrganization(tenant.getTenantKind())
-                    ? ResourceScope.ORGANIZATION : ResourceScope.ENTERPRISE;
-            return initialize(template, sharedScope);
+            TenantContext.set(enterpriseId);
+            TenantScopeHolder.start(TenantScope.tenantOnly(
+                    enterpriseId, operator, TenantKind.ENTERPRISE, enterpriseId,
+                    tenant.getPath(), tenant.getDepth()));
+            return initialize(template, enterpriseId);
         } catch (Exception e) {
-            log.error("Tenant resource provisioning failed: tenant={}", tenant.getId(), e);
+            log.error("Enterprise resource provisioning failed: tenant={}", enterpriseId, e);
             throw e instanceof BizException biz
                     ? biz
                     : new BizException(CommonErrorCode.PARAM_INVALID,
-                            "Tenant resource template failed: " + e.getMessage());
+                            "Enterprise resource template failed: " + e.getMessage());
         } finally {
-            TenantScopeHolder.clear();
-            TenantContext.clear();
-            if (previousScope != null) {
-                TenantScopeHolder.start(previousScope);
-            }
-            if (previousTenant != null) {
-                TenantContext.set(previousTenant);
-            }
+            restoreContext(previousTenant, previousScope);
         }
     }
 
-    /**
-     * Idempotently ensures the tenant's default completions exist without
-     * creating provider, route or instance resources. Used for organizations,
-     * which inherit shared resources from their enterprise.
-     */
-    public void ensureCompletions(SysTenant tenant, String operator) {
-        if (tenant == null || tenant.getId() == null) {
-            return;
+    private static void restoreContext(Long previousTenant, TenantScope previousScope) {
+        TenantScopeHolder.clear();
+        TenantContext.clear();
+        if (previousScope != null) {
+            TenantScopeHolder.start(previousScope);
         }
-        String template = systemConfigSpi.get(SystemConfigKeys.TENANT_RESOURCE_TEMPLATE, "");
-        if (!StringUtils.hasText(template)) {
-            return;
+        if (previousTenant != null) {
+            TenantContext.set(previousTenant);
         }
-        Long previousTenant = TenantContext.get();
-        TenantScope previousScope = TenantScopeHolder.get();
-        try {
-            TenantContext.set(tenant.getId());
-            TenantScopeHolder.start(tenantScope(tenant, operator));
-            List<TenantResourceTemplateItemDTO> items = parseTemplate(template);
-            for (TenantResourceTemplateItemDTO item : items) {
-                if (item.getType() == TenantResourceTemplateType.COMPLETIONS) {
-                    ensureCompletion(item, null);
-                }
-            }
-        } catch (Exception e) {
-            log.error("Tenant completion provisioning failed: tenant={}", tenant.getId(), e);
-            throw e instanceof BizException biz
-                    ? biz
-                    : new BizException(CommonErrorCode.PARAM_INVALID,
-                            "Tenant resource template failed: " + e.getMessage());
-        } finally {
-            TenantScopeHolder.clear();
-            TenantContext.clear();
-            if (previousScope != null) {
-                TenantScopeHolder.start(previousScope);
-            }
-            if (previousTenant != null) {
-                TenantContext.set(previousTenant);
-            }
-        }
-    }
-
-    private TenantScope tenantScope(SysTenant tenant, String operator) {
-        return new TenantScope(
-                null,
-                operator,
-                tenant.getId(),
-                Set.of(tenant.getId()),
-                false,
-                Set.of(tenant.getId()),
-                false,
-                TenantKind.normalize(tenant.getTenantKind()),
-                tenant.getRootEnterpriseId(),
-                tenant.getPath(),
-                tenant.getDepth());
     }
 
     private List<TenantResourceTemplateItemDTO> parseTemplate(String template) {
@@ -177,30 +121,31 @@ public class TenantResourceProvisioner {
         return items;
     }
 
-    private Long initialize(String template, String sharedScope) throws Exception {
+    private Long initialize(String template, Long enterpriseId) {
         List<TenantResourceTemplateItemDTO> items = parseTemplate(template);
         Map<String, Long> providers = new HashMap<>();
         Map<String, Long> routes = new HashMap<>();
-        Long currentInstanceId = null;
+        String defaultRouteName = resolveDefaultRouteName(items);
 
         for (TenantResourceTemplateItemDTO item : items) {
             if (item.getType() == TenantResourceTemplateType.MODEL_PROVIDER) {
-                ensureProvider(item, providers, sharedScope);
+                ensureProvider(item, providers, enterpriseId);
             }
         }
         for (TenantResourceTemplateItemDTO item : items) {
             if (item.getType() == TenantResourceTemplateType.MODEL_ROUTE) {
-                ensureRoute(item, providers, routes);
+                ensureRoute(item, providers, routes, enterpriseId, defaultRouteName);
             }
         }
         for (TenantResourceTemplateItemDTO item : items) {
             if (item.getType() == TenantResourceTemplateType.COMPLETIONS) {
-                ensureCompletion(item, routes);
+                ensureCompletion(item, routes, enterpriseId);
             }
         }
+        Long currentInstanceId = null;
         for (TenantResourceTemplateItemDTO item : items) {
             if (item.getType() == TenantResourceTemplateType.INSTANCE) {
-                Long instanceId = ensureInstance(item, routes, sharedScope);
+                Long instanceId = ensureInstance(item, routes, enterpriseId);
                 if (instanceId != null && currentInstanceId == null
                         && InstanceRole.GROUP_ROUTER.value().equalsIgnoreCase(instanceRole(item))) {
                     currentInstanceId = instanceId;
@@ -208,17 +153,117 @@ public class TenantResourceProvisioner {
             }
         }
         if (currentInstanceId == null) {
-            // Legacy tenants may already have the router but no current-instance pointer.
             InstanceVO existing = instanceSpi.findByRole(InstanceRole.GROUP_ROUTER.value());
             if (existing != null) {
                 currentInstanceId = existing.getId();
             }
         }
-        // Project assistants are provisioned on demand per organization/project space.
         return currentInstanceId;
     }
 
-    private void ensureCompletion(TenantResourceTemplateItemDTO item, Map<String, Long> routes) {
+    /** The first explicitly default route wins; otherwise the first route descriptor is the default. */
+    private static String resolveDefaultRouteName(List<TenantResourceTemplateItemDTO> items) {
+        String first = null;
+        for (TenantResourceTemplateItemDTO item : items) {
+            if (item.getType() != TenantResourceTemplateType.MODEL_ROUTE
+                    || !StringUtils.hasText(item.getModelName())) {
+                continue;
+            }
+            if (first == null) {
+                first = item.getModelName();
+            }
+            if (Boolean.TRUE.equals(item.getIsDefault())) {
+                return item.getModelName();
+            }
+        }
+        return first;
+    }
+
+    private void ensureProvider(TenantResourceTemplateItemDTO item, Map<String, Long> providers,
+                                Long enterpriseId) {
+        String name = item.getName();
+        if (!StringUtils.hasText(name)) {
+            return;
+        }
+        Long existing = findEnterpriseProvider(name, enterpriseId);
+        if (existing != null) {
+            providers.put(name, existing);
+            return;
+        }
+        CreateModelProviderDTO dto = new CreateModelProviderDTO();
+        dto.setName(name);
+        dto.setBaseUrl(item.getBaseUrl());
+        dto.setConfig(item.getConfig());
+        dto.setOwnerScope(ResourceScope.ENTERPRISE);
+        ModelProviderVO provider = modelProviderSpi.createProvider(dto);
+        if (provider != null) {
+            providers.put(name, provider.getId());
+        }
+    }
+
+    private Long findEnterpriseProvider(String name, Long enterpriseId) {
+        List<ModelProviderVO> existing = modelProviderSpi.listProviders(name);
+        if (existing == null) {
+            return null;
+        }
+        return existing.stream()
+                .filter(provider -> name.equals(provider.getName()))
+                .filter(provider -> isEnterpriseResource(
+                        provider.getOwnerScope(), provider.getTenantId(), enterpriseId))
+                .map(ModelProviderVO::getId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void ensureRoute(TenantResourceTemplateItemDTO item, Map<String, Long> providers,
+                             Map<String, Long> routes, Long enterpriseId, String defaultRouteName) {
+        Long providerId = providers.get(item.getProvider());
+        String modelName = item.getModelName();
+        if (providerId == null || !StringUtils.hasText(modelName)) {
+            return;
+        }
+        Long existing = findEnterpriseRoute(providerId, modelName, enterpriseId);
+        if (existing != null) {
+            routes.put(modelName, existing);
+            return;
+        }
+        boolean isDefault = Boolean.TRUE.equals(item.getIsDefault())
+                || modelName.equals(defaultRouteName);
+        CreateRouteDTO dto = new CreateRouteDTO();
+        dto.setProviderId(providerId);
+        dto.setModelName(modelName);
+        dto.setMaxInputTokens(item.getMaxInputTokens() == null
+                ? DEFAULT_MAX_INPUT_TOKENS : item.getMaxInputTokens());
+        dto.setMaxOutputTokens(item.getMaxOutputTokens() == null
+                ? DEFAULT_MAX_OUTPUT_TOKENS : item.getMaxOutputTokens());
+        dto.setIsDefault(isDefault);
+        dto.setSupportsAttachment(Boolean.TRUE.equals(item.getSupportsAttachment()));
+        dto.setCompany(item.getCompany());
+        dto.setCompletionProtocol(CompletionProtocol.IMPLICIT_TEXT.name());
+        ModelRouteVO route = routeSpi.createRoute(dto);
+        if (route != null) {
+            routes.put(modelName, route.getId());
+        }
+    }
+
+    private Long findEnterpriseRoute(Long providerId, String modelName, Long enterpriseId) {
+        List<ModelRouteVO> existing = routeSpi.listRoutesByProvider(providerId, null);
+        if (existing == null) {
+            return null;
+        }
+        return existing.stream()
+                .filter(route -> modelName.equals(route.getModelName()))
+                .filter(route -> isEnterpriseResource(
+                        route.getOwnerScope(), route.getTenantId(), enterpriseId))
+                .map(ModelRouteVO::getId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private void ensureCompletion(TenantResourceTemplateItemDTO item, Map<String, Long> routes,
+                                  Long enterpriseId) {
         if (!StringUtils.hasText(item.getName())) {
             return;
         }
@@ -226,7 +271,7 @@ public class TenantResourceProvisioner {
         dto.setName(item.getName());
         dto.setDescription(item.getDescription());
         dto.setBusinessType(item.getBusinessType());
-        dto.setModelRouteId(resolveCompletionRouteId(item.getRoute(), routes));
+        dto.setModelRouteId(resolveCompletionRouteId(item.getRoute(), routes, enterpriseId));
         dto.setConfig(item.getConfig());
         dto.setInputSchema(item.getInputSchema());
         dto.setOutputSchema(item.getOutputSchema());
@@ -236,179 +281,90 @@ public class TenantResourceProvisioner {
         completionsProvisioningSpi.ensureTenantCompletion(dto);
     }
 
-    private Long resolveCompletionRouteId(String routeName, Map<String, Long> routes) {
+    private Long resolveCompletionRouteId(String routeName, Map<String, Long> routes,
+                                          Long enterpriseId) {
         if (StringUtils.hasText(routeName) && routes != null) {
             Long mapped = routes.get(routeName);
             if (mapped != null) {
                 return mapped;
             }
         }
-        if (StringUtils.hasText(routeName)) {
-            List<ModelRouteVO> candidates = routeSpi.listAllRoutes(routeName);
-            if (candidates != null) {
-                for (ModelRouteVO candidate : candidates) {
-                    if (candidate != null && routeName.equals(candidate.getModelName())
-                            && candidate.getId() != null) {
-                        return candidate.getId();
-                    }
-                }
-            }
+        ModelRouteVO defaultRoute = routeSpi.getTenantDefaultRoute(enterpriseId);
+        if (defaultRoute != null) {
+            return defaultRoute.getId();
         }
-        ModelRouteVO defaultRoute = routeSpi.getDefaultRoute();
-        return defaultRoute == null ? null : defaultRoute.getId();
-    }
-
-    private void ensureProvider(TenantResourceTemplateItemDTO item, Map<String, Long> providers,
-                                String sharedScope) {
-        String name = item.getName();
-        if (!StringUtils.hasText(name)) {
-            return;
-        }
-        Long existing = findTenantProvider(name);
-        if (existing != null) {
-            providers.put(name, existing);
-            return;
-        }
-        createProvider(item, providers, sharedScope);
-    }
-
-    private Long findTenantProvider(String name) {
-        List<ModelProviderVO> existing = modelProviderSpi.listProviders(name);
-        if (existing == null) {
-            return null;
-        }
-        return existing.stream()
-                .filter(provider -> name.equals(provider.getName()))
-                .filter(provider -> OwnerScope.isTenant(provider.getOwnerScope()))
-                .map(ModelProviderVO::getId)
-                .filter(java.util.Objects::nonNull)
-                .findFirst()
-                .orElse(null);
-    }
-
-    private void createProvider(TenantResourceTemplateItemDTO item, Map<String, Long> providers,
-                                String sharedScope) {
-        String name = item.getName();
-        if (!StringUtils.hasText(name)) {
-            return;
-        }
-        CreateModelProviderDTO dto = new CreateModelProviderDTO();
-        dto.setName(name);
-        dto.setBaseUrl(item.getBaseUrl());
-        dto.setConfig(item.getConfig());
-        dto.setOwnerScope(sharedScope);
-        ModelProviderVO provider = modelProviderSpi.createProvider(dto);
-        providers.put(name, provider.getId());
-    }
-
-    private void ensureRoute(TenantResourceTemplateItemDTO item, Map<String, Long> providers,
-                             Map<String, Long> routes) {
-        Long providerId = providers.get(item.getProvider());
-        String modelName = item.getModelName();
-        if (providerId == null || !StringUtils.hasText(modelName)) {
-            return;
-        }
-        Long existing = findTenantRoute(providerId, modelName);
-        if (existing != null) {
-            routes.put(modelName, existing);
-            return;
-        }
-        createRoute(item, providers, routes);
-    }
-
-    private Long findTenantRoute(Long providerId, String modelName) {
-        List<ModelRouteVO> existing = routeSpi.listRoutesByProvider(providerId, null);
-        if (existing == null) {
-            return null;
-        }
-        return existing.stream()
-                .filter(route -> modelName.equals(route.getModelName()))
-                .map(ModelRouteVO::getId)
-                .filter(java.util.Objects::nonNull)
-                .findFirst()
-                .orElse(null);
-    }
-
-    private void createRoute(TenantResourceTemplateItemDTO item, Map<String, Long> providers,
-                             Map<String, Long> routes) {
-        Long providerId = providers.get(item.getProvider());
-        String modelName = item.getModelName();
-        if (providerId == null || !StringUtils.hasText(modelName)) {
-            return;
-        }
-        CreateRouteDTO dto = new CreateRouteDTO();
-        dto.setProviderId(providerId);
-        dto.setModelName(modelName);
-        dto.setMaxInputTokens(item.getMaxInputTokens() == null
-                ? DEFAULT_MAX_INPUT_TOKENS : item.getMaxInputTokens());
-        dto.setMaxOutputTokens(item.getMaxOutputTokens() == null
-                ? DEFAULT_MAX_OUTPUT_TOKENS : item.getMaxOutputTokens());
-        dto.setIsDefault(Boolean.TRUE.equals(item.getIsDefault()));
-        dto.setSupportsAttachment(Boolean.TRUE.equals(item.getSupportsAttachment()));
-        dto.setCompany(item.getCompany());
-        dto.setCompletionProtocol(CompletionProtocol.IMPLICIT_TEXT.name());
-        ModelRouteVO route = routeSpi.createRoute(dto);
-        routes.put(modelName, route.getId());
+        ModelRouteVO fallback = routeSpi.getDefaultRoute();
+        return fallback == null ? null : fallback.getId();
     }
 
     private Long ensureInstance(TenantResourceTemplateItemDTO item, Map<String, Long> routes,
-                                String sharedScope) {
+                                Long enterpriseId) {
         String name = item.getName();
         if (!StringUtils.hasText(name)) {
             return null;
         }
-        String role = instanceRole(item);
-        Long existing = findTenantInstance(name, role, sharedScope);
+        String role = InstanceRole.normalize(instanceRole(item));
+        Long existing = findEnterpriseInstance(name, role, enterpriseId);
         if (existing != null) {
             return existing;
         }
-        return createInstance(item, routes, sharedScope);
+        return createInstance(item, name, role, routes, enterpriseId);
     }
 
-    private Long findTenantInstance(String name, String role, String sharedScope) {
-        if (InstanceRole.GROUP_ROUTER.value().equalsIgnoreCase(role)) {
-            // A tenant may have exactly one GROUP_ROUTER; reuse it even if its name was edited.
+    private Long findEnterpriseInstance(String name, String role, Long enterpriseId) {
+        if (InstanceRole.GROUP_ROUTER.value().equals(role)
+                || InstanceRole.PROJECT_ROUTER.value().equals(role)) {
+            // Each enterprise has at most one GROUP_ROUTER and one PROJECT_ROUTER; reuse even if renamed.
             InstanceVO current = instanceSpi.findByRole(role);
             if (current != null) {
                 return current.getId();
             }
         }
         var page = instanceSpi.pageInstances(
-                1, 100, name, null, null, role, sharedScope);
+                LOOKUP_PAGE, LOOKUP_SIZE, name, null, null, role, ResourceScope.ENTERPRISE);
         if (page == null || page.getRecords() == null) {
             return null;
         }
         return page.getRecords().stream()
                 .filter(instance -> name.equals(instance.getName()))
+                .filter(instance -> isEnterpriseResource(
+                        instance.getOwnerScope(), instance.getTenantId(), enterpriseId))
                 .map(InstanceVO::getId)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
     }
 
-    private Long createInstance(TenantResourceTemplateItemDTO item, Map<String, Long> routes,
-                                String sharedScope) {
-        String name = item.getName();
-        if (!StringUtils.hasText(name)) {
-            return null;
-        }
+    private Long createInstance(TenantResourceTemplateItemDTO item, String name, String role,
+                                Map<String, Long> routes, Long enterpriseId) {
         CreateInstanceDTO dto = new CreateInstanceDTO();
         dto.setName(name);
         dto.setDescription(item.getDescription());
         dto.setSystemPrompt(item.getSystemPrompt());
         dto.setBusinessType(item.getBusinessType());
-        dto.setInstanceRole(instanceRole(item));
-        dto.setOwnerScope(sharedScope);
+        dto.setInstanceRole(role);
+        dto.setOwnerScope(ResourceScope.ENTERPRISE);
         dto.setCompletionProtocol(CompletionProtocol.IMPLICIT_TEXT.name());
         dto.setAllowConsoleSession(Boolean.TRUE.equals(item.getAllowConsoleSession()));
         dto.setAllowWidgetSession(Boolean.TRUE.equals(item.getAllowWidgetSession()));
-        Long routeId = routes.get(item.getRoute());
-        if (routeId == null && !routes.isEmpty()) {
+        Long routeId = routes == null ? null : routes.get(item.getRoute());
+        if (routeId == null && routes != null && !routes.isEmpty()) {
             routeId = routes.values().iterator().next();
+        }
+        if (routeId == null) {
+            ModelRouteVO defaultRoute = routeSpi.getTenantDefaultRoute(enterpriseId);
+            routeId = defaultRoute == null ? null : defaultRoute.getId();
         }
         dto.setModelRouteId(routeId);
         InstanceVO instance = instanceSpi.createInstance(dto);
         return instance == null ? null : instance.getId();
+    }
+
+    private static boolean isEnterpriseResource(String ownerScope, Long tenantId, Long enterpriseId) {
+        if (!ResourceScope.ENTERPRISE.equals(ResourceScope.normalize(ownerScope))) {
+            return false;
+        }
+        return tenantId == null || enterpriseId.equals(tenantId);
     }
 
     private static String instanceRole(TenantResourceTemplateItemDTO item) {

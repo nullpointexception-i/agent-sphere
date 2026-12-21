@@ -71,7 +71,7 @@ public class SsoProvisioningService {
         return ProvisionResult.of(user.getId(), user.getUsername(), true);
     }
 
-    /** Provisioning result: userId + username + whether this is the first provisioning (the first one creates private user resource copies). */
+    /** Provisioning result: userId + username + whether this is the first provisioning. */
     public record ProvisionResult(Long userId, String username, boolean created) {
         public static ProvisionResult of(Long userId, String username, boolean created) {
             return new ProvisionResult(userId, username, created);

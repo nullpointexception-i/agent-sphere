@@ -8,8 +8,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.admin.spi.RoleSpi;
 import com.buukle.agent.admin.spi.TenantProvisioningSpi;
 import com.buukle.agent.admin.spi.TenantProvisioningSpi.TenantInfo;
-import com.buukle.agent.common.config.SystemConfigKeys;
-import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -19,7 +17,6 @@ import com.buukle.agent.sso.domain.IdentityProvider;
 import com.buukle.agent.sso.dtvo.dto.CreateIdentityProviderDTO;
 import com.buukle.agent.sso.dtvo.dto.UpdateIdentityProviderDTO;
 import com.buukle.agent.sso.dtvo.vo.IdentityProviderVO;
-import com.buukle.agent.sso.dtvo.vo.ResourceTemplateVO;
 import com.buukle.agent.sso.exception.SsoErrorCode;
 import com.buukle.agent.sso.repository.IdentityProviderMapper;
 import com.buukle.agent.sso.service.IdentityProviderService;
@@ -41,7 +38,6 @@ public class IdentityProviderServiceImpl extends ServiceImpl<IdentityProviderMap
 
     private final IdentityProviderConverter identityProviderConverter;
     private final SsoOidcClient ssoOidcClient;
-    private final SystemConfigSpi systemConfigSpi;
     private final TenantProvisioningSpi tenantProvisioningSpi;
     private final RoleSpi roleSpi;
 
@@ -69,12 +65,6 @@ public class IdentityProviderServiceImpl extends ServiceImpl<IdentityProviderMap
     @Override
     public IdentityProviderVO getProvider(Long id) {
         return toVO(requireAccessibleProvider(id));
-    }
-
-    @Override
-    public ResourceTemplateVO getDefaultResourceTemplate() {
-        String template = systemConfigSpi.get(SystemConfigKeys.USER_RESOURCE_TEMPLATE, "");
-        return new ResourceTemplateVO(template);
     }
 
     @Override

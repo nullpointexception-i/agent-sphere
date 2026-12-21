@@ -9,6 +9,11 @@ import com.buukle.agent.completions.dtvo.TenantCompletionProvisionDTO;
 import com.buukle.agent.completions.service.CompletionsPromptService;
 import com.buukle.agent.completions.service.CompletionsService;
 import com.buukle.agent.completions.spi.CompletionsProvisioningSpi;
+import com.buukle.agent.common.constant.TenantKind;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
+import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +37,7 @@ public class CompletionsProvisioningServiceImpl implements CompletionsProvisioni
         if (dto == null || !StringUtils.hasText(dto.getName())) {
             return null;
         }
+        assertEnterpriseTemplateScope();
         if (existsInTenant(dto)) {
             return null;
         }
@@ -54,6 +60,17 @@ public class CompletionsProvisioningServiceImpl implements CompletionsProvisioni
             completionsPromptService.activate(created.getId(), version.getId());
         }
         return created.getId();
+    }
+
+    /** Completions provisioning is only used by the enterprise resource template initializer. */
+    private void assertEnterpriseTemplateScope() {
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        if (scope == null || !TenantKind.isEnterprise(scope.tenantKind())
+                || scope.selfOnly() || scope.currentTenantId() == null
+                || !scope.currentTenantId().equals(scope.enterpriseId())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Completions provisioning requires an enterprise tenant scope");
+        }
     }
 
     private boolean existsInTenant(TenantCompletionProvisionDTO dto) {
