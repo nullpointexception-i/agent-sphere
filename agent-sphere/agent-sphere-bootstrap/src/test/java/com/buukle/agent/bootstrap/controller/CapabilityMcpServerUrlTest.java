@@ -55,6 +55,8 @@ class CapabilityMcpServerUrlTest {
     @AfterEach
     void tearDown() {
         com.buukle.agent.common.context.AuthContext.clear();
+        com.buukle.agent.common.context.TenantContext.clear();
+        com.buukle.agent.common.context.TenantScopeHolder.clear();
         com.buukle.agent.common.context.TenantUtil.stop();
     }
 
@@ -76,6 +78,8 @@ class CapabilityMcpServerUrlTest {
 
     @Test
     void create_withHttpScheme_ok() {
+        com.buukle.agent.common.context.AuthContext.setUsername("alice");
+        com.buukle.agent.common.context.TenantContext.set(2L);
         org.mockito.BDDMockito.given(mcpMapper.insert(org.mockito.ArgumentMatchers.any(com.buukle.agent.capability.mcp.domain.CapabilityMcp.class)))
                 .willReturn(1);
 

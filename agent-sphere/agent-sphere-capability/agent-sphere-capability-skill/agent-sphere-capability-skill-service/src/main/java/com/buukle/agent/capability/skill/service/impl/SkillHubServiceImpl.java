@@ -10,7 +10,6 @@ import com.buukle.agent.capability.skill.domain.CapabilitySkill;
 import com.buukle.agent.capability.skill.domain.CapabilitySkillFollow;
 import com.buukle.agent.capability.skill.domain.CapabilitySkillHub;
 import com.buukle.agent.capability.skill.dtvo.enums.SkillCapabilityEnum;
-import com.buukle.agent.capability.skill.dtvo.enums.SkillVisibilityEnum;
 import com.buukle.agent.capability.skill.dtvo.vo.HubPublishStateVO;
 import com.buukle.agent.capability.skill.dtvo.vo.HubSkillVO;
 import com.buukle.agent.capability.skill.dtvo.vo.SkillVO;
@@ -22,14 +21,16 @@ import com.buukle.agent.capability.skill.service.SkillHubService;
 import com.buukle.agent.capability.skill.service.converter.CapabilitySkillConverter;
 import com.buukle.agent.capability.skill.service.support.SkillCopyName;
 import com.buukle.agent.capability.skill.spi.SkillHubSpi;
+import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
-import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.PersonalScope;
+import com.buukle.agent.common.resource.ResourceAccessPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -48,10 +50,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Tenant-scoped Skill Hub.
+ * Two-level Skill Hub.
  *
- * <p>Visibility is the current tenant plus every ancestor tenant, so a child tenant sees the
- * platform tenant's hub (the platform-wide library) without any extra sharing switch.
+ * <p>Only {@code PLATFORM} (platform tenant, globally visible) and {@code ENTERPRISE}
+ * (enterprise root tenant, visible to the enterprise and its organizations) exist.
  *
  * <p>Hub versions only increase: every publish call bumps the hub version by one, including a
  * re-publish of older content. Withdrawing soft-deletes the hub entry and stops auto-updating
@@ -63,7 +65,11 @@ import java.util.stream.Collectors;
 public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
 
     private static final DateTimeFormatter DTF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final int MAX_TENANT_DEPTH = 32;
+    private static final List<String> HUB_SCOPE_KINDS = List.of(
+            ResourceScope.PLATFORM, ResourceScope.ENTERPRISE);
+    private static final Long PLATFORM_TENANT_ID_VALUE = TenantKind.PLATFORM_TENANT_ID;
+    private static final String HUB_ADMIN_PERMISSION = PermissionCodes.INSTANCE_TENANT;
+    private static final String PUBLISH_SCOPE_INVALID = "Hub publish scope must be PLATFORM or ENTERPRISE";
 
     private final CapabilitySkillService skillService;
     private final SkillHubMapper hubMapper;
@@ -76,14 +82,13 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
     @Override
     @Transactional
     public HubSkillVO publish(Long skillId, String publishScope) {
-        CapabilitySkill skill = skillService.getById(skillId);
+        CapabilitySkill skill = skillId == null ? null : skillService.getById(skillId);
         if (skill == null) {
             throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
         }
-        requireOwnership(skill);
-
-        String operator = AuthContext.getUsername();
-        PublishTarget target = resolvePublishTarget(skill, publishScope);
+        assertPersonalOwnership(skill);
+        String operator = ResourceAccessPolicy.requireCurrentUsername();
+        PublishTarget target = resolvePublishTarget(publishScope);
         Long tenantId = target.tenantId();
         CapabilitySkillHub hub = findBySource(tenantId, skillId);
         boolean created = hub == null;
@@ -106,6 +111,7 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         hub.setDefinition(skill.getDefinition());
         hub.setSourceVersion(skill.getVersion());
         hub.setUpdatedBy(operator);
+        hub.setUpdatedAt(LocalDateTime.now());
         if (created) {
             hubMapper.insert(hub);
         } else {
@@ -121,29 +127,23 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         if (skill == null) {
             throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
         }
-        requireOwnership(skill);
-        Long tenantId = skill.getTenantId() != null ? skill.getTenantId() : currentTenantId();
-        CapabilitySkillHub hub = findBySource(tenantId, skillId);
-        if (hub == null) {
-            return;
+        assertPersonalOwnership(skill);
+        String operator = ResourceAccessPolicy.requireCurrentUsername();
+        List<CapabilitySkillHub> hubs = findActiveHubsBySource(skillId);
+        for (CapabilitySkillHub hub : hubs) {
+            hubMapper.deleteById(hub.getId());
+            skillService.stopAutoUpdateForHub(hub.getId(), skillId, operator);
         }
-        hubMapper.deleteById(hub.getId());
-        skillService.lambdaUpdate()
-                .and(w -> w.eq(CapabilitySkill::getHubSkillId, hub.getId())
-                        .or()
-                        .eq(CapabilitySkill::getOriginSkillId, skillId))
-                .set(CapabilitySkill::getAutoUpdate, false)
-                .update();
     }
 
     @Override
     public HubPublishStateVO publishState(Long skillId) {
-        CapabilitySkill skill = skillService.getById(skillId);
+        CapabilitySkill skill = skillId == null ? null : skillService.getById(skillId);
         if (skill == null) {
             throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
         }
-        Long tenantId = skill.getTenantId() != null ? skill.getTenantId() : currentTenantId();
-        CapabilitySkillHub hub = findBySource(tenantId, skillId);
+        assertPersonalOwnership(skill);
+        CapabilitySkillHub hub = findLatestActiveHubBySource(skillId);
 
         HubPublishStateVO state = new HubPublishStateVO();
         state.setSkillId(skillId);
@@ -160,57 +160,28 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         return state;
     }
 
-    private PublishTarget resolvePublishTarget(CapabilitySkill skill, String requestedScope) {
-        TenantScope scope = TenantScopeHolder.currentOrFallback();
-        String kind = scope == null ? null : scope.tenantKind();
-        String resolved = requestedScope == null || requestedScope.isBlank()
-                ? ResourceScope.resolveRequested(ResourceScope.LEGACY_TENANT, kind)
-                : ResourceScope.normalize(requestedScope);
-        if (ResourceScope.USER.equals(resolved)) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "Hub publish scope must be PLATFORM, ENTERPRISE or ORGANIZATION");
+    private PublishTarget resolvePublishTarget(String requestedScope) {
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
+        String raw = requestedScope == null ? null : requestedScope.trim();
+        String resolved;
+        if (raw == null || raw.isEmpty()) {
+            resolved = isPlatformContext(scope) ? ResourceScope.PLATFORM : ResourceScope.ENTERPRISE;
+        } else {
+            resolved = raw.toUpperCase(Locale.ROOT);
         }
         if (ResourceScope.PLATFORM.equals(resolved)) {
-            if (!AuthContext.isSuperAdmin()
-                    && (scope == null || !TenantKind.PLATFORM.equals(
-                            TenantKind.normalize(scope.tenantKind())))) {
-                throw new BizException(CommonErrorCode.FORBIDDEN,
-                        "Only platform administrators can publish to the platform library");
-            }
-            return new PublishTarget(ResourceScope.PLATFORM, TenantKind.PLATFORM_TENANT_ID);
+            ResourceAccessPolicy.assertPlatformAdmin(HUB_ADMIN_PERMISSION);
+            return new PublishTarget(ResourceScope.PLATFORM, PLATFORM_TENANT_ID_VALUE);
         }
         if (ResourceScope.ENTERPRISE.equals(resolved)) {
-            if (scope != null && scope.tenantKind() != null && !scope.isEnterprise()) {
+            Long enterpriseId = resolveEnterpriseRootId(scope);
+            if (enterpriseId == null) {
                 throw new BizException(CommonErrorCode.FORBIDDEN,
                         "Enterprise library publish requires an enterprise context");
             }
-            Long enterpriseId = scope != null && scope.enterpriseId() != null
-                    ? scope.enterpriseId()
-                    : (scope != null && scope.currentTenantId() != null
-                            ? scope.currentTenantId() : currentTenantId());
-            if (enterpriseId == null) {
-                throw new BizException(CommonErrorCode.PARAM_INVALID, "Enterprise context is required");
-            }
             return new PublishTarget(ResourceScope.ENTERPRISE, enterpriseId);
         }
-        if (ResourceScope.ORGANIZATION.equals(resolved)) {
-            if (scope != null && scope.tenantKind() != null && !scope.isOrganization()) {
-                throw new BizException(CommonErrorCode.FORBIDDEN,
-                        "Organization library publish requires an organization context");
-            }
-            Long orgId = scope != null && scope.currentTenantId() != null
-                    ? scope.currentTenantId() : currentTenantId();
-            if (orgId == null) {
-                throw new BizException(CommonErrorCode.PARAM_INVALID, "Organization context is required");
-            }
-            return new PublishTarget(ResourceScope.ORGANIZATION, orgId);
-        }
-        if (ResourceScope.LEGACY_TENANT.equals(resolved)) {
-            Long tenantId = skill.getTenantId() != null ? skill.getTenantId() : currentTenantId();
-            return new PublishTarget(ResourceScope.LEGACY_TENANT, tenantId);
-        }
-        throw new BizException(CommonErrorCode.PARAM_INVALID,
-                "Unsupported hub publish scope: " + requestedScope);
+        throw new BizException(CommonErrorCode.PARAM_INVALID, PUBLISH_SCOPE_INVALID);
     }
 
     private record PublishTarget(String scopeKind, Long tenantId) {
@@ -226,17 +197,18 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
     @Override
     public IPage<HubSkillVO> pageHubSkills(int page, int size, String keyword, String scopeKind) {
         Page<CapabilitySkillHub> p = new Page<>(Math.max(1, page), Math.max(1, size));
-        String normalizedScope = scopeKind == null ? null : scopeKind.trim().toUpperCase();
-        boolean filterScope = normalizedScope != null
-                && ResourceScope.sharedScopes().contains(normalizedScope);
+        String normalizedScope = normalizeScopeFilter(scopeKind);
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
+        Long enterpriseRootId = resolveEnterpriseRootId(scope);
         LambdaQueryWrapper<CapabilitySkillHub> qw = Wrappers.<CapabilitySkillHub>lambdaQuery()
-                .in(CapabilitySkillHub::getTenantId, hubTenantIds())
-                .in(CapabilitySkillHub::getScopeKind, ResourceScope.sharedScopes())
-                .eq(filterScope, CapabilitySkillHub::getScopeKind, normalizedScope)
                 .like(keyword != null && !keyword.isBlank(), CapabilitySkillHub::getName,
                         keyword == null ? null : keyword.trim())
                 .orderByDesc(CapabilitySkillHub::getUpdatedAt)
                 .orderByDesc(CapabilitySkillHub::getId);
+        applyHubVisibility(qw, enterpriseRootId);
+        if (normalizedScope != null) {
+            qw.eq(CapabilitySkillHub::getScopeKind, normalizedScope);
+        }
         IPage<CapabilitySkillHub> rows = hubMapper.selectPage(p, qw);
         List<HubSkillVO> vos = enrich(rows.getRecords());
         Page<HubSkillVO> result = new Page<>(rows.getCurrent(), rows.getSize(), rows.getTotal());
@@ -260,13 +232,17 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         if (userId == null) {
             return List.of();
         }
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
         List<Long> hubIds = followMapper.selectList(Wrappers.<CapabilitySkillFollow>lambdaQuery()
                         .eq(CapabilitySkillFollow::getUserId, userId))
                 .stream().map(CapabilitySkillFollow::getHubSkillId).distinct().toList();
         if (hubIds.isEmpty()) {
             return List.of();
         }
-        List<HubSkillVO> vos = enrich(hubMapper.selectBatchIds(hubIds));
+        List<CapabilitySkillHub> hubs = hubMapper.selectBatchIds(hubIds).stream()
+                .filter(h -> isVisibleHub(h, scope))
+                .toList();
+        List<HubSkillVO> vos = enrich(hubs);
         return vos.stream()
                 .sorted((a, b) -> Long.compare(
                         b.getId() == null ? 0L : b.getId(), a.getId() == null ? 0L : a.getId()))
@@ -292,7 +268,7 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
             return;
         }
         CapabilitySkillFollow follow = new CapabilitySkillFollow();
-        follow.setTenantId(currentTenantId());
+        follow.setTenantId(ResourceAccessPolicy.requireCurrentTenantId());
         follow.setUserId(userId);
         follow.setHubSkillId(hubId);
         follow.setCreatedAt(LocalDateTime.now());
@@ -328,9 +304,11 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
             throw new BizException(CapabilitySkillErrorCode.SKILL_FORBIDDEN,
                     "Publisher cannot install their own hub skill");
         }
-        String operator = AuthContext.getUsername();
+        PersonalScope personal = ResourceAccessPolicy.personalScope();
+        String operator = personal.username();
+        Long tenantId = personal.tenantId();
         String name = SkillCopyName.resolve(hub.getName(),
-                candidate -> countByName(candidate) > 0);
+                candidate -> countByName(candidate, tenantId, operator) > 0);
         int hubVersion = versionOf(hub.getVersion());
 
         CapabilitySkill copy = new CapabilitySkill();
@@ -338,7 +316,6 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         copy.setDescription(hub.getDescription());
         copy.setDefinition(hub.getDefinition());
         copy.setStatus(SkillCapabilityEnum.STATUS_ENABLED);
-        copy.setVisibility(SkillVisibilityEnum.PRIVATE);
         copy.setOriginSkillId(hub.getSourceSkillId());
         copy.setHubSkillId(hub.getId());
         copy.setInstallCount(0);
@@ -347,6 +324,7 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         copy.setAutoUpdate(Boolean.TRUE.equals(autoUpdate));
         copy.setSyncedAt(LocalDateTime.now());
         copy.setSyncedFromVersion(hubVersion);
+        copy.setTenantId(tenantId);
         copy.setCreatedBy(operator);
         copy.setUpdatedBy(operator);
         skillService.save(copy);
@@ -357,6 +335,39 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         return converter.toVO(copy);
     }
 
+    @Override
+    @Transactional
+    public void takedown(Long hubId) {
+        if (hubId == null) {
+            throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
+        }
+        CapabilitySkillHub hub = hubMapper.selectById(hubId);
+        if (hub == null) {
+            throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
+        }
+        authorizeHubGovernance(hub);
+        String operator = ResourceAccessPolicy.requireCurrentUsername();
+        hubMapper.deleteById(hubId);
+        skillService.stopAutoUpdateForHub(hubId, hub.getSourceSkillId(), operator);
+    }
+
+    private void authorizeHubGovernance(CapabilitySkillHub hub) {
+        if (ResourceScope.PLATFORM.equals(hub.getScopeKind())) {
+            ResourceAccessPolicy.assertPlatformAdmin(HUB_ADMIN_PERMISSION);
+            if (!PLATFORM_TENANT_ID_VALUE.equals(hub.getTenantId())) {
+                throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
+            }
+            return;
+        }
+        if (ResourceScope.ENTERPRISE.equals(hub.getScopeKind())) {
+            ResourceAccessPolicy.assertEnterpriseShared(
+                    ResourceScope.ENTERPRISE, hub.getTenantId(), hub.getTenantId(),
+                    HUB_ADMIN_PERMISSION);
+            return;
+        }
+        throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
+    }
+
     // ==================== runtime SPI ====================
 
     @Override
@@ -364,38 +375,119 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         if (hubIds == null || hubIds.isEmpty()) {
             return List.of();
         }
-        List<CapabilitySkillHub> hubs = hubMapper.selectBatchIds(hubIds);
-        List<Long> visibleTenants = runtimeVisibleTenants();
-        return hubs.stream()
-                .filter(h -> visibleTenants == null || visibleTenants.contains(h.getTenantId()))
+        TenantScope scope = runtimeScope();
+        if (scope == null) {
+            return List.of();
+        }
+        return hubMapper.selectBatchIds(hubIds).stream()
+                .filter(h -> isVisibleHub(h, scope))
                 .map(this::toSkillVO)
                 .toList();
     }
 
     @Override
     public SkillVO getHubSkill(Long hubId) {
-        CapabilitySkillHub hub = hubId == null ? null : hubMapper.selectById(hubId);
-        if (hub == null) {
+        if (hubId == null) {
             return null;
         }
-        List<Long> visibleTenants = runtimeVisibleTenants();
-        if (visibleTenants != null && !visibleTenants.contains(hub.getTenantId())) {
+        TenantScope scope = runtimeScope();
+        if (scope == null) {
+            return null;
+        }
+        CapabilitySkillHub hub = hubMapper.selectById(hubId);
+        if (!isVisibleHub(hub, scope)) {
             return null;
         }
         return toSkillVO(hub);
     }
 
-    /**
-     * Runtime visibility check for hub content: the run's tenant plus its ancestors. A null current
-     * tenant means a system task without tenant context, which mirrors the row-isolation rule and
-     * therefore does not filter.
-     */
-    private List<Long> runtimeVisibleTenants() {
-        Long current = currentTenantId();
-        return current == null ? null : hubTenantIds();
+    // ==================== helpers ====================
+
+    private void assertPersonalOwnership(CapabilitySkill skill) {
+        PersonalScope scope = ResourceAccessPolicy.personalScope();
+        if (!Objects.equals(scope.username(), skill.getCreatedBy())
+                || !Objects.equals(scope.tenantId(), skill.getTenantId())) {
+            throw new BizException(CapabilitySkillErrorCode.SKILL_FORBIDDEN,
+                    "Not allowed to operate on another user's skill");
+        }
     }
 
-    // ==================== helpers ====================
+    private TenantScope runtimeScope() {
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        if (scope == null || scope.currentTenantId() == null) {
+            return null;
+        }
+        return scope;
+    }
+
+    private boolean isVisibleHub(CapabilitySkillHub hub, TenantScope scope) {
+        if (hub == null || scope == null) {
+            return false;
+        }
+        if (ResourceScope.PLATFORM.equals(hub.getScopeKind())) {
+            return PLATFORM_TENANT_ID_VALUE.equals(hub.getTenantId());
+        }
+        if (ResourceScope.ENTERPRISE.equals(hub.getScopeKind())) {
+            Long enterpriseRootId = resolveEnterpriseRootId(scope);
+            return enterpriseRootId != null && enterpriseRootId.equals(hub.getTenantId());
+        }
+        return false;
+    }
+
+    private void applyHubVisibility(LambdaQueryWrapper<CapabilitySkillHub> qw, Long enterpriseRootId) {
+        qw.and(w -> {
+            w.and(p -> p.eq(CapabilitySkillHub::getScopeKind, ResourceScope.PLATFORM)
+                    .eq(CapabilitySkillHub::getTenantId, PLATFORM_TENANT_ID_VALUE));
+            if (enterpriseRootId != null) {
+                w.or(p -> p.eq(CapabilitySkillHub::getScopeKind, ResourceScope.ENTERPRISE)
+                        .eq(CapabilitySkillHub::getTenantId, enterpriseRootId));
+            }
+        });
+    }
+
+    private String normalizeScopeFilter(String scopeKind) {
+        if (scopeKind == null || scopeKind.isBlank()) {
+            return null;
+        }
+        String normalized = scopeKind.trim().toUpperCase(Locale.ROOT);
+        if (!HUB_SCOPE_KINDS.contains(normalized)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Hub scope filter must be PLATFORM or ENTERPRISE");
+        }
+        return normalized;
+    }
+
+    private static boolean isPlatformContext(TenantScope scope) {
+        return scope.isPlatform()
+                || (scope.tenantKind() == null
+                && PLATFORM_TENANT_ID_VALUE.equals(scope.currentTenantId()));
+    }
+
+    private Long resolveEnterpriseRootId(TenantScope scope) {
+        if (scope == null) {
+            return null;
+        }
+        Long current = scope.currentTenantId();
+        if (current == null || PLATFORM_TENANT_ID_VALUE.equals(current) || scope.isPlatform()) {
+            return null;
+        }
+        if (scope.isEnterprise()) {
+            return current;
+        }
+        if (scope.enterpriseId() != null) {
+            return scope.enterpriseId();
+        }
+        List<Long> ancestors = tenantScopeSpi == null ? null : tenantScopeSpi.ancestorTenantIds(current);
+        Long rootCandidate = null;
+        if (ancestors != null) {
+            for (Long ancestor : ancestors) {
+                if (ancestor != null && !PLATFORM_TENANT_ID_VALUE.equals(ancestor)) {
+                    rootCandidate = ancestor;
+                }
+            }
+        }
+        return rootCandidate;
+    }
 
     private CapabilitySkillHub findBySource(Long tenantId, Long skillId) {
         if (tenantId == null || skillId == null) {
@@ -407,70 +499,62 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
                 .last("LIMIT 1"));
     }
 
-    /** Current tenant plus every ancestor: the platform tenant's hub is therefore platform-wide. */
-    private List<Long> hubTenantIds() {
-        Long current = currentTenantId();
-        if (current == null) {
-            return List.of(-1L);
+    private List<CapabilitySkillHub> findActiveHubsBySource(Long skillId) {
+        if (skillId == null) {
+            return List.of();
         }
-        List<Long> ids = tenantScopeSpi.ancestorTenantIds(current);
-        return ids == null || ids.isEmpty() ? List.of(current) : ids;
+        return hubMapper.selectList(Wrappers.<CapabilitySkillHub>lambdaQuery()
+                .eq(CapabilitySkillHub::getSourceSkillId, skillId)
+                .in(CapabilitySkillHub::getScopeKind, HUB_SCOPE_KINDS)
+                .orderByDesc(CapabilitySkillHub::getUpdatedAt)
+                .orderByDesc(CapabilitySkillHub::getId));
     }
 
-    private Long currentTenantId() {
-        Long tenantId = TenantContext.get();
-        if (tenantId != null) {
-            return tenantId;
-        }
-        TenantScope scope = TenantScopeHolder.currentOrFallback();
-        return scope == null ? null : scope.currentTenantId();
-    }
-
-    /** The publisher of a hub entry may not install a private copy of their own skill. */
-    private boolean isPublisher(CapabilitySkillHub hub) {
-        Long userId = AuthContext.getUserId();
-        if (hub.getPublisherUserId() != null && userId != null) {
-            return Objects.equals(userId, hub.getPublisherUserId());
-        }
-        String username = AuthContext.getUsername();
-        CapabilitySkill source = hub.getSourceSkillId() == null
-                ? null : skillService.getById(hub.getSourceSkillId());
-        return source != null
-                ? Objects.equals(username, source.getCreatedBy())
-                : Objects.equals(username, hub.getCreatedBy());
+    private CapabilitySkillHub findLatestActiveHubBySource(Long skillId) {
+        List<CapabilitySkillHub> hubs = hubMapper.selectList(Wrappers.<CapabilitySkillHub>lambdaQuery()
+                .eq(CapabilitySkillHub::getSourceSkillId, skillId)
+                .in(CapabilitySkillHub::getScopeKind, HUB_SCOPE_KINDS)
+                .orderByDesc(CapabilitySkillHub::getUpdatedAt)
+                .orderByDesc(CapabilitySkillHub::getId)
+                .last("LIMIT 1"));
+        return hubs == null || hubs.isEmpty() ? null : hubs.get(0);
     }
 
     private CapabilitySkillHub requireVisibleHub(Long hubId) {
         if (hubId == null) {
             throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
         }
+        TenantScope scope = ResourceAccessPolicy.requireCurrentTenantScope();
         CapabilitySkillHub hub = hubMapper.selectById(hubId);
-        if (hub == null) {
-            throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
-        }
-        if (AuthContext.isSuperAdmin()) {
-            return hub;
-        }
-        if (!hubTenantIds().contains(hub.getTenantId())) {
-            // Do not leak the existence of another tenant's hub entry.
+        if (!isVisibleHub(hub, scope)) {
             throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
         }
         return hub;
     }
 
-    private void requireOwnership(CapabilitySkill skill) {
-        if (AuthContext.isSuperAdmin()) {
-            return;
+    /** The publisher of a hub entry may not install a private copy of their own hub entry. */
+    private boolean isPublisher(CapabilitySkillHub hub) {
+        Long userId = AuthContext.getUserId();
+        if (hub.getPublisherUserId() != null && userId != null) {
+            return Objects.equals(userId, hub.getPublisherUserId());
         }
-        if (!Objects.equals(AuthContext.getUsername(), skill.getCreatedBy())) {
-            throw new BizException(CapabilitySkillErrorCode.SKILL_FORBIDDEN,
-                    "Not allowed to publish another user's skill");
+        String username = AuthContext.getUsername();
+        if (username == null || username.isBlank()) {
+            return false;
         }
+        CapabilitySkill source = hub.getSourceSkillId() == null
+                ? null : skillService.getById(hub.getSourceSkillId());
+        if (source != null) {
+            return Objects.equals(username, source.getCreatedBy());
+        }
+        return Objects.equals(username, hub.getCreatedBy());
     }
 
-    private long countByName(String name) {
+    private long countByName(String name, Long tenantId, String operator) {
         QueryWrapper<CapabilitySkill> qw = new QueryWrapper<>();
-        qw.eq("name", name);
+        qw.eq("name", name)
+                .eq("tenant_id", tenantId)
+                .eq("created_by", operator);
         return skillService.count(qw);
     }
 
@@ -495,7 +579,9 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
 
         Map<Long, CapabilitySkill> installed = Collections.emptyMap();
         if (username != null && !hubIds.isEmpty()) {
+            Long tenantId = ResourceAccessPolicy.requireCurrentTenantId();
             installed = skillService.list(Wrappers.<CapabilitySkill>lambdaQuery()
+                            .eq(CapabilitySkill::getTenantId, tenantId)
                             .eq(CapabilitySkill::getCreatedBy, username)
                             .in(CapabilitySkill::getHubSkillId, hubIds))
                     .stream()
@@ -519,16 +605,17 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
             CapabilitySkill source = hub.getSourceSkillId() == null ? null
                     : sources.get(hub.getSourceSkillId());
             CapabilitySkill copy = installed.get(hub.getId());
+            boolean ownsSource = source != null && Objects.equals(username, source.getCreatedBy());
             boolean mine = (hub.getPublisherUserId() != null
                     && Objects.equals(userId, hub.getPublisherUserId()))
                     || (source != null
-                        ? Objects.equals(username, source.getCreatedBy())
+                        ? ownsSource
                         : Objects.equals(username, hub.getCreatedBy()));
             vo.setMine(mine);
             vo.setFollowed(followed.contains(hub.getId()));
             vo.setInstalledSkillId(copy == null ? null : copy.getId());
-            vo.setLocalVersion(source == null ? null : source.getVersion());
-            vo.setHasUnpublished(source != null
+            vo.setLocalVersion(ownsSource ? source.getVersion() : null);
+            vo.setHasUnpublished(ownsSource
                     && versionOf(source.getVersion()) > versionOf(hub.getSourceVersion()));
             result.add(vo);
         }

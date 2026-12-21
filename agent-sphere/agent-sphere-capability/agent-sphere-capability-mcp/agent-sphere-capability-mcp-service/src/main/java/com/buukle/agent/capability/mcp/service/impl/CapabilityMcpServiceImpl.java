@@ -23,8 +23,12 @@ import com.buukle.agent.capability.mcp.service.mcp.McpTransportFactory;
 import com.buukle.agent.capability.mcp.spi.McpCallerIdentity;
 import com.buukle.agent.capability.mcp.spi.McpHubSpi;
 import com.buukle.agent.common.constant.HttpHeaders;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
+import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.PersonalScope;
+import com.buukle.agent.common.resource.ResourceAccessPolicy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
@@ -34,6 +38,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -45,6 +50,8 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     private static final String APPLICATION_JSON = HttpHeaders.APPLICATION_JSON;
     private static final String HTTP_PREFIX = "http://";
     private static final String HTTPS_PREFIX = "https://";
+    private static final List<String> HUB_SCOPE_KINDS = List.of(
+            ResourceScope.PLATFORM, ResourceScope.ENTERPRISE);
 
     private final CapabilityMcpConverter capabilityMcpConverter;
     private final McpTransportFactory mcpTransportFactory;
@@ -72,22 +79,27 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     @Override
     public McpVO createMcp(CreateMcpDTO dto) {
         validateServerUrl(dto.getServerUrl());
+        PersonalScope scope = ResourceAccessPolicy.personalScope();
         CapabilityMcp mcp = capabilityMcpConverter.toDO(dto);
+        mcp.setTenantId(scope.tenantId());
+        mcp.setCreatedBy(scope.username());
+        mcp.setUpdatedBy(scope.username());
         save(mcp);
         return capabilityMcpConverter.toVO(mcp);
     }
 
     @Override
     public McpVO getMcp(Long id) {
-        CapabilityMcp mcp = getById(id);
-        if (mcp == null) throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
-        return capabilityMcpConverter.toVO(mcp);
+        return capabilityMcpConverter.toVO(requireOwnedMcp(id));
     }
 
     @Override
     public List<McpVO> listMcps(String keyword, LocalDateTime startTime, LocalDateTime endTime) {
         log.debug("listMcps called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
+        PersonalScope scope = ResourceAccessPolicy.personalScope();
         List<CapabilityMcp> list = lambdaQuery()
+                .eq(CapabilityMcp::getTenantId, scope.tenantId())
+                .eq(CapabilityMcp::getCreatedBy, scope.username())
                 .like(keyword != null && !keyword.isBlank(), CapabilityMcp::getName, keyword)
                 .ge(startTime != null, CapabilityMcp::getCreatedAt, startTime)
                 .le(endTime != null, CapabilityMcp::getCreatedAt, endTime)
@@ -101,7 +113,10 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     @Override
     public IPage<McpVO> pageMcps(int page, int size, String keyword, LocalDateTime startTime, LocalDateTime endTime) {
+        PersonalScope scope = ResourceAccessPolicy.personalScope();
         Page<CapabilityMcp> p = lambdaQuery()
+                .eq(CapabilityMcp::getTenantId, scope.tenantId())
+                .eq(CapabilityMcp::getCreatedBy, scope.username())
                 .like(keyword != null && !keyword.isBlank(), CapabilityMcp::getName, keyword)
                 .ge(startTime != null, CapabilityMcp::getCreatedAt, startTime)
                 .le(endTime != null, CapabilityMcp::getCreatedAt, endTime)
@@ -123,7 +138,8 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
         Map<Long, CapabilityMcpHub> hubs = new HashMap<>();
         if (mcpHubMapper != null) {
             mcpHubMapper.selectList(Wrappers.<CapabilityMcpHub>lambdaQuery()
-                            .in(CapabilityMcpHub::getSourceMcpId, ids))
+                            .in(CapabilityMcpHub::getSourceMcpId, ids)
+                            .in(CapabilityMcpHub::getScopeKind, HUB_SCOPE_KINDS))
                     .forEach(h -> hubs.putIfAbsent(h.getSourceMcpId(), h));
         }
         for (int i = 0; i < mcps.size(); i++) {
@@ -147,7 +163,12 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     @Override
     public List<McpVO> listMcpsByIds(List<Long> ids) {
         if (ids == null || ids.isEmpty()) return List.of();
-        return lambdaQuery().in(CapabilityMcp::getId, ids).list().stream().map(capabilityMcpConverter::toVO).toList();
+        PersonalScope scope = ResourceAccessPolicy.personalScope();
+        return lambdaQuery()
+                .eq(CapabilityMcp::getTenantId, scope.tenantId())
+                .eq(CapabilityMcp::getCreatedBy, scope.username())
+                .in(CapabilityMcp::getId, ids)
+                .list().stream().map(capabilityMcpConverter::toVO).toList();
     }
 
     @Override
@@ -165,6 +186,7 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     @Override
     public McpVO updateMcp(Long id, CreateMcpDTO dto) {
         validateServerUrl(dto.getServerUrl());
+        requireOwnedMcp(id);
         CapabilityMcp mcp = capabilityMcpConverter.toDO(dto);
         mcp.setId(id);
         updateById(mcp);
@@ -175,16 +197,45 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     @Override
     public void deleteMcp(Long id) {
+        requireOwnedMcp(id);
         mcpTransportFactory.evictClient(id);
         removeById(id);
     }
 
     @Override
     public void batchDeleteMcp(java.util.List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        for (Long id : ids) {
+            requireOwnedMcp(id);
+        }
         for (Long id : ids) {
             mcpTransportFactory.evictClient(id);
         }
         removeByIds(ids);
+    }
+
+    @Override
+    public McpVO setAutoUpdate(Long id, boolean enabled) {
+        CapabilityMcp mcp = requireOwnedMcp(id);
+        if (mcp.getHubMcpId() == null) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "Original MCPs do not support auto-update");
+        }
+        mcp.setAutoUpdate(enabled);
+        updateById(mcp);
+        return capabilityMcpConverter.toVO(mcp);
+    }
+
+    private CapabilityMcp requireOwnedMcp(Long id) {
+        CapabilityMcp mcp = id == null ? null : getById(id);
+        if (mcp == null) {
+            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+        }
+        ResourceAccessPolicy.assertPersonalOwnership(ResourceScope.USER,
+                mcp.getCreatedBy(), mcp.getTenantId());
+        return mcp;
     }
 
     @Override
@@ -195,7 +246,10 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     @Override
     public List<McpToolInfoVO> listMcpTools(Long mcpId, McpCallerIdentity caller) {
         McpVO mcp = getMcp(mcpId);
-        McpCallerIdentity identity = resolveCaller(caller);
+        return listMcpToolsInternal(mcp, mcpId, resolveCaller(caller));
+    }
+
+    private List<McpToolInfoVO> listMcpToolsInternal(McpVO mcp, Long mcpId, McpCallerIdentity identity) {
         McpCallContext context = mcpAuthContext.enrich(
                 mcp.getAuthConfig(), McpCallContext.none(), identity);
         try {
@@ -218,9 +272,10 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
 
     @Override
     public McpTestResultVO testConnection(Long mcpId) {
+        McpVO mcp = getMcp(mcpId);
         try {
-            McpVO mcp = getMcp(mcpId);
-            List<McpToolInfoVO> tools = listMcpTools(mcpId);
+            List<McpToolInfoVO> tools = listMcpToolsInternal(mcp, mcpId,
+                    resolveCaller(McpCallerIdentity.none()));
             return McpTestResultVO.builder()
                     .ok(true)
                     .serverType(mcp.getServerType())
@@ -321,10 +376,7 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     @Override
     public String executeToolById(Long mcpId, String toolName, String argumentsJson,
                                   String taskMcpCredential, McpCallerIdentity caller) {
-        CapabilityMcp mcp = mcpId == null ? null : getById(mcpId);
-        if (mcp == null) {
-            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
-        }
+        CapabilityMcp mcp = requireOwnedMcp(mcpId);
         return executeLocalMcp(mcp, toolName, argumentsJson,
                 McpCallContext.ofTaskCredential(taskMcpCredential), caller);
     }

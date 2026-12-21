@@ -29,7 +29,7 @@ public class CapabilitySkillHub {
     private Long id;
 
     private Long tenantId;
-    /** Explicit hub library scope: PLATFORM / ENTERPRISE / ORGANIZATION / legacy TENANT. */
+    /** Explicit hub library scope: PLATFORM / ENTERPRISE. */
     private String scopeKind;
     private Long sourceSkillId;
     private Long publisherUserId;

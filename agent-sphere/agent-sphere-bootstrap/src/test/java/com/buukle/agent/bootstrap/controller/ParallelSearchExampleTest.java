@@ -126,6 +126,11 @@ class ParallelSearchExampleTest {
 
     private void exercise(String endpoint, McpTransportFactory factory) throws Exception {
         // Only persistence is replaced. All DTO conversion, selection, HTTP and results are real.
+        com.buukle.agent.common.context.AuthContext.setUsername("tester");
+        com.buukle.agent.common.context.AuthContext.setUserId(1L);
+        com.buukle.agent.common.context.TenantContext.set(2L);
+        com.buukle.agent.common.context.TenantScopeHolder.start(
+                com.buukle.agent.common.context.TenantScope.tenantOnly(2L, "tester"));
         ConcurrentHashMap<Long, CapabilityMcp> saved = new ConcurrentHashMap<>();
         CapabilityMcpServiceImpl service = spy(new CapabilityMcpServiceImpl(
                 new CapabilityMcpConverter(), factory,
@@ -142,24 +147,30 @@ class ParallelSearchExampleTest {
         doAnswer(call -> saved.get(call.getArgument(0))).when(service).getById(MCP_ID);
         MockMvc api = MockMvcBuilders.standaloneSetup(new CapabilityMcpController(service,
                 mock(com.buukle.agent.capability.mcp.service.McpHubService.class))).build();
-        ObjectNode config = (ObjectNode) JSON.readTree(Files.readString(EXAMPLE));
-        config.put("serverUrl", endpoint);
-        api.perform(post(API).contentType(MediaType.APPLICATION_JSON).content(config.toString()))
-                .andExpect(status().isCreated());
-        String discovered = api.perform(get(API + "/" + MCP_ID + "/tools"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        JsonNode tools = JSON.readTree(discovered);
-        assertTrue(tools.findValuesAsText("name").containsAll(List.of(SEARCH, FETCH)), discovered);
+        try {
+            ObjectNode config = (ObjectNode) JSON.readTree(Files.readString(EXAMPLE));
+            config.put("serverUrl", endpoint);
+            api.perform(post(API).contentType(MediaType.APPLICATION_JSON).content(config.toString()))
+                    .andExpect(status().isCreated());
+            String discovered = api.perform(get(API + "/" + MCP_ID + "/tools"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            JsonNode tools = JSON.readTree(discovered);
+            assertTrue(tools.findValuesAsText("name").containsAll(List.of(SEARCH, FETCH)), discovered);
 
-        String session = UUID.randomUUID().toString();
-        ObjectNode search = JSON.createObjectNode().put("objective", SEARCH_OBJECTIVE).put("session_id", session);
-        search.putArray("search_queries").add(SEARCH_QUERY);
-        JsonNode searchResult = call(api, SEARCH, search);
-        ObjectNode fetch = JSON.createObjectNode().put("objective", FETCH_OBJECTIVE).put("session_id", session);
-        fetch.putArray("urls").add(PAGE);
-        JsonNode fetchResult = call(api, FETCH, fetch);
-        assertTrue(searchResult.toString().contains("https://"), searchResult.toString());
-        assertTrue(fetchResult.toString().contains("Streamable"), fetchResult.toString());
+            String session = UUID.randomUUID().toString();
+            ObjectNode search = JSON.createObjectNode().put("objective", SEARCH_OBJECTIVE).put("session_id", session);
+            search.putArray("search_queries").add(SEARCH_QUERY);
+            JsonNode searchResult = call(api, SEARCH, search);
+            ObjectNode fetch = JSON.createObjectNode().put("objective", FETCH_OBJECTIVE).put("session_id", session);
+            fetch.putArray("urls").add(PAGE);
+            JsonNode fetchResult = call(api, FETCH, fetch);
+            assertTrue(searchResult.toString().contains("https://"), searchResult.toString());
+            assertTrue(fetchResult.toString().contains("Streamable"), fetchResult.toString());
+        } finally {
+            com.buukle.agent.common.context.AuthContext.clear();
+            com.buukle.agent.common.context.TenantContext.clear();
+            com.buukle.agent.common.context.TenantScopeHolder.clear();
+        }
     }
 
     private JsonNode call(MockMvc api, String tool, JsonNode arguments) throws Exception {

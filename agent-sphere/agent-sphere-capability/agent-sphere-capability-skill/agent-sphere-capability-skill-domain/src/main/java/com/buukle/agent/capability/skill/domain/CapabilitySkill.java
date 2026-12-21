@@ -14,8 +14,6 @@ public class CapabilitySkill {
     private String description;
     private String definition;
     private String status;
-    /** Hub visibility: PRIVATE = author only, PUBLIC = listed in the hub. */
-    private String visibility;
     /** Fork lineage: an installed copy points back to the source skill id; null for originals. */
     private Long originSkillId;
     /** Hub entry this copy was installed from (null for originals and legacy copies). */

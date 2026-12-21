@@ -12,6 +12,9 @@ import com.buukle.agent.capability.skill.service.CapabilitySkillService;
 import com.buukle.agent.capability.skill.service.impl.SkillSyncRunner;
 import com.buukle.agent.common.config.SystemConfigKeys;
 import com.buukle.agent.common.config.SystemConfigSpi;
+import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -221,6 +224,28 @@ class SkillSyncRunnerTest {
         verify(skillSyncRunMapper).markFailed(eq(RECORD_ID), eq("FAILED"), eq("db down"),
                 org.mockito.ArgumentMatchers.anyLong(), anyString());
         verify(lock).unlock();
+    }
+
+    @Test
+    @DisplayName("sweep clears request tenant context so cross-tenant copies are scanned, then restores it")
+    void sweep_clearsAndRestoresTenantContext() {
+        TenantContext.set(2L);
+        TenantScopeHolder.start(TenantScope.tenantOnly(2L, "alice"));
+        java.util.concurrent.atomic.AtomicBoolean contextCleared = new java.util.concurrent.atomic.AtomicBoolean(false);
+        given(capabilitySkillService.page(any(), any())).willAnswer(inv -> {
+            contextCleared.set(TenantContext.get() == null && TenantScopeHolder.get() == null);
+            return new Page<>();
+        });
+        try {
+            runner.runSync(SkillSyncTriggerEnum.TRIGGER_MANUAL);
+
+            assertTrue(contextCleared.get());
+            assertEquals(2L, TenantContext.get());
+            assertEquals(2L, TenantScopeHolder.get().currentTenantId());
+        } finally {
+            TenantContext.clear();
+            TenantScopeHolder.clear();
+        }
     }
 
     @Test
