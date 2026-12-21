@@ -1,0 +1,161 @@
+import {
+  DeleteOutlined,
+  EditOutlined,
+  LinkOutlined,
+} from '@ant-design/icons';
+import { useIntl } from '@umijs/max';
+import { Button } from 'antd';
+import { ResourceScopeBadge } from '@/components/resource/ResourceScopeBadge';
+import { BackendPagination } from '@/components/ui/BackendPagination';
+import { DataTable } from '@/components/ui/DataTable';
+import { TagPill } from '@/components/ui/TagPill';
+import { PAGINATION } from '@/constants/pagination';
+import { COMMON_STATUS } from '@/constants/status';
+import { INSTANCE_ROLE, PERSONAL_INSTANCE_SCOPE } from '../constants';
+import { instanceRoleLabelKey, resolveRouteById } from '../model';
+
+interface PersonalInstancesTableProps {
+  loading: boolean;
+  records: any[];
+  routes: any[];
+  page: number;
+  total: number;
+  canUpdate: boolean;
+  canDelete: boolean;
+  onPageChange: (page: number) => void;
+  onOpenBinding: (record: any) => void;
+  onEdit: (record: any) => void;
+  onDelete: (record: any) => void;
+}
+
+export function PersonalInstancesTable({
+  loading,
+  records,
+  routes,
+  page,
+  total,
+  canUpdate,
+  canDelete,
+  onPageChange,
+  onOpenBinding,
+  onEdit,
+  onDelete,
+}: PersonalInstancesTableProps) {
+  const intl = useIntl();
+
+  return (
+    <div className="color-card">
+      <DataTable
+        rowKey="id"
+        loading={loading}
+        dataSource={records}
+        locale={{ emptyText: intl.formatMessage({ id: 'instances.empty' }) }}
+        columns={[
+          {
+            title: intl.formatMessage({ id: 'common.name' }),
+            dataIndex: 'name',
+            render: (value: string, record: any) => (
+              <div>
+                <div className="inline-actions">
+                  <strong>{value}</strong>
+                  <TagPill
+                    tone={
+                      (record.instanceRole || INSTANCE_ROLE.CHAT) ===
+                      INSTANCE_ROLE.CHAT
+                        ? 'blue'
+                        : 'purple'
+                    }
+                  >
+                    {intl.formatMessage({
+                      id: instanceRoleLabelKey(record.instanceRole),
+                    })}
+                  </TagPill>
+                </div>
+                <div className="faint cell-sub">
+                  {record.description || record.businessType || '-'}
+                </div>
+              </div>
+            ),
+          },
+          {
+            title: intl.formatMessage({ id: 'models.model' }),
+            width: 220,
+            render: (_: unknown, record: any) => {
+              const route = resolveRouteById(routes, record.modelRouteId);
+              if (!route) return <span className="faint">-</span>;
+              return (
+                <div>
+                  <div>{route.modelName}</div>
+                  <div className="faint cell-sub">
+                    {route.providerName || `#${route.providerId}`}
+                  </div>
+                </div>
+              );
+            },
+          },
+          {
+            title: intl.formatMessage({ id: 'common.status' }),
+            width: 190,
+            render: (_: unknown, record: any) => (
+              <div className="inline-actions">
+                <TagPill
+                  tone={
+                    record.status === COMMON_STATUS.ACTIVE
+                      ? 'green'
+                      : 'default'
+                  }
+                >
+                  {intl.formatMessage({
+                    id: `status.value.${record.status || COMMON_STATUS.UNKNOWN}`,
+                  })}
+                </TagPill>
+                <ResourceScopeBadge scope={PERSONAL_INSTANCE_SCOPE} />
+              </div>
+            ),
+          },
+          {
+            title: intl.formatMessage({ id: 'common.actions' }),
+            width: 280,
+            render: (_: unknown, record: any) => (
+              <div className="table-actions">
+                <Button
+                  size="small"
+                  className="table-action-primary"
+                  icon={<LinkOutlined />}
+                  onClick={() => onOpenBinding(record)}
+                >
+                  {intl.formatMessage({ id: 'instances.capabilities' })}
+                </Button>
+                {canUpdate ? (
+                  <Button
+                    size="small"
+                    icon={<EditOutlined />}
+                    onClick={() => onEdit(record)}
+                  >
+                    {intl.formatMessage({ id: 'common.edit' })}
+                  </Button>
+                ) : null}
+                {canDelete ? (
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() => onDelete(record)}
+                  >
+                    {intl.formatMessage({ id: 'common.delete' })}
+                  </Button>
+                ) : null}
+              </div>
+            ),
+          },
+        ]}
+      />
+      <BackendPagination
+        page={page}
+        pageSize={PAGINATION.COMPACT_PAGE_SIZE}
+        total={total}
+        onChange={onPageChange}
+      />
+    </div>
+  );
+}
