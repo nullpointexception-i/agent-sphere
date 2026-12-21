@@ -131,7 +131,6 @@ export default {
   'platformAdmin.identityProvider.defaultOrg': 'Default organization',
   'platformAdmin.identityProvider.defaultOrgPlaceholder':
     'Optional default organization',
-  'platformAdmin.identityProvider.resourceTemplate': 'Resource template',
   'platformAdmin.identityProvider.enabled': 'Enabled',
   'platformAdmin.identityProvider.claimMappings': 'Claim mappings',
   'platformAdmin.identityProvider.secretColumn': 'Secret',

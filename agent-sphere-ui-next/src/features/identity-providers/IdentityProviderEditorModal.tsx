@@ -20,7 +20,6 @@ import {
   MODAL_WIDTH_MEDIUM,
   PLATFORM_ADMIN_QUERY_KEYS,
   platformAdminQueryKey,
-  RESOURCE_TEMPLATE_ROWS,
   SECRET_MASK,
   TEXT_AREA_ROWS,
 } from '@/features/platform-admin/constants';
@@ -112,7 +111,6 @@ export function IdentityProviderEditorModal({
         defaultOrgId: editing.defaultOrgId ?? undefined,
         tenantId: editing.tenantId ?? enterpriseId,
         claimMappings: editing.claimMappings,
-        resourceTemplate: editing.resourceTemplate,
         enabled: Boolean(editing.enabled),
         remark: editing.remark,
       });
@@ -175,7 +173,6 @@ export function IdentityProviderEditorModal({
         defaultOrgId: isPlatformMode
           ? undefined
           : (values.defaultOrgId ?? null),
-        resourceTemplate: values.resourceTemplate?.trim() || undefined,
         remark: values.remark?.trim() || undefined,
       };
       if (editing) {
@@ -486,17 +483,6 @@ export function IdentityProviderEditorModal({
         >
           <Input.TextArea
             rows={TEXT_AREA_ROWS}
-            className="platform-admin-mono"
-          />
-        </Form.Item>
-        <Form.Item
-          name="resourceTemplate"
-          label={intl.formatMessage({
-            id: 'platformAdmin.identityProvider.resourceTemplate',
-          })}
-        >
-          <Input.TextArea
-            rows={RESOURCE_TEMPLATE_ROWS}
             className="platform-admin-mono"
           />
         </Form.Item>

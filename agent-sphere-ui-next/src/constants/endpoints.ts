@@ -417,9 +417,6 @@ export const API_PATHS = {
     withBase(`/admin/identity-providers/${id}/enabled`),
   ADMIN_IDENTITY_PROVIDER_TEST: (id: number) =>
     withBase(`/admin/identity-providers/${id}/test`),
-  ADMIN_IDENTITY_PROVIDER_RESOURCE_TEMPLATE: withBase(
-    '/admin/identity-providers/resource-template-default',
-  ),
   SYSTEM_CONFIG: withBase('/system/config'),
   SYSTEM_CONFIG_KEY: (key: string) =>
     withBase(`/system/config/${encodeURIComponent(key)}`),

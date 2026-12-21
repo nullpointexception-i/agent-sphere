@@ -103,7 +103,6 @@ export interface IdentityProvider {
   tenantId?: number | null;
   tenantName?: string | null;
   scopeKind?: string | null;
-  resourceTemplate?: string | null;
   enabled?: boolean | null;
   status?: string | null;
   remark?: string | null;
