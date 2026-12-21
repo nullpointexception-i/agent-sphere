@@ -32,7 +32,7 @@ public class InstanceVO implements Serializable {
     private String completionProtocol;
     /** CHAT / GROUP_ROUTER / ROUTER / WORKER / WATCHDOG。 */
     private String instanceRole;
-    /** USER: private to the creator; TENANT: tenant-level resource. */
+    /** USER: private to the owner; ENTERPRISE: enterprise shared; PLATFORM: platform shared exception. */
     private String ownerScope;
     /** Sampling/request parameter JSON configuration (NULL = not configured). */
     private String config;

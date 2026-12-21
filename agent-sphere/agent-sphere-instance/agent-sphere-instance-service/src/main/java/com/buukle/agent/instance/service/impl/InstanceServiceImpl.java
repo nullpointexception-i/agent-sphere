@@ -1,33 +1,32 @@
 package com.buukle.agent.instance.service.impl;
 
-
-import com.buukle.agent.instance.dtvo.enums.InstanceRole;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.common.constant.CompletionProtocol;
 import com.buukle.agent.common.constant.GroupRouterPrompt;
-import com.buukle.agent.common.constant.OwnerScope;
-import com.buukle.agent.common.constant.ResourceScope;
-import com.buukle.agent.common.constant.ProjectRouterPrompt;
 import com.buukle.agent.common.constant.PermissionCodes;
-import com.buukle.agent.common.constant.TenantKind;
-import com.buukle.agent.common.context.AuthContext;
-import com.buukle.agent.common.context.ResourceScopeContext;
+import com.buukle.agent.common.constant.ProjectRouterPrompt;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
+import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.event.InstanceDeletedEvent;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.PersonalScope;
+import com.buukle.agent.common.resource.ResourceAccessPolicy;
 import com.buukle.agent.common.util.AvatarGenerator;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceEnum;
+import com.buukle.agent.instance.dtvo.enums.InstanceRole;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.exception.InstanceErrorCode;
 import com.buukle.agent.instance.repository.InstanceMapper;
 import com.buukle.agent.instance.service.InstanceService;
 import com.buukle.agent.instance.service.converter.InstanceConverter;
+import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
 import com.buukle.agent.model.spi.RouteSpi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,13 +36,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstance> implements InstanceService {
-    private static final String INSTANCE_STATUS_ENABLED = "ENABLED";
+public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstance>
+        implements InstanceService {
+    private static final String INSTANCE_STATUS_ENABLED = InstanceEnum.STATUS_ENABLED;
     private static final int CANDIDATE_LIMIT = 200;
+    private static final String ALL_ROLES = "ALL";
+    private static final long MAX_IMAGE_BYTES = 2L * 1024 * 1024;
 
     private final InstanceConverter instanceConverter;
     private final RouteSpi routeSpi;
@@ -52,54 +56,97 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public InstanceVO createInstance(CreateInstanceDTO dto) {
-        assertOwnerScopeContext(dto.getOwnerScope());
+        String scope = resolveCreationScope(dto.getOwnerScope());
+        assertPersonalRoleAllowed(scope, dto.getInstanceRole());
         prepareImage(dto);
         AgentInstance instance = instanceConverter.toDO(dto);
+        if (ResourceScope.USER.equals(scope)) {
+            PersonalScope personal = ResourceAccessPolicy.personalScope();
+            instance.setOwnerScope(ResourceScope.USER);
+            instance.setTenantId(personal.tenantId());
+            instance.setCreatedBy(personal.username());
+            instance.setUpdatedBy(personal.username());
+            assertPersonalRouteBindable(dto.getModelRouteId(), personal.username(),
+                    personal.tenantId(), true);
+        } else {
+            Long ownerTenantId = authorizeSharedCreation(scope);
+            instance.setOwnerScope(scope);
+            instance.setTenantId(ownerTenantId);
+            assertSharedRouteBindable(dto.getModelRouteId(), scope, ownerTenantId);
+        }
         save(instance);
         return instanceConverter.toVO(instance);
-    }
-
-    private void assertOwnerScopeContext(String rawScope) {
-        String scope = ResourceScope.normalize(rawScope);
-        if (!ResourceScope.isShared(scope)) {
-            return;
-        }
-        if (AuthContext.isSuperAdmin()) {
-            return;
-        }
-        if (!AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Cannot create a shared instance");
-        }
-        TenantScope current = TenantScopeHolder.currentOrFallback();
-        if (current == null || current.tenantKind() == null) {
-            return;
-        }
-        String kind = TenantKind.normalize(current.tenantKind());
-        if (ResourceScope.ENTERPRISE.equals(scope) && !TenantKind.ENTERPRISE.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Enterprise instances require an enterprise context");
-        }
-        if (ResourceScope.ORGANIZATION.equals(scope) && !TenantKind.ORGANIZATION.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Organization instances require an organization context");
-        }
-        if (ResourceScope.PLATFORM.equals(scope) && !TenantKind.PLATFORM.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Platform instances require the platform context");
-        }
     }
 
     @Override
     public InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername) {
+        String scope = resolveCreationScope(dto.getOwnerScope());
+        assertPersonalRoleAllowed(scope, dto.getInstanceRole());
         prepareImage(dto);
         AgentInstance instance = instanceConverter.toDO(dto);
-        if (ownerUsername != null && !ownerUsername.isBlank()) {
-            instance.setCreatedBy(ownerUsername);
-            instance.setUpdatedBy(ownerUsername);
+        if (ResourceScope.USER.equals(scope)) {
+            Long tenantId = ResourceAccessPolicy.requireCurrentTenantId();
+            String owner = ownerUsername != null && !ownerUsername.isBlank()
+                    ? ownerUsername.trim()
+                    : ResourceAccessPolicy.requireCurrentUsername();
+            instance.setOwnerScope(ResourceScope.USER);
+            instance.setTenantId(tenantId);
+            instance.setCreatedBy(owner);
+            instance.setUpdatedBy(owner);
+            assertPersonalRouteBindable(dto.getModelRouteId(), owner, tenantId, false);
+        } else {
+            Long ownerTenantId = authorizeSharedCreation(scope);
+            instance.setOwnerScope(scope);
+            instance.setTenantId(ownerTenantId);
+            assertSharedRouteBindable(dto.getModelRouteId(), scope, ownerTenantId);
         }
         save(instance);
         return instanceConverter.toVO(instance);
+    }
+
+    private static String resolveCreationScope(String rawScope) {
+        if (rawScope == null || rawScope.isBlank()) {
+            return ResourceScope.USER;
+        }
+        String value = rawScope.trim().toUpperCase(Locale.ROOT);
+        if (ResourceScope.USER.equals(value)
+                || ResourceScope.ENTERPRISE.equals(value)
+                || ResourceScope.PLATFORM.equals(value)) {
+            return value;
+        }
+        throw forbidden("Unsupported instance owner scope: " + value);
+    }
+
+    private static void assertPersonalRoleAllowed(String scope, String rawRole) {
+        if (!ResourceScope.USER.equals(scope)) {
+            return;
+        }
+        InstanceRole role = InstanceRole.from(rawRole);
+        if (role == InstanceRole.GROUP_ROUTER || role == InstanceRole.PROJECT_ROUTER) {
+            throw forbidden("Personal instances cannot use role " + role.value());
+        }
+    }
+
+    private static Long authorizeSharedCreation(String scope) {
+        if (ResourceScope.ENTERPRISE.equals(scope)) {
+            TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+            Long enterpriseRootId = resolveCurrentEnterpriseRoot(current);
+            if (enterpriseRootId == null) {
+                throw forbidden("Enterprise root metadata is required to create shared instances");
+            }
+            ResourceAccessPolicy.assertEnterpriseShared(ResourceScope.ENTERPRISE,
+                    enterpriseRootId, enterpriseRootId, PermissionCodes.INSTANCE_TENANT);
+            return enterpriseRootId;
+        }
+        if (ResourceScope.PLATFORM.equals(scope)) {
+            TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+            ResourceAccessPolicy.assertPlatformAdmin(PermissionCodes.INSTANCE_TENANT);
+            if (!current.isPlatform()) {
+                throw forbidden("Platform instances require a platform context");
+            }
+            return current.currentTenantId();
+        }
+        throw forbidden("Unsupported instance owner scope: " + scope);
     }
 
     private static void prepareImage(CreateInstanceDTO dto) {
@@ -107,27 +154,26 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
             dto.setImage(AvatarGenerator.generateBase64());
             return;
         }
+        decodeAndValidateImage(dto.getImage());
+    }
+
+    private static void decodeAndValidateImage(String image) {
         byte[] decoded = java.util.Base64.getDecoder().decode(
-                dto.getImage().contains(",") ? dto.getImage().split(",")[1] : dto.getImage());
-        if (decoded.length > 2 * 1024 * 1024) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
-                    "Image too large, max 2MB");
+                image.contains(",") ? image.split(",")[1] : image);
+        if (decoded.length > MAX_IMAGE_BYTES) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "Image too large, max 2MB");
         }
     }
 
     @Override
     public InstanceVO updateInstance(Long id, CreateInstanceDTO dto) {
-        requireOwnership(id);
-        AgentInstance existing = getById(id);
-        if (existing == null) {
-            throw new BizException(InstanceErrorCode.INSTANCE_NOT_FOUND);
-        }
+        AgentInstance existing = requireInstance(id);
+        assertWritable(existing);
         if (dto.getImage() != null && !dto.getImage().isBlank()) {
-            byte[] decoded = java.util.Base64.getDecoder().decode(dto.getImage().contains(",") ? dto.getImage().split(",")[1] : dto.getImage());
-            if (decoded.length > 2 * 1024 * 1024) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID, "Image too large, max 2MB");
-            }
+            decodeAndValidateImage(dto.getImage());
         }
+        assertRouteBindingAllowed(existing.getOwnerScope(), existing.getTenantId(),
+                dto.getModelRouteId(), null, true);
         boolean clearLoop = dto.getMaxLoopCount() != null && dto.getMaxLoopCount() == 0;
         boolean clearSystemPrompt = Boolean.TRUE.equals(dto.getClearSystemPrompt());
         // A Group Router prompt equal to the built-in default is not persisted unless it changed:
@@ -182,7 +228,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                     .set(AgentInstance::getActiveInputMode, null)
                     .update();
         }
-        AgentInstance saved = getById(id);
+        AgentInstance saved = loadInstance(id);
         return instanceConverter.toVO(saved);
     }
 
@@ -213,9 +259,10 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     @Override
     @Transactional
     public void deleteInstance(Long id) {
-        requireOwnership(id);
+        AgentInstance existing = requireInstance(id);
+        assertWritable(existing);
         if (baseMapper.countAsCurrent(id) > 0) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "The current tenant instance cannot be deleted");
         }
         removeById(id);
@@ -225,11 +272,14 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     @Override
     @Transactional
     public void batchDeleteInstances(List<Long> ids) {
-        if (ids == null || ids.isEmpty()) return;
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
         for (Long id : ids) {
-            requireOwnership(id);
+            AgentInstance existing = requireInstance(id);
+            assertWritable(existing);
             if (baseMapper.countAsCurrent(id) > 0) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
+                throw new BizException(CommonErrorCode.PARAM_INVALID,
                         "The current tenant instance cannot be deleted");
             }
         }
@@ -239,58 +289,203 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         }
     }
 
-    private void requireOwnership(Long id) {
-        if (com.buukle.agent.common.context.AuthContext.isSuperAdmin()) {
-            return;
-        }
-        AgentInstance existing = getById(id);
-        if (existing == null) {
+    private AgentInstance requireInstance(Long id) {
+        AgentInstance instance = loadInstance(id);
+        if (instance == null) {
             throw new BizException(InstanceErrorCode.INSTANCE_NOT_FOUND);
         }
-        String ownerScope = ResourceScope.normalize(existing.getOwnerScope());
-        if (ResourceScope.isShared(ownerScope)) {
-            if (!com.buukle.agent.common.context.AuthContext.hasPermission(
-                    com.buukle.agent.common.constant.PermissionCodes.INSTANCE_TENANT)) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                        "Cannot operate on a shared instance");
+        return instance;
+    }
+
+    /**
+     * Loads an instance by id without tenant pre-filtering so ownership can be validated explicitly.
+     */
+    private AgentInstance loadInstance(Long id) {
+        if (id == null) {
+            return null;
+        }
+        TenantScope previousScope = TenantScopeHolder.get();
+        Long previousTenantId = TenantContext.get();
+        try {
+            TenantScopeHolder.clear();
+            TenantContext.clear();
+            return getById(id);
+        } finally {
+            if (previousTenantId != null) {
+                TenantContext.set(previousTenantId);
             }
-            TenantScope current = TenantScopeHolder.currentOrFallback();
-            if (current != null && current.tenantKind() != null) {
-                String kind = TenantKind.normalize(current.tenantKind());
-                if (ResourceScope.ENTERPRISE.equals(ownerScope)) {
-                    if (!TenantKind.ENTERPRISE.equals(kind)
-                            || !java.util.Objects.equals(
-                                    current.enterpriseId(), existing.getTenantId())) {
-                        throw new BizException(
-                                com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                                "Enterprise instances can only be maintained in their enterprise context");
-                    }
-                    return;
-                }
-                if (ResourceScope.ORGANIZATION.equals(ownerScope)) {
-                    if (!TenantKind.ORGANIZATION.equals(kind)
-                            || !java.util.Objects.equals(
-                                    current.currentTenantId(), existing.getTenantId())) {
-                        throw new BizException(
-                                com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                                "Organization instances can only be maintained in their organization context");
-                    }
-                    return;
-                }
-                if (ResourceScope.PLATFORM.equals(ownerScope)
-                        && !TenantKind.PLATFORM.equals(kind)) {
-                    throw new BizException(
-                            com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                            "Platform instances can only be maintained in the platform context");
-                }
+            if (previousScope != null) {
+                TenantScopeHolder.start(previousScope);
             }
-            // Legacy TENANT resources or requests without tenant metadata keep the old admin rule.
+        }
+    }
+
+    private static String requireSupportedInstanceScope(String rawScope) {
+        if (rawScope == null || rawScope.isBlank()) {
+            throw forbidden("Instance owner scope is missing");
+        }
+        String value = rawScope.trim().toUpperCase(Locale.ROOT);
+        if (!ResourceScope.USER.equals(value)
+                && !ResourceScope.ENTERPRISE.equals(value)
+                && !ResourceScope.PLATFORM.equals(value)) {
+            throw forbidden("Unsupported instance owner scope: " + value);
+        }
+        return value;
+    }
+
+    private static void assertReadable(AgentInstance existing) {
+        String scope = requireSupportedInstanceScope(existing.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    existing.getOwnerScope(), existing.getCreatedBy(), existing.getTenantId());
             return;
         }
-        String owner = com.buukle.agent.common.context.AuthContext.getUsername();
-        if (!java.util.Objects.equals(owner, existing.getCreatedBy())) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN, "Cannot operate on another user's instance");
+        if (ResourceScope.ENTERPRISE.equals(scope)) {
+            ResourceAccessPolicy.assertEnterpriseShared(scope, existing.getTenantId(),
+                    existing.getTenantId(), false);
+            return;
         }
+        assertPlatformInstanceReadable(existing);
+    }
+
+    private static void assertWritable(AgentInstance existing) {
+        String scope = requireSupportedInstanceScope(existing.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    existing.getOwnerScope(), existing.getCreatedBy(), existing.getTenantId());
+            return;
+        }
+        if (ResourceScope.ENTERPRISE.equals(scope)) {
+            ResourceAccessPolicy.assertEnterpriseShared(scope, existing.getTenantId(),
+                    existing.getTenantId(), PermissionCodes.INSTANCE_TENANT);
+            return;
+        }
+        TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+        ResourceAccessPolicy.assertPlatformAdmin(PermissionCodes.INSTANCE_TENANT);
+        if (!current.isPlatform()
+                || !Objects.equals(current.currentTenantId(), existing.getTenantId())) {
+            throw forbidden("Platform instances can only be maintained in their platform context");
+        }
+    }
+
+    private static void assertPlatformInstanceReadable(AgentInstance existing) {
+        TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+        ResourceAccessPolicy.assertPlatformAdmin(PermissionCodes.INSTANCE_TENANT);
+        if (!current.isPlatform()
+                || !Objects.equals(current.currentTenantId(), existing.getTenantId())) {
+            throw forbidden("Platform instances can only be accessed in their platform context");
+        }
+    }
+
+    private static Long requireCurrentEnterpriseRoot(TenantScope scope) {
+        if (scope == null || scope.isPlatform()) {
+            throw forbidden("Enterprise context is required");
+        }
+        Long root = resolveCurrentEnterpriseRoot(scope);
+        if (root == null) {
+            throw forbidden("Enterprise root metadata is missing from tenant context");
+        }
+        return root;
+    }
+
+    private static Long resolveCurrentEnterpriseRoot(TenantScope scope) {
+        if (scope == null || scope.isPlatform()) {
+            return null;
+        }
+        if (scope.enterpriseId() != null) {
+            return scope.enterpriseId();
+        }
+        if (scope.isEnterprise()) {
+            return scope.currentTenantId();
+        }
+        return null;
+    }
+
+    private void assertPersonalRouteBindable(Long routeId, String owner, Long tenantId,
+                                             boolean requireCurrentOwner) {
+        if (routeId == null) {
+            return;
+        }
+        ModelRouteVO route = requireRoute(routeId);
+        if (requireCurrentOwner) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    route.getOwnerScope(), route.getCreatedBy(), route.getTenantId());
+            return;
+        }
+        if (!ResourceScope.USER.equals(normalizeScope(route.getOwnerScope()))
+                || !Objects.equals(owner, route.getCreatedBy())
+                || !Objects.equals(tenantId, route.getTenantId())) {
+            throw forbidden("Personal instances can only bind the owner's personal routes");
+        }
+    }
+
+    private void assertSharedRouteBindable(Long routeId, String scope, Long ownerTenantId) {
+        if (routeId == null) {
+            return;
+        }
+        ModelRouteVO route = requireRoute(routeId);
+        assertSharedRouteOwnership(route, scope, ownerTenantId);
+    }
+
+    private static void assertSharedRouteOwnership(ModelRouteVO route, String scope,
+                                                   Long ownerTenantId) {
+        if (ResourceScope.ENTERPRISE.equals(scope)) {
+            ResourceAccessPolicy.assertEnterpriseShared(route.getOwnerScope(),
+                    route.getTenantId(), ownerTenantId, false);
+            return;
+        }
+        if (ResourceScope.PLATFORM.equals(scope)) {
+            TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+            ResourceAccessPolicy.assertPlatformAdmin(PermissionCodes.INSTANCE_TENANT);
+            if (!current.isPlatform()
+                    || !ResourceScope.PLATFORM.equals(normalizeScope(route.getOwnerScope()))
+                    || !Objects.equals(ownerTenantId, route.getTenantId())) {
+                throw forbidden("Platform instances can only bind platform shared routes");
+            }
+            return;
+        }
+        throw forbidden("Unsupported instance owner scope for route binding");
+    }
+
+    private void assertRouteBindingAllowed(String rawScope, Long ownerTenantId,
+                                           Long routeId, String personalOwner,
+                                           boolean requireCurrentOwner) {
+        if (routeId == null) {
+            return;
+        }
+        String scope = requireSupportedInstanceScope(rawScope);
+        ModelRouteVO route = requireRoute(routeId);
+        if (ResourceScope.USER.equals(scope)) {
+            if (requireCurrentOwner) {
+                ResourceAccessPolicy.assertPersonalOwnership(
+                        route.getOwnerScope(), route.getCreatedBy(), route.getTenantId());
+            } else if (!ResourceScope.USER.equals(normalizeScope(route.getOwnerScope()))
+                    || !Objects.equals(personalOwner, route.getCreatedBy())
+                    || !Objects.equals(ownerTenantId, route.getTenantId())) {
+                throw forbidden("Personal instances can only bind the owner's personal routes");
+            }
+            return;
+        }
+        assertSharedRouteOwnership(route, scope, ownerTenantId);
+    }
+
+    private ModelRouteVO requireRoute(Long routeId) {
+        if (routeId == null) {
+            return null;
+        }
+        ModelRouteVO route = routeSpi.getRoute(routeId);
+        if (route == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "Model route not found");
+        }
+        return route;
+    }
+
+    private static String normalizeScope(String raw) {
+        return raw == null ? null : raw.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static BizException forbidden(String message) {
+        return new BizException(CommonErrorCode.FORBIDDEN, message);
     }
 
     @Override
@@ -328,43 +523,46 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public InstanceVO getInstance(Long id) {
-        AgentInstance instance = getById(id);
-        if (instance == null) throw new BizException(InstanceErrorCode.INSTANCE_NOT_FOUND);
+        AgentInstance instance = requireInstance(id);
+        assertReadable(instance);
         return instanceConverter.toVO(instance);
     }
 
     @Override
     public InstanceVO getInstanceShared(Long id) {
-        TenantScope previous = TenantScopeHolder.get();
-        try {
-            TenantScopeHolder.clear();
-            return getInstance(id);
-        } finally {
-            if (previous == null) {
-                TenantScopeHolder.clear();
-            } else {
-                TenantScopeHolder.start(previous);
-            }
-        }
+        return getInstance(id);
+    }
+
+    @Override
+    public InstanceVO getWritableInstance(Long id) {
+        AgentInstance instance = requireInstance(id);
+        assertWritable(instance);
+        return instanceConverter.toVO(instance);
     }
 
     @Override
     public List<InstanceVO> listInstances(String keyword, LocalDateTime startTime, LocalDateTime endTime) {
-        log.info("listInstances called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
+        PersonalScope personal = ResourceAccessPolicy.personalScope();
+        log.debug("listInstances called: keyword='{}', startTime={}, endTime={}", keyword, startTime, endTime);
         List<AgentInstance> instances = lambdaQuery()
+                .eq(AgentInstance::getOwnerScope, ResourceScope.USER)
+                .eq(AgentInstance::getCreatedBy, personal.username())
+                .eq(AgentInstance::getTenantId, personal.tenantId())
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
+                .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
+                .isNotNull(AgentInstance::getModelRouteId)
                 .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
                 .ge(startTime != null, AgentInstance::getCreatedAt, startTime)
                 .le(endTime != null, AgentInstance::getCreatedAt, endTime)
                 .orderByDesc(AgentInstance::getCreatedAt)
                 .list();
-        log.info("listInstances result: {} rows", instances.size());
+        log.debug("listInstances result: {} rows", instances.size());
         return instances.stream().map(instanceConverter::toVO).toList();
     }
 
     @Override
     public IPage<InstanceVO> pageInstances(int page, int size, String keyword, LocalDateTime startTime, LocalDateTime endTime) {
-        return pageInstances(page, size, keyword, startTime, endTime, null);
+        return pageInstances(page, size, keyword, startTime, endTime, null, null);
     }
 
     @Override
@@ -376,108 +574,126 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     @Override
     public IPage<InstanceVO> pageInstances(int page, int size, String keyword, LocalDateTime startTime,
                                            LocalDateTime endTime, String instanceRole, String scope) {
-        TenantScope currentScope = TenantScopeHolder.currentOrFallback();
-        String resolvedScope = ResourceScope.resolveRequested(
-                scope, currentScope == null ? null : currentScope.tenantKind());
-        boolean sharedScope = OwnerScope.isTenant(resolvedScope);
-        String requestedRole = instanceRole == null || instanceRole.isBlank()
-                ? (sharedScope ? "ALL" : InstanceRole.CHAT.value()) : instanceRole.trim().toUpperCase();
-        boolean allRoles = "ALL".equals(requestedRole);
-        String role = allRoles ? null : InstanceRole.normalize(requestedRole);
-        TenantScope previousScope = TenantScopeHolder.get();
-        try {
-            // Shared resources belong to the owner scope, not to one creator: the audit view
-            // must not be narrowed by the self-only created_by filter and must see inherited scopes.
-            if (sharedScope) {
-                TenantScope widened = ResourceScopeContext.widenForSharedRead(currentScope);
-                if (widened != null) {
-                    TenantScopeHolder.start(widened);
-                }
+        String resolvedScope = resolveListScope(scope);
+        var query = lambdaQuery()
+                .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
+                .ge(startTime != null, AgentInstance::getCreatedAt, startTime)
+                .le(endTime != null, AgentInstance::getCreatedAt, endTime);
+        if (ResourceScope.USER.equals(resolvedScope)) {
+            PersonalScope personal = ResourceAccessPolicy.personalScope();
+            query.eq(AgentInstance::getOwnerScope, ResourceScope.USER)
+                    .eq(AgentInstance::getCreatedBy, personal.username())
+                    .eq(AgentInstance::getTenantId, personal.tenantId())
+                    .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value());
+        } else if (ResourceScope.ENTERPRISE.equals(resolvedScope)) {
+            TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+            Long enterpriseRootId = requireCurrentEnterpriseRoot(current);
+            ResourceAccessPolicy.assertEnterpriseShared(ResourceScope.ENTERPRISE,
+                    enterpriseRootId, enterpriseRootId, false);
+            if (!ResourceAccessPolicy.hasManagePermission(PermissionCodes.INSTANCE_TENANT)) {
+                throw forbidden("Management permission is required for enterprise shared instances");
             }
-            var query = lambdaQuery()
-                    .eq(!allRoles, AgentInstance::getInstanceRole, role)
-                    .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
-                    .ge(startTime != null, AgentInstance::getCreatedAt, startTime)
-                    .le(endTime != null, AgentInstance::getCreatedAt, endTime)
-                    .orderByDesc(AgentInstance::getCreatedAt);
-            if (sharedScope) {
-                if (ResourceScope.LEGACY_TENANT.equals(resolvedScope)) {
-                    query.in(AgentInstance::getOwnerScope, ResourceScope.sharedScopes());
-                } else {
-                    query.eq(AgentInstance::getOwnerScope, resolvedScope);
-                }
-                Long ownerTenantId = ResourceScopeContext.ownerTenantIdFor(resolvedScope, currentScope);
-                if (ownerTenantId != null) {
-                    query.eq(AgentInstance::getTenantId, ownerTenantId);
-                }
-            } else {
-                query.eq(AgentInstance::getOwnerScope, OwnerScope.USER);
+            String requestedRole = instanceRole == null || instanceRole.isBlank()
+                    ? ALL_ROLES : instanceRole.trim().toUpperCase(Locale.ROOT);
+            boolean allRoles = ALL_ROLES.equals(requestedRole);
+            query.eq(AgentInstance::getOwnerScope, ResourceScope.ENTERPRISE)
+                    .eq(AgentInstance::getTenantId, enterpriseRootId)
+                    .eq(!allRoles, AgentInstance::getInstanceRole,
+                            allRoles ? null : InstanceRole.normalize(requestedRole));
+        } else {
+            TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+            ResourceAccessPolicy.assertPlatformAdmin(PermissionCodes.INSTANCE_TENANT);
+            if (!current.isPlatform()) {
+                throw forbidden("Platform instances require a platform context");
             }
-            Page<AgentInstance> p = query.page(new Page<>(page, size));
-            return p.convert(instanceConverter::toVO);
-        } finally {
-            if (previousScope == null) {
-                TenantScopeHolder.clear();
-            } else {
-                TenantScopeHolder.start(previousScope);
-            }
+            String requestedRole = instanceRole == null || instanceRole.isBlank()
+                    ? ALL_ROLES : instanceRole.trim().toUpperCase(Locale.ROOT);
+            boolean allRoles = ALL_ROLES.equals(requestedRole);
+            query.eq(AgentInstance::getOwnerScope, ResourceScope.PLATFORM)
+                    .eq(AgentInstance::getTenantId, current.currentTenantId())
+                    .eq(!allRoles, AgentInstance::getInstanceRole,
+                            allRoles ? null : InstanceRole.normalize(requestedRole));
         }
+        query.orderByDesc(AgentInstance::getCreatedAt);
+        Page<AgentInstance> result = query.page(new Page<>(page, size));
+        return result.convert(instanceConverter::toVO);
+    }
+
+    private static String resolveListScope(String rawScope) {
+        if (rawScope == null || rawScope.isBlank()) {
+            return ResourceScope.USER;
+        }
+        String value = rawScope.trim().toUpperCase(Locale.ROOT);
+        if (ResourceScope.USER.equals(value)
+                || ResourceScope.ENTERPRISE.equals(value)
+                || ResourceScope.PLATFORM.equals(value)) {
+            return value;
+        }
+        throw forbidden("Unsupported instance scope: " + value);
     }
 
     @Override
     public List<InstanceVO> listChatInstances(String ownerScope, String ownerUsername) {
-        boolean tenantScope = OwnerScope.isTenant(ownerScope);
-        TenantScope previous = TenantScopeHolder.get();
-        TenantScope current = TenantScopeHolder.currentOrFallback();
-        boolean widenSelfOnly = current != null
-                && (tenantScope || (current.selfOnly() && ownerUsername != null && !ownerUsername.isBlank()
-                && !ownerUsername.equals(current.username())));
-        try {
-            if (tenantScope) {
-                TenantScope widened = ResourceScopeContext.widenForSharedRead(current);
-                if (widened != null) {
-                    TenantScopeHolder.start(widened);
-                }
-            } else if (widenSelfOnly) {
-                TenantScopeHolder.start(new TenantScope(
-                        current.userId(), current.username(), current.currentTenantId(),
-                        current.visibleTenantIds(), false,
-                        current.manageableTenantIds(), current.subtreeVisible()));
+        String resolvedScope = resolveChatListScope(ownerScope);
+        var query = lambdaQuery()
+                .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
+                .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
+                .isNotNull(AgentInstance::getModelRouteId)
+                .orderByAsc(AgentInstance::getName)
+                .orderByAsc(AgentInstance::getId);
+        if (ResourceScope.USER.equals(resolvedScope)) {
+            PersonalScope personal = ResourceAccessPolicy.personalScope();
+            if (ownerUsername != null && !ownerUsername.isBlank()
+                    && !personal.username().equals(ownerUsername.trim())) {
+                throw forbidden("Personal instances are only visible to their owner");
             }
-            var query = lambdaQuery()
-                    .in(tenantScope, AgentInstance::getOwnerScope, ResourceScope.sharedScopes())
-                    .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
-                    .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
-                    .isNotNull(AgentInstance::getModelRouteId)
-                    .orderByAsc(AgentInstance::getName)
-                    .orderByAsc(AgentInstance::getId);
-            if (!tenantScope) {
-                query.eq(AgentInstance::getOwnerScope, OwnerScope.USER)
-                        .eq(ownerUsername != null && !ownerUsername.isBlank(),
-                                AgentInstance::getCreatedBy, ownerUsername);
+            query.eq(AgentInstance::getOwnerScope, ResourceScope.USER)
+                    .eq(AgentInstance::getCreatedBy, personal.username())
+                    .eq(AgentInstance::getTenantId, personal.tenantId());
+        } else if (ResourceScope.ENTERPRISE.equals(resolvedScope)) {
+            TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+            Long enterpriseRootId = requireCurrentEnterpriseRoot(current);
+            ResourceAccessPolicy.assertEnterpriseShared(ResourceScope.ENTERPRISE,
+                    enterpriseRootId, enterpriseRootId, false);
+            query.eq(AgentInstance::getOwnerScope, ResourceScope.ENTERPRISE)
+                    .eq(AgentInstance::getTenantId, enterpriseRootId);
+        } else {
+            TenantScope current = ResourceAccessPolicy.requireCurrentTenantScope();
+            ResourceAccessPolicy.assertPlatformAdmin(PermissionCodes.INSTANCE_TENANT);
+            if (!current.isPlatform()) {
+                throw forbidden("Platform instances require a platform context");
             }
-            return query.last("LIMIT " + CANDIDATE_LIMIT)
-                    .list()
-                    .stream()
-                    .map(instanceConverter::toVO)
-                    .toList();
-        } finally {
-            if (widenSelfOnly || tenantScope) {
-                if (previous == null) {
-                    TenantScopeHolder.clear();
-                } else {
-                    TenantScopeHolder.start(previous);
-                }
-            }
+            query.eq(AgentInstance::getOwnerScope, ResourceScope.PLATFORM)
+                    .eq(AgentInstance::getTenantId, current.currentTenantId());
         }
+        return query.last("LIMIT " + CANDIDATE_LIMIT)
+                .list()
+                .stream()
+                .map(instanceConverter::toVO)
+                .toList();
+    }
+
+    private static String resolveChatListScope(String rawScope) {
+        if (rawScope == null || rawScope.isBlank()) {
+            return ResourceScope.USER;
+        }
+        String value = rawScope.trim().toUpperCase(Locale.ROOT);
+        if (ResourceScope.USER.equals(value)
+                || ResourceScope.ENTERPRISE.equals(value)
+                || ResourceScope.PLATFORM.equals(value)) {
+            return value;
+        }
+        throw forbidden("Unsupported instance scope: " + value);
     }
 
     @Override
     public InstanceVO setModelRoute(Long id, Long modelRouteId) {
-        AgentInstance instance = getById(id);
-        if (instance == null) throw new BizException(InstanceErrorCode.INSTANCE_NOT_FOUND);
+        AgentInstance instance = requireInstance(id);
+        assertWritable(instance);
+        assertRouteBindingAllowed(instance.getOwnerScope(), instance.getTenantId(),
+                modelRouteId, null, true);
         if (modelRouteId != null) {
-            var route = routeSpi.getRoute(modelRouteId);
+            ModelRouteVO route = requireRoute(modelRouteId);
             if (route.getApiKeyConfigured() != null && !route.getApiKeyConfigured()) {
                 throw new BizException(InstanceErrorCode.ROUTE_NO_API_KEY);
             }
@@ -489,8 +705,12 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public List<InstanceVO> listLatestNInstances(int n) {
+        PersonalScope personal = ResourceAccessPolicy.personalScope();
         int limit = Math.min(Math.max(n, 1), 32);
         List<AgentInstance> instances = lambdaQuery()
+                .eq(AgentInstance::getOwnerScope, ResourceScope.USER)
+                .eq(AgentInstance::getCreatedBy, personal.username())
+                .eq(AgentInstance::getTenantId, personal.tenantId())
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
                 .orderByDesc(AgentInstance::getCreatedAt)
                 .last("LIMIT " + limit)
