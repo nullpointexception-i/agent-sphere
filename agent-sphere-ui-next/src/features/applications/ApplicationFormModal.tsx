@@ -7,16 +7,16 @@ import {
   APPLICATION_TYPE,
   APPLICATION_TYPE_OPTIONS,
   RESOURCE_SCOPE,
+  RESOURCE_SCOPE_LABEL_KEYS,
+  RESOURCE_SCOPE_UNKNOWN_LABEL_KEY,
 } from '@/constants/status';
-import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import {
   ACTIVE_RULE_PATTERN,
   APP_KEY_PATTERN,
+  APPLICATION_OWNER_SCOPE_OPTIONS,
   APPLICATION_STATUS_OPTIONS,
-  APPLICATION_VISIBILITY,
-  APPLICATION_VISIBILITY_OPTIONS,
   applicationTypeLabelKey,
   buildApplicationPayload,
   CUSTOM_ENTRY_MODE_OPTIONS,
@@ -25,16 +25,16 @@ import {
   entryModeLabelKey,
   FIELD_LIMITS,
   isValidConfigJson,
+  normalizeApplicationOwnerScope,
   RESERVED_APP_KEY_PREFIX,
   statusValueLabelKey,
-  visibilityLabelKey,
 } from './model';
 import type { ApplicationFormValues, ApplicationVO } from './types';
 
 interface ApplicationFormModalProps {
   open: boolean;
   app: ApplicationVO | null;
-  canManageTenant: boolean;
+  allowedOwnerScopes: string[];
   onClose: () => void;
   onSaved: () => void;
 }
@@ -42,44 +42,31 @@ interface ApplicationFormModalProps {
 export function ApplicationFormModal({
   open,
   app,
-  canManageTenant,
+  allowedOwnerScopes,
   onClose,
   onSaved,
 }: ApplicationFormModalProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
-  const orgContext = useCurrentOrgContext();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const watchedAppType = Form.useWatch('appType', form) as string | undefined;
-  const watchedVisibility = Form.useWatch('visibility', form) as
-    | string
-    | undefined;
   const currentAppType =
     watchedAppType || app?.appType || APPLICATION_TYPE.CUSTOM;
   const external = currentAppType === APPLICATION_TYPE.EXTERNAL;
 
-  const ownerScopeOptions = useMemo(() => {
-    const scopes = orgContext.isPlatform
-      ? [RESOURCE_SCOPE.PLATFORM]
-      : orgContext.isOrganization
-        ? [RESOURCE_SCOPE.ORGANIZATION]
-        : [RESOURCE_SCOPE.ENTERPRISE];
-    return scopes.map((item) => ({
+  const scopeOptions = useMemo(() => {
+    const scopes = allowedOwnerScopes.length
+      ? allowedOwnerScopes
+      : APPLICATION_OWNER_SCOPE_OPTIONS;
+    return Array.from(new Set(scopes)).map((item) => ({
       value: item,
-      label: intl.formatMessage({ id: `apps.scope.${item}` }),
+      label: intl.formatMessage({
+        id: RESOURCE_SCOPE_LABEL_KEYS[item] ?? RESOURCE_SCOPE_UNKNOWN_LABEL_KEY,
+      }),
     }));
-  }, [intl, orgContext.isOrganization, orgContext.isPlatform]);
-  const defaultOwnerScope = ownerScopeOptions[0]?.value;
-
-  const visibilityOptions = (
-    canManageTenant
-      ? APPLICATION_VISIBILITY_OPTIONS
-      : [APPLICATION_VISIBILITY.PRIVATE]
-  ).map((item) => ({
-    value: item,
-    label: intl.formatMessage({ id: visibilityLabelKey(item) }),
-  }));
+  }, [allowedOwnerScopes, intl]);
+  const defaultOwnerScope = scopeOptions[0]?.value ?? RESOURCE_SCOPE.USER;
 
   const entryModeOptions = (
     external ? EXTERNAL_ENTRY_MODE_OPTIONS : CUSTOM_ENTRY_MODE_OPTIONS
@@ -101,8 +88,8 @@ export function ApplicationFormModal({
         entryMode: app.entryMode || APPLICATION_ENTRY_MODE.WORKBENCH,
         entryUrl: app.entryUrl,
         activeRule: app.activeRule,
-        visibility: app.visibility || APPLICATION_VISIBILITY.PRIVATE,
-        ownerScope: app.ownerScope || defaultOwnerScope,
+        ownerScope:
+          normalizeApplicationOwnerScope(app.ownerScope) ?? defaultOwnerScope,
         sortOrder: app.sortOrder ?? DEFAULT_SORT_ORDER,
         status: app.status || APPLICATION_STATUS.ACTIVE,
         remark: app.remark,
@@ -112,16 +99,13 @@ export function ApplicationFormModal({
       form.setFieldsValue({
         appType: APPLICATION_TYPE.CUSTOM,
         entryMode: APPLICATION_ENTRY_MODE.WORKBENCH,
-        visibility: canManageTenant
-          ? APPLICATION_VISIBILITY.TENANT
-          : APPLICATION_VISIBILITY.PRIVATE,
         ownerScope: defaultOwnerScope,
         sortOrder: DEFAULT_SORT_ORDER,
         status: APPLICATION_STATUS.ACTIVE,
         config: '{}',
       });
     }
-  }, [app, canManageTenant, defaultOwnerScope, form, open]);
+  }, [app, defaultOwnerScope, form, open]);
 
   const submit = async () => {
     try {
@@ -151,6 +135,12 @@ export function ApplicationFormModal({
       setSaving(false);
     }
   };
+
+  const scopeHintId = app
+    ? 'apps.scopeImmutableHint'
+    : defaultOwnerScope === RESOURCE_SCOPE.USER && scopeOptions.length <= 1
+      ? 'apps.scopePersonalHint'
+      : 'apps.scopeSharedHint';
 
   return (
     <Modal
@@ -251,21 +241,20 @@ export function ApplicationFormModal({
             />
           </Form.Item>
           <Form.Item
-            name="visibility"
-            label={intl.formatMessage({ id: 'apps.visibility' })}
+            name="ownerScope"
+            label={intl.formatMessage({ id: 'resources.scope.label' })}
             rules={[
               {
                 required: true,
                 message: intl.formatMessage({ id: 'apps.fieldRequired' }),
               },
             ]}
-            extra={
-              canManageTenant
-                ? undefined
-                : intl.formatMessage({ id: 'apps.visibilityHint' })
-            }
+            extra={intl.formatMessage({ id: scopeHintId })}
           >
-            <Select options={visibilityOptions} />
+            <Select
+              options={scopeOptions}
+              disabled={Boolean(app) || scopeOptions.length <= 1}
+            />
           </Form.Item>
           <Form.Item
             name="sortOrder"
@@ -274,22 +263,6 @@ export function ApplicationFormModal({
             <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
         </div>
-
-        {canManageTenant &&
-        watchedVisibility === APPLICATION_VISIBILITY.TENANT ? (
-          <Form.Item
-            name="ownerScope"
-            label={intl.formatMessage({ id: 'apps.ownerScope' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'apps.fieldRequired' }),
-              },
-            ]}
-          >
-            <Select options={ownerScopeOptions} />
-          </Form.Item>
-        ) : null}
 
         {external ? (
           <>

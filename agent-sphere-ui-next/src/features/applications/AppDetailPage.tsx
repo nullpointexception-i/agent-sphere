@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { history, useIntl } from '@umijs/max';
 import { App as AntApp, Button, Drawer, Spin } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ResourceScopeBadge } from '@/components/resource/ResourceScopeBadge';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill, type TagTone } from '@/components/ui/TagPill';
@@ -36,13 +37,11 @@ import { AppIcon } from './components/AppIcon';
 import { ExternalAppHost } from './components/ExternalAppHost';
 import { SchemaRenderer } from './components/SchemaRenderer';
 import {
-  APPLICATION_VISIBILITY,
   applicationTypeLabelKey,
   entryModeLabelKey,
   runStatusLabelKey,
   sceneTypeLabelKey,
   triggerTypeLabelKey,
-  visibilityLabelKey,
 } from './model';
 import { applicationQueryKeys } from './queryKeys';
 import type {
@@ -355,15 +354,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
                   id: applicationTypeLabelKey(app.appType),
                 })}
               </TagPill>
-              <TagPill
-                tone={
-                  app.visibility === APPLICATION_VISIBILITY.TENANT
-                    ? 'teal'
-                    : 'default'
-                }
-              >
-                {intl.formatMessage({ id: visibilityLabelKey(app.visibility) })}
-              </TagPill>
+              <ResourceScopeBadge scope={app.ownerScope} />
               <TagPill
                 tone={
                   app.status === APPLICATION_STATUS.ACTIVE ? 'green' : 'default'

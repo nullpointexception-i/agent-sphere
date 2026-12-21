@@ -6,14 +6,14 @@ import { useState } from 'react';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
-import { APPLICATION_STATUS } from '@/constants/status';
+import { APPLICATION_STATUS, SCENE_TYPE } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { ApplicationsErrorState } from './ErrorState';
+import { useApplicationAccess } from './hooks/useApplicationAccess';
 import {
-  canWriteApplication,
   isSystemApplication,
   nextToggleStatus,
   sceneTypeLabelKey,
@@ -21,6 +21,7 @@ import {
 } from './model';
 import { applicationQueryKeys } from './queryKeys';
 import { SceneFormModal } from './SceneFormModal';
+import { SceneInstanceModal } from './SceneInstanceModal';
 import type { ApplicationSceneVO, ApplicationVO } from './types';
 
 interface ManageScenesModalProps {
@@ -32,21 +33,16 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
-  const { permissions, user } = useAuth();
+  const { permissions } = useAuth();
   const tenantId = useTenantId();
+  const { canWrite } = useApplicationAccess(app);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ApplicationSceneVO | null>(null);
+  const [instanceScene, setInstanceScene] =
+    useState<ApplicationSceneVO | null>(null);
   const [busySceneId, setBusySceneId] = useState<number | null>(null);
   const appId = app?.id;
   const appName = app?.name || app?.nameKey || app?.appKey || '';
-  const canManageTenant = hasPermission(
-    permissions,
-    PERMISSIONS.APPLICATION_TENANT_MANAGE,
-  );
-  const canWrite = canWriteApplication(app, {
-    userId: user?.id,
-    canManageTenant,
-  });
   const canRead = hasPermission(
     permissions,
     PERMISSIONS.APPLICATION_SCENE_READ,
@@ -60,6 +56,13 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
   const canDelete =
     canWrite &&
     hasPermission(permissions, PERMISSIONS.APPLICATION_SCENE_DELETE);
+  const canReadInstance = hasPermission(
+    permissions,
+    PERMISSIONS.APPLICATION_READ,
+  );
+  const canBindInstance =
+    canWrite &&
+    hasPermission(permissions, PERMISSIONS.APPLICATION_UPDATE);
 
   const scenesQuery = useQuery({
     queryKey: applicationQueryKeys.manageScenes(tenantId, appId),
@@ -194,9 +197,21 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
           },
           {
             title: intl.formatMessage({ id: 'common.actions' }),
-            width: 240,
+            width: 300,
             render: (_: unknown, record: ApplicationSceneVO) => (
               <div className="table-actions">
+                {record.sceneType === SCENE_TYPE.CHAT && canReadInstance ? (
+                  <Button
+                    size="small"
+                    onClick={() => setInstanceScene(record)}
+                  >
+                    {intl.formatMessage({
+                      id: canBindInstance
+                        ? 'apps.bindInstance'
+                        : 'apps.viewInstance',
+                    })}
+                  </Button>
+                ) : null}
                 {canUpdate ? (
                   <>
                     <Button
@@ -243,52 +258,65 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
   };
 
   return (
-    <Modal
-      open={Boolean(app)}
-      title={intl.formatMessage(
-        { id: 'apps.scenesModalTitle' },
-        { name: appName },
-      )}
-      onCancel={onClose}
-      footer={null}
-      width={900}
-      destroyOnHidden
-    >
-      {isSystemApplication(app) ? (
-        <div className="hint-banner">
-          {intl.formatMessage({ id: 'apps.systemReadOnlyHint' })}
-        </div>
-      ) : null}
-      <div className="section-title">
-        <span>{intl.formatMessage({ id: 'apps.scenes' })}</span>
-        {canCreate ? (
-          <Button
-            size="small"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditing(null);
-              setEditorOpen(true);
-            }}
-          >
-            {intl.formatMessage({ id: 'apps.createScene' })}
-          </Button>
+    <>
+      <Modal
+        open={Boolean(app)}
+        title={intl.formatMessage(
+          { id: 'apps.scenesModalTitle' },
+          { name: appName },
+        )}
+        onCancel={onClose}
+        footer={null}
+        width={900}
+        destroyOnHidden
+      >
+        {isSystemApplication(app) ? (
+          <div className="hint-banner">
+            {intl.formatMessage({ id: 'apps.systemReadOnlyHint' })}
+          </div>
         ) : null}
-      </div>
-      {renderScenes()}
+        <div className="section-title">
+          <span>{intl.formatMessage({ id: 'apps.scenes' })}</span>
+          {canCreate ? (
+            <Button
+              size="small"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditing(null);
+                setEditorOpen(true);
+              }}
+            >
+              {intl.formatMessage({ id: 'apps.createScene' })}
+            </Button>
+          ) : null}
+        </div>
+        {renderScenes()}
 
-      {appId && editorOpen ? (
-        <SceneFormModal
-          open={editorOpen}
-          appId={appId}
-          scene={editing}
-          onClose={() => setEditorOpen(false)}
-          onSaved={() => {
-            setEditorOpen(false);
-            invalidate();
-          }}
+        {appId && editorOpen ? (
+          <SceneFormModal
+            open={editorOpen}
+            appId={appId}
+            scene={editing}
+            onClose={() => setEditorOpen(false)}
+            onSaved={() => {
+              setEditorOpen(false);
+              invalidate();
+            }}
+          />
+        ) : null}
+      </Modal>
+
+      {instanceScene ? (
+        <SceneInstanceModal
+          open={Boolean(instanceScene)}
+          app={app}
+          scene={instanceScene}
+          canBind={canBindInstance}
+          onClose={() => setInstanceScene(null)}
+          onSaved={invalidate}
         />
       ) : null}
-    </Modal>
+    </>
   );
 }

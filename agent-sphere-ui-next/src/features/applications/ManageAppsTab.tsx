@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Button, Input, Select, Switch } from 'antd';
 import { useState } from 'react';
+import { ResourceScopeBadge } from '@/components/resource/ResourceScopeBadge';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
@@ -12,27 +13,26 @@ import {
   APPLICATION_STATUS,
   APPLICATION_TYPE,
   RESOURCE_SCOPE,
+  RESOURCE_SCOPE_LABEL_KEYS,
+  RESOURCE_SCOPE_OPTIONS,
+  RESOURCE_SCOPE_UNKNOWN_LABEL_KEY,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { ApplicationFormModal } from './ApplicationFormModal';
+import { ApplicationRowActions } from './components/ApplicationRowActions';
 import { ApplicationsErrorState } from './ErrorState';
 import { ManageMembersModal } from './ManageMembersModal';
 import { ManageScenesModal } from './ManageScenesModal';
 import {
   APPLICATION_STATUS_OPTIONS,
-  APPLICATION_VISIBILITY,
-  APPLICATION_VISIBILITY_OPTIONS,
   applicationTypeLabelKey,
-  canDeleteApplication,
-  canEditApplication,
-  canToggleApplicationStatus,
   MANAGEMENT_APP_TYPE_OPTIONS,
   nextToggleStatus,
+  normalizeApplicationOwnerScope,
   statusValueLabelKey,
-  visibilityLabelKey,
 } from './model';
 import { applicationQueryKeys } from './queryKeys';
 import type { ApplicationVO } from './types';
@@ -41,14 +41,13 @@ export function ManageAppsTab() {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
-  const { permissions, user } = useAuth();
+  const { permissions } = useAuth();
   const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [searchText, setSearchText] = useState('');
   const [keyword, setKeyword] = useState('');
   const [appType, setAppType] = useState<string>();
   const [status, setStatus] = useState<string>();
-  const [visibility, setVisibility] = useState<string>();
   const [ownerScope, setOwnerScope] = useState<string>();
   const [includeSystem, setIncludeSystem] = useState(true);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -57,16 +56,14 @@ export function ManageAppsTab() {
   const [memberTarget, setMemberTarget] = useState<ApplicationVO | null>(null);
   const [busyStatusId, setBusyStatusId] = useState<number | null>(null);
 
-  const canManageTenant = hasPermission(
-    permissions,
-    PERMISSIONS.APPLICATION_TENANT_MANAGE,
-  );
   const canCreate = hasPermission(permissions, PERMISSIONS.APPLICATION_CREATE);
-  const canUpdate = hasPermission(permissions, PERMISSIONS.APPLICATION_UPDATE);
-  const canDelete = hasPermission(permissions, PERMISSIONS.APPLICATION_DELETE);
   const canReadScenes = hasPermission(
     permissions,
     PERMISSIONS.APPLICATION_SCENE_READ,
+  );
+  const canReadMembers = hasPermission(
+    permissions,
+    PERMISSIONS.APPLICATION_READ,
   );
 
   const appsQuery = useQuery({
@@ -76,7 +73,6 @@ export function ManageAppsTab() {
       keyword,
       appType,
       status,
-      visibility,
       ownerScope,
       includeSystem,
     ),
@@ -87,7 +83,6 @@ export function ManageAppsTab() {
         keyword: keyword || undefined,
         appType: appType || undefined,
         status: status || undefined,
-        visibility: visibility || undefined,
         ownerScope: ownerScope || undefined,
         includeSystem,
       }),
@@ -201,31 +196,11 @@ export function ManageAppsTab() {
               ),
             },
             {
-              title: intl.formatMessage({ id: 'apps.visibility' }),
-              dataIndex: 'visibility',
-              width: 130,
-              render: (value: string | undefined) => (
-                <TagPill
-                  tone={
-                    value === APPLICATION_VISIBILITY.TENANT ? 'teal' : 'default'
-                  }
-                >
-                  {intl.formatMessage({ id: visibilityLabelKey(value) })}
-                </TagPill>
-              ),
-            },
-            {
-              title: intl.formatMessage({ id: 'apps.ownerScope' }),
+              title: intl.formatMessage({ id: 'resources.scope.label' }),
               dataIndex: 'ownerScope',
-              width: 130,
+              width: 140,
               render: (value: string | undefined) => (
-                <TagPill
-                  tone={value === RESOURCE_SCOPE.USER ? 'default' : 'blue'}
-                >
-                  {intl.formatMessage({
-                    id: `apps.scope.${value || RESOURCE_SCOPE.USER}`,
-                  })}
-                </TagPill>
+                <ResourceScopeBadge scope={value} />
               ),
             },
             {
@@ -268,75 +243,26 @@ export function ManageAppsTab() {
             },
             {
               title: intl.formatMessage({ id: 'common.actions' }),
-              width: 320,
-              render: (_: unknown, record: ApplicationVO) => {
-                const editable = canEditApplication(record, {
-                  canUpdate,
-                  canManageTenant,
-                  userId: user?.id,
-                });
-                const toggleable = canToggleApplicationStatus(record, {
-                  canUpdate,
-                  canManageTenant,
-                  userId: user?.id,
-                });
-                const removable = canDeleteApplication(record, canDelete);
-                return (
-                  <div className="table-actions">
-                    {canReadScenes ? (
-                      <Button
-                        size="small"
-                        onClick={() => setSceneTarget(record)}
-                      >
-                        {intl.formatMessage({ id: 'apps.scenes' })}
-                      </Button>
-                    ) : null}
-                    <Button
-                      size="small"
-                      onClick={() => setMemberTarget(record)}
-                    >
-                      {intl.formatMessage({ id: 'apps.members' })}
-                    </Button>
-                    {editable ? (
-                      <Button
-                        size="small"
-                        onClick={() => {
-                          setEditing(record);
-                          setEditorOpen(true);
-                        }}
-                      >
-                        {intl.formatMessage({ id: 'common.edit' })}
-                      </Button>
-                    ) : null}
-                    {toggleable ? (
-                      <Button
-                        size="small"
-                        loading={busyStatusId === record.id}
-                        disabled={
-                          busyStatusId !== null && busyStatusId !== record.id
-                        }
-                        onClick={() => void toggleStatus(record)}
-                      >
-                        {intl.formatMessage({
-                          id:
-                            record.status === APPLICATION_STATUS.ACTIVE
-                              ? 'apps.disable'
-                              : 'apps.enable',
-                        })}
-                      </Button>
-                    ) : null}
-                    {removable ? (
-                      <Button
-                        size="small"
-                        danger
-                        onClick={() => removeApp(record)}
-                      >
-                        {intl.formatMessage({ id: 'common.delete' })}
-                      </Button>
-                    ) : null}
-                  </div>
-                );
-              },
+              width: 340,
+              render: (_: unknown, record: ApplicationVO) => (
+                <ApplicationRowActions
+                  app={record}
+                  canReadScenes={canReadScenes}
+                  canReadMembers={canReadMembers}
+                  onOpenScenes={setSceneTarget}
+                  onOpenMembers={setMemberTarget}
+                  onEdit={(target) => {
+                    setEditing(target);
+                    setEditorOpen(true);
+                  }}
+                  onToggleStatus={(target) => {
+                    void toggleStatus(target);
+                  }}
+                  onDelete={removeApp}
+                  busyStatusId={busyStatusId}
+                  allowPlatformScope={false}
+                />
+              ),
             },
           ]}
         />
@@ -413,30 +339,15 @@ export function ManageAppsTab() {
         <Select
           allowClear
           className="apps-manage-filter"
-          value={visibility}
-          placeholder={intl.formatMessage({ id: 'apps.filterVisibility' })}
-          options={APPLICATION_VISIBILITY_OPTIONS.map((item) => ({
-            value: item,
-            label: intl.formatMessage({ id: visibilityLabelKey(item) }),
-          }))}
-          onChange={(value?: string) => {
-            setVisibility(value);
-            setPage(PAGINATION.DEFAULT_PAGE);
-          }}
-        />
-        <Select
-          allowClear
-          className="apps-manage-filter"
           value={ownerScope}
-          placeholder={intl.formatMessage({ id: 'apps.filterOwnerScope' })}
-          options={[
-            RESOURCE_SCOPE.USER,
-            RESOURCE_SCOPE.ENTERPRISE,
-            RESOURCE_SCOPE.ORGANIZATION,
-            RESOURCE_SCOPE.PLATFORM,
-          ].map((item) => ({
+          placeholder={intl.formatMessage({ id: 'resources.scope.label' })}
+          options={RESOURCE_SCOPE_OPTIONS.map((item) => ({
             value: item,
-            label: intl.formatMessage({ id: `apps.scope.${item}` }),
+            label: intl.formatMessage({
+              id:
+                RESOURCE_SCOPE_LABEL_KEYS[item] ??
+                RESOURCE_SCOPE_UNKNOWN_LABEL_KEY,
+            }),
           }))}
           onChange={(value?: string) => {
             setOwnerScope(value);
@@ -460,7 +371,12 @@ export function ManageAppsTab() {
       <ApplicationFormModal
         open={editorOpen}
         app={editing}
-        canManageTenant={canManageTenant}
+        allowedOwnerScopes={[
+          editing
+            ? normalizeApplicationOwnerScope(editing.ownerScope) ??
+              RESOURCE_SCOPE.USER
+            : RESOURCE_SCOPE.USER,
+        ]}
         onClose={() => setEditorOpen(false)}
         onSaved={() => {
           const created = !editing;

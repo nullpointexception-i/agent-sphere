@@ -4,11 +4,14 @@ import {
   APPLICATION_STATUS,
   APPLICATION_TRIGGER,
   APPLICATION_TYPE,
+  RESOURCE_SCOPE,
+  RESOURCE_SCOPE_OPTIONS,
   RUN_MODE,
   SCENE_TYPE,
 } from '@/constants/status';
 import type {
   ApplicationFormValues,
+  ApplicationMemberVO,
   ApplicationSceneVO,
   ApplicationVO,
   SceneFormValues,
@@ -16,15 +19,44 @@ import type {
 
 export { parsePositiveInt } from '@/utils/number';
 
-export const APPLICATION_VISIBILITY = {
-  TENANT: 'TENANT',
-  PRIVATE: 'PRIVATE',
-} as const;
+export const APPLICATION_OWNER_SCOPE_OPTIONS = RESOURCE_SCOPE_OPTIONS;
 
-export const APPLICATION_VISIBILITY_OPTIONS = [
-  APPLICATION_VISIBILITY.TENANT,
-  APPLICATION_VISIBILITY.PRIVATE,
-] as const;
+const OWNER_SCOPE_SET = new Set<string>(RESOURCE_SCOPE_OPTIONS);
+
+export function normalizeApplicationOwnerScope(
+  value?: string | null,
+): string | undefined {
+  const normalized = String(value ?? '')
+    .trim()
+    .toUpperCase();
+  if (!normalized) return undefined;
+  return OWNER_SCOPE_SET.has(normalized) ? normalized : undefined;
+}
+
+export interface ApplicationOrgContext {
+  isPlatform?: boolean;
+  isEnterprise?: boolean;
+  isOrganization?: boolean;
+}
+
+export interface ApplicationWriteOptions {
+  userId?: number;
+  username?: string;
+  canManageTenant: boolean;
+  orgContext?: ApplicationOrgContext;
+  memberRole?: string | null;
+  allowPlatformScope?: boolean;
+}
+
+export interface ApplicationActionOptions extends ApplicationWriteOptions {
+  canUpdate: boolean;
+}
+
+export interface SharedApplicationScopeOptions {
+  canManageTenant: boolean;
+  orgContext?: ApplicationOrgContext;
+  allowPlatformScope?: boolean;
+}
 
 export const MANAGEMENT_APP_TYPE_OPTIONS = [
   APPLICATION_TYPE.SYSTEM,
@@ -65,6 +97,11 @@ export const APPLICATION_MEMBER_ROLE_OPTIONS = [
   APPLICATION_MEMBER_ROLE.ADMIN,
   APPLICATION_MEMBER_ROLE.MEMBER,
 ] as const;
+
+export const APPLICATION_MANAGER_ROLES = new Set<string>([
+  APPLICATION_MEMBER_ROLE.OWNER,
+  APPLICATION_MEMBER_ROLE.ADMIN,
+]);
 
 export const DEFAULT_MEMBER_ROLE = APPLICATION_MEMBER_ROLE.MEMBER;
 
@@ -127,9 +164,11 @@ export const RUN_STATUS_LABEL_KEYS: Record<string, string> = {
   [APPLICATION_RUN_STATUS.CANCELLED]: 'apps.runStatus.CANCELLED',
 };
 
-export const VISIBILITY_LABEL_KEYS: Record<string, string> = {
-  [APPLICATION_VISIBILITY.TENANT]: 'apps.visibilityValue.TENANT',
-  [APPLICATION_VISIBILITY.PRIVATE]: 'apps.visibilityValue.PRIVATE',
+export const INSTANCE_STATUS_LABEL_KEYS: Record<string, string> = {
+  ENABLED: 'apps.statusValue.ACTIVE',
+  ACTIVE: 'apps.statusValue.ACTIVE',
+  DISABLED: 'apps.statusValue.DISABLED',
+  INACTIVE: 'apps.statusValue.DISABLED',
 };
 
 export const ENTRY_MODE_LABEL_KEYS: Record<string, string> = {
@@ -173,10 +212,6 @@ export function runStatusLabelKey(value?: string | null): string {
   return labelKey(RUN_STATUS_LABEL_KEYS, value, 'apps.runStatus.UNKNOWN');
 }
 
-export function visibilityLabelKey(value?: string | null): string {
-  return labelKey(VISIBILITY_LABEL_KEYS, value, 'apps.visibilityValue.UNKNOWN');
-}
-
 export function entryModeLabelKey(value?: string | null): string {
   return labelKey(ENTRY_MODE_LABEL_KEYS, value, 'apps.entryModeValue.UNKNOWN');
 }
@@ -203,6 +238,15 @@ export function statusValueLabelKey(value?: string | null): string {
   return 'apps.statusValue.UNKNOWN';
 }
 
+export function instanceStatusLabelKey(value?: string | null): string {
+  const normalized = value?.trim().toUpperCase();
+  return labelKey(
+    INSTANCE_STATUS_LABEL_KEYS,
+    normalized,
+    'apps.statusValue.UNKNOWN',
+  );
+}
+
 export function nextToggleStatus(status?: string | null): string {
   return status === APPLICATION_STATUS.ACTIVE
     ? APPLICATION_STATUS.DISABLED
@@ -215,45 +259,119 @@ export function isSystemApplication(
   return app?.appType === APPLICATION_TYPE.SYSTEM;
 }
 
+export function isApplicationManagerRole(role?: string | null): boolean {
+  return role ? APPLICATION_MANAGER_ROLES.has(role) : false;
+}
+
+export function findMemberRole(
+  members: ApplicationMemberVO[] | undefined,
+  userId?: number,
+): string | undefined {
+  if (!members?.length || userId == null) return undefined;
+  return members.find((member) => member.userId === userId)?.memberRole;
+}
+
+export function canManageSharedApplicationScope(
+  scope: string | null | undefined,
+  options: SharedApplicationScopeOptions,
+): boolean {
+  const normalized = normalizeApplicationOwnerScope(scope);
+  if (!normalized || !options.canManageTenant) return false;
+  const context = options.orgContext;
+  if (normalized === RESOURCE_SCOPE.ENTERPRISE) {
+    return context?.isEnterprise === true;
+  }
+  if (normalized === RESOURCE_SCOPE.ORGANIZATION) {
+    return context?.isOrganization === true;
+  }
+  if (normalized === RESOURCE_SCOPE.PLATFORM) {
+    return options.allowPlatformScope !== false && context?.isPlatform === true;
+  }
+  return false;
+}
+
 export function canWriteApplication(
   app: ApplicationVO | null | undefined,
-  options: { userId?: number; canManageTenant: boolean },
+  options: ApplicationWriteOptions,
 ): boolean {
   if (!app || isSystemApplication(app)) return false;
-  if (options.canManageTenant) return true;
-  return (
-    app.ownerUserId != null &&
-    options.userId != null &&
-    app.ownerUserId === options.userId
-  );
+  const scope = normalizeApplicationOwnerScope(app.ownerScope);
+  if (!scope) return false;
+  if (scope === RESOURCE_SCOPE.USER) {
+    const ownerMatches =
+      app.ownerUserId != null &&
+      options.userId != null &&
+      app.ownerUserId === options.userId;
+    return ownerMatches || isApplicationManagerRole(options.memberRole);
+  }
+  return canManageSharedApplicationScope(scope, options);
 }
 
 export function canEditApplication(
   app: ApplicationVO | null | undefined,
-  options: { canUpdate: boolean; canManageTenant: boolean; userId?: number },
+  options: ApplicationActionOptions,
 ): boolean {
-  if (!options.canUpdate || !canWriteApplication(app, options)) return false;
-  if (
-    app?.visibility === APPLICATION_VISIBILITY.TENANT &&
-    !options.canManageTenant
-  ) {
-    return false;
-  }
-  return true;
+  if (!options.canUpdate) return false;
+  return canWriteApplication(app, options);
 }
 
 export function canToggleApplicationStatus(
   app: ApplicationVO | null | undefined,
-  options: { canUpdate: boolean; canManageTenant: boolean; userId?: number },
+  options: ApplicationActionOptions,
 ): boolean {
-  return options.canUpdate && canWriteApplication(app, options);
+  return canEditApplication(app, options);
 }
 
 export function canDeleteApplication(
   app: ApplicationVO | null | undefined,
-  canDelete: boolean,
+  options: ApplicationWriteOptions & { canDelete: boolean },
 ): boolean {
-  return canDelete && Boolean(app) && !isSystemApplication(app);
+  if (!options.canDelete) return false;
+  return canWriteApplication(app, options);
+}
+
+export function sharedFilterScopes(
+  orgContext?: ApplicationOrgContext,
+): string[] {
+  if (orgContext?.isOrganization) {
+    return [RESOURCE_SCOPE.ORGANIZATION, RESOURCE_SCOPE.ENTERPRISE];
+  }
+  if (orgContext?.isEnterprise) {
+    return [RESOURCE_SCOPE.ENTERPRISE];
+  }
+  return [];
+}
+
+export function defaultSharedAppScope(
+  orgContext?: ApplicationOrgContext,
+): string | undefined {
+  if (orgContext?.isOrganization) return RESOURCE_SCOPE.ORGANIZATION;
+  if (orgContext?.isEnterprise) return RESOURCE_SCOPE.ENTERPRISE;
+  return undefined;
+}
+
+export function creatableSharedScopes(
+  orgContext: ApplicationOrgContext | undefined,
+  canManageTenant: boolean,
+  allowPlatformScope = false,
+): string[] {
+  return sharedFilterScopes(orgContext).filter((scope) =>
+    canManageSharedApplicationScope(scope, {
+      canManageTenant,
+      orgContext,
+      allowPlatformScope,
+    }),
+  );
+}
+
+export function isReadOnlyInheritedApplication(
+  app: ApplicationVO | null | undefined,
+  orgContext?: ApplicationOrgContext,
+): boolean {
+  return (
+    normalizeApplicationOwnerScope(app?.ownerScope) ===
+      RESOURCE_SCOPE.ENTERPRISE && orgContext?.isOrganization === true
+  );
 }
 
 export function parseJsonObject(
@@ -324,7 +442,7 @@ export function buildApplicationPayload(
 ): Record<string, unknown> {
   const appType = editing?.appType || values.appType || APPLICATION_TYPE.CUSTOM;
   const external = appType === APPLICATION_TYPE.EXTERNAL;
-  return {
+  const payload: Record<string, unknown> = {
     appKey: editing?.appKey || values.appKey.trim(),
     name: values.name.trim(),
     description: trimToUndefined(values.description),
@@ -335,17 +453,16 @@ export function buildApplicationPayload(
       : APPLICATION_ENTRY_MODE.WORKBENCH,
     entryUrl: external ? trimToUndefined(values.entryUrl) : undefined,
     activeRule: external ? trimToUndefined(values.activeRule) : undefined,
-    visibility: values.visibility || APPLICATION_VISIBILITY.PRIVATE,
-    ownerScope:
-      (values.visibility || APPLICATION_VISIBILITY.PRIVATE) ===
-      APPLICATION_VISIBILITY.TENANT
-        ? values.ownerScope || undefined
-        : undefined,
     sortOrder: values.sortOrder ?? DEFAULT_SORT_ORDER,
     status: values.status || APPLICATION_STATUS.ACTIVE,
     remark: trimToUndefined(values.remark),
     config: values.config?.trim() ?? '',
   };
+  if (!editing) {
+    payload.ownerScope =
+      normalizeApplicationOwnerScope(values.ownerScope) ?? RESOURCE_SCOPE.USER;
+  }
+  return payload;
 }
 
 export function buildScenePayload(
