@@ -29,6 +29,7 @@ interface CompletionDetailDrawerProps {
   completionId: number | null;
   tenantId?: number;
   routes: any[];
+  readOnly?: boolean;
   onClose: () => void;
   onChanged: () => void;
 }
@@ -38,6 +39,7 @@ export function CompletionDetailDrawer({
   completionId,
   tenantId,
   routes,
+  readOnly = false,
   onClose,
   onChanged,
 }: CompletionDetailDrawerProps) {
@@ -45,10 +47,9 @@ export function CompletionDetailDrawer({
   const { permissions } = useAuth();
   const queryClient = useQueryClient();
   const [callsPage, setCallsPage] = useState(1);
-  const canUpdate = hasPermission(
-    permissions,
-    PERMISSIONS.ADMIN_COMPLETIONS_UPDATE,
-  );
+  const canUpdate =
+    !readOnly &&
+    hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_UPDATE);
 
   useEffect(() => {
     setCallsPage(1);

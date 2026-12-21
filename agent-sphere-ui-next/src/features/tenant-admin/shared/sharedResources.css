@@ -1,0 +1,40 @@
+.shared-resource-tab-bar {
+  margin-bottom: 12px;
+}
+
+.shared-resource-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shared-hub-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shared-hub-detail-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  font-size: 13px;
+}
+
+.shared-hub-detail-label {
+  color: var(--muted);
+}
+
+.shared-hub-detail-value {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.shared-hub-detail-value pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+}

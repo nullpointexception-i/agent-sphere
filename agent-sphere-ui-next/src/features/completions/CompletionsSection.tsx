@@ -17,10 +17,12 @@ import {
 } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
+import { ResourceScopeBadge } from '@/components/resource/ResourceScopeBadge';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
+import { RESOURCE_SCOPE } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { QueryFeedback } from '@/features/tenant-admin/components/QueryFeedback';
 import { formatDateTime } from '@/features/tenant-admin/tenantAdmin.models';
@@ -31,7 +33,11 @@ import {
 } from '@/services/agentSphere/completions';
 import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
-import { formatRouteOption, promptVersionLabel } from './completionsModel';
+import {
+  formatRouteOption,
+  promptVersionLabel,
+  resolveEnterpriseDisplayName,
+} from './completionsModel';
 import { CompletionDetailDrawer } from './components/CompletionDetailDrawer';
 import { CompletionFormModal } from './components/CompletionFormModal';
 import {
@@ -46,13 +52,20 @@ import './completions.css';
 
 const DATE_PARAM_FORMAT = 'YYYY-MM-DDTHH:mm:ss';
 
-export function CompletionsSection() {
+interface CompletionsSectionProps {
+  readOnly?: boolean;
+}
+
+export function CompletionsSection({
+  readOnly = false,
+}: CompletionsSectionProps = {}) {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
   const orgContext = useCurrentOrgContext();
   const tenantId = orgContext.tenantId;
+  const inheritedReadOnly = readOnly || orgContext.isOrganization;
   const [page, setPage] = useState(1);
   const [searchValue, setSearchValue] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -68,18 +81,15 @@ export function CompletionsSection() {
     permissions,
     PERMISSIONS.ADMIN_COMPLETIONS_READ,
   );
-  const canCreate = hasPermission(
-    permissions,
-    PERMISSIONS.ADMIN_COMPLETIONS_CREATE,
-  );
-  const canUpdate = hasPermission(
-    permissions,
-    PERMISSIONS.ADMIN_COMPLETIONS_UPDATE,
-  );
-  const canDelete = hasPermission(
-    permissions,
-    PERMISSIONS.ADMIN_COMPLETIONS_DELETE,
-  );
+  const canCreate =
+    !inheritedReadOnly &&
+    hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_CREATE);
+  const canUpdate =
+    !inheritedReadOnly &&
+    hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_UPDATE);
+  const canDelete =
+    !inheritedReadOnly &&
+    hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_DELETE);
   const queryEnabled = canRead && !orgContext.isPlatform;
 
   const startTime = timeRange[0]
@@ -96,9 +106,17 @@ export function CompletionsSection() {
     setDetailId(null);
   }, [tenantId]);
 
+  useEffect(() => {
+    if (inheritedReadOnly) {
+      setFormOpen(false);
+      setEditing(null);
+    }
+  }, [inheritedReadOnly]);
+
   const routesQuery = useQuery({
     queryKey: completionsModelRoutesQueryKey(tenantId),
-    queryFn: () => modelApi.routes(),
+    queryFn: () =>
+      modelApi.routes({ scope: RESOURCE_SCOPE.ENTERPRISE }),
     enabled: queryEnabled,
   });
   const routes = useMemo(() => routesQuery.data || [], [routesQuery.data]);
@@ -164,16 +182,19 @@ export function CompletionsSection() {
   };
 
   const openCreate = () => {
+    if (inheritedReadOnly) return;
     setEditing(null);
     setFormOpen(true);
   };
 
   const openEdit = (record: CompletionsVO) => {
+    if (inheritedReadOnly) return;
     setEditing(record);
     setFormOpen(true);
   };
 
   const remove = (record: CompletionsVO) => {
+    if (inheritedReadOnly) return;
     modal.confirm({
       title: intl.formatMessage(
         { id: 'tenantAdmin.completions.deleteTitle' },
@@ -215,7 +236,13 @@ export function CompletionsSection() {
       dataIndex: 'name',
       render: (value: string | undefined, record) => (
         <div>
-          <strong>{value || `#${record.id}`}</strong>
+          <div className="inline-actions">
+            <strong>{value || `#${record.id}`}</strong>
+            <ResourceScopeBadge
+              scope={RESOURCE_SCOPE.ENTERPRISE}
+              readOnlyInherited={inheritedReadOnly}
+            />
+          </div>
           {record.description ? (
             <div className="faint cell-sub">{record.description}</div>
           ) : null}
@@ -227,6 +254,13 @@ export function CompletionsSection() {
       dataIndex: 'businessType',
       width: 150,
       render: (value?: string | null) => value || '-',
+    },
+    {
+      title: intl.formatMessage({ id: 'tenantAdmin.completions.tenant' }),
+      dataIndex: 'tenantName',
+      width: 150,
+      render: (value?: string | null) =>
+        value || resolveEnterpriseDisplayName(orgContext),
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.modelRoute' }),
@@ -363,16 +397,23 @@ export function CompletionsSection() {
       </p>
 
       <div className="hint-banner tenant-admin-hint completions-scope-banner">
-        <span>
-          {intl.formatMessage(
-            { id: 'tenantAdmin.completions.currentScope' },
-            {
-              tenant: orgContext.tenantName || '-',
-              path: orgContext.pathNames?.length
-                ? orgContext.pathNames.join(' / ')
-                : '-',
-            },
-          )}
+        <span className="inline-actions">
+          <span>
+            {intl.formatMessage(
+              { id: 'tenantAdmin.completions.currentScope' },
+              {
+                tenant: orgContext.tenantName || '-',
+                path: orgContext.pathNames?.length
+                  ? orgContext.pathNames.join(' / ')
+                  : '-',
+              },
+            )}
+          </span>
+          {inheritedReadOnly ? (
+            <TagPill tone="blue">
+              {intl.formatMessage({ id: 'tenantAdmin.shared.readOnly' })}
+            </TagPill>
+          ) : null}
         </span>
         <Button
           size="small"
@@ -383,6 +424,13 @@ export function CompletionsSection() {
           {intl.formatMessage({ id: 'common.refresh' })}
         </Button>
       </div>
+      {inheritedReadOnly ? (
+        <div className="hint-banner">
+          {intl.formatMessage({
+            id: 'tenantAdmin.completions.inheritedReadOnlyHint',
+          })}
+        </div>
+      ) : null}
 
       <div className="tenant-admin-filters">
         <Input.Search
@@ -462,6 +510,7 @@ export function CompletionsSection() {
         completionId={detailId}
         tenantId={tenantId}
         routes={routes}
+        readOnly={inheritedReadOnly}
         onClose={() => setDetailId(null)}
         onChanged={invalidateList}
       />

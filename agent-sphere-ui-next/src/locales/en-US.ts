@@ -11,6 +11,7 @@ import settingsEn from './fragments/settings.en-US';
 import settingsModelsEn from './fragments/settings-models.en-US';
 import settingsCapabilitiesEn from './fragments/settings-capabilities.en-US';
 import settingsHubEn from './fragments/settingsHub.en-US';
+import sharedResourcesEn from './fragments/sharedResources.en-US';
 import tenantAdminEn from './fragments/tenantAdmin.en-US';
 
 const base = {
@@ -319,6 +320,7 @@ export default {
   ...settingsModelsEn,
   ...settingsCapabilitiesEn,
   ...settingsHubEn,
+  ...sharedResourcesEn,
   ...tenantAdminEn,
   ...completionsEn,
   ...platformAdminEn,
