@@ -198,7 +198,16 @@ export const TOOL_RISK = {
 export const HUB_KIND = {
   MCP: 'MCP',
   SKILL: 'SKILL',
+  CLI: 'CLI',
 } as const;
+
+export type HubKind = (typeof HUB_KIND)[keyof typeof HUB_KIND];
+
+export const HUB_KIND_LABEL_KEYS: Record<HubKind, string> = {
+  [HUB_KIND.MCP]: 'hub.kind.MCP',
+  [HUB_KIND.SKILL]: 'hub.kind.SKILL',
+  [HUB_KIND.CLI]: 'hub.kind.CLI',
+};
 
 export const TENANT_KIND = {
   PLATFORM: 'PLATFORM',
@@ -206,12 +215,46 @@ export const TENANT_KIND = {
   ORGANIZATION: 'ORGANIZATION',
 } as const;
 
+/**
+ * Resource ownership scopes.
+ * ORGANIZATION applies to organization-owned applications, projects, and documents;
+ * enterprise shared models, instances, completions, and hub entries use ENTERPRISE or PLATFORM only.
+ */
 export const RESOURCE_SCOPE = {
   USER: 'USER',
   ENTERPRISE: 'ENTERPRISE',
   ORGANIZATION: 'ORGANIZATION',
   PLATFORM: 'PLATFORM',
 } as const;
+
+export type ResourceScope =
+  (typeof RESOURCE_SCOPE)[keyof typeof RESOURCE_SCOPE];
+
+export const RESOURCE_SCOPE_OPTIONS = [
+  RESOURCE_SCOPE.USER,
+  RESOURCE_SCOPE.ENTERPRISE,
+  RESOURCE_SCOPE.ORGANIZATION,
+  RESOURCE_SCOPE.PLATFORM,
+] as const;
+
+/** Valid scope kinds for platform and enterprise hub entries. */
+export const HUB_SCOPE_KINDS = [
+  RESOURCE_SCOPE.PLATFORM,
+  RESOURCE_SCOPE.ENTERPRISE,
+] as const;
+
+export type HubScopeKind = (typeof HUB_SCOPE_KINDS)[number];
+
+export const RESOURCE_SCOPE_LABEL_KEYS: Record<string, string> = {
+  [RESOURCE_SCOPE.USER]: 'resources.scope.USER',
+  [RESOURCE_SCOPE.ENTERPRISE]: 'resources.scope.ENTERPRISE',
+  [RESOURCE_SCOPE.ORGANIZATION]: 'resources.scope.ORGANIZATION',
+  [RESOURCE_SCOPE.PLATFORM]: 'resources.scope.PLATFORM',
+};
+
+export const RESOURCE_SCOPE_UNKNOWN_LABEL_KEY = 'resources.scope.UNKNOWN';
+export const RESOURCE_SCOPE_READ_ONLY_INHERITED_KEY =
+  'resources.scope.readOnlyInherited';
 
 /** @deprecated Use RESOURCE_SCOPE instead. Kept for legacy imports. */
 export const PROVIDER_SCOPE = RESOURCE_SCOPE;

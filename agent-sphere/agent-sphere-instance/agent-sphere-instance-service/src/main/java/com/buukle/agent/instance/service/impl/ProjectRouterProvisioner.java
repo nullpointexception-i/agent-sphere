@@ -4,10 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.buukle.agent.admin.spi.TenantProvisioningSpi;
 import com.buukle.agent.admin.spi.TenantProvisioningSpi.TenantInfo;
 import com.buukle.agent.capability.builtin.dtvo.enums.BuiltinToolEnum;
-import com.buukle.agent.common.constant.OwnerScope;
-import com.buukle.agent.common.constant.ProjectRouterPrompt;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.TenantKind;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceCapabilityDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceCapabilityEnum;
@@ -29,9 +29,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Idempotent provisioning of the tenant-level Project Assistant instance.
+ * Idempotent provisioning of the enterprise-level Project Assistant instance.
  *
- * <p>V191 seeds existing tenants; this component covers new tenants and repairs a missing
+ * <p>Project Assistants belong to the enterprise root tenant. Organizations resolve their enterprise
+ * root at first use and reuse the enterprise {@code PROJECT_ROUTER} instead of creating an
+ * organization copy. V191 seeds existing tenants; this component repairs a missing enterprise
  * instance or missing project-tool bindings at first use.
  */
 @Slf4j
@@ -40,7 +42,7 @@ import java.util.Set;
 public class ProjectRouterProvisioner {
 
     private static final String INSTANCE_NAME = "Project Assistant";
-    private static final String INSTANCE_DESCRIPTION = "Tenant-level assistant for the project space";
+    private static final String INSTANCE_DESCRIPTION = "Enterprise-level assistant for the project space";
     private static final String SYSTEM_OPERATOR = "system";
     private static final List<Integer> PROJECT_TOOL_IDS = List.of(
             BuiltinToolEnum.PROJECT_QUERY.getId(),
@@ -57,48 +59,68 @@ public class ProjectRouterProvisioner {
     private final ObjectProvider<TenantProvisioningSpi> tenantProvisioningSpiProvider;
 
     /**
-     * Ensure the tenant has exactly one PROJECT_ROUTER with the project tools bound.
+     * Ensure the enterprise has exactly one PROJECT_ROUTER with the project tools bound.
      *
-     * @return the effective instance, or {@code null} when no model route is configured yet
+     * @param tenantId current tenant; organizations resolve to their enterprise root
+     * @return the effective instance, or {@code null} when no model route is configured or the
+     *         enterprise root cannot be resolved
      */
     public InstanceVO ensure(Long tenantId) {
         if (tenantId == null) {
             return null;
         }
-        com.buukle.agent.common.context.TenantScope previous =
-                com.buukle.agent.common.context.TenantScopeHolder.get();
+        TenantProvisioningSpi tenantProvisioningSpi = tenantProvisioningSpiProvider.getIfAvailable();
+        TenantInfo tenantInfo = tenantProvisioningSpi == null
+                ? null : tenantProvisioningSpi.findTenant(tenantId);
+        Long enterpriseId = resolveEnterpriseId(tenantId, tenantInfo);
+        if (enterpriseId == null) {
+            log.warn("Project assistant skipped: unable to resolve enterprise root for tenant {}", tenantId);
+            return null;
+        }
+        TenantScope previous = TenantScopeHolder.get();
         try {
-            // Tenant-owned instances/bindings may have been created by 'system' or another admin;
+            // Enterprise instances/bindings may have been created by 'system' or another admin;
             // a self-only request scope would hide them and attempt duplicate inserts.
-            com.buukle.agent.common.context.TenantScopeHolder.start(
-                    com.buukle.agent.common.context.TenantScope.tenantOnly(tenantId, null));
-            TenantProvisioningSpi tenantProvisioningSpi =
-                    tenantProvisioningSpiProvider.getIfAvailable();
-            TenantInfo tenantInfo = tenantProvisioningSpi == null
-                    ? null : tenantProvisioningSpi.findTenant(tenantId);
-            String ownerScope = tenantInfo != null && TenantKind.isOrganization(tenantInfo.tenantKind())
-                    ? ResourceScope.ORGANIZATION : ResourceScope.ENTERPRISE;
-            AgentInstance instance = find(tenantId);
+            TenantScopeHolder.start(TenantScope.tenantOnly(
+                    enterpriseId, SYSTEM_OPERATOR, TenantKind.ENTERPRISE, enterpriseId, null, null));
+            AgentInstance instance = find(enterpriseId);
             if (instance == null) {
-                Long modelRouteId = resolveModelRouteId(tenantId);
+                Long modelRouteId = resolveModelRouteId(enterpriseId);
                 if (modelRouteId == null) {
-                    log.warn("Project assistant not provisioned: tenant {} has no model route", tenantId);
+                    log.warn("Project assistant not provisioned: enterprise {} has no model route",
+                            enterpriseId);
                     return null;
                 }
-                instance = create(tenantId, modelRouteId, ownerScope);
+                instance = create(enterpriseId, modelRouteId);
             }
             bindProjectTools(instance);
             return instanceConverter.toVO(instance);
         } finally {
             if (previous == null) {
-                com.buukle.agent.common.context.TenantScopeHolder.clear();
+                TenantScopeHolder.clear();
             } else {
-                com.buukle.agent.common.context.TenantScopeHolder.start(previous);
+                TenantScopeHolder.start(previous);
             }
         }
     }
 
+    private static Long resolveEnterpriseId(Long tenantId, TenantInfo tenantInfo) {
+        if (tenantInfo == null) {
+            return tenantId;
+        }
+        if (TenantKind.isOrganization(tenantInfo.tenantKind())) {
+            return tenantInfo.rootEnterpriseId();
+        }
+        if (TenantKind.isPlatform(tenantInfo.tenantKind())) {
+            return null;
+        }
+        return tenantId;
+    }
+
     public AgentInstance find(Long tenantId) {
+        if (tenantId == null) {
+            return null;
+        }
         return instanceMapper.selectOne(new LambdaQueryWrapper<AgentInstance>()
                 .eq(AgentInstance::getTenantId, tenantId)
                 .eq(AgentInstance::getInstanceRole, InstanceRole.PROJECT_ROUTER.value())
@@ -106,13 +128,13 @@ public class ProjectRouterProvisioner {
                 .last("LIMIT 1"));
     }
 
-    private AgentInstance create(Long tenantId, Long modelRouteId, String ownerScope) {
+    private AgentInstance create(Long enterpriseId, Long modelRouteId) {
         AgentInstance instance = new AgentInstance();
         instance.setName(INSTANCE_NAME);
         instance.setDescription(INSTANCE_DESCRIPTION);
-        instance.setTenantId(tenantId);
+        instance.setTenantId(enterpriseId);
         instance.setInstanceRole(InstanceRole.PROJECT_ROUTER.value());
-        instance.setOwnerScope(ownerScope);
+        instance.setOwnerScope(ResourceScope.ENTERPRISE);
         instance.setModelRouteId(modelRouteId);
         instance.setAllowConsoleSession(true);
         instance.setAllowWidgetSession(false);
@@ -120,14 +142,18 @@ public class ProjectRouterProvisioner {
         instance.setCreatedBy(SYSTEM_OPERATOR);
         instance.setUpdatedBy(SYSTEM_OPERATOR);
         instanceMapper.insert(instance);
-        log.info("Project assistant provisioned: tenant={}, instance={}", tenantId, instance.getId());
+        log.info("Project assistant provisioned: enterprise={}, instance={}", enterpriseId, instance.getId());
         return instance;
     }
 
-    private Long resolveModelRouteId(Long tenantId) {
-        AgentInstance groupRouter = instanceMapper.selectCurrentByTenant(tenantId);
+    private Long resolveModelRouteId(Long enterpriseId) {
+        AgentInstance groupRouter = instanceMapper.selectCurrentByTenant(enterpriseId);
         if (groupRouter != null && groupRouter.getModelRouteId() != null) {
             return groupRouter.getModelRouteId();
+        }
+        ModelRouteVO tenantDefault = routeSpi.getTenantDefaultRoute(enterpriseId);
+        if (tenantDefault != null && tenantDefault.getId() != null) {
+            return tenantDefault.getId();
         }
         ModelRouteVO fallback = routeSpi.getDefaultRoute();
         return fallback == null ? null : fallback.getId();

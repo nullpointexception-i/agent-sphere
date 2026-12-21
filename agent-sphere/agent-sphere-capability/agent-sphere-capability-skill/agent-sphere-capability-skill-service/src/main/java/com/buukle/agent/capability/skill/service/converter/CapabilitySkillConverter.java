@@ -20,7 +20,6 @@ public class CapabilitySkillConverter {
         vo.setDescription(skill.getDescription());
         vo.setDefinition(skill.getDefinition());
         vo.setStatus(skill.getStatus());
-        vo.setVisibility(skill.getVisibility());
         vo.setOriginSkillId(skill.getOriginSkillId());
         vo.setHubSkillId(skill.getHubSkillId());
         vo.setInstallCount(skill.getInstallCount());

@@ -1,11 +1,12 @@
 export default {
   'tenantAdmin.title': '组织管理',
   'tenantAdmin.description':
-    '管理当前企业下的组织、成员、角色、能力、应用与审计记录。',
+    '管理当前企业下的组织、成员、角色、共享资源、能力、应用与审计记录。',
   'tenantAdmin.nav.overview': '概览',
   'tenantAdmin.nav.organizations': '组织管理',
   'tenantAdmin.nav.members': '成员',
   'tenantAdmin.nav.roles': '角色与权限',
+  'tenantAdmin.nav.sharedResources': '共享资源',
   'tenantAdmin.nav.capabilities': '能力与 Hub',
   'tenantAdmin.nav.identityProviders': '身份供应商',
   'tenantAdmin.nav.apps': '应用',
@@ -124,11 +125,13 @@ export default {
   'tenantAdmin.roles.permissionsSaved': '权限已更新',
 
   'tenantAdmin.capabilities.sectionDescription':
-    '当前租户已发布的 MCP 与 Skill 条目。',
+    '企业 MCP、Skill 与 CLI Hub 条目，支持范围筛选与治理操作。',
   'tenantAdmin.capabilities.mcp': 'MCP Hub',
   'tenantAdmin.capabilities.skill': 'Skill Hub',
+  'tenantAdmin.capabilities.cli': 'CLI Hub',
   'tenantAdmin.capabilities.mcpEmpty': '暂无已发布的 MCP 条目。',
   'tenantAdmin.capabilities.skillEmpty': '暂无已发布的 Skill 条目。',
+  'tenantAdmin.capabilities.cliEmpty': '暂无已发布的 CLI 条目。',
   'tenantAdmin.capabilities.publisher': '发布者',
   'tenantAdmin.capabilities.version': '版本',
   'tenantAdmin.capabilities.metrics': '关注 / 安装',

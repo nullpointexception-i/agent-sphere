@@ -19,10 +19,6 @@
         </dependency>
         <dependency>
             <groupId>com.buukle.agent</groupId>
-            <artifactId>agent-sphere-resource-template</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.buukle.agent</groupId>
             <artifactId>agent-sphere-sso-domain</artifactId>
         </dependency>
         <dependency>

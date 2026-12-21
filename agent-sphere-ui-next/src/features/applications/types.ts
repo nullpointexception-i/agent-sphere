@@ -16,7 +16,6 @@ export interface ApplicationVO {
   compatibleAs?: string;
   allowedOrigins?: string;
   healthUrl?: string;
-  visibility?: string;
   ownerScope?: string;
   ownerUserId?: number;
   ownerName?: string;
@@ -92,6 +91,35 @@ export interface ApplicationSceneValidationVO {
   resolved?: Record<string, unknown>;
 }
 
+export interface ApplicationInstanceVO {
+  id?: number | null;
+  applicationId: number;
+  sceneId: number;
+  ownerScope?: string | null;
+  ownerUserId?: number | null;
+  instanceId?: number | null;
+  instanceName?: string | null;
+  instanceStatus?: string | null;
+  modelRouteId?: number | null;
+  modelName?: string | null;
+  providerName?: string | null;
+  status?: string | null;
+  systemPrompt?: string | null;
+  capabilitySpecs?: string | null;
+  instanceConfig?: string | null;
+  templateInstanceId?: number | null;
+}
+
+export interface ApplicationInstanceCandidateVO {
+  id: number;
+  name?: string | null;
+  ownerScope?: string | null;
+  modelRouteId?: number | null;
+  modelName?: string | null;
+  providerName?: string | null;
+  status?: string | null;
+}
+
 export interface ApplicationFormValues {
   appKey: string;
   name: string;
@@ -101,7 +129,6 @@ export interface ApplicationFormValues {
   entryMode?: string;
   entryUrl?: string;
   activeRule?: string;
-  visibility?: string;
   ownerScope?: string;
   sortOrder?: number | null;
   status?: string;

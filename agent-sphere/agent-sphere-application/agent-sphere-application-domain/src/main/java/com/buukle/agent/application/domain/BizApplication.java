@@ -31,8 +31,7 @@ public class BizApplication {
     private String compatibleAs;
     private String allowedOrigins;
     private String healthUrl;
-    private String visibility;
-    /** Explicit ownership scope: PLATFORM / ENTERPRISE / ORGANIZATION / USER / legacy TENANT. */
+    /** Explicit ownership scope: PLATFORM / ENTERPRISE / ORGANIZATION / USER. */
     private String ownerScope;
     private Long ownerUserId;
     private Integer sortOrder;

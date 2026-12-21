@@ -1,17 +1,14 @@
 package com.buukle.agent.model.service.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.buukle.agent.common.constant.OwnerScope;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ResourceScope;
-import com.buukle.agent.common.constant.TenantKind;
-import com.buukle.agent.common.context.AuthContext;
-import com.buukle.agent.common.context.ResourceScopeContext;
-import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
-import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.PersonalScope;
+import com.buukle.agent.common.resource.ResourceAccessPolicy;
 import com.buukle.agent.model.domain.AgentApiKey;
 import com.buukle.agent.model.domain.AgentModelProvider;
 import com.buukle.agent.model.domain.AgentModelRoute;
@@ -24,12 +21,12 @@ import com.buukle.agent.model.repository.ModelProviderMapper;
 import com.buukle.agent.model.repository.RouteMapper;
 import com.buukle.agent.model.service.RouteService;
 import com.buukle.agent.model.service.converter.RouteConverter;
+import com.buukle.agent.model.service.support.ModelResourceScopeSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Service
@@ -42,124 +39,122 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
     @Override
     @Transactional
     public ModelRouteVO createRoute(CreateRouteDTO dto) {
-        AgentModelProvider provider = requireSelectableProvider(dto.getProviderId());
-        validateFallbacks(null, dto);
-        String ownerScope = provider == null || provider.getOwnerScope() == null
-                ? OwnerScope.USER : ResourceScope.normalize(provider.getOwnerScope());
-        assertCanManageSharedResource(ownerScope, provider == null ? null : provider.getTenantId());
+        AgentModelProvider provider = requireSelectableProviderForCreate(dto.getProviderId());
+        String ownerScope = ModelResourceScopeSupport.requireSupportedOwnerScope(
+                provider.getOwnerScope());
+        Long tenantId = provider.getTenantId();
+        String ownerCreatedBy = ResourceScope.USER.equals(ownerScope) ? provider.getCreatedBy() : null;
+        validateFallbacks(null, dto, ownerScope, tenantId, ownerCreatedBy);
         if (Boolean.TRUE.equals(dto.getIsDefault())) {
-            if (OwnerScope.isTenant(ownerScope) && provider != null) {
-                baseMapper.clearTenantDefault(provider.getTenantId());
-            } else {
-                baseMapper.clearUserDefault(currentOwner());
-            }
+            clearDefaultRoute(ownerScope, tenantId, ownerCreatedBy);
         }
         AgentModelRoute route = routeConverter.toDO(dto);
         route.setOwnerScope(ownerScope);
-        if (provider != null) {
-            route.setTenantId(provider.getTenantId());
+        route.setTenantId(tenantId);
+        if (ResourceScope.USER.equals(ownerScope)) {
+            route.setCreatedBy(ownerCreatedBy);
+        } else {
+            route.setCreatedBy(ModelResourceScopeSupport.currentActorUsername());
         }
         if (route.getIsDefault() == null) {
             route.setIsDefault(false);
         }
         save(route);
-        ModelRouteVO vo = routeConverter.toVO(route);
-        enrichFallbackNames(vo);
-        enrichApiKeyConfigured(vo);
-        return vo;
+        return toRouteVO(route, provider);
     }
 
     @Override
     public ModelRouteVO getRoute(Long id) {
-        AgentModelRoute route = loadRouteForRead(id);
-        if (route == null || !providerSelectable(route.getProviderId(),
-                OwnerScope.isTenant(route.getOwnerScope()))) {
-            throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
+        AgentModelRoute route = requireRoute(id);
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null) {
+            ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        } else {
+            assertRouteReadable(route);
         }
-        ModelRouteVO vo = routeConverter.toVO(route);
-        enrichFallbackNames(vo);
-        enrichApiKeyConfigured(vo);
-        enrichProviderName(vo);
-        return vo;
+        AgentModelProvider provider = requireMatchingProviderForRoute(route, true);
+        return toRouteVO(route, provider);
     }
 
     @Override
     @Transactional
     public ModelRouteVO setDefault(Long id) {
-        AgentModelRoute route = loadRouteForRead(id);
-        if (route == null || !providerSelectable(route.getProviderId())) {
-            throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
-        }
-        assertCanManageSharedResource(route.getOwnerScope(), route.getTenantId());
-        if (OwnerScope.isTenant(route.getOwnerScope())) {
-            baseMapper.clearTenantDefault(route.getTenantId());
-        } else {
-            baseMapper.clearUserDefault(
-                    route.getCreatedBy() == null ? currentOwner() : route.getCreatedBy());
-        }
-        lambdaUpdate()
+        AgentModelRoute route = requireRoute(id);
+        assertRouteWritable(route);
+        AgentModelProvider provider = requireMatchingProviderForRoute(route, true);
+        String ownerScope = ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        clearDefaultRoute(ownerScope, route.getTenantId(),
+                ResourceScope.USER.equals(ownerScope) ? route.getCreatedBy() : null);
+        baseMapper.update(null, Wrappers.<AgentModelRoute>lambdaUpdate()
                 .eq(AgentModelRoute::getId, id)
-                .set(AgentModelRoute::getIsDefault, true)
-                .update();
-        return getRoute(id);
+                .set(AgentModelRoute::getIsDefault, true));
+        route.setIsDefault(true);
+        return toRouteVO(route, provider);
     }
 
     @Override
     public ModelRouteVO getDefaultRoute() {
-        AgentModelRoute route = baseMapper.selectDefault(currentOwner());
-        if (route != null && providerSelectable(route.getProviderId())) {
-            ModelRouteVO vo = routeConverter.toVO(route);
-            enrichFallbackNames(vo);
-            enrichApiKeyConfigured(vo);
-            enrichProviderName(vo);
-            return vo;
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null) {
+            return null;
         }
-        return resolveSharedDefaultRoute();
+        String username = current.username();
+        if (username == null || username.isBlank()) {
+            username = ModelResourceScopeSupport.currentActorUsername();
+        }
+        Long tenantId = current.currentTenantId();
+        // System/provisioning scopes have no user id and represent shared/enterprise
+        // execution, so they must never resolve a personal default route.
+        if (current.userId() != null && username != null && !username.isBlank()
+                && tenantId != null) {
+            ModelRouteVO personal = loadPersonalDefault(username, tenantId);
+            if (personal != null) {
+                return personal;
+            }
+        }
+        Long enterpriseRootId = ModelResourceScopeSupport.resolveEnterpriseRootId(current);
+        if (enterpriseRootId == null) {
+            return null;
+        }
+        return loadEnterpriseDefault(enterpriseRootId);
     }
 
-    private ModelRouteVO resolveSharedDefaultRoute() {
+    @Override
+    public ModelRouteVO resolveDefaultRouteForPersonal(String username, Long tenantId) {
+        if (username == null || username.isBlank() || tenantId == null) {
+            return null;
+        }
         TenantScope current = TenantScopeHolder.currentOrFallback();
-        TenantScope previous = TenantScopeHolder.get();
-        try {
-            TenantScope widened = ResourceScopeContext.widenForSharedRead(current);
-            if (widened != null) {
-                TenantScopeHolder.start(widened);
-            }
-            List<Long> owners = ResourceScopeContext.inheritedOwnerOrder();
-            if (owners.isEmpty()) {
-                Long currentTenantId = TenantScopeHolder.currentTenantId();
-                owners = currentTenantId == null ? List.of() : List.of(currentTenantId);
-            }
-            if (owners.isEmpty()) {
+        if (current == null || current.isPlatform()
+                || !Objects.equals(tenantId, current.currentTenantId())) {
+            return null;
+        }
+        String currentUsername = current.username();
+        if (currentUsername != null && !currentUsername.isBlank()
+                && !currentUsername.equals(username)) {
+            return null;
+        }
+        ModelRouteVO personal = loadPersonalDefault(username, tenantId);
+        if (personal != null) {
+            return personal;
+        }
+        Long enterpriseRootId = ModelResourceScopeSupport.resolveEnterpriseRootId(current);
+        return enterpriseRootId == null ? null : loadEnterpriseDefault(enterpriseRootId);
+    }
+
+    @Override
+    public ModelRouteVO resolveEnterpriseDefaultRoute(Long enterpriseRootId) {
+        if (enterpriseRootId == null) {
+            return null;
+        }
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current != null) {
+            Long currentRootId = ModelResourceScopeSupport.resolveEnterpriseRootId(current);
+            if (currentRootId == null || !currentRootId.equals(enterpriseRootId)) {
                 return null;
             }
-            List<AgentModelRoute> candidates = baseMapper.selectList(
-                    com.baomidou.mybatisplus.core.toolkit.Wrappers.<AgentModelRoute>lambdaQuery()
-                            .in(AgentModelRoute::getTenantId, owners)
-                            .in(AgentModelRoute::getOwnerScope, ResourceScope.sharedScopes())
-                            .eq(AgentModelRoute::getIsDefault, true));
-            Map<Long, Integer> priority = new HashMap<>();
-            for (int i = 0; i < owners.size(); i++) {
-                priority.put(owners.get(i), i);
-            }
-            return candidates.stream()
-                    .sorted(Comparator
-                            .comparingInt((AgentModelRoute r) -> priority.getOrDefault(
-                                    r.getTenantId(), Integer.MAX_VALUE))
-                            .thenComparing(AgentModelRoute::getId,
-                                    Comparator.nullsLast(Comparator.reverseOrder())))
-                    .filter(r -> providerSelectable(r.getProviderId()))
-                    .map(this::toSelectableVO)
-                    .filter(java.util.Objects::nonNull)
-                    .findFirst()
-                    .orElse(null);
-        } finally {
-            if (previous == null) {
-                TenantScopeHolder.clear();
-            } else {
-                TenantScopeHolder.start(previous);
-            }
         }
+        return loadEnterpriseDefault(enterpriseRootId);
     }
 
     @Override
@@ -167,67 +162,79 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         if (username == null || username.isBlank()) {
             return null;
         }
-        return toSelectableVO(baseMapper.selectUserDefault(username));
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null || current.isPlatform()) {
+            return null;
+        }
+        String currentUsername = current.username();
+        if (currentUsername == null || currentUsername.isBlank()) {
+            currentUsername = ModelResourceScopeSupport.currentActorUsername();
+        }
+        if (currentUsername != null && !currentUsername.isBlank()
+                && !currentUsername.equals(username)) {
+            return null;
+        }
+        Long tenantId = current.currentTenantId();
+        if (tenantId == null) {
+            return null;
+        }
+        return loadPersonalDefault(username, tenantId);
     }
 
     @Override
     public ModelRouteVO getTenantDefaultRoute(Long tenantId) {
-        if (tenantId == null) {
-            return null;
-        }
-        return toSelectableVO(baseMapper.selectTenantDefault(tenantId));
+        return resolveEnterpriseDefaultRoute(tenantId);
     }
 
-    /**
-     * Reads a route for display/runtime use. Tenant-owned routes may have been created by a system
-     * or another admin user, so a normal self-only read misses them; user-owned routes still require
-     * the caller to be the creator.
-     */
-    private AgentModelRoute loadRouteForRead(Long id) {
-        AgentModelRoute route = getById(id);
-        if (route != null) {
-            return route;
-        }
-        AgentModelRoute shared = withSharedRead(() -> getById(id));
-        if (shared == null) {
-            return null;
-        }
-        if (OwnerScope.isTenant(shared.getOwnerScope())) {
-            return shared;
-        }
-        String current = TenantScopeHolder.currentUsername();
-        return current != null && current.equals(shared.getCreatedBy()) ? shared : null;
+    private ModelRouteVO loadPersonalDefault(String username, Long tenantId) {
+        AgentModelRoute route = baseMapper.selectUserDefault(username, tenantId);
+        return toSelectableRouteVO(route, ResourceScope.USER, tenantId, username);
     }
 
-    private ModelRouteVO toSelectableVO(AgentModelRoute route) {
-        if (route == null || !providerSelectable(route.getProviderId(),
-                OwnerScope.isTenant(route.getOwnerScope()))) {
+    private ModelRouteVO loadEnterpriseDefault(Long enterpriseRootId) {
+        AgentModelRoute route = baseMapper.selectEnterpriseDefault(enterpriseRootId);
+        return toSelectableRouteVO(route, ResourceScope.ENTERPRISE, enterpriseRootId, null);
+    }
+
+    private ModelRouteVO toSelectableRouteVO(AgentModelRoute route, String expectedScope,
+                                             Long expectedTenantId, String expectedCreatedBy) {
+        if (route == null) {
             return null;
         }
-        ModelRouteVO vo = routeConverter.toVO(route);
-        enrichFallbackNames(vo);
-        enrichApiKeyConfigured(vo);
-        enrichProviderName(vo);
-        return vo;
+        String routeScope;
+        try {
+            routeScope = ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        } catch (BizException ignored) {
+            return null;
+        }
+        if (!expectedScope.equals(routeScope)
+                || !Objects.equals(expectedTenantId, route.getTenantId())
+                || (ResourceScope.USER.equals(expectedScope)
+                && !Objects.equals(expectedCreatedBy, route.getCreatedBy()))) {
+            return null;
+        }
+        AgentModelProvider provider = findProvider(route.getProviderId());
+        if (!providerMatchesRouteOwner(provider, routeScope, expectedTenantId, expectedCreatedBy)
+                || !isProviderActive(provider)) {
+            return null;
+        }
+        return toRouteVO(route, provider);
     }
 
     @Override
     @Transactional
     public ModelRouteVO updateRoute(Long id, CreateRouteDTO dto) {
-        requireSelectableProvider(dto.getProviderId());
-        validateFallbacks(id, dto);
-        AgentModelRoute existing = loadRouteForRead(id);
-        if (existing == null) {
-            throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
-        }
-        assertCanManageSharedResource(existing.getOwnerScope(), existing.getTenantId());
+        AgentModelRoute existing = requireRoute(id);
+        assertRouteWritable(existing);
+        String ownerScope = ModelResourceScopeSupport.requireSupportedOwnerScope(
+                existing.getOwnerScope());
+        AgentModelProvider provider = requireSelectableProviderForCreate(dto.getProviderId());
+        assertProviderOwnershipMatchesRoute(existing, provider);
+        assertProviderWritable(provider);
+        String ownerCreatedBy = ResourceScope.USER.equals(ownerScope) ? existing.getCreatedBy() : null;
+        validateFallbacks(id, dto, ownerScope, existing.getTenantId(), ownerCreatedBy);
         if (Boolean.TRUE.equals(dto.getIsDefault())) {
-            if (OwnerScope.isTenant(existing.getOwnerScope())) {
-                baseMapper.clearTenantDefault(existing.getTenantId());
-            } else {
-                baseMapper.clearUserDefault(existing.getCreatedBy() == null
-                        ? currentOwner() : existing.getCreatedBy());
-            }
+            clearDefaultRoute(ownerScope, existing.getTenantId(), ownerCreatedBy);
         }
         AgentModelRoute route = routeConverter.toDO(dto);
         route.setId(id);
@@ -236,357 +243,513 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         updateById(route);
         // Reasoning-strength overrides are three-state: null = inherit from provider/global. updateById ignores
         // null, so explicitly overwrite these four fields from the whole DTO to restore inheritance for the route.
-        lambdaUpdate()
+        baseMapper.update(null, Wrappers.<AgentModelRoute>lambdaUpdate()
                 .eq(AgentModelRoute::getId, id)
                 .set(AgentModelRoute::getReasoningSupported, dto.getReasoningSupported())
                 .set(AgentModelRoute::getReasoningMode, dto.getReasoningMode())
                 .set(AgentModelRoute::getReasoningLevels, dto.getReasoningLevels())
-                .set(AgentModelRoute::getReasoningAnswerReserveRatio, dto.getReasoningAnswerReserveRatio())
-                .update();
-        ModelRouteVO vo = routeConverter.toVO(route);
-        enrichFallbackNames(vo);
-        enrichApiKeyConfigured(vo);
-        enrichProviderName(vo);
-        return vo;
+                .set(AgentModelRoute::getReasoningAnswerReserveRatio, dto.getReasoningAnswerReserveRatio()));
+        route.setCreatedBy(existing.getCreatedBy());
+        route.setTenantId(existing.getTenantId());
+        return toRouteVO(route, provider);
     }
 
     @Override
     public void deleteRoute(Long id) {
-        AgentModelRoute existing = loadRouteForRead(id);
-        if (existing == null) {
-            throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
-        }
-        assertCanManageSharedResource(existing.getOwnerScope(), existing.getTenantId());
+        AgentModelRoute existing = requireRoute(id);
+        assertRouteWritable(existing);
         removeById(id);
     }
 
     @Override
     public List<ModelRouteVO> listRoutesByProvider(Long providerId, String keyword) {
-        if (!providerExists(providerId)) {
+        if (providerId == null) {
             return List.of();
         }
-        AgentModelProvider provider = findProviderVisible(providerId);
-        boolean sharedProvider = provider != null && OwnerScope.isTenant(provider.getOwnerScope());
-        List<AgentModelRoute> routes = sharedProvider
-                ? withSharedRead(() -> lambdaQuery()
-                        .eq(AgentModelRoute::getProviderId, providerId)
-                        .like(keyword != null && !keyword.isBlank(),
-                                AgentModelRoute::getModelName, keyword)
-                        .orderByDesc(AgentModelRoute::getCreatedAt)
-                        .list())
-                : lambdaQuery()
-                        .eq(AgentModelRoute::getProviderId, providerId)
-                        .like(keyword != null && !keyword.isBlank(),
-                                AgentModelRoute::getModelName, keyword)
-                        .orderByDesc(AgentModelRoute::getCreatedAt)
-                        .list();
-        List<ModelRouteVO> vos = routes.stream().map(routeConverter::toVO).toList();
-        enrichFallbackNames(vos);
-        enrichApiKeyConfigured(vos);
-        enrichProviderName(vos);
-        return vos;
+        AgentModelProvider provider = findProvider(providerId);
+        if (provider == null) {
+            return List.of();
+        }
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(provider.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            if (TenantScopeHolder.currentOrFallback() != null) {
+                ResourceAccessPolicy.assertPersonalOwnership(
+                        scope, provider.getCreatedBy(), provider.getTenantId());
+            }
+            return listRoutes(providerId, keyword, scope, provider.getTenantId(),
+                    provider.getCreatedBy(), false);
+        }
+        ModelResourceScopeSupport.assertEnterpriseRead(scope, provider.getTenantId());
+        return listRoutes(providerId, keyword, scope, provider.getTenantId(), null, false);
+    }
+
+    @Override
+    public List<ModelRouteVO> listRoutesByProvider(Long providerId, String keyword, String scope) {
+        if (providerId == null) {
+            return List.of();
+        }
+        String resolvedScope = ModelResourceScopeSupport.resolveScope(scope);
+        AgentModelProvider provider = findProvider(providerId);
+        if (provider == null) {
+            return List.of();
+        }
+        String providerScope;
+        try {
+            providerScope = ModelResourceScopeSupport.requireSupportedOwnerScope(
+                    provider.getOwnerScope());
+        } catch (BizException ignored) {
+            return List.of();
+        }
+        if (!resolvedScope.equals(providerScope)) {
+            return List.of();
+        }
+        if (ResourceScope.USER.equals(resolvedScope)) {
+            PersonalScope personal = ModelResourceScopeSupport.requirePersonalScope();
+            if (!Objects.equals(personal.tenantId(), provider.getTenantId())
+                    || !Objects.equals(personal.username(), provider.getCreatedBy())) {
+                return List.of();
+            }
+            return listRoutes(providerId, keyword, ResourceScope.USER, personal.tenantId(),
+                    personal.username(), false);
+        }
+        Long rootId = ModelResourceScopeSupport.requireEnterpriseReadRoot();
+        if (!Objects.equals(rootId, provider.getTenantId())) {
+            return List.of();
+        }
+        return listRoutes(providerId, keyword, ResourceScope.ENTERPRISE, rootId, null, false);
     }
 
     @Override
     public List<ModelRouteVO> listAllRoutes(String keyword) {
         TenantScope current = TenantScopeHolder.currentOrFallback();
-        TenantScope previous = TenantScopeHolder.get();
-        List<AgentModelRoute> routes = new java.util.ArrayList<>();
-        try {
-            routes.addAll(lambdaQuery()
-                    .eq(AgentModelRoute::getOwnerScope, OwnerScope.USER)
-                    .like(keyword != null && !keyword.isBlank(),
-                            AgentModelRoute::getModelName, keyword)
-                    .orderByDesc(AgentModelRoute::getCreatedAt)
-                    .list());
-            TenantScope widened = ResourceScopeContext.widenForSharedRead(current);
-            if (widened != null) {
-                TenantScopeHolder.start(widened);
-            }
-            routes.addAll(lambdaQuery()
-                    .in(AgentModelRoute::getOwnerScope, ResourceScope.sharedScopes())
-                    .like(keyword != null && !keyword.isBlank(),
-                            AgentModelRoute::getModelName, keyword)
-                    .orderByDesc(AgentModelRoute::getCreatedAt)
-                    .list());
-        } finally {
-            if (previous == null) {
-                TenantScopeHolder.clear();
-            } else {
-                TenantScopeHolder.start(previous);
-            }
+        if (current == null) {
+            return List.of();
         }
-        Map<Long, AgentModelRoute> deduped = new java.util.LinkedHashMap<>();
-        for (AgentModelRoute route : routes) {
-            if (route != null && route.getId() != null) {
-                deduped.putIfAbsent(route.getId(), route);
-            }
+        Long rootId = ModelResourceScopeSupport.requireEnterpriseReadRoot();
+        return listRoutes(null, keyword, ResourceScope.ENTERPRISE, rootId, null, true);
+    }
+
+    @Override
+    public List<ModelRouteVO> listAllRoutes(String keyword, String scope) {
+        String resolvedScope = ModelResourceScopeSupport.resolveScope(scope);
+        if (ResourceScope.USER.equals(resolvedScope)) {
+            PersonalScope personal = ModelResourceScopeSupport.requirePersonalScope();
+            return listRoutes(null, keyword, ResourceScope.USER, personal.tenantId(),
+                    personal.username(), true);
         }
-        // Routes whose provider was deleted (or disabled) must not be offered by any model
-        // selector. Provider lookup applies logic-delete and the current tenant/owner scope.
-        Set<Long> selectableProviders = selectableProviderIds(deduped.values().stream()
-                .map(AgentModelRoute::getProviderId)
-                .toList());
-        List<ModelRouteVO> vos = deduped.values().stream()
-                .filter(route -> selectableProviders.contains(route.getProviderId()))
-                .map(routeConverter::toVO)
+        Long rootId = ModelResourceScopeSupport.requireEnterpriseReadRoot();
+        return listRoutes(null, keyword, ResourceScope.ENTERPRISE, rootId, null, true);
+    }
+
+    private List<ModelRouteVO> listRoutes(Long providerId, String keyword, String scope,
+                                          Long tenantId, String createdBy,
+                                          boolean requireActiveProvider) {
+        var query = Wrappers.<AgentModelRoute>lambdaQuery()
+                .eq(providerId != null, AgentModelRoute::getProviderId, providerId)
+                .eq(AgentModelRoute::getOwnerScope, scope)
+                .eq(AgentModelRoute::getTenantId, tenantId)
+                .eq(ResourceScope.USER.equals(scope) && createdBy != null,
+                        AgentModelRoute::getCreatedBy, createdBy)
+                .like(keyword != null && !keyword.isBlank(),
+                        AgentModelRoute::getModelName, keyword)
+                .orderByDesc(AgentModelRoute::getCreatedAt);
+        List<AgentModelRoute> routes = baseMapper.selectList(query);
+        if (routes.isEmpty()) {
+            return List.of();
+        }
+        List<AgentModelRoute> ownedRoutes = routes.stream()
+                .filter(route -> scope.equals(safeOwnerScope(route.getOwnerScope()))
+                        && Objects.equals(tenantId, route.getTenantId())
+                        && (!ResourceScope.USER.equals(scope)
+                        || createdBy == null || Objects.equals(createdBy, route.getCreatedBy())))
+                .toList();
+        if (ownedRoutes.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, AgentModelProvider> providerMap = loadProvidersByIds(
+                ownedRoutes.stream().map(AgentModelRoute::getProviderId)
+                        .filter(Objects::nonNull).collect(Collectors.toSet()),
+                scope, tenantId, ResourceScope.USER.equals(scope) ? createdBy : null);
+        List<ModelRouteVO> vos = ownedRoutes.stream()
+                .filter(route -> {
+                    AgentModelProvider provider = providerMap.get(route.getProviderId());
+                    if (!providerMatchesRouteOwner(provider, scope, tenantId, createdBy)) {
+                        return false;
+                    }
+                    return !requireActiveProvider || isProviderActive(provider);
+                })
+                .map(route -> {
+                    ModelRouteVO vo = routeConverter.toVO(route);
+                    vo.setProviderName(providerMap.get(route.getProviderId()).getName());
+                    return vo;
+                })
                 .toList();
         enrichFallbackNames(vos);
-        enrichApiKeyConfigured(vos);
-        enrichProviderName(vos);
+        enrichApiKeyConfigured(vos, ownedRoutes, providerMap);
         return vos;
     }
 
     @Override
     public List<ModelRouteVO> listSystemRoutes() {
-        // Audit view: shared routes belong to the owner scope, so the owner-created_by
-        // restriction (self-only scale) must not hide routes created by another user.
-        TenantScope scope = TenantScopeHolder.currentOrFallback();
-        TenantScope previous = TenantScopeHolder.get();
-        try {
-            TenantScope widened = ResourceScopeContext.widenForSharedRead(scope);
-            if (widened != null) {
-                TenantScopeHolder.start(widened);
-            }
-            List<AgentModelRoute> routes = lambdaQuery()
-                    .in(AgentModelRoute::getOwnerScope, ResourceScope.sharedScopes())
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null) {
+            throw ModelResourceScopeSupport.forbidden(
+                    "Enterprise or platform administrator context is required");
+        }
+        List<AgentModelRoute> routes;
+        if (current.isPlatform()) {
+            ResourceAccessPolicy.assertPlatformAdmin(PermissionCodes.MODEL_PROVIDER_TENANT);
+            routes = baseMapper.selectList(Wrappers.<AgentModelRoute>lambdaQuery()
+                    .eq(AgentModelRoute::getOwnerScope, ResourceScope.ENTERPRISE)
                     .orderByAsc(AgentModelRoute::getTenantId)
-                    .orderByAsc(AgentModelRoute::getId)
-                    .list();
-            List<ModelRouteVO> vos = routes.stream().map(routeConverter::toVO).toList();
-            enrichFallbackNames(vos);
-            enrichApiKeyConfigured(vos);
-            enrichProviderName(vos);
-            return vos;
-        } finally {
-            if (previous == null) {
-                TenantScopeHolder.clear();
-            } else {
-                TenantScopeHolder.start(previous);
+                    .orderByAsc(AgentModelRoute::getId));
+        } else {
+            Long rootId = ModelResourceScopeSupport.resolveEnterpriseRootId(current);
+            boolean enterpriseRootContext = rootId != null
+                    && Objects.equals(rootId, current.currentTenantId())
+                    && (current.tenantKind() == null || current.isEnterprise());
+            if (!enterpriseRootContext
+                    || !ResourceAccessPolicy.hasManagePermission(PermissionCodes.MODEL_PROVIDER_TENANT)) {
+                throw ModelResourceScopeSupport.forbidden(
+                        "Enterprise administrator context is required");
             }
+            routes = baseMapper.selectList(Wrappers.<AgentModelRoute>lambdaQuery()
+                    .eq(AgentModelRoute::getOwnerScope, ResourceScope.ENTERPRISE)
+                    .eq(AgentModelRoute::getTenantId, rootId)
+                    .orderByAsc(AgentModelRoute::getTenantId)
+                    .orderByAsc(AgentModelRoute::getId));
         }
-    }
-
-    private static String currentOwner() {
-        String tenant = TenantUtil.get();
-        if (tenant != null && !tenant.isBlank()) {
-            return tenant;
+        if (routes.isEmpty()) {
+            return List.of();
         }
-        String username = AuthContext.getUsername();
-        if (username != null && !username.isBlank()) {
-            return username;
-        }
-        return "system";
+        Set<Long> providerIds = routes.stream()
+                .map(AgentModelRoute::getProviderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> tenantIds = routes.stream()
+                .map(AgentModelRoute::getTenantId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, AgentModelProvider> providerMap = loadProvidersByTenantIds(
+                providerIds, tenantIds, ResourceScope.ENTERPRISE);
+        List<ModelRouteVO> vos = routes.stream()
+                .map(route -> {
+                    ModelRouteVO vo = routeConverter.toVO(route);
+                    AgentModelProvider provider = providerMap.get(route.getProviderId());
+                    if (provider != null) {
+                        vo.setProviderName(provider.getName());
+                    }
+                    return vo;
+                })
+                .toList();
+        enrichFallbackNames(vos);
+        enrichApiKeyConfigured(vos, routes, providerMap);
+        return vos;
     }
 
-    /** A route can only be selected/used while its provider still exists and is active. */
-    private boolean providerSelectable(Long providerId) {
-        return providerSelectable(providerId, false);
-    }
-
-    private boolean providerSelectable(Long providerId, boolean tenantShared) {
-        AgentModelProvider provider = findProviderVisible(providerId);
-        return provider != null && ModelProviderEnum.STATUS_ACTIVE.equals(provider.getStatus());
-    }
-
-    private AgentModelProvider findProviderVisible(Long providerId) {
+    private AgentModelProvider requireProvider(Long providerId) {
         if (providerId == null) {
             return null;
         }
-        AgentModelProvider provider = modelProviderMapper.selectById(providerId);
-        if (provider != null) {
-            return provider;
-        }
-        return withSharedRead(() -> modelProviderMapper.selectById(providerId));
+        return ModelResourceScopeSupport.withSharedRead(
+                () -> modelProviderMapper.selectById(providerId));
     }
 
-    private AgentModelProvider requireSelectableProvider(Long providerId) {
-        AgentModelProvider provider = findProviderVisible(providerId);
-        if (provider == null || !ModelProviderEnum.STATUS_ACTIVE.equals(provider.getStatus())) {
+    private AgentModelProvider findProvider(Long providerId) {
+        AgentModelProvider provider = requireProvider(providerId);
+        if (provider == null) {
+            return null;
+        }
+        try {
+            ModelResourceScopeSupport.requireSupportedOwnerScope(provider.getOwnerScope());
+        } catch (BizException ignored) {
+            return null;
+        }
+        return provider;
+    }
+
+    private AgentModelProvider requireSelectableProviderForCreate(Long providerId) {
+        AgentModelProvider provider = requireProvider(providerId);
+        if (provider == null) {
+            throw new BizException(ModelErrorCode.PROVIDER_NOT_FOUND);
+        }
+        assertProviderWritable(provider);
+        if (!isProviderActive(provider)) {
             throw new BizException(ModelErrorCode.PROVIDER_NOT_FOUND);
         }
         return provider;
     }
 
-    /** Temporarily widens the scope to read inherited shared resources. */
-    private <T> T withSharedRead(Supplier<T> supplier) {
-        TenantScope scope = TenantScopeHolder.get();
-        if (scope == null) {
-            return supplier.get();
+    private AgentModelProvider requireMatchingProviderForRoute(AgentModelRoute route,
+                                                               boolean requireActive) {
+        AgentModelProvider provider = requireProvider(route.getProviderId());
+        if (provider == null) {
+            throw new BizException(ModelErrorCode.PROVIDER_NOT_FOUND);
         }
-        TenantScope shared = ResourceScopeContext.widenForSharedRead(scope);
-        if (shared == null) {
-            return supplier.get();
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        String expectedCreatedBy = ResourceScope.USER.equals(scope) ? route.getCreatedBy() : null;
+        if (!providerMatchesRouteOwner(provider, scope, route.getTenantId(), expectedCreatedBy)) {
+            throw new BizException(ModelErrorCode.ROUTE_PROVIDER_SCOPE_MISMATCH);
         }
-        TenantScopeHolder.start(shared);
+        if (requireActive && !isProviderActive(provider)) {
+            throw new BizException(ModelErrorCode.PROVIDER_NOT_FOUND);
+        }
+        return provider;
+    }
+
+    private void assertProviderOwnershipMatchesRoute(AgentModelRoute route,
+                                                     AgentModelProvider provider) {
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        String expectedCreatedBy = ResourceScope.USER.equals(scope) ? route.getCreatedBy() : null;
+        if (!providerMatchesRouteOwner(provider, scope, route.getTenantId(), expectedCreatedBy)) {
+            throw new BizException(ModelErrorCode.ROUTE_PROVIDER_SCOPE_MISMATCH);
+        }
+    }
+
+    private void assertProviderWritable(AgentModelProvider provider) {
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(provider.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    scope, provider.getCreatedBy(), provider.getTenantId());
+        } else {
+            ModelResourceScopeSupport.assertEnterpriseManage(
+                    scope, provider.getTenantId(), PermissionCodes.MODEL_PROVIDER_TENANT);
+        }
+    }
+
+    private void assertRouteReadable(AgentModelRoute route) {
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    scope, route.getCreatedBy(), route.getTenantId());
+        } else {
+            ModelResourceScopeSupport.assertEnterpriseRead(scope, route.getTenantId());
+        }
+    }
+
+    private void assertRouteWritable(AgentModelRoute route) {
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    scope, route.getCreatedBy(), route.getTenantId());
+        } else {
+            ModelResourceScopeSupport.assertEnterpriseManage(
+                    scope, route.getTenantId(), PermissionCodes.MODEL_PROVIDER_TENANT);
+        }
+    }
+
+    private void clearDefaultRoute(String scope, Long tenantId, String ownerCreatedBy) {
+        if (ResourceScope.USER.equals(scope)) {
+            baseMapper.clearUserDefault(ownerCreatedBy, tenantId);
+        } else {
+            baseMapper.clearEnterpriseDefault(tenantId);
+        }
+    }
+
+    private AgentModelRoute requireRoute(Long id) {
+        AgentModelRoute route = ModelResourceScopeSupport.withSharedRead(() -> getById(id));
+        if (route == null) {
+            throw new BizException(ModelErrorCode.ROUTE_NOT_FOUND);
+        }
+        return route;
+    }
+
+    private static String safeOwnerScope(String ownerScope) {
+        return ownerScope == null ? null : ownerScope.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static boolean isProviderActive(AgentModelProvider provider) {
+        return provider != null && ModelProviderEnum.STATUS_ACTIVE.equals(provider.getStatus());
+    }
+
+    private static boolean providerMatchesRouteOwner(AgentModelProvider provider, String scope,
+                                                     Long tenantId, String createdBy) {
+        if (provider == null) {
+            return false;
+        }
+        String providerScope;
         try {
-            return supplier.get();
-        } finally {
-            TenantScopeHolder.start(scope);
+            providerScope = ModelResourceScopeSupport.requireSupportedOwnerScope(
+                    provider.getOwnerScope());
+        } catch (BizException ignored) {
+            return false;
         }
+        if (!scope.equals(providerScope) || !Objects.equals(tenantId, provider.getTenantId())) {
+            return false;
+        }
+        return !ResourceScope.USER.equals(scope) || Objects.equals(createdBy, provider.getCreatedBy());
     }
 
-    private void assertCanManageSharedResource(String ownerScope, Long ownerTenantId) {
-        String scope = ResourceScope.normalize(ownerScope);
-        if (!ResourceScope.isShared(scope)) {
+    private HashMap<Long, AgentModelProvider> loadProvidersByIds(Set<Long> providerIds, String scope,
+                                                                 Long tenantId, String createdBy) {
+        if (providerIds.isEmpty()) {
+            return new HashMap<>();
+        }
+        var wrapper = Wrappers.<AgentModelProvider>lambdaQuery()
+                .in(AgentModelProvider::getId, providerIds)
+                .eq(AgentModelProvider::getOwnerScope, scope)
+                .eq(AgentModelProvider::getTenantId, tenantId);
+        if (ResourceScope.USER.equals(scope) && createdBy != null) {
+            wrapper.eq(AgentModelProvider::getCreatedBy, createdBy);
+        }
+        return modelProviderMapper.selectList(wrapper).stream()
+                .filter(provider -> providerMatchesRouteOwner(provider, scope, tenantId, createdBy))
+                .collect(Collectors.toMap(AgentModelProvider::getId, provider -> provider,
+                        (left, right) -> left, HashMap::new));
+    }
+
+    private HashMap<Long, AgentModelProvider> loadProvidersByTenantIds(Set<Long> providerIds,
+                                                                       Set<Long> tenantIds,
+                                                                       String scope) {
+        if (providerIds.isEmpty() || tenantIds.isEmpty()) {
+            return new HashMap<>();
+        }
+        var wrapper = Wrappers.<AgentModelProvider>lambdaQuery()
+                .in(AgentModelProvider::getId, providerIds)
+                .in(AgentModelProvider::getTenantId, tenantIds)
+                .eq(AgentModelProvider::getOwnerScope, scope);
+        return modelProviderMapper.selectList(wrapper).stream()
+                .collect(Collectors.toMap(AgentModelProvider::getId, provider -> provider,
+                        (left, right) -> left, HashMap::new));
+    }
+
+    private void enrichApiKeyConfigured(List<ModelRouteVO> vos, List<AgentModelRoute> routes,
+                                        Map<Long, AgentModelProvider> providerMap) {
+        if (vos == null || vos.isEmpty()) {
             return;
         }
-        if (AuthContext.isSuperAdmin()) {
-            return;
-        }
-        if (!AuthContext.hasPermission(PermissionCodes.MODEL_PROVIDER_TENANT)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Cannot operate on a shared model route");
-        }
-        TenantScope current = TenantScopeHolder.currentOrFallback();
-        if (current == null || current.tenantKind() == null) {
-            return;
-        }
-        String kind = TenantKind.normalize(current.tenantKind());
-        if (ResourceScope.ENTERPRISE.equals(scope)) {
-            if (!TenantKind.ENTERPRISE.equals(kind)
-                    || !Objects.equals(current.enterpriseId(), ownerTenantId)) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                        "Enterprise routes can only be maintained in their enterprise context");
-            }
-            return;
-        }
-        if (ResourceScope.ORGANIZATION.equals(scope)) {
-            if (!TenantKind.ORGANIZATION.equals(kind)
-                    || !Objects.equals(current.currentTenantId(), ownerTenantId)) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                        "Organization routes can only be maintained in their organization context");
-            }
-            return;
-        }
-        if (ResourceScope.PLATFORM.equals(scope) && !TenantKind.PLATFORM.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Platform routes can only be maintained in the platform context");
-        }
-    }
-
-    /** Management list: a disabled provider's routes remain viewable, but a deleted provider's do not. */
-    private boolean providerExists(Long providerId) {
-        return findProviderVisible(providerId) != null;
-    }
-
-    /** Batch version of {@link #providerSelectable(Long)} for list endpoints. */
-    private Set<Long> selectableProviderIds(Collection<Long> providerIds) {
-        Set<Long> ids = providerIds.stream()
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        if (ids.isEmpty()) {
-            return Set.of();
-        }
-        List<AgentModelProvider> providers = withSharedRead(
-                () -> modelProviderMapper.selectBatchIds(ids));
-        return providers.stream()
-                .filter(provider -> ModelProviderEnum.STATUS_ACTIVE.equals(provider.getStatus()))
-                .map(AgentModelProvider::getId)
-                .collect(Collectors.toSet());
-    }
-
-    private void enrichApiKeyConfigured(ModelRouteVO vo) {
-        if (vo == null || vo.getProviderId() == null) return;
-        AgentModelProvider provider = OwnerScope.isTenant(vo.getOwnerScope())
-                ? withSharedRead(() -> modelProviderMapper.selectById(vo.getProviderId()))
-                : findProviderVisible(vo.getProviderId());
-        boolean keyExists = provider != null && provider.getApiKeyId() != null
-                && (OwnerScope.isTenant(vo.getOwnerScope())
-                    ? withSharedRead(() -> apiKeyExists(provider.getApiKeyId()))
-                    : apiKeyExists(provider.getApiKeyId()));
-        vo.setApiKeyConfigured(keyExists);
-    }
-
-    private boolean apiKeyExists(Long apiKeyId) {
-        if (apiKeyId == null) return false;
-        return apiKeyMapper.selectById(apiKeyId) != null;
-    }
-
-    private void enrichApiKeyConfigured(List<ModelRouteVO> vos) {
-        if (vos == null || vos.isEmpty()) return;
-        Set<Long> providerIds = vos.stream()
-                .map(ModelRouteVO::getProviderId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        if (providerIds.isEmpty()) return;
-        List<AgentModelProvider> providers = withSharedRead(
-                () -> modelProviderMapper.selectBatchIds(providerIds));
-        Map<Long, Long> providerKeyMap = providers.stream()
-                .filter(p -> p.getApiKeyId() != null)
-                .collect(Collectors.toMap(AgentModelProvider::getId, AgentModelProvider::getApiKeyId));
-        Set<Long> validKeyIds = providerKeyMap.values().isEmpty() ? Collections.emptySet()
-                : withSharedRead(() -> apiKeyMapper.selectBatchIds(providerKeyMap.values()))
-                .stream().map(AgentApiKey::getId)
-                .collect(Collectors.toSet());
+        Map<Long, AgentModelRoute> routeById = routes.stream()
+                .filter(route -> route.getId() != null)
+                .collect(Collectors.toMap(AgentModelRoute::getId, route -> route,
+                        (left, right) -> left));
+        Map<Long, AgentApiKey> keyMap = loadApiKeysForProviders(providerMap.values(), routes);
         for (ModelRouteVO vo : vos) {
-            if (vo.getProviderId() != null) {
-                Long apiKeyId = providerKeyMap.get(vo.getProviderId());
-                vo.setApiKeyConfigured(apiKeyId != null && validKeyIds.contains(apiKeyId));
-            }
+            AgentModelRoute route = routeById.get(vo.getId());
+            AgentModelProvider provider = route == null ? null
+                    : providerMap.get(route.getProviderId());
+            boolean configured = provider != null
+                    && provider.getApiKeyId() != null
+                    && keyMatchesProvider(keyMap.get(provider.getApiKeyId()), provider);
+            vo.setApiKeyConfigured(configured);
         }
     }
 
-    private void enrichProviderName(ModelRouteVO vo) {
-        if (vo == null || vo.getProviderId() == null) return;
-        AgentModelProvider provider = findProviderVisible(vo.getProviderId());
-        if (provider != null) vo.setProviderName(provider.getName());
-    }
-
-    private void enrichProviderName(List<ModelRouteVO> vos) {
-        if (vos == null || vos.isEmpty()) return;
-        Set<Long> providerIds = vos.stream()
-                .map(ModelRouteVO::getProviderId)
+    private HashMap<Long, AgentApiKey> loadApiKeysForProviders(Collection<AgentModelProvider> providers,
+                                                               List<AgentModelRoute> routes) {
+        Set<Long> keyIds = providers.stream()
+                .map(AgentModelProvider::getApiKeyId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        if (providerIds.isEmpty()) return;
-        List<AgentModelProvider> providers = withSharedRead(
-                () -> modelProviderMapper.selectBatchIds(providerIds));
-        Map<Long, String> nameMap = providers.stream()
-                .collect(Collectors.toMap(AgentModelProvider::getId, AgentModelProvider::getName));
-        for (ModelRouteVO vo : vos) {
-            if (vo.getProviderId() != null)
-                vo.setProviderName(nameMap.get(vo.getProviderId()));
+        Set<Long> tenantIds = routes.stream()
+                .map(AgentModelRoute::getTenantId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (keyIds.isEmpty()) {
+            return new HashMap<>();
         }
+        if (tenantIds.isEmpty()) {
+            return apiKeyMapper.selectList(Wrappers.<AgentApiKey>lambdaQuery()
+                            .in(AgentApiKey::getId, keyIds))
+                    .stream()
+                    .collect(Collectors.toMap(AgentApiKey::getId, key -> key,
+                            (left, right) -> left, HashMap::new));
+        }
+        return apiKeyMapper.selectList(Wrappers.<AgentApiKey>lambdaQuery()
+                        .in(AgentApiKey::getId, keyIds)
+                        .in(AgentApiKey::getTenantId, tenantIds))
+                .stream()
+                .collect(Collectors.toMap(AgentApiKey::getId, key -> key,
+                        (left, right) -> left, HashMap::new));
     }
 
-    private void validateFallbacks(Long routeId, CreateRouteDTO dto) {
+    private static boolean keyMatchesProvider(AgentApiKey key, AgentModelProvider provider) {
+        if (key == null || provider == null) {
+            return false;
+        }
+        String keyScope;
+        try {
+            keyScope = ModelResourceScopeSupport.requireSupportedOwnerScope(key.getOwnerScope());
+        } catch (BizException ignored) {
+            return false;
+        }
+        String providerScope;
+        try {
+            providerScope = ModelResourceScopeSupport.requireSupportedOwnerScope(
+                    provider.getOwnerScope());
+        } catch (BizException ignored) {
+            return false;
+        }
+        return keyScope.equals(providerScope)
+                && Objects.equals(key.getTenantId(), provider.getTenantId())
+                && Objects.equals(key.getProviderId(), provider.getId())
+                && (!ResourceScope.USER.equals(keyScope)
+                || Objects.equals(key.getCreatedBy(), provider.getCreatedBy()));
+    }
+
+    private ModelRouteVO toRouteVO(AgentModelRoute route, AgentModelProvider provider) {
+        ModelRouteVO vo = routeConverter.toVO(route);
+        if (provider != null) {
+            vo.setProviderName(provider.getName());
+        }
+        enrichFallbackNames(vo, route.getTenantId());
+        boolean configured = provider != null
+                && provider.getApiKeyId() != null
+                && keyMatchesProvider(findApiKey(provider.getApiKeyId()), provider);
+        vo.setApiKeyConfigured(configured);
+        return vo;
+    }
+
+    private AgentApiKey findApiKey(Long apiKeyId) {
+        if (apiKeyId == null) {
+            return null;
+        }
+        return ModelResourceScopeSupport.withSharedRead(
+                () -> apiKeyMapper.selectById(apiKeyId));
+    }
+
+    private void validateFallbacks(Long routeId, CreateRouteDTO dto,
+                                   String ownerScope, Long tenantId, String createdBy) {
         String fallbackIds = dto.getFallbackIds();
-        if (fallbackIds == null || fallbackIds.isBlank()) return;
-
+        if (fallbackIds == null || fallbackIds.isBlank()) {
+            return;
+        }
         List<Long> fbIdList = Arrays.stream(fallbackIds.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .map(Long::valueOf)
                 .toList();
-
-        if (fbIdList.isEmpty()) return;
-
-        List<AgentModelRoute> allRoutes = lambdaQuery()
+        if (fbIdList.isEmpty()) {
+            return;
+        }
+        var wrapper = Wrappers.<AgentModelRoute>lambdaQuery()
                 .eq(AgentModelRoute::getProviderId, dto.getProviderId())
-                .list();
+                .eq(AgentModelRoute::getOwnerScope, ownerScope)
+                .eq(AgentModelRoute::getTenantId, tenantId);
+        if (ResourceScope.USER.equals(ownerScope) && createdBy != null) {
+            wrapper.eq(AgentModelRoute::getCreatedBy, createdBy);
+        }
+        List<AgentModelRoute> allRoutes = baseMapper.selectList(wrapper);
         Map<Long, AgentModelRoute> routeMap = allRoutes.stream()
-                .collect(Collectors.toMap(AgentModelRoute::getId, r -> r));
-
+                .collect(Collectors.toMap(AgentModelRoute::getId, r -> r, (left, right) -> left));
         for (Long fbId : fbIdList) {
             if (!routeMap.containsKey(fbId)) {
                 throw new BizException(ModelErrorCode.ROUTE_FALLBACK_NOT_FOUND);
             }
         }
-
         Set<Long> visited = new HashSet<>();
         Queue<Long> queue = new LinkedList<>(fbIdList);
-
         while (!queue.isEmpty()) {
             Long current = queue.poll();
-            if (current.equals(routeId)) {
+            if (routeId != null && current.equals(routeId)) {
                 throw new BizException(ModelErrorCode.ROUTE_FALLBACK_CYCLE);
             }
-            if (!visited.add(current)) continue;
-
+            if (!visited.add(current)) {
+                continue;
+            }
             AgentModelRoute currentRoute = routeMap.get(current);
-            if (currentRoute == null) continue;
-
+            if (currentRoute == null) {
+                continue;
+            }
             String fb = RouteConverter.fromJsonArray(currentRoute.getFallbackIds());
             if (fb != null && !fb.isBlank()) {
                 Arrays.stream(fb.split(","))
@@ -598,7 +761,7 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         }
     }
 
-    private void enrichFallbackNames(ModelRouteVO vo) {
+    private void enrichFallbackNames(ModelRouteVO vo, Long tenantId) {
         if (vo.getFallbackIds() == null || vo.getFallbackIds().isBlank()) {
             vo.setFallbackNames("");
             return;
@@ -612,16 +775,9 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
             vo.setFallbackNames("");
             return;
         }
-        List<AgentModelRoute> fallbackRoutes = lambdaQuery()
-                .in(AgentModelRoute::getId, ids)
-                .list();
-        Map<Long, String> nameMap = fallbackRoutes.stream()
-                .collect(Collectors.toMap(AgentModelRoute::getId, AgentModelRoute::getModelName));
+        Map<Long, String> nameMap = loadFallbackNames(ids, tenantId == null ? Set.of() : Set.of(tenantId));
         String names = ids.stream()
-                .map(id -> {
-                    String name = nameMap.getOrDefault(id, "?");
-                    return name + "(ID:" + id + ")";
-                })
+                .map(id -> nameMap.getOrDefault(id, "?") + "(ID:" + id + ")")
                 .collect(Collectors.joining(", "));
         vo.setFallbackNames(names);
     }
@@ -638,11 +794,11 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
             vos.forEach(vo -> vo.setFallbackNames(""));
             return;
         }
-        List<AgentModelRoute> fallbackRoutes = lambdaQuery()
-                .in(AgentModelRoute::getId, allIds)
-                .list();
-        Map<Long, String> nameMap = fallbackRoutes.stream()
-                .collect(Collectors.toMap(AgentModelRoute::getId, AgentModelRoute::getModelName));
+        Set<Long> tenantIds = vos.stream()
+                .map(ModelRouteVO::getTenantId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, String> nameMap = loadFallbackNames(allIds, tenantIds);
         for (ModelRouteVO vo : vos) {
             if (vo.getFallbackIds() == null || vo.getFallbackIds().isBlank()) {
                 vo.setFallbackNames("");
@@ -652,12 +808,26 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
                     .map(Long::valueOf)
-                    .map(id -> {
-                        String name = nameMap.getOrDefault(id, "?");
-                        return name + "(ID:" + id + ")";
-                    })
+                    .map(id -> nameMap.getOrDefault(id, "?") + "(ID:" + id + ")")
                     .collect(Collectors.joining(", "));
             vo.setFallbackNames(names);
         }
+    }
+
+    private HashMap<Long, String> loadFallbackNames(Collection<Long> ids, Set<Long> tenantIds) {
+        if (ids.isEmpty()) {
+            return new HashMap<>();
+        }
+        var wrapper = Wrappers.<AgentModelRoute>lambdaQuery()
+                .in(AgentModelRoute::getId, ids)
+                .in(AgentModelRoute::getOwnerScope,
+                        ResourceScope.USER, ResourceScope.ENTERPRISE);
+        if (!tenantIds.isEmpty()) {
+            wrapper.in(AgentModelRoute::getTenantId, tenantIds);
+        }
+        return baseMapper.selectList(wrapper).stream()
+                .filter(route -> route.getId() != null)
+                .collect(Collectors.toMap(AgentModelRoute::getId, AgentModelRoute::getModelName,
+                        (left, right) -> left, HashMap::new));
     }
 }

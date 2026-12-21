@@ -23,4 +23,10 @@ public interface CapabilityCliSpi {
     void batchDeleteCli(java.util.List<Long> ids);
 
     List<CliVO> listClisByIds(List<Long> ids);
+
+    CliVO updateStatus(Long id, String status);
+
+    void batchUpdateStatus(List<Long> ids, String status);
+
+    CliVO setAutoUpdate(Long id, boolean enabled);
 }

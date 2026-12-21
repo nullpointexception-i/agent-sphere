@@ -34,7 +34,8 @@ public class RouteController extends BaseController {
         return ok(routeService.getDefaultRoute());
     }
 
-    /** System routes (one per tenant) for the audit view. */
+    /** Enterprise shared routes for enterprise or platform administrators. */
+    @RequirePermission(PermissionCodes.MODEL_PROVIDER_TENANT)
     @GetMapping("/system")
     public ResponseEntity<?> listSystem() {
         return ok(routeService.listSystemRoutes());
@@ -46,12 +47,13 @@ public class RouteController extends BaseController {
     }
 
     @GetMapping
-    public ResponseEntity<?> listByProvider(@RequestParam(required = false) Long providerId,
-                                            @RequestParam(required = false) String keyword) {
+    public ResponseEntity<?> list(@RequestParam(required = false) Long providerId,
+                                  @RequestParam(required = false) String keyword,
+                                  @RequestParam(required = false) String scope) {
         if (providerId == null) {
-            return ok(routeService.listAllRoutes(keyword));
+            return ok(routeService.listAllRoutes(keyword, scope));
         }
-        return ok(routeService.listRoutesByProvider(providerId, keyword));
+        return ok(routeService.listRoutesByProvider(providerId, keyword, scope));
     }
 
     @AuditLog(action = "UPDATE", resourceType = "ModelRoute", resourceId = "#id")

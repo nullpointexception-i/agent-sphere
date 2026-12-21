@@ -9,6 +9,7 @@ import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.metrics.AgentMetrics;
 import com.buukle.agent.model.domain.AgentModelProvider;
+import com.buukle.agent.model.repository.ApiKeyMapper;
 import com.buukle.agent.model.repository.ModelProviderMapper;
 import com.buukle.agent.model.service.converter.ModelProviderConverter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -36,6 +37,8 @@ class ModelProviderScopeOwnershipTest {
 
     @Mock
     private ModelProviderMapper providerMapper;
+    @Mock
+    private ApiKeyMapper apiKeyMapper;
 
     private ModelProviderServiceImpl service;
 
@@ -46,6 +49,7 @@ class ModelProviderScopeOwnershipTest {
         lenient().when(registryProvider.getIfAvailable()).thenReturn(null);
         service = new ModelProviderServiceImpl(
                 mock(ModelProviderConverter.class),
+                apiKeyMapper,
                 new AgentRuntimeProperties(),
                 new AgentMetrics(registryProvider),
                 128);

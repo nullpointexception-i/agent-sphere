@@ -8,8 +8,6 @@ import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
 import com.buukle.agent.instance.spi.UserSpi;
-import com.buukle.agent.resource.template.ResourceInitResult;
-import com.buukle.agent.resource.template.UserResourceProvisioner;
 import com.buukle.agent.sso.domain.IdentityProvider;
 import com.buukle.agent.sso.domain.SsoIdentity;
 import com.buukle.agent.sso.domain.SsoProviderType;
@@ -27,7 +25,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -80,9 +77,6 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
     private final SsoIdentityMapper ssoIdentityMapper;
     private final SsoOidcClient ssoOidcClient;
     private final SsoProvisioningService provisioningService;
-    // ObjectProvider resolves lazily: UserResourceProvisioner -> Coordinator -> CompletionsService -> SsoIdentitySpi(SsoServiceImpl)
-    // Injecting it directly would create a constructor-time circular dependency; resolving at runtime avoids that.
-    private final ObjectProvider<UserResourceProvisioner> userResourceProvisionerProvider;
     private final UserSpi userSpi;
     private final RedissonClient redissonClient;
     private final AgentRuntimeProperties properties;
@@ -241,42 +235,9 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
                 providerCode, claims.subject(), claims.email(), claims.name(), claims.preferredUsername(),
                 targetTenantId, identityProvider.getDefaultRoleId());
 
-        if (provision.created()) {
-            // First provisioning: create private user resource copies from the identity provider's resource template
-            // (failure does not affect login, it is only logged)
-            provisionResourcesForNewUser(identityProvider, provision);
-        }
-
         String otc = randomToken(OTC_TOKEN_BYTES);
         set(otcKey(otc), String.valueOf(provision.userId()), properties.getSso().getOtcTtl());
         return withQueryParam(redirectUri, PARAM_OTC, otc);
-    }
-
-    private void provisionResourcesForNewUser(IdentityProvider identityProvider,
-                                              SsoProvisioningService.ProvisionResult provision) {
-        UserResourceProvisioner provisioner = userResourceProvisionerProvider.getIfAvailable();
-        if (provisioner == null) {
-            log.warn("User resource provisioner unavailable, skip provisioning: user={}, provider={}",
-                    provision.username(), identityProvider.getCode());
-            return;
-        }
-        // Asynchronous provisioning: the callback returns and redirects immediately, so the first login does not
-        // wait for resource creation; provisioning manages TenantUtil (thread-local) and try/catch internally,
-        // logging failures without affecting login.
-        Thread.startVirtualThread(() -> {
-            try {
-                ResourceInitResult result = provisioner.provision(
-                        provision.userId(), identityProvider.getCode(), identityProvider.getName(),
-                        identityProvider.getResourceTemplate());
-                if (!result.getFailedDetails().isEmpty()) {
-                    log.warn("User resource provisioning partial failure: user={}, provider={}, failed={}",
-                            provision.username(), identityProvider.getCode(), result.getFailedDetails());
-                }
-            } catch (Exception e) {
-                log.error("User resource provisioning failed: user={}, provider={}",
-                        provision.username(), identityProvider.getCode(), e);
-            }
-        });
     }
 
     @Override

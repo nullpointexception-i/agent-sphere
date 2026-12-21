@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { history, useIntl } from '@umijs/max';
 import { Input, Spin } from 'antd';
 import { useState } from 'react';
+import { ResourceScopeBadge } from '@/components/resource/ResourceScopeBadge';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
@@ -46,9 +47,12 @@ function DiscoverAppCard({
           <AppIcon icon={app.icon} name={name} className="app-card-icon" />
           <strong className="app-card-title">{name}</strong>
         </div>
-        <TagPill tone={isSystem ? 'purple' : isExternal ? 'blue' : 'teal'}>
-          {intl.formatMessage({ id: applicationTypeLabelKey(app.appType) })}
-        </TagPill>
+        <div className="inline-actions">
+          <TagPill tone={isSystem ? 'purple' : isExternal ? 'blue' : 'teal'}>
+            {intl.formatMessage({ id: applicationTypeLabelKey(app.appType) })}
+          </TagPill>
+          <ResourceScopeBadge scope={app.ownerScope} />
+        </div>
       </div>
       <p className="app-card-desc">
         {app.description || app.descriptionKey || '-'}

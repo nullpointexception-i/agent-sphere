@@ -36,6 +36,7 @@ import {
 import { INPUT_WITHDRAW_RESULT, TIMELINE_KIND } from '@/constants/timeline';
 import { TIMING } from '@/constants/timing';
 import { DOCK_LAYOUT, UI_STORAGE_KEYS } from '@/constants/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   BACKGROUND_JOB_DELIVERY_MODE,
   type BackgroundJobLike,
@@ -95,6 +96,15 @@ import {
   writeStoredActiveSessionMap,
   writeStoredSessionTabs,
 } from '@/features/chat/tabStorage';
+import {
+  fetchPersonalChatInstances,
+  fetchPersonalModelRoutes,
+} from '@/features/instances/chatQueries';
+import { PERSONAL_INSTANCE_SCOPE } from '@/features/instances/constants';
+import {
+  buildPersonalInstanceSubtitles,
+  filterPersonalChatInstances,
+} from '@/features/instances/model';
 import { instanceQueryKeys } from '@/features/instances/queryKeys';
 import { useTenantId } from '@/hooks/useTenantId';
 import {
@@ -124,8 +134,6 @@ import {
   visibleTimelineRows,
 } from '@/models/timeline';
 import { deviceApi } from '@/services/agentSphere/devices';
-import { instanceApi } from '@/services/agentSphere/instances';
-import { modelApi } from '@/services/agentSphere/models';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
 import { contextPercent, formatTokens } from '@/utils/format';
@@ -228,6 +236,7 @@ export function SessionChat({
   const params = useParams<{ sessionId?: string }>();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const tenantId = useTenantId();
   const routeSessionId =
     sessionIdOverride ?? parsePositiveInt(params.sessionId);
@@ -344,7 +353,10 @@ export function SessionChat({
 
   const instancesQuery = useQuery({
     queryKey: instanceQueryKeys.all(tenantId),
-    queryFn: ({ signal }) => instanceApi.listAll({ signal }),
+    queryFn: async ({ signal }) => {
+      const rows = await fetchPersonalChatInstances({ signal });
+      return filterPersonalChatInstances(rows, user?.username);
+    },
   });
   const routeSessionQuery = useQuery({
     queryKey: tenantQueryKey(tenantId, 'session-detail', routeSessionId),
@@ -353,8 +365,12 @@ export function SessionChat({
     enabled: Boolean(routeSessionId),
   });
   const routesQuery = useQuery({
-    queryKey: tenantQueryKey(tenantId, 'model-routes'),
-    queryFn: ({ signal }) => modelApi.routes({}, { signal }),
+    queryKey: tenantQueryKey(
+      tenantId,
+      'model-routes',
+      PERSONAL_INSTANCE_SCOPE,
+    ),
+    queryFn: ({ signal }) => fetchPersonalModelRoutes({ signal }),
   });
   const devicesQuery = useQuery({
     queryKey: tenantQueryKey(tenantId, 'devices'),
@@ -1702,28 +1718,15 @@ export function SessionChat({
     !embeddedMode && !minimal && obsTabs.length > 0 && Boolean(activeSessionId);
   const showInlineDock = hasDock && !compactDock;
   const showDockDrawer = hasDock && compactDock;
-  const instanceSubtitles = useMemo(() => {
-    const map: Record<number, string> = {};
-    for (const inst of instances) {
-      const route = routesQuery.data?.find(
-        (item: any) => item.id === inst.modelRouteId,
-      );
-      const scope = intl.formatMessage({
-        id: `instances.scope.${inst.ownerScope || 'USER'}`,
-      });
-      map[inst.id] = intl.formatMessage(
-        { id: 'chat.instanceSubtitle' },
-        {
-          scope,
-          model:
-            route?.modelName ||
-            inst.businessType ||
-            intl.formatMessage({ id: 'chat.noModelConfigured' }),
-        },
-      );
-    }
-    return map;
-  }, [instances, routesQuery.data, intl]);
+  const instanceSubtitles = useMemo(
+    () =>
+      buildPersonalInstanceSubtitles(
+        instances,
+        routesQuery.data || [],
+        (id, values) => intl.formatMessage({ id }, values),
+      ),
+    [instances, routesQuery.data, intl],
+  );
   const currentTabs = useMemo(
     () =>
       openTabs.filter(

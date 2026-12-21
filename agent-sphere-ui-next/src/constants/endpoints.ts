@@ -169,6 +169,10 @@ export const API_PATHS = {
   MCP: withBase('/capability/mcp'),
   MCP_DETAIL: (id: number) => withBase(`/capability/mcp/${id}`),
   MCP_TEST: (id: number) => withBase(`/capability/mcp/${id}/test`),
+  MCP_AUTO_UPDATE: (id: number) =>
+    withBase(`/capability/mcp/${id}/auto-update`),
+  MCP_PUBLISH_STATE: (id: number) =>
+    withBase(`/capability/mcp/${id}/publish-state`),
   MCP_PUBLISH: (id: number) => withBase(`/capability/mcp/${id}/publish`),
   MCP_WITHDRAW: (id: number) => withBase(`/capability/mcp/${id}/withdraw`),
   MCP_TOOLS: (id: number) => withBase(`/capability/mcp/${id}/tools`),
@@ -183,6 +187,8 @@ export const API_PATHS = {
     withBase(`/capability/mcp/hub/${hubId}/follow`),
   MCP_HUB_INSTALL: (hubId: number) =>
     withBase(`/capability/mcp/hub/${hubId}/install`),
+  MCP_HUB_TAKEDOWN: (hubId: number) =>
+    withBase(`/capability/mcp/hub/${hubId}/takedown`),
 
   SKILL: withBase('/capability/skill'),
   SKILL_DETAIL: (id: number) => withBase(`/capability/skill/${id}`),
@@ -203,8 +209,26 @@ export const API_PATHS = {
     withBase(`/capability/skill/hub/${hubId}/follow`),
   SKILL_HUB_INSTALL: (hubId: number) =>
     withBase(`/capability/skill/hub/${hubId}/install`),
+  SKILL_HUB_TAKEDOWN: (hubId: number) =>
+    withBase(`/capability/skill/hub/${hubId}/takedown`),
   CLI: withBase('/capability/cli'),
   CLI_DETAIL: (id: number) => withBase(`/capability/cli/${id}`),
+  CLI_STATUS: (id: number) => withBase(`/capability/cli/${id}/status`),
+  CLI_PUBLISH: (id: number) => withBase(`/capability/cli/${id}/publish`),
+  CLI_WITHDRAW: (id: number) => withBase(`/capability/cli/${id}/withdraw`),
+  CLI_PUBLISH_STATE: (id: number) =>
+    withBase(`/capability/cli/${id}/publish-state`),
+  CLI_AUTO_UPDATE: (id: number) =>
+    withBase(`/capability/cli/${id}/auto-update`),
+  CLI_HUB: withBase('/capability/cli/hub'),
+  CLI_HUB_FOLLOWED: withBase('/capability/cli/hub/followed'),
+  CLI_HUB_DETAIL: (hubId: number) =>
+    withBase(`/capability/cli/hub/${hubId}`),
+  CLI_HUB_FOLLOW: (hubId: number) =>
+    withBase(`/capability/cli/hub/${hubId}/follow`),
+  CLI_HUB_INSTALL: (hubId: number) =>
+    withBase(`/capability/cli/hub/${hubId}/install`),
+  CLI_SYNC_NOW: withBase('/capability/cli/sync-now'),
   BUILTIN: withBase('/capability/builtin'),
 
   DEVICES: withBase('/devices'),
@@ -402,9 +426,6 @@ export const API_PATHS = {
     withBase(`/admin/identity-providers/${id}/enabled`),
   ADMIN_IDENTITY_PROVIDER_TEST: (id: number) =>
     withBase(`/admin/identity-providers/${id}/test`),
-  ADMIN_IDENTITY_PROVIDER_RESOURCE_TEMPLATE: withBase(
-    '/admin/identity-providers/resource-template-default',
-  ),
   SYSTEM_CONFIG: withBase('/system/config'),
   SYSTEM_CONFIG_KEY: (key: string) =>
     withBase(`/system/config/${encodeURIComponent(key)}`),

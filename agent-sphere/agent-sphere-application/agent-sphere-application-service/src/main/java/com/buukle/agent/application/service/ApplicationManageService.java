@@ -16,15 +16,8 @@ import java.util.List;
 public interface ApplicationManageService {
 
     PageResult<ApplicationVO> page(String keyword, String appType, String status,
-                                   String visibility, Long ownerUserId,
+                                   String ownerScope, Long ownerUserId,
                                    Boolean includeSystem, int page, int pageSize);
-
-    default PageResult<ApplicationVO> page(String keyword, String appType, String status,
-                                           String visibility, String ownerScope,
-                                           Long ownerUserId, Boolean includeSystem,
-                                           int page, int pageSize) {
-        return page(keyword, appType, status, visibility, ownerUserId, includeSystem, page, pageSize);
-    }
 
     ApplicationVO detail(Long id);
 

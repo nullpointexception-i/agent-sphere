@@ -163,18 +163,12 @@ public class CapabilitySkillController extends BaseController {
         return created(skillHubService.install(hubId, autoUpdate));
     }
 
-    @AuditLog(action = "PUBLISH", resourceType = "Capability", resourceId = "#id")
-    @RequirePermission(PermissionCodes.CAPABILITY_SKILL_PUBLISH)
-    @PutMapping("/{id}/visibility")
-    public ResponseEntity<?> setVisibility(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
-        return ok(capabilitySkillService.setVisibility(id, body != null ? body.get("visibility") : null));
-    }
-
-    @AuditLog(action = "INSTALL", resourceType = "Capability", resourceId = "#id")
-    @RequirePermission(PermissionCodes.CAPABILITY_SKILL_INSTALL)
-    @PostMapping("/{id}/install")
-    public ResponseEntity<?> install(@PathVariable Long id, @RequestBody(required = false) java.util.Map<String, String> body) {
-        return created(capabilitySkillService.installSkill(id, body != null ? body.get("name") : null));
+    @AuditLog(action = "TAKEDOWN", resourceType = "Capability", resourceId = "#hubId")
+    @RequirePermission(PermissionCodes.CAPABILITY_SKILL_DELETE)
+    @PostMapping("/hub/{hubId}/takedown")
+    public ResponseEntity<?> takedownHub(@PathVariable Long hubId) {
+        skillHubService.takedown(hubId);
+        return ok();
     }
 
     /**

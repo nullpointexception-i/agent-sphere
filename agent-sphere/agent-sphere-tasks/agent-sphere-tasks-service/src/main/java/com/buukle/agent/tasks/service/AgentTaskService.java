@@ -11,9 +11,9 @@ import java.time.LocalDateTime;
 public interface AgentTaskService {
     TaskVO submit(CreateTaskDTO dto, CallerAuth auth);
 
-    TaskVO get(Long id, Integer logOffset, Integer toolLogOffset, CallerAuth auth);
+    TaskVO get(Long id, Integer logOffset, Integer toolLogOffset, CallerAuth auth, String tenantCode);
 
-    void stop(Long id, CallerAuth auth);
+    void stop(Long id, CallerAuth auth, String tenantCode);
 
     Page<TaskVO> page(String keyword, String status, LocalDateTime startTime, LocalDateTime endTime, int page, int size);
 

@@ -1,5 +1,7 @@
 package com.buukle.agent.common.context;
 
+import com.buukle.agent.common.constant.TenantKind;
+
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -85,6 +87,50 @@ public final class TenantScope {
             return empty(null, username);
         }
         return new TenantScope(null, username, tenantId, Set.of(tenantId), false, Set.of(tenantId));
+    }
+
+    /**
+     * A scope for a background task pinned to one tenant, carrying the complete
+     * tenant-tree metadata required to resolve enterprise shared resources.
+     *
+     * <p>When {@code rootEnterpriseId} is missing for an enterprise tenant, the tenant
+     * itself is used as the root enterprise. Organization scopes without a root
+     * enterprise id remain incomplete and fail closed during enterprise resolution.
+     */
+    public static TenantScope tenantOnly(Long tenantId, String username,
+                                         String tenantKind, Long rootEnterpriseId,
+                                         String path, Integer depth) {
+        if (tenantId == null) {
+            return empty(null, username);
+        }
+        String normalizedKind = TenantKind.normalize(tenantKind);
+        Long resolvedRootEnterpriseId = resolveRootEnterpriseId(
+                tenantId, normalizedKind, rootEnterpriseId);
+        return new TenantScope(null, username, tenantId, Set.of(tenantId), false,
+                Set.of(tenantId), false, normalizedKind, resolvedRootEnterpriseId, path, depth);
+    }
+
+    /**
+     * Returns a copy of this scope with complete tenant-tree metadata attached.
+     *
+     * <p>Visibility, manageability, subtree and self-only flags are preserved.
+     */
+    public TenantScope withTenantMetadata(String tenantKind, Long rootEnterpriseId,
+                                          String path, Integer depth) {
+        String normalizedKind = TenantKind.normalize(tenantKind);
+        Long resolvedRootEnterpriseId = resolveRootEnterpriseId(
+                currentTenantId, normalizedKind, rootEnterpriseId);
+        return new TenantScope(userId, username, currentTenantId, visibleTenantIds,
+                selfOnly, manageableTenantIds, subtreeVisible,
+                normalizedKind, resolvedRootEnterpriseId, path, depth);
+    }
+
+    private static Long resolveRootEnterpriseId(Long tenantId, String tenantKind,
+                                                Long rootEnterpriseId) {
+        if (rootEnterpriseId != null) {
+            return rootEnterpriseId;
+        }
+        return TenantKind.ENTERPRISE.equals(tenantKind) ? tenantId : null;
     }
 
     private static Set<Long> immutableCopy(Set<Long> source) {

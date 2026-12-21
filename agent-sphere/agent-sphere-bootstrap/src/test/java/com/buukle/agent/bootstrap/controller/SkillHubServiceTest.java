@@ -1,39 +1,53 @@
 package com.buukle.agent.bootstrap.controller;
 
-import com.buukle.agent.common.context.TenantScopeHolder;
-
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.buukle.agent.capability.skill.domain.CapabilitySkill;
+import com.buukle.agent.capability.skill.domain.CapabilitySkillHub;
+import com.buukle.agent.capability.skill.dtvo.dto.CreateSkillDTO;
+import com.buukle.agent.capability.skill.dtvo.enums.SkillSyncOutcome;
 import com.buukle.agent.capability.skill.dtvo.vo.SkillVO;
 import com.buukle.agent.capability.skill.exception.CapabilitySkillErrorCode;
-import com.buukle.agent.capability.skill.repository.SkillMapper;
 import com.buukle.agent.capability.skill.repository.SkillHubMapper;
+import com.buukle.agent.capability.skill.repository.SkillMapper;
 import com.buukle.agent.capability.skill.service.converter.CapabilitySkillConverter;
 import com.buukle.agent.capability.skill.service.impl.CapabilitySkillServiceImpl;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.context.AuthContext;
-import com.buukle.agent.common.context.TenantUtil;
+import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/** skill hub: public listing / install / ownership checks / auto-update. */
+/** Personal skill isolation, ownership checks, hub-copy sync and optimistic locking. */
 @ExtendWith(MockitoExtension.class)
 class SkillHubServiceTest {
 
+    private static final String USERNAME = "alice";
+    private static final long USER_ID = 7L;
+    private static final String VALID_DEFINITION =
+            "{\"version\":1,\"parameters\":{\"type\":\"object\",\"properties\":{}},"
+                    + "\"promptTemplate\":\"# S\\n\\n## step1 A\\n### step1.1 B\\np\"}";
+
     @Mock
     SkillMapper skillMapper;
-
     @Mock
     SkillHubMapper skillHubMapper;
 
@@ -46,207 +60,192 @@ class SkillHubServiceTest {
                 new org.apache.ibatis.builder.MapperBuilderAssistant(
                         new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
                 CapabilitySkill.class);
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""),
+                CapabilitySkillHub.class);
         service = new CapabilitySkillServiceImpl(new CapabilitySkillConverter(), skillHubMapper);
         // ServiceImpl.baseMapper lives in the parent CrudRepository (protected, no setter); inject the mock via reflection
         java.lang.reflect.Field f =
                 com.baomidou.mybatisplus.extension.repository.CrudRepository.class.getDeclaredField("baseMapper");
         f.setAccessible(true);
         f.set(service, skillMapper);
-        AuthContext.setUsername("alice");
-        TenantUtil.stop();
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityClass", CapabilitySkill.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "mapperClass", SkillMapper.class);
+        AuthContext.setUsername(USERNAME);
+        AuthContext.setUserId(USER_ID);
+        TenantContext.set(2L);
         TenantScopeHolder.clear();
     }
 
     @AfterEach
     void tearDown() {
         AuthContext.clear();
-        TenantUtil.stop();
+        TenantContext.clear();
         TenantScopeHolder.clear();
     }
 
-    private CapabilitySkill skill(Long id, String name, String createdBy, String visibility) {
-        return skill(id, name, createdBy, visibility, 1);
-    }
-
-    private CapabilitySkill skill(Long id, String name, String createdBy, String visibility, int version) {
+    private CapabilitySkill skill(Long id, String name, String createdBy, int version) {
         CapabilitySkill s = new CapabilitySkill();
         s.setId(id);
+        s.setTenantId(2L);
         s.setName(name);
         s.setDescription("d");
-        s.setDefinition("{\"version\":1,\"parameters\":{\"type\":\"object\",\"properties\":{}},\"promptTemplate\":\"# S\\n\\n## step1 A\\n### step1.1 B\\np\"}");
+        s.setDefinition(VALID_DEFINITION);
         s.setStatus("ENABLED");
-        s.setVisibility(visibility);
         s.setCreatedBy(createdBy);
         s.setVersion(version);
         return s;
     }
 
-    @Test
-    void setVisibility_ownSkill_ok() {
-        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "alice", "PRIVATE"));
-        given(skillMapper.updateById(any(CapabilitySkill.class))).willReturn(1);
+    private CapabilitySkillHub hub(Long id, int version) {
+        CapabilitySkillHub h = new CapabilitySkillHub();
+        h.setId(id);
+        h.setTenantId(2L);
+        h.setScopeKind(ResourceScope.ENTERPRISE);
+        h.setSourceSkillId(10L);
+        h.setName("shared");
+        h.setDescription("new desc");
+        h.setDefinition("{\"promptTemplate\":\"do it\"}");
+        h.setVersion(version);
+        return h;
+    }
 
-        SkillVO vo = service.setVisibility(1L, "PUBLIC");
-
-        assertEquals("PUBLIC", vo.getVisibility());
-        verify(skillMapper).updateById(any(CapabilitySkill.class));
+    private CreateSkillDTO dto() {
+        CreateSkillDTO dto = new CreateSkillDTO();
+        dto.setName("a");
+        dto.setDefinition(VALID_DEFINITION);
+        return dto;
     }
 
     @Test
-    void setVisibility_othersSkill_forbidden() {
-        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", "PRIVATE"));
-
-        BizException e = assertThrows(BizException.class, () -> service.setVisibility(1L, "PUBLIC"));
-        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), e.getErrorCode());
-        verify(skillMapper, never()).updateById(any(CapabilitySkill.class));
-    }
-
-    @Test
-    void setVisibility_invalidValue_throws() {
-        assertThrows(IllegalArgumentException.class, () -> service.setVisibility(1L, "OPEN"));
-    }
-
-    @Test
-    void installSkill_publicSource_copiesToSelf() {
-        given(skillMapper.selectById(7L)).willReturn(skill(7L, "shared", "bob", "PUBLIC"));
+    void createSkill_setsOwnerAndTenant() {
         given(skillMapper.insert(any(CapabilitySkill.class))).willReturn(1);
-        given(skillMapper.update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(), any(com.baomidou.mybatisplus.core.conditions.Wrapper.class))).willReturn(1);
 
-        SkillVO vo = service.installSkill(7L, null);
+        SkillVO vo = service.createSkill(dto());
 
-        assertEquals("shared", vo.getName());
-        assertEquals("PRIVATE", vo.getVisibility());
-        assertEquals(7L, vo.getOriginSkillId());
-        org.mockito.ArgumentCaptor<CapabilitySkill> captor =
-                org.mockito.ArgumentCaptor.forClass(CapabilitySkill.class);
+        ArgumentCaptor<CapabilitySkill> captor = ArgumentCaptor.forClass(CapabilitySkill.class);
         verify(skillMapper).insert(captor.capture());
-        assertEquals("alice", captor.getValue().getCreatedBy());
-        assertEquals(7L, captor.getValue().getOriginSkillId());
+        assertEquals(USERNAME, captor.getValue().getCreatedBy());
+        assertEquals(2L, captor.getValue().getTenantId());
         assertEquals(1, captor.getValue().getVersion());
-        assertEquals(1, captor.getValue().getOriginVersion());
-        assertEquals(false, captor.getValue().getAutoUpdate());
-        // Source row install_count + 1
-        verify(skillMapper).update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(), any(com.baomidou.mybatisplus.core.conditions.Wrapper.class));
+        assertEquals(USERNAME, vo.getCreatedBy());
     }
 
     @Test
-    void installSkill_privateSource_forbidden() {
-        given(skillMapper.selectById(7L)).willReturn(skill(7L, "secret", "bob", "PRIVATE"));
+    void createSkill_explicitOtherCreator_forbidden() {
+        BizException error = assertThrows(BizException.class,
+                () -> service.createSkill(dto(), "bob"));
 
-        BizException e = assertThrows(BizException.class, () -> service.installSkill(7L, null));
-        assertEquals(CapabilitySkillErrorCode.SKILL_NOT_PUBLIC.getCode(), e.getErrorCode());
+        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), error.getErrorCode());
         verify(skillMapper, never()).insert(any(CapabilitySkill.class));
     }
 
     @Test
-    void installSkill_sameName_autoSuffix() {
-        given(skillMapper.selectById(7L)).willReturn(skill(7L, "shared", "bob", "PUBLIC"));
-        given(skillMapper.insert(any(CapabilitySkill.class))).willReturn(1);
-        given(skillMapper.update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(), any(com.baomidou.mybatisplus.core.conditions.Wrapper.class))).willReturn(1);
-        // existsByName: the first call matches (same name exists), the second passes
-        given(skillMapper.selectCount(any())).willReturn(1L).willReturn(0L);
-
-        SkillVO vo = service.installSkill(7L, null);
-
-        assertEquals("shared (1)", vo.getName());
-    }
-
-    @Test
-    void updateSkill_othersSkill_forbidden() {
-        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", "PRIVATE"));
-        com.buukle.agent.capability.skill.dtvo.dto.CreateSkillDTO dto =
-                new com.buukle.agent.capability.skill.dtvo.dto.CreateSkillDTO();
-        dto.setName("a");
-        dto.setDefinition("{\"version\":1,\"parameters\":{\"type\":\"object\",\"properties\":{}},\"promptTemplate\":\"# S\\n\\n## step1 A\\n### step1.1 B\\np\"}");
-
-        BizException e = assertThrows(BizException.class, () -> service.updateSkill(1L, dto));
-        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), e.getErrorCode());
-    }
-
-    @Test
-    void deleteSkill_othersSkill_forbidden() {
-        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", "PRIVATE"));
-
-        BizException e = assertThrows(BizException.class, () -> service.deleteSkill(1L));
-        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), e.getErrorCode());
-        verify(skillMapper, never()).deleteById(any(java.io.Serializable.class));
-    }
-
-    @Test
-    void superAdmin_canPublishOthersSkill() {
+    void pageSkills_filtersByPersonalScopeEvenForAdmin() {
         AuthContext.setSuperAdmin(true);
-        try {
-            given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", "PRIVATE"));
-            given(skillMapper.updateById(any(CapabilitySkill.class))).willReturn(1);
-
-            SkillVO vo = service.setVisibility(1L, "PUBLIC");
-
-            assertEquals("PUBLIC", vo.getVisibility());
-            assertTrue(true);
-        } finally {
-            AuthContext.setSuperAdmin(false);
-        }
-    }
-
-    @Test
-    void hub_showsAllPublic_includingOwn() throws Exception {
-        com.baomidou.mybatisplus.core.metadata.IPage<CapabilitySkill> empty =
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<CapabilitySkill> empty =
                 new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>();
+        empty.setRecords(List.of());
         given(skillMapper.selectPage(any(), any())).willReturn(empty);
-        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.query.QueryWrapper> captor =
-                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class);
 
-        service.pageHubSkills(1, 10, "x");
+        service.pageSkills(1, 10, null, null, null);
 
+        ArgumentCaptor<Wrapper> captor = ArgumentCaptor.forClass(Wrapper.class);
         verify(skillMapper).selectPage(any(), captor.capture());
         String sql = captor.getValue().getTargetSql();
-        assertTrue(sql.contains("visibility = ?"), "hub 应只展示公开技能, 实际: " + sql);
-        assertTrue(sql.contains("created_by IS NOT NULL"), "hub 应展示所有含作者的公开技能(含自己), 实际: " + sql);
-        assertTrue(!sql.contains(" OR "), "hub 不应包含“自己的全部”分支, 实际: " + sql);
-        assertTrue(sql.contains("name LIKE"), "keyword 过滤应生效, 实际: " + sql);
-        assertTrue(!sql.contains("created_by <> ?"), "hub 不应排除自己, 实际: " + sql);
-        Object values = captor.getValue().getParamNameValuePairs();
-        assertTrue(values.toString().contains("PUBLIC"), "visibility 参数应为 PUBLIC, 实际: " + values);
+        assertTrue(sql.contains("tenant_id"), "personal listing must filter tenant_id: " + sql);
+        assertTrue(sql.contains("created_by"), "personal listing must filter created_by: " + sql);
+        Object values = ((com.baomidou.mybatisplus.core.conditions.AbstractWrapper<?, ?, ?>)
+                captor.getValue()).getParamNameValuePairs();
+        assertTrue(values.toString().contains(USERNAME), values.toString());
+        assertTrue(values.toString().contains("2"), values.toString());
+    }
+
+    @Test
+    void listSkills_filtersByPersonalScope() {
+        given(skillMapper.selectList(any())).willReturn(List.of());
+
+        service.listSkills("key", null, null);
+
+        ArgumentCaptor<Wrapper> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(skillMapper).selectList(captor.capture());
+        String sql = captor.getValue().getTargetSql();
+        assertTrue(sql.contains("tenant_id"), sql);
+        assertTrue(sql.contains("created_by"), sql);
+    }
+
+    @Test
+    void getSkill_missing_notFound() {
+        given(skillMapper.selectById(1L)).willReturn(null);
+
+        BizException error = assertThrows(BizException.class, () -> service.getSkill(1L));
+
+        assertEquals(CapabilitySkillErrorCode.SKILL_NOT_FOUND.getCode(), error.getErrorCode());
+    }
+
+    @Test
+    void getSkill_otherUsers_forbiddenEvenForAdmin() {
+        AuthContext.setSuperAdmin(true);
+        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", 1));
+
+        BizException error = assertThrows(BizException.class, () -> service.getSkill(1L));
+
+        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), error.getErrorCode());
     }
 
     @Test
     void updateSkill_bumpsVersion() {
-        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "alice", "PRIVATE", 3));
+        CapabilitySkill existing = skill(1L, "a", USERNAME, 3);
+        existing.setStatus("DISABLED");
+        given(skillMapper.selectById(1L)).willReturn(existing);
         given(skillMapper.updateById(any(CapabilitySkill.class))).willReturn(1);
-        com.buukle.agent.capability.skill.dtvo.dto.CreateSkillDTO dto =
-                new com.buukle.agent.capability.skill.dtvo.dto.CreateSkillDTO();
-        dto.setName("a");
-        dto.setDefinition("{\"version\":1,\"parameters\":{\"type\":\"object\",\"properties\":{}},\"promptTemplate\":\"# S\\n\\n## step1 A\\n### step1.1 B\\np\"}");
 
-        SkillVO vo = service.updateSkill(1L, dto);
+        SkillVO vo = service.updateSkill(1L, dto());
 
         assertEquals(4, vo.getVersion());
-        org.mockito.ArgumentCaptor<CapabilitySkill> captor =
-                org.mockito.ArgumentCaptor.forClass(CapabilitySkill.class);
+        assertEquals("DISABLED", vo.getStatus());
+        ArgumentCaptor<CapabilitySkill> captor = ArgumentCaptor.forClass(CapabilitySkill.class);
         verify(skillMapper).updateById(captor.capture());
         assertEquals(4, captor.getValue().getVersion());
+        assertEquals(USERNAME, captor.getValue().getCreatedBy());
     }
 
     @Test
-    void updateSkill_nullVersion_defaultsTo1() {
-        CapabilitySkill legacy = skill(1L, "a", "alice", "PRIVATE");
-        legacy.setVersion(null);
-        given(skillMapper.selectById(1L)).willReturn(legacy);
-        given(skillMapper.updateById(any(CapabilitySkill.class))).willReturn(1);
-        com.buukle.agent.capability.skill.dtvo.dto.CreateSkillDTO dto =
-                new com.buukle.agent.capability.skill.dtvo.dto.CreateSkillDTO();
-        dto.setName("a");
-        dto.setDefinition("{\"version\":1,\"parameters\":{\"type\":\"object\",\"properties\":{}},\"promptTemplate\":\"# S\\n\\n## step1 A\\n### step1.1 B\\np\"}");
+    void updateSkill_othersSkill_forbidden() {
+        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", 1));
 
-        SkillVO vo = service.updateSkill(1L, dto);
+        BizException error = assertThrows(BizException.class, () -> service.updateSkill(1L, dto()));
 
-        assertEquals(1, vo.getVersion());
+        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), error.getErrorCode());
+        verify(skillMapper, never()).updateById(any(CapabilitySkill.class));
     }
 
     @Test
-    void setAutoUpdate_ownCopy_ok() {
-        CapabilitySkill own = skill(1L, "a", "alice", "PRIVATE");
-        own.setOriginSkillId(7L);
+    void deleteSkill_othersSkill_forbidden() {
+        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", 1));
+
+        BizException error = assertThrows(BizException.class, () -> service.deleteSkill(1L));
+
+        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), error.getErrorCode());
+        verify(skillMapper, never()).deleteById(any(java.io.Serializable.class));
+    }
+
+    @Test
+    void updateStatus_othersSkill_forbidden() {
+        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "bob", 1));
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.updateStatus(1L, "DISABLED"));
+
+        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), error.getErrorCode());
+        verify(skillMapper, never()).updateById(any(CapabilitySkill.class));
+    }
+
+    @Test
+    void setAutoUpdate_ownHubCopy_ok() {
+        CapabilitySkill own = skill(1L, "a", USERNAME, 1);
+        own.setHubSkillId(5L);
         own.setAutoUpdate(false);
         given(skillMapper.selectById(1L)).willReturn(own);
         given(skillMapper.updateById(any(CapabilitySkill.class))).willReturn(1);
@@ -254,108 +253,133 @@ class SkillHubServiceTest {
         SkillVO vo = service.setAutoUpdate(1L, true);
 
         assertEquals(true, vo.getAutoUpdate());
-        org.mockito.ArgumentCaptor<CapabilitySkill> captor =
-                org.mockito.ArgumentCaptor.forClass(CapabilitySkill.class);
+        ArgumentCaptor<CapabilitySkill> captor = ArgumentCaptor.forClass(CapabilitySkill.class);
         verify(skillMapper).updateById(captor.capture());
         assertEquals(true, captor.getValue().getAutoUpdate());
     }
 
     @Test
-    void setAutoUpdate_originSkillNull_forbidden() {
-        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", "alice", "PRIVATE"));
+    void setAutoUpdate_originalSkill_forbidden() {
+        given(skillMapper.selectById(1L)).willReturn(skill(1L, "a", USERNAME, 1));
 
-        BizException e = assertThrows(BizException.class, () -> service.setAutoUpdate(1L, true));
-        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), e.getErrorCode());
+        BizException error = assertThrows(BizException.class, () -> service.setAutoUpdate(1L, true));
+
+        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), error.getErrorCode());
         verify(skillMapper, never()).updateById(any(CapabilitySkill.class));
     }
 
     @Test
     void setAutoUpdate_othersCopy_forbidden() {
-        CapabilitySkill other = skill(1L, "a", "bob", "PRIVATE");
-        other.setOriginSkillId(7L);
+        CapabilitySkill other = skill(1L, "a", "bob", 1);
+        other.setHubSkillId(5L);
         given(skillMapper.selectById(1L)).willReturn(other);
 
-        BizException e = assertThrows(BizException.class, () -> service.setAutoUpdate(1L, true));
-        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), e.getErrorCode());
+        BizException error = assertThrows(BizException.class, () -> service.setAutoUpdate(1L, true));
+
+        assertEquals(CapabilitySkillErrorCode.SKILL_FORBIDDEN.getCode(), error.getErrorCode());
         verify(skillMapper, never()).updateById(any(CapabilitySkill.class));
     }
 
     @Test
-    void syncFromOrigin_sourceNewer_syncsContent() {
-        CapabilitySkill source = skill(7L, "shared-v2", "bob", "PUBLIC", 3);
-        source.setDescription("new desc");
-        given(skillMapper.selectById(7L)).willReturn(source);
-        given(skillMapper.update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(),
-                any(com.baomidou.mybatisplus.core.conditions.Wrapper.class))).willReturn(1);
-
+    void syncWithOutcome_hubNewer_updatesCopyWithOptimisticLock() {
+        given(skillHubMapper.selectById(5L)).willReturn(hub(5L, 4));
+        given(skillMapper.update(isNull(), any(Wrapper.class))).willReturn(1);
         CapabilitySkill copy = new CapabilitySkill();
         copy.setId(2L);
-        copy.setOriginSkillId(7L);
+        copy.setHubSkillId(5L);
         copy.setOriginVersion(1);
 
-        boolean changed = service.syncFromOrigin(copy);
+        SkillSyncOutcome outcome = service.syncWithOutcome(copy);
 
-        assertTrue(changed);
-        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper> captor =
-                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
-        verify(skillMapper).update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(), captor.capture());
-        assertTrue(captor.getValue().getTargetSql().contains("origin_version = ?"));
+        assertEquals(SkillSyncOutcome.UPDATED, outcome);
+        ArgumentCaptor<Wrapper> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(skillMapper).update(isNull(), captor.capture());
+        String whereSql = captor.getValue().getTargetSql().replace(" ", "");
+        assertTrue(whereSql.contains("origin_version=?"), "must lock on origin_version: " + whereSql);
+        String setSql = ((com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<?>)
+                captor.getValue()).getSqlSet().replace(" ", "");
+        assertTrue(setSql.contains("origin_version="), "must advance origin_version: " + setSql);
+        assertTrue(setSql.contains("synced_from_version="), "must record synced_from_version: " + setSql);
+        assertTrue(setSql.contains("synced_at="), "must record synced_at: " + setSql);
+        // Auto-update must never modify the hub snapshot.
+        verify(skillHubMapper, never()).updateById(any(CapabilitySkillHub.class));
+        verify(skillHubMapper, never()).update(isNull(), any(Wrapper.class));
     }
 
     @Test
-    void syncFromOrigin_sourceDeleted_skipped() {
-        given(skillMapper.selectById(7L)).willReturn(null);
-
+    void syncWithOutcome_versionNotAhead_skipped() {
+        given(skillHubMapper.selectById(5L)).willReturn(hub(5L, 2));
         CapabilitySkill copy = new CapabilitySkill();
         copy.setId(2L);
-        copy.setOriginSkillId(7L);
-        copy.setOriginVersion(1);
-
-        assertTrue(!service.syncFromOrigin(copy));
-        verify(skillMapper, never()).update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(),
-                any(com.baomidou.mybatisplus.core.conditions.Wrapper.class));
-    }
-
-    @Test
-    void syncFromOrigin_sourceNotPublic_skipped() {
-        given(skillMapper.selectById(7L)).willReturn(skill(7L, "private", "bob", "PRIVATE", 9));
-
-        CapabilitySkill copy = new CapabilitySkill();
-        copy.setId(2L);
-        copy.setOriginSkillId(7L);
-        copy.setOriginVersion(1);
-
-        assertTrue(!service.syncFromOrigin(copy));
-        verify(skillMapper, never()).update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(),
-                any(com.baomidou.mybatisplus.core.conditions.Wrapper.class));
-    }
-
-    @Test
-    void syncFromOrigin_versionNotAdvanced_skipped() {
-        given(skillMapper.selectById(7L)).willReturn(skill(7L, "shared", "bob", "PUBLIC", 2));
-
-        CapabilitySkill copy = new CapabilitySkill();
-        copy.setId(2L);
-        copy.setOriginSkillId(7L);
+        copy.setHubSkillId(5L);
         copy.setOriginVersion(2);
 
-        assertTrue(!service.syncFromOrigin(copy));
-        verify(skillMapper, never()).update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(),
-                any(com.baomidou.mybatisplus.core.conditions.Wrapper.class));
+        assertEquals(SkillSyncOutcome.VERSION_NOT_AHEAD, service.syncWithOutcome(copy));
+        verify(skillMapper, never()).update(isNull(), any(Wrapper.class));
     }
 
     @Test
-    void syncFromOrigin_staleConditionUpdate_returnsFalse() {
-        given(skillMapper.selectById(7L)).willReturn(skill(7L, "shared", "bob", "PUBLIC", 3));
-        // Under concurrency another replica advanced first, so the conditional update affects 0 rows
-        given(skillMapper.update(org.mockito.ArgumentMatchers.<CapabilitySkill>isNull(),
-                any(com.baomidou.mybatisplus.core.conditions.Wrapper.class))).willReturn(0);
-
+    void syncWithOutcome_staleConditionUpdate_concurrent() {
+        given(skillHubMapper.selectById(5L)).willReturn(hub(5L, 4));
+        given(skillMapper.update(isNull(), any(Wrapper.class))).willReturn(0);
         CapabilitySkill copy = new CapabilitySkill();
         copy.setId(2L);
-        copy.setOriginSkillId(7L);
+        copy.setHubSkillId(5L);
         copy.setOriginVersion(1);
 
-        assertTrue(!service.syncFromOrigin(copy));
+        assertEquals(SkillSyncOutcome.CONCURRENT_UPDATE, service.syncWithOutcome(copy));
+    }
+
+    @Test
+    void syncWithOutcome_hubDeleted_sourceGone() {
+        given(skillHubMapper.selectById(5L)).willReturn(null);
+        CapabilitySkill copy = new CapabilitySkill();
+        copy.setId(2L);
+        copy.setHubSkillId(5L);
+        copy.setOriginVersion(1);
+
+        assertEquals(SkillSyncOutcome.SOURCE_GONE, service.syncWithOutcome(copy));
+        verify(skillMapper, never()).update(isNull(), any(Wrapper.class));
+    }
+
+    @Test
+    void syncWithOutcome_legacyCopyWithoutHub_notSynced() {
+        CapabilitySkill copy = new CapabilitySkill();
+        copy.setId(2L);
+        copy.setOriginVersion(1);
+
+        assertEquals(SkillSyncOutcome.NOT_PUBLIC, service.syncWithOutcome(copy));
+        verify(skillHubMapper, never()).selectById(any());
+    }
+
+    @Test
+    void stopAutoUpdateForHub_updatesAcrossTenantsAndRestoresContext() {
+        given(skillMapper.update(isNull(), any(Wrapper.class))).willReturn(1);
+
+        service.stopAutoUpdateForHub(5L, 10L, USERNAME);
+
+        ArgumentCaptor<Wrapper> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(skillMapper).update(isNull(), captor.capture());
+        String sql = captor.getValue().getTargetSql();
+        assertTrue(sql.contains("hub_skill_id"), sql);
+        assertTrue(sql.contains("origin_skill_id"), sql);
+        String setSql = ((com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<?>)
+                captor.getValue()).getSqlSet();
+        assertTrue(setSql.contains("auto_update"), setSql);
+        assertEquals(2L, TenantContext.get());
+    }
+
+    @Test
+    void listSkillsByIds_filtersByPersonalScope() {
+        given(skillMapper.selectList(any())).willReturn(List.of());
+
+        List<SkillVO> result = service.listSkillsByIds(List.of(1L, 2L));
+
+        assertTrue(result.isEmpty());
+        ArgumentCaptor<Wrapper> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(skillMapper).selectList(captor.capture());
+        String sql = captor.getValue().getTargetSql();
+        assertTrue(sql.contains("tenant_id"), sql);
+        assertTrue(sql.contains("created_by"), sql);
     }
 }

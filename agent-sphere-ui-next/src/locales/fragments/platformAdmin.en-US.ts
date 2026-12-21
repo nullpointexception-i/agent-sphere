@@ -16,7 +16,47 @@ export default {
   'platformAdmin.identityProvidersDesc':
     'Configure OIDC identity providers and test connectivity.',
   'platformAdmin.settingsDesc':
-    'Inspect and update system configuration values.',
+    'Inspect and update system configuration values and the enterprise default resource template (tenant.resource-template).',
+  'platformAdmin.platformHubs': 'Platform Hubs',
+  'platformAdmin.platformHubsDesc':
+    'Manage platform MCP, Skill, and CLI Hub entries (scopeKind=PLATFORM) with search and takedown governance.',
+  'platformAdmin.systemApps': 'System applications',
+  'platformAdmin.systemAppsDesc':
+    'Manage platform-owned (ownerScope=PLATFORM) system and platform applications, scenes, and members.',
+  'platformAdmin.systemApps.platformOnly':
+    'System application management requires the platform tenant context.',
+  'platformAdmin.systemApps.noPermission':
+    'This account cannot view system applications.',
+  'platformAdmin.systemApps.empty': 'No platform applications yet.',
+  'platformAdmin.hubs.searchPlaceholder': 'Search entry name or description',
+  'platformAdmin.hubs.publisher': 'Publisher',
+  'platformAdmin.hubs.scope': 'Publish scope',
+  'platformAdmin.hubs.version': 'Version',
+  'platformAdmin.hubs.metrics': 'Follows / installs',
+  'platformAdmin.hubs.metricsValue': 'Follows {follows} · Installs {installs}',
+  'platformAdmin.hubs.empty.MCP': 'No platform MCP Hub entries.',
+  'platformAdmin.hubs.empty.SKILL': 'No platform Skill Hub entries.',
+  'platformAdmin.hubs.empty.CLI': 'No platform CLI Hub entries.',
+  'platformAdmin.hubs.noPermission':
+    'This account cannot view platform Hub entries.',
+  'platformAdmin.hubs.takedown': 'Takedown',
+  'platformAdmin.hubs.takedownTitle': 'Takedown platform Hub entry',
+  'platformAdmin.hubs.takedownDesc':
+    'Take down "{name}"? The entry will no longer appear in the platform Hub.',
+  'platformAdmin.hubs.takedownConfirm': 'Confirm takedown',
+  'platformAdmin.hubs.takedownSuccess': 'Platform Hub entry taken down',
+  'platformAdmin.hubs.takedownFailed': 'Failed to take down entry',
+  'platformAdmin.hubs.cliGapNotice':
+    'CLI Hub currently supports browsing, following, and installing only. The backend does not expose a takedown endpoint yet, so no takedown action is offered here.',
+  'platformAdmin.template.title': 'Enterprise default resource template',
+  'platformAdmin.template.desc':
+    'Manage only the enterprise default resource template (tenant.resource-template): default providers (no secrets), default routes, 8 default completions with prompts, GROUP_ROUTER, and PROJECT_ROUTER.',
+  'platformAdmin.template.scopeNote':
+    'The template seeds default shared resources once for new enterprises. It never creates personal user templates or personal resource copies.',
+  'platformAdmin.template.editAction': 'Edit enterprise default template',
+  'platformAdmin.template.notConfigured':
+    'The tenant.resource-template configuration item was not found.',
+  'platformAdmin.template.badge': 'Platform template',
   'platformAdmin.auditDesc':
     'Search platform audit logs and inspect request details.',
   'platformAdmin.noAccess':
@@ -131,7 +171,6 @@ export default {
   'platformAdmin.identityProvider.defaultOrg': 'Default organization',
   'platformAdmin.identityProvider.defaultOrgPlaceholder':
     'Optional default organization',
-  'platformAdmin.identityProvider.resourceTemplate': 'Resource template',
   'platformAdmin.identityProvider.enabled': 'Enabled',
   'platformAdmin.identityProvider.claimMappings': 'Claim mappings',
   'platformAdmin.identityProvider.secretColumn': 'Secret',

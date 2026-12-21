@@ -41,8 +41,6 @@ public class CreateIdentityProviderDTO implements Serializable {
     private Long tenantId;
     /** Optional default organization under that enterprise. */
     private Long defaultOrgId;
-    @Size(max = 20000)
-    private String resourceTemplate;
     private Boolean enabled;
     @Size(max = 500)
     private String remark;

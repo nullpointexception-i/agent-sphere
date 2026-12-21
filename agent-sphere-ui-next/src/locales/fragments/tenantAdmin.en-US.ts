@@ -1,11 +1,12 @@
 export default {
   'tenantAdmin.title': 'Organization management',
   'tenantAdmin.description':
-    'Manage organizations, members, roles, capabilities, applications, and audit records for the current enterprise.',
+    'Manage organizations, members, roles, shared resources, capabilities, applications, and audit records for the current enterprise.',
   'tenantAdmin.nav.overview': 'Overview',
   'tenantAdmin.nav.organizations': 'Organizations',
   'tenantAdmin.nav.members': 'Members',
   'tenantAdmin.nav.roles': 'Roles & permissions',
+  'tenantAdmin.nav.sharedResources': 'Shared resources',
   'tenantAdmin.nav.capabilities': 'Capabilities & Hub',
   'tenantAdmin.nav.identityProviders': 'Identity providers',
   'tenantAdmin.nav.apps': 'Applications',
@@ -130,11 +131,13 @@ export default {
   'tenantAdmin.roles.permissionsSaved': 'Permissions updated',
 
   'tenantAdmin.capabilities.sectionDescription':
-    'Published MCP and Skill entries of the current tenant.',
+    'Enterprise MCP, Skill, and CLI Hub entries with scope filters and governance actions.',
   'tenantAdmin.capabilities.mcp': 'MCP Hub',
   'tenantAdmin.capabilities.skill': 'Skill Hub',
+  'tenantAdmin.capabilities.cli': 'CLI Hub',
   'tenantAdmin.capabilities.mcpEmpty': 'No published MCP entries.',
   'tenantAdmin.capabilities.skillEmpty': 'No published Skill entries.',
+  'tenantAdmin.capabilities.cliEmpty': 'No published CLI entries.',
   'tenantAdmin.capabilities.publisher': 'Publisher',
   'tenantAdmin.capabilities.version': 'Version',
   'tenantAdmin.capabilities.metrics': 'Follows / Installs',

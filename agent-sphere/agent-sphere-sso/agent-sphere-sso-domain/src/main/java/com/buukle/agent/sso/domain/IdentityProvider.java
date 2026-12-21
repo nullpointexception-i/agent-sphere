@@ -33,8 +33,6 @@ public class IdentityProvider {
     private String scopeKind;
     /** Optional default organization under the owning enterprise. */
     private Long defaultOrgId;
-    /** Resource template (JSONB): the set of resources (MCP / model / completions / instance / docs, etc.) initialized when this identity provider is newly provisioned */
-    private String resourceTemplate;
     private Boolean enabled;
     private String status;
     private String remark;

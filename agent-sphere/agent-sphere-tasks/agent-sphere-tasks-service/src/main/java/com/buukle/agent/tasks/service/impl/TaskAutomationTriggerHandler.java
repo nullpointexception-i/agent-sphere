@@ -2,6 +2,7 @@ package com.buukle.agent.tasks.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -20,6 +21,8 @@ import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationInputVO;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
+import com.buukle.agent.tasks.repository.TaskTenantMetadata;
+import com.buukle.agent.tasks.repository.TaskTenantMetadataMapper;
 import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +46,7 @@ public class TaskAutomationTriggerHandler {
     private final TaskAutomationSettings settings;
     private final TaskAutomationDeferredQueue deferredQueue;
     private final TaskAutomationTerminalLogWriter terminalLogWriter;
+    private final TaskTenantMetadataMapper tenantMetadataMapper;
 
     public void trigger(TaskAutomationTimeWheel.Fire fire) {
         if (fire == null) {
@@ -277,7 +281,9 @@ public class TaskAutomationTriggerHandler {
         Long tenantId = automation.getTenantId();
         String username = automation.getCreatedBy();
         if (tenantId != null) {
-            TenantScopeHolder.start(TenantScope.tenantOnly(tenantId, username));
+            TaskTenantMetadata metadata = loadTenantMetadata(tenantId);
+            TenantScope scope = buildTaskScope(tenantId, username, metadata);
+            TenantScopeHolder.start(scope);
             TenantContext.set(tenantId);
         }
         AuthContext.setUsername(username);
@@ -290,6 +296,28 @@ public class TaskAutomationTriggerHandler {
             TenantContext.clear();
             AuthContext.clear();
         }
+    }
+
+    private TaskTenantMetadata loadTenantMetadata(Long tenantId) {
+        if (tenantMetadataMapper == null) {
+            return null;
+        }
+        try {
+            return tenantMetadataMapper.selectById(tenantId);
+        } catch (Exception e) {
+            log.warn("Failed to load tenant metadata for task automation: tenantId={}, error={}",
+                    tenantId, e.getMessage());
+            return null;
+        }
+    }
+
+    private TenantScope buildTaskScope(Long tenantId, String username, TaskTenantMetadata metadata) {
+        String normalizedKind = metadata == null ? null : TenantKind.normalize(metadata.getTenantKind());
+        if (normalizedKind != null) {
+            return TenantScope.tenantOnly(tenantId, username, normalizedKind,
+                    metadata.getRootEnterpriseId(), metadata.getPath(), metadata.getDepth());
+        }
+        return TenantScope.tenantOnly(tenantId, username);
     }
 
     private static String errorMessage(Exception error) {

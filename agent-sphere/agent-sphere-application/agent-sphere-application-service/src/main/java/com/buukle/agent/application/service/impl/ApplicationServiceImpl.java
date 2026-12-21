@@ -18,13 +18,15 @@ import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
+import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
 import com.buukle.agent.application.service.ApplicationService;
+import com.buukle.agent.application.service.support.ApplicationAccessPolicy;
 import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
 import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.constant.ResourceScope;
-import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.PageResult;
@@ -57,11 +59,13 @@ public class ApplicationServiceImpl implements ApplicationService {
     private static final String ENTRY_MODE_NEW_TAB = "NEW_TAB";
     private static final Set<String> CREATABLE_APP_TYPES =
             Set.of(APP_TYPE_CUSTOM, APP_TYPE_EXTERNAL);
-    private static final String STATUS_ACTIVE = "ACTIVE";
-    private static final String STATUS_DISABLED = "DISABLED";
-    private static final String VISIBILITY_TENANT = "TENANT";
+    private static final String STATUS_ACTIVE = ApplicationAccessPolicy.STATUS_ACTIVE;
+    private static final String STATUS_DISABLED = ApplicationAccessPolicy.STATUS_DISABLED;
     private static final String DEFAULT_LOCALE = "zh-CN";
-    private static final String DEFAULT_MEMBER_ROLE = "MEMBER";
+    private static final String DEFAULT_MEMBER_ROLE = ApplicationMemberRole.MEMBER.name();
+    private static final String MEMBER_SUBQUERY =
+            "select application_id from biz_application_member"
+                    + " where delete_flag = false and user_id = ";
     private static final String CFG_WELCOME_KEY = "welcomeKey";
     private static final String CFG_SUGGESTION_KEYS = "suggestionKeys";
     private static final String CFG_CONTEXT_SCOPES = "contextScopes";
@@ -74,9 +78,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Override
     public PageResult<ApplicationVO> page(String keyword, int page, int pageSize) {
-        Long tenantId = currentTenant();
         Long userId = currentUser();
-        LambdaQueryWrapper<BizApplication> wrapper = visibleWrapper(tenantId, userId);
+        LambdaQueryWrapper<BizApplication> wrapper = visibleWrapper(userId);
         if (StringUtils.hasText(keyword)) {
             wrapper.and(w -> w.like(BizApplication::getName, keyword)
                     .or().like(BizApplication::getAppKey, keyword)
@@ -108,14 +111,19 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     @Transactional
     public Long create(CreateApplicationDTO dto) {
-        Long tenantId = currentTenant();
+        String username = ApplicationAccessPolicy.currentUsername();
+        Long tenantId = ApplicationAccessPolicy.currentTenantId();
         Long userId = currentUser();
+        String requestedScope = ApplicationAccessPolicy.normalizeRequestedScope(dto.getOwnerScope());
+        if (!ResourceScope.USER.equals(requestedScope)) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "shared applications must be created from the management endpoint");
+        }
         String appKey = dto.getAppKey().trim();
         if (appKey.startsWith("system-")) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "system- prefix is reserved");
         }
         Long existing = applicationMapper.selectCount(new LambdaQueryWrapper<BizApplication>()
-                .eq(BizApplication::getTenantId, tenantId)
                 .eq(BizApplication::getAppKey, appKey));
         if (existing > 0) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "application key already exists");
@@ -144,11 +152,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         app.setCompatibleAs(trimToNull(dto.getCompatibleAs()));
         app.setAllowedOrigins(trimToNull(dto.getAllowedOrigins()));
         app.setHealthUrl(trimToNull(dto.getHealthUrl()));
-        String visibility = StringUtils.hasText(dto.getVisibility())
-                ? dto.getVisibility() : VISIBILITY_TENANT;
-        app.setVisibility(visibility);
-        app.setOwnerScope(resolveOwnerScope(dto.getOwnerScope(), visibility));
+        app.setOwnerScope(ResourceScope.USER);
         app.setOwnerUserId(userId);
+        app.setCreatedBy(username);
         app.setSortOrder(dto.getSortOrder() == null ? 100 : dto.getSortOrder());
         app.setStatus(STATUS_ACTIVE);
         app.setRemark(trimToNull(dto.getRemark()));
@@ -199,13 +205,11 @@ public class ApplicationServiceImpl implements ApplicationService {
                 app.setHealthUrl(trimToNull(dto.getHealthUrl()));
             }
         }
-        String previousVisibility = app.getVisibility();
-        String nextVisibility = StringUtils.hasText(dto.getVisibility())
-                ? dto.getVisibility() : previousVisibility;
-        app.setVisibility(nextVisibility);
         if (StringUtils.hasText(dto.getOwnerScope())
-                || !nextVisibility.equals(previousVisibility)) {
-            app.setOwnerScope(resolveOwnerScope(dto.getOwnerScope(), nextVisibility));
+                && !ResourceScope.USER.equals(
+                ApplicationAccessPolicy.normalizeRequestedScope(dto.getOwnerScope()))) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "ownerScope cannot be changed for a personal application");
         }
         if (dto.getSortOrder() != null) {
             app.setSortOrder(dto.getSortOrder());
@@ -267,7 +271,8 @@ public class ApplicationServiceImpl implements ApplicationService {
 
     @Override
     @Transactional
-    public Long createScene(Long applicationId, CreateApplicationSceneDTO dto) {        BizApplication app = requireOwned(applicationId);
+    public Long createScene(Long applicationId, CreateApplicationSceneDTO dto) {
+        BizApplication app = requireOwned(applicationId);
         if (APP_TYPE_SYSTEM.equals(app.getAppType())) {
             throw new BizException(CommonErrorCode.FORBIDDEN, "system application is immutable");
         }
@@ -290,7 +295,7 @@ public class ApplicationServiceImpl implements ApplicationService {
         scene.setSortOrder(dto.getSortOrder() == null ? 100 : dto.getSortOrder());
         scene.setStatus(StringUtils.hasText(dto.getStatus()) ? dto.getStatus().trim().toUpperCase() : STATUS_ACTIVE);
         scene.setRemark(trimToNull(dto.getRemark()));
-        scene.setTenantId(currentTenant());
+        scene.setTenantId(app.getTenantId());
         sceneMapper.insert(scene);
         return scene.getId();
     }
@@ -344,7 +349,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     @Override
     @Transactional
     public void addMember(Long applicationId, AddApplicationMemberDTO dto) {
-        requireOwned(applicationId);
+        BizApplication app = requireOwned(applicationId);
         Long existing = memberMapper.selectCount(new LambdaQueryWrapper<BizApplicationMember>()
                 .eq(BizApplicationMember::getApplicationId, applicationId)
                 .eq(BizApplicationMember::getUserId, dto.getUserId()));
@@ -354,9 +359,8 @@ public class ApplicationServiceImpl implements ApplicationService {
         BizApplicationMember member = new BizApplicationMember();
         member.setApplicationId(applicationId);
         member.setUserId(dto.getUserId());
-        member.setMemberRole(StringUtils.hasText(dto.getMemberRole())
-                ? dto.getMemberRole() : DEFAULT_MEMBER_ROLE);
-        member.setTenantId(currentTenant());
+        member.setMemberRole(normalizeMemberRole(dto.getMemberRole()));
+        member.setTenantId(app.getTenantId());
         memberMapper.insert(member);
     }
 
@@ -373,62 +377,69 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     private BizApplication requireVisible(Long id) {
-        BizApplication app = applicationMapper.selectById(id);
+        BizApplication app = id == null ? null : applicationMapper.selectById(id);
         if (app == null) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
         }
-        Long tenantId = currentTenant();
-        Long userId = currentUser();
-        boolean allowedTenant = allowedTenantIds(tenantId).contains(app.getTenantId());
-        boolean member = memberMapper.selectCount(new LambdaQueryWrapper<BizApplicationMember>()
-                .eq(BizApplicationMember::getApplicationId, app.getId())
-                .eq(BizApplicationMember::getUserId, userId)) > 0;
-        boolean visible = VISIBILITY_TENANT.equals(app.getVisibility())
-                || (userId != null && userId.equals(app.getOwnerUserId()))
-                || member;
-        if (!allowedTenant || !visible) {
-            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "application not found");
-        }
+        ApplicationAccessPolicy.assertCanRead(app, memberMapper);
         return app;
     }
 
     private BizApplication requireOwned(Long id) {
         BizApplication app = requireVisible(id);
-        if (!currentUser().equals(app.getOwnerUserId())) {
-            throw new BizException(CommonErrorCode.FORBIDDEN, "only the application owner can modify it");
+        if (!ResourceScope.USER.equals(ApplicationAccessPolicy.requireStoredScope(app))) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "shared applications must be managed from the management endpoint");
         }
+        ApplicationAccessPolicy.assertPersonalManage(app, memberMapper);
         return app;
     }
 
-    private LambdaQueryWrapper<BizApplication> visibleWrapper(Long tenantId, Long userId) {
-        java.util.Set<Long> tenantIds = allowedTenantIds(tenantId);
-        return new LambdaQueryWrapper<BizApplication>()
-                .eq(BizApplication::getStatus, STATUS_ACTIVE)
-                .in(BizApplication::getTenantId, tenantIds)
-                .and(w -> w.eq(BizApplication::getVisibility, VISIBILITY_TENANT)
-                        .or().eq(BizApplication::getOwnerUserId, userId)
-                        .or().inSql(BizApplication::getId,
-                                "select application_id from biz_application_member where delete_flag = false and user_id = "
-                                        + userId + " and tenant_id = " + tenantId));
+    private LambdaQueryWrapper<BizApplication> visibleWrapper(Long userId) {
+        TenantScope current = ApplicationAccessPolicy.currentScope();
+        Long currentTenantId = current.currentTenantId();
+        String username = AuthContext.getUsername();
+        Long enterpriseRootId = ApplicationAccessPolicy.enterpriseRootId(current);
+        java.util.Set<Long> organizationIds =
+                ApplicationAccessPolicy.visibleOrganizationIds(current);
+        LambdaQueryWrapper<BizApplication> wrapper = new LambdaQueryWrapper<BizApplication>()
+                .eq(BizApplication::getStatus, STATUS_ACTIVE);
+        wrapper.and(w -> {
+            w.eq(BizApplication::getOwnerScope, ResourceScope.PLATFORM);
+            if (enterpriseRootId != null) {
+                w.or(x -> x.eq(BizApplication::getOwnerScope, ResourceScope.ENTERPRISE)
+                        .eq(BizApplication::getTenantId, enterpriseRootId));
+            }
+            if (!organizationIds.isEmpty()) {
+                w.or(x -> x.eq(BizApplication::getOwnerScope, ResourceScope.ORGANIZATION)
+                        .in(BizApplication::getTenantId, organizationIds));
+            }
+            if (currentTenantId != null && userId != null) {
+                w.or(x -> x.eq(BizApplication::getOwnerScope, ResourceScope.USER)
+                        .eq(BizApplication::getTenantId, currentTenantId)
+                        .and(p -> {
+                            p.eq(BizApplication::getOwnerUserId, userId);
+                            if (StringUtils.hasText(username)) {
+                                p.or(q -> q.isNull(BizApplication::getOwnerUserId)
+                                        .eq(BizApplication::getCreatedBy, username));
+                            }
+                            p.or().inSql(BizApplication::getId,
+                                    MEMBER_SUBQUERY + userId
+                                            + " and tenant_id = " + currentTenantId);
+                        }));
+            }
+        });
+        return wrapper;
     }
 
-    private java.util.Set<Long> allowedTenantIds(Long tenantId) {
-        java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
-        ids.add(0L);
-        if (tenantId != null) {
-            ids.add(tenantId);
+    private static String normalizeMemberRole(String memberRole) {
+        String value = StringUtils.hasText(memberRole)
+                ? memberRole.trim().toUpperCase() : DEFAULT_MEMBER_ROLE;
+        if (!ApplicationMemberRole.ALL.contains(value)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "unsupported member role: " + memberRole);
         }
-        ids.addAll(ResourceScopeContext.inheritedOwnerIds());
-        return ids;
-    }
-
-    private static String resolveOwnerScope(String requested, String visibility) {
-        if (!VISIBILITY_TENANT.equals(visibility)) {
-            return ResourceScope.USER;
-        }
-        String raw = StringUtils.hasText(requested) ? requested.trim() : ResourceScope.LEGACY_TENANT;
-        String resolved = ResourceScope.resolveRequested(raw, ResourceScopeContext.currentTenantKind());
-        return ResourceScope.USER.equals(resolved) ? ResourceScope.LEGACY_TENANT : resolved;
+        return value;
     }
 
     private static String normalizeAppType(String raw) {
@@ -480,7 +491,6 @@ public class ApplicationServiceImpl implements ApplicationService {
         vo.setCompatibleAs(app.getCompatibleAs());
         vo.setAllowedOrigins(app.getAllowedOrigins());
         vo.setHealthUrl(app.getHealthUrl());
-        vo.setVisibility(app.getVisibility());
         vo.setOwnerScope(app.getOwnerScope());
         vo.setOwnerUserId(app.getOwnerUserId());
         vo.setSortOrder(app.getSortOrder());

@@ -78,7 +78,7 @@ class TenantServiceEnterpriseOrgTest {
             inserted.setId(9L);
             return 1;
         }).when(tenantMapper).insert(any(SysTenant.class));
-        given(tenantResourceProvisioner.ensure(any(SysTenant.class), anyString())).willReturn(77L);
+        given(tenantResourceProvisioner.provision(any(SysTenant.class), anyString())).willReturn(77L);
         AuthContext.setSuperAdmin(true);
 
         TenantSaveReq req = new TenantSaveReq();
@@ -100,7 +100,7 @@ class TenantServiceEnterpriseOrgTest {
         assertEquals(
                 List.of(TenantConstants.ROLE_ENTERPRISE_ADMIN, TenantConstants.ROLE_USER),
                 roles.getAllValues().stream().map(SysRole::getCode).toList());
-        verify(tenantResourceProvisioner).ensure(any(SysTenant.class), anyString());
+        verify(tenantResourceProvisioner).provision(any(SysTenant.class), anyString());
     }
 
     @Test
@@ -134,8 +134,7 @@ class TenantServiceEnterpriseOrgTest {
         assertEquals(
                 List.of(TenantConstants.ROLE_ORG_ADMIN, TenantConstants.ROLE_USER),
                 roles.getAllValues().stream().map(SysRole::getCode).toList());
-        verify(tenantResourceProvisioner, never()).ensure(any(), anyString());
-        verify(tenantResourceProvisioner).ensureCompletions(any(), anyString());
+        org.mockito.Mockito.verifyNoInteractions(tenantResourceProvisioner);
     }
 
     @Test

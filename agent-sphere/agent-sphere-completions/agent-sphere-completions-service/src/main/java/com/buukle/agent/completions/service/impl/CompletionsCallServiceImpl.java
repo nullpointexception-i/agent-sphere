@@ -9,6 +9,8 @@ import com.buukle.agent.completions.service.CompletionsCallService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+
 @Service
 @RequiredArgsConstructor
 public class CompletionsCallServiceImpl implements CompletionsCallService {
@@ -21,11 +23,16 @@ public class CompletionsCallServiceImpl implements CompletionsCallService {
     }
 
     @Override
-    public Page<CompletionsCallVO> pageByCompletions(Long completionsId, int page, int size) {
-        var mpPage = callMapper.selectPage(new Page<>(page, size),
+    public Page<CompletionsCallVO> pageByCompletions(Long completionsId, Collection<Long> tenantIds,
+                                                     int page, int size) {
+        LambdaQueryWrapper<AgentCompletionsCall> wrapper =
                 new LambdaQueryWrapper<AgentCompletionsCall>()
                         .eq(AgentCompletionsCall::getCompletionsId, completionsId)
-                        .orderByDesc(AgentCompletionsCall::getId));
+                        .orderByDesc(AgentCompletionsCall::getId);
+        if (tenantIds != null && !tenantIds.isEmpty()) {
+            wrapper.in(AgentCompletionsCall::getTenantId, tenantIds);
+        }
+        var mpPage = callMapper.selectPage(new Page<>(page, size), wrapper);
         var voPage = new Page<CompletionsCallVO>(mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
         voPage.setRecords(mpPage.getRecords().stream().map(this::toVO).toList());
         return voPage;
@@ -42,6 +49,8 @@ public class CompletionsCallServiceImpl implements CompletionsCallService {
         vo.setUsage(c.getUsage());
         vo.setStatus(c.getStatus());
         vo.setCaller(c.getCaller());
+        vo.setCallerTenantId(c.getCallerTenantId());
+        vo.setTenantId(c.getTenantId());
         vo.setRemark(c.getRemark());
         vo.setCreatedAt(c.getCreatedAt() == null ? null : c.getCreatedAt().toString());
         return vo;

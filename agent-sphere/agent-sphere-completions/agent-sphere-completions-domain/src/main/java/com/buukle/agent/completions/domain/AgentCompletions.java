@@ -25,6 +25,8 @@ public class AgentCompletions {
     private String status;
     private String remark;
     private String businessType;
+    /** Resource ownership scope; completions are always ENTERPRISE shared. */
+    private String ownerScope;
     @TableLogic
     private Boolean deleteFlag;
     @TableField(fill = FieldFill.INSERT)

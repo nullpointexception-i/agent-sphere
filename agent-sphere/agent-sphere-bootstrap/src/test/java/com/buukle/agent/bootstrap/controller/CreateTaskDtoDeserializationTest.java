@@ -29,6 +29,13 @@ class CreateTaskDtoDeserializationTest {
     }
 
     @Test
+    void tenantCode_shouldDeserialize() throws Exception {
+        String body = "{\"goal\":\"sourcing\",\"businessType\":\"sourcing\",\"tenantCode\":\"acme\"}";
+        CreateTaskDTO dto = MAPPER.readValue(body, CreateTaskDTO.class);
+        assertEquals("acme", dto.getTenantCode());
+    }
+
+    @Test
     void nullFields_shouldRemainNull() throws Exception {
         String body = "{\"goal\":\"寻访\",\"businessType\":\"sourcing\"}";
         CreateTaskDTO dto = MAPPER.readValue(body, CreateTaskDTO.class);

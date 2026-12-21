@@ -10,6 +10,8 @@ import com.buukle.agent.common.chrome.UserConnectionRegistry;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.config.SystemConfigKeys;
 import com.buukle.agent.common.config.SystemConfigSpi;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TaskLoopLimitHolder;
 import com.buukle.agent.common.context.TenantContext;
@@ -17,6 +19,8 @@ import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.resource.ExternalTenantContext;
+import com.buukle.agent.common.resource.ExternalTenantResolver;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.dto.SendMessageDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceEnum;
@@ -46,6 +50,9 @@ import com.buukle.agent.tasks.dtvo.enums.TaskEnum;
 import com.buukle.agent.tasks.exception.TasksErrorCode;
 import com.buukle.agent.tasks.repository.AgentTaskArtifactMapper;
 import com.buukle.agent.tasks.repository.AgentTaskMapper;
+import com.buukle.agent.tasks.repository.TaskSharedInstanceMapper;
+import com.buukle.agent.tasks.repository.TaskTenantMetadata;
+import com.buukle.agent.tasks.repository.TaskTenantMetadataMapper;
 import com.buukle.agent.tasks.service.AgentTaskService;
 import com.buukle.agent.tasks.service.TaskCallbackService;
 import com.buukle.agent.tasks.service.TaskContractValidator;
@@ -66,6 +73,7 @@ import java.util.List;
 import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.common.value.KeyedValue;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledFuture;
@@ -122,6 +130,9 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     private final TaskMcpCredentialStore taskMcpCredentialStore;
     private final SystemConfigSpi systemConfigSpi;
     private final UserConnectionRegistry userConnectionRegistry;
+    private final ExternalTenantResolver externalTenantResolver;
+    private final TaskSharedInstanceMapper sharedInstanceMapper;
+    private final TaskTenantMetadataMapper tenantMetadataMapper;
 
     @Qualifier("runtimeAsyncExecutor")
     private final Executor wakeExecutor;
@@ -165,27 +176,35 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     @Override
     public TaskVO submit(CreateTaskDTO dto, CallerAuth auth) {
         ResolvedIdentityVO identity = resolveIdentity(auth);
+        ExternalTenantContext externalTenant =
+                resolveExternalTenant(dto.getTenantCode(), identity);
         if (BUSINESS_TYPE_BROWSER_TASK.equals(auth.businessType())) {
             assertExtensionVersion(identity.getUsername());
         }
-        InstanceVO instance = resolveInstanceByBusinessType(auth.businessType(), identity.getUsername());
-
-        // The external task API has no tenant scope: without this, audit fills tenant_id=0 and
-        // the runtime can never see the instance again (wait resume fails with "Agent instance not found").
-        Long tenantId = instance.getTenantId() != null
-                ? instance.getTenantId()
-                : TenantScopeHolder.currentTenantId();
+        Long instanceId = resolveSharedInstanceIdByBusinessType(
+                auth.businessType(), externalTenant.enterpriseRootId());
+        Long tenantId = externalTenant.tenantId();
         if (tenantId == null) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "agent instance has no tenant");
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "resolved tenant has no id");
         }
+        TaskTenantMetadata tenantMetadata = loadTenantMetadata(tenantId);
+        TenantScope taskScope = buildTaskScope(
+                tenantId,
+                identity.getUsername(),
+                externalTenant.tenantKind(),
+                externalTenant.enterpriseRootId(),
+                tenantMetadata == null ? null : tenantMetadata.getPath(),
+                tenantMetadata == null ? null : tenantMetadata.getDepth());
 
-        // Initialize the current context with the resolved caller identity: the task's session/run is owned
-        // by that user, so the browser extension's per-username task connection receives instruction
-        // deliveries during execution (instead of external-service).
+        // Initialize the current context with the resolved caller identity and execution tenant:
+        // the task's session/run belongs to the caller in the tenant selected by tenantCode, while
+        // the shared instance is resolved from the enterprise root.
+        AuthContext.setUserId(identity.getAgentUserId());
         AuthContext.setUsername(identity.getUsername());
+        AuthContext.setDisplayName(identity.getDisplayName());
         AuthContext.setSuperAdmin(false);
         AuthContext.setPermissions(Set.of());
-        TenantScopeHolder.start(TenantScope.tenantOnly(tenantId, identity.getUsername()));
+        TenantScopeHolder.start(taskScope);
         TenantContext.set(tenantId);
         try {
             AgentTask task = new AgentTask();
@@ -198,13 +217,13 @@ public class AgentTaskServiceImpl implements AgentTaskService {
             task.setTaskTimeoutSeconds(dto.getTaskTimeoutSeconds());
             task.setCreatedBy(identity.getUsername());
             task.setTenantId(tenantId);
-            task.setInstanceId(instance.getId());
+            task.setInstanceId(instanceId);
             task.setStatus(TaskEnum.STATUS_QUEUED);
             taskMapper.insert(task);
 
             try {
                 CreateSessionDTO sessionDTO = new CreateSessionDTO();
-                sessionDTO.setAgentInstanceId(instance.getId());
+                sessionDTO.setAgentInstanceId(instanceId);
                 sessionDTO.setTitle(titleOf(dto.getGoal()));
                 SessionVO session = sessionSpi.createSession(sessionDTO);
 
@@ -249,9 +268,10 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     @Override
-    public TaskVO get(Long id, Integer logOffset, Integer toolLogOffset, CallerAuth auth) {
+    public TaskVO get(Long id, Integer logOffset, Integer toolLogOffset,
+                      CallerAuth auth, String tenantCode) {
         AgentTask task = requireTask(id);
-        requireTaskAccess(task, auth);
+        requireTaskAccess(task, auth, tenantCode);
         TaskVO vo = toVO(task);
         vo.setExecutionLogs(listExecutionLogs(task, logOffset, toolLogOffset));
         vo.setExecutionLogCount((int) countLlmLogs(task));
@@ -417,9 +437,9 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     @Override
-    public void stop(Long id, CallerAuth auth) {
+    public void stop(Long id, CallerAuth auth, String tenantCode) {
         AgentTask task = requireTask(id);
-        requireTaskAccess(task, auth);
+        requireTaskAccess(task, auth, tenantCode);
         if (!TaskEnum.STATUS_RUNNING.equals(task.getStatus()) && !TaskEnum.STATUS_QUEUED.equals(task.getStatus())) {
             return;
         }
@@ -439,16 +459,22 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         transitionToTerminal(task, TaskEnum.STATUS_CANCELLED, task.getResultJson());
     }
 
-    private InstanceVO resolveInstanceByBusinessType(String businessType, String ownerUsername) {
+    private Long resolveSharedInstanceIdByBusinessType(String businessType, Long enterpriseRootId) {
         if (!StringUtils.hasText(businessType)) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "businessType must not be empty");
         }
-        return instanceSpi.listInstances(null, null, null).stream()
-                .filter(i -> InstanceEnum.STATUS_ENABLED.equals(i.getStatus()))
-                .filter(i -> businessType.equals(i.getBusinessType()))
-                .filter(i -> ownerUsername == null || ownerUsername.equals(i.getCreatedBy()))
-                .findFirst()
-                .orElseThrow(() -> new BizException(CommonErrorCode.FORBIDDEN, "no available instance for businessType"));
+        if (enterpriseRootId == null) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "enterprise root is required to resolve task instance");
+        }
+        Long instanceId = sharedInstanceMapper.selectEnabledInstanceId(
+                enterpriseRootId, businessType, ResourceScope.ENTERPRISE,
+                InstanceEnum.STATUS_ENABLED);
+        if (instanceId == null) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "no available enterprise shared instance for businessType");
+        }
+        return instanceId;
     }
 
     /**
@@ -515,18 +541,39 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         return ResolvedIdentityVO.of(AuthContext.getUserId(), username, AuthContext.getDisplayName());
     }
 
+    private ExternalTenantContext resolveExternalTenant(String tenantCode, ResolvedIdentityVO identity) {
+        if (!StringUtils.hasText(tenantCode)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "tenantCode is required");
+        }
+        ExternalTenantContext context = externalTenantResolver.resolveForCaller(
+                tenantCode, identity.getAgentUserId());
+        if (context == null || context.tenantId() == null || context.enterpriseRootId() == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Tenant is not available for external tasks: " + tenantCode);
+        }
+        return context;
+    }
+
     /** External callers can only access their own tasks, and the task's instance businessType must match; internal (admin) access is governed by RBAC + tenant. */
-    private void requireTaskAccess(AgentTask task, CallerAuth auth) {
-        boolean external = StringUtils.hasText(auth.code());
+    private void requireTaskAccess(AgentTask task, CallerAuth auth, String tenantCode) {
+        boolean external = StringUtils.hasText(auth.code()) || StringUtils.hasText(auth.subject());
         if (!external) {
+            if (!StringUtils.hasText(AuthContext.getUsername())) {
+                throw new BizException(CommonErrorCode.UNAUTHORIZED);
+            }
             return;
         }
         ResolvedIdentityVO identity = resolveIdentity(auth);
         if (!identity.getUsername().equals(task.getCreatedBy())) {
             throw new BizException(CommonErrorCode.FORBIDDEN);
         }
+        ExternalTenantContext externalTenant = resolveExternalTenant(tenantCode, identity);
+        if (!Objects.equals(task.getTenantId(), externalTenant.tenantId())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "Task does not belong to the requested tenant");
+        }
         if (StringUtils.hasText(auth.businessType()) && task.getInstanceId() != null) {
-            InstanceVO instance = instanceSpi.getInstance(task.getInstanceId());
+            InstanceVO instance = instanceSpi.getInstanceShared(task.getInstanceId());
             if (instance != null && StringUtils.hasText(instance.getBusinessType())
                     && !instance.getBusinessType().equals(auth.businessType())) {
                 throw new BizException(CommonErrorCode.FORBIDDEN);
@@ -649,7 +696,15 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         Long tenantId = task.getTenantId();
         String username = task.getCreatedBy();
         if (tenantId != null) {
-            TenantScopeHolder.start(TenantScope.tenantOnly(tenantId, username));
+            TaskTenantMetadata metadata = loadTenantMetadata(tenantId);
+            TenantScope scope = buildTaskScope(
+                    tenantId,
+                    username,
+                    metadata == null ? null : metadata.getTenantKind(),
+                    metadata == null ? null : metadata.getRootEnterpriseId(),
+                    metadata == null ? null : metadata.getPath(),
+                    metadata == null ? null : metadata.getDepth());
+            TenantScopeHolder.start(scope);
             TenantContext.set(tenantId);
         }
         try {
@@ -664,6 +719,29 @@ public class AgentTaskServiceImpl implements AgentTaskService {
             TenantContext.clear();
             AuthContext.clear();
         }
+    }
+
+    private TaskTenantMetadata loadTenantMetadata(Long tenantId) {
+        if (tenantId == null || tenantMetadataMapper == null) {
+            return null;
+        }
+        try {
+            return tenantMetadataMapper.selectById(tenantId);
+        } catch (Exception e) {
+            log.warn("Failed to load tenant metadata for task: tenantId={}, error={}",
+                    tenantId, e.getMessage());
+            return null;
+        }
+    }
+
+    private TenantScope buildTaskScope(Long tenantId, String username, String tenantKind,
+                                       Long rootEnterpriseId, String path, Integer depth) {
+        String normalizedKind = TenantKind.normalize(tenantKind);
+        if (normalizedKind != null) {
+            return TenantScope.tenantOnly(tenantId, username, normalizedKind,
+                    rootEnterpriseId, path, depth);
+        }
+        return TenantScope.tenantOnly(tenantId, username);
     }
 
     /** Conditional-update claim: moves polled_at forward only when the task is still RUNNING and polled_at is stale; returns whether the claim succeeded (single winner). */

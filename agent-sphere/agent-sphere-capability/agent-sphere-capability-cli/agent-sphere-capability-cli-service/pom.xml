@@ -33,6 +33,11 @@
             <groupId>com.buukle.agent</groupId>
             <artifactId>agent-sphere-common</artifactId>
         </dependency>
+        <!-- Tenant ancestor chain fallback for hub visibility when scope metadata is incomplete. -->
+        <dependency>
+            <groupId>com.buukle.agent</groupId>
+            <artifactId>agent-sphere-admin-spi</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.buukle.agent</groupId>
             <artifactId>agent-sphere-util</artifactId>

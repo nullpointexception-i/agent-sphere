@@ -14,7 +14,6 @@ export const applicationQueryKeys = {
     keyword: string,
     appType?: string,
     status?: string,
-    visibility?: string,
     ownerScope?: string,
     includeSystem?: boolean,
   ) =>
@@ -25,7 +24,6 @@ export const applicationQueryKeys = {
       keyword,
       appType,
       status,
-      visibility,
       ownerScope,
       includeSystem,
     ),
@@ -52,6 +50,24 @@ export const applicationQueryKeys = {
     tenantQueryKey(tenantId, 'manage-app-scenes', appId),
   manageMembers: (tenantId: number | null | undefined, appId?: number) =>
     tenantQueryKey(tenantId, 'manage-app-members', appId),
+  members: (tenantId: number | null | undefined, appId?: number) =>
+    tenantQueryKey(tenantId, 'app-members', appId),
+  sceneInstance: (
+    tenantId: number | null | undefined,
+    appId?: number,
+    sceneId?: number,
+  ) => tenantQueryKey(tenantId, 'app-scene-instance', appId, sceneId),
+  sceneInstanceCandidates: (
+    tenantId: number | null | undefined,
+    appId?: number,
+    sceneId?: number,
+  ) =>
+    tenantQueryKey(
+      tenantId,
+      'app-scene-instance-candidates',
+      appId,
+      sceneId,
+    ),
   memberRoles: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'app-member-roles'),
   memberCandidates: (

@@ -103,7 +103,6 @@ export interface IdentityProvider {
   tenantId?: number | null;
   tenantName?: string | null;
   scopeKind?: string | null;
-  resourceTemplate?: string | null;
   enabled?: boolean | null;
   status?: string | null;
   remark?: string | null;
@@ -119,6 +118,27 @@ export interface SystemConfigItem {
   configValue?: string | null;
   secret?: boolean;
   description?: string | null;
+}
+
+export interface PlatformHubEntry {
+  id: number;
+  tenantId?: number;
+  scopeKind?: string | null;
+  sourceMcpId?: number | null;
+  sourceSkillId?: number | null;
+  sourceCliId?: number | null;
+  publisherUserId?: number | null;
+  publisherName?: string | null;
+  name?: string | null;
+  description?: string | null;
+  version?: number | null;
+  sourceVersion?: number | null;
+  installCount?: number | null;
+  followCount?: number | null;
+  followed?: boolean | null;
+  mine?: boolean | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface DictionaryItem {

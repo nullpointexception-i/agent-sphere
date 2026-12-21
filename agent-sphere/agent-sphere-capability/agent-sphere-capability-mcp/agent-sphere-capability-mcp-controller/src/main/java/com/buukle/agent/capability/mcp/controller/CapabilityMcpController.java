@@ -84,6 +84,21 @@ public class CapabilityMcpController extends BaseController {
         return ok(capabilityMcpService.listMcpTools(id));
     }
 
+    @AuditLog(action = "UPDATE_AUTO_UPDATE", resourceType = "Capability", resourceId = "#id")
+    @RequirePermission(PermissionCodes.CAPABILITY_MCP_UPDATE)
+    @PutMapping("/{id}/auto-update")
+    public ResponseEntity<?> setAutoUpdate(@PathVariable Long id,
+                                           @RequestBody(required = false) java.util.Map<String, Boolean> body) {
+        return ok(capabilityMcpService.setAutoUpdate(id,
+                body != null && Boolean.TRUE.equals(body.get("autoUpdate"))));
+    }
+
+    @RequirePermission(PermissionCodes.CAPABILITY_MCP_TEST)
+    @GetMapping("/{id}/publish-state")
+    public ResponseEntity<?> publishState(@PathVariable Long id) {
+        return ok(mcpHubService.publishState(id));
+    }
+
     @RequirePermission(PermissionCodes.CAPABILITY_MCP_TEST)
     @PostMapping("/{id}/tools/{toolName}/call")
     public ResponseEntity<?> callTool(
@@ -156,5 +171,13 @@ public class CapabilityMcpController extends BaseController {
         boolean autoUpdate = body != null && body.get("autoUpdate") != null
                 && Boolean.parseBoolean(String.valueOf(body.get("autoUpdate")));
         return created(mcpHubService.install(hubId, autoUpdate));
+    }
+
+    @AuditLog(action = "TAKEDOWN", resourceType = "Capability", resourceId = "#hubId")
+    @RequirePermission(PermissionCodes.CAPABILITY_MCP_DELETE)
+    @PostMapping("/hub/{hubId}/takedown")
+    public ResponseEntity<?> takedownHub(@PathVariable Long hubId) {
+        mcpHubService.takedown(hubId);
+        return ok();
     }
 }
