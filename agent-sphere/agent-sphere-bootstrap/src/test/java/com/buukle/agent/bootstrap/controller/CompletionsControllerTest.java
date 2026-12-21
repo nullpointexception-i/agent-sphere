@@ -17,6 +17,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,6 +47,18 @@ class CompletionsControllerTest {
         mockMvc = MockMvcBuilders.standaloneSetup(completionsController).build();
     }
 
+    private static Map<String, Object> completionsBody(String tenantCode, Map<String, Object> input) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("code", "bole");
+        body.put("subject", "elvin");
+        body.put("businessType", "sourcing");
+        if (tenantCode != null) {
+            body.put("tenantCode", tenantCode);
+        }
+        body.put("input", input);
+        return body;
+    }
+
     @Test
     void execute_passesTenantCodeToService() throws Exception {
         ChatCompletionsResp resp = new ChatCompletionsResp();
@@ -55,12 +69,8 @@ class CompletionsControllerTest {
 
         mockMvc.perform(post("/api/v1/api/completions")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", "bole",
-                                "subject", "elvin",
-                                "businessType", "sourcing",
-                                "tenantCode", "acme",
-                                "input", Map.of("name", "Alice")))))
+                        .content(objectMapper.writeValueAsString(
+                                completionsBody("acme", Collections.singletonMap("name", "Alice")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value("ok"));
 
@@ -74,11 +84,8 @@ class CompletionsControllerTest {
     void execute_missingTenantCode_returns400() throws Exception {
         mockMvc.perform(post("/api/v1/api/completions")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", "bole",
-                                "subject", "elvin",
-                                "businessType", "sourcing",
-                                "input", Map.of()))))
+                        .content(objectMapper.writeValueAsString(
+                                completionsBody(null, Collections.emptyMap()))))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(completionsService);
@@ -88,12 +95,8 @@ class CompletionsControllerTest {
     void execute_blankTenantCode_returns400() throws Exception {
         mockMvc.perform(post("/api/v1/api/completions")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "code", "bole",
-                                "subject", "elvin",
-                                "businessType", "sourcing",
-                                "tenantCode", "  ",
-                                "input", Map.of()))))
+                        .content(objectMapper.writeValueAsString(
+                                completionsBody("  ", Collections.emptyMap()))))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(completionsService);

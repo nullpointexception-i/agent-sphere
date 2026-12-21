@@ -580,10 +580,10 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         return !ResourceScope.USER.equals(scope) || Objects.equals(createdBy, provider.getCreatedBy());
     }
 
-    private Map<Long, AgentModelProvider> loadProvidersByIds(Set<Long> providerIds, String scope,
-                                                             Long tenantId, String createdBy) {
+    private HashMap<Long, AgentModelProvider> loadProvidersByIds(Set<Long> providerIds, String scope,
+                                                                 Long tenantId, String createdBy) {
         if (providerIds.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
         var wrapper = Wrappers.<AgentModelProvider>lambdaQuery()
                 .in(AgentModelProvider::getId, providerIds)
@@ -595,14 +595,14 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         return modelProviderMapper.selectList(wrapper).stream()
                 .filter(provider -> providerMatchesRouteOwner(provider, scope, tenantId, createdBy))
                 .collect(Collectors.toMap(AgentModelProvider::getId, provider -> provider,
-                        (left, right) -> left));
+                        (left, right) -> left, HashMap::new));
     }
 
-    private Map<Long, AgentModelProvider> loadProvidersByTenantIds(Set<Long> providerIds,
-                                                                   Set<Long> tenantIds,
-                                                                   String scope) {
+    private HashMap<Long, AgentModelProvider> loadProvidersByTenantIds(Set<Long> providerIds,
+                                                                       Set<Long> tenantIds,
+                                                                       String scope) {
         if (providerIds.isEmpty() || tenantIds.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
         var wrapper = Wrappers.<AgentModelProvider>lambdaQuery()
                 .in(AgentModelProvider::getId, providerIds)
@@ -610,7 +610,7 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
                 .eq(AgentModelProvider::getOwnerScope, scope);
         return modelProviderMapper.selectList(wrapper).stream()
                 .collect(Collectors.toMap(AgentModelProvider::getId, provider -> provider,
-                        (left, right) -> left));
+                        (left, right) -> left, HashMap::new));
     }
 
     private void enrichApiKeyConfigured(List<ModelRouteVO> vos, List<AgentModelRoute> routes,
@@ -634,8 +634,8 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         }
     }
 
-    private Map<Long, AgentApiKey> loadApiKeysForProviders(Collection<AgentModelProvider> providers,
-                                                           List<AgentModelRoute> routes) {
+    private HashMap<Long, AgentApiKey> loadApiKeysForProviders(Collection<AgentModelProvider> providers,
+                                                               List<AgentModelRoute> routes) {
         Set<Long> keyIds = providers.stream()
                 .map(AgentModelProvider::getApiKeyId)
                 .filter(Objects::nonNull)
@@ -645,21 +645,21 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (keyIds.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
         if (tenantIds.isEmpty()) {
             return apiKeyMapper.selectList(Wrappers.<AgentApiKey>lambdaQuery()
                             .in(AgentApiKey::getId, keyIds))
                     .stream()
                     .collect(Collectors.toMap(AgentApiKey::getId, key -> key,
-                            (left, right) -> left));
+                            (left, right) -> left, HashMap::new));
         }
         return apiKeyMapper.selectList(Wrappers.<AgentApiKey>lambdaQuery()
                         .in(AgentApiKey::getId, keyIds)
                         .in(AgentApiKey::getTenantId, tenantIds))
                 .stream()
                 .collect(Collectors.toMap(AgentApiKey::getId, key -> key,
-                        (left, right) -> left));
+                        (left, right) -> left, HashMap::new));
     }
 
     private static boolean keyMatchesProvider(AgentApiKey key, AgentModelProvider provider) {
@@ -814,9 +814,9 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         }
     }
 
-    private Map<Long, String> loadFallbackNames(Collection<Long> ids, Set<Long> tenantIds) {
+    private HashMap<Long, String> loadFallbackNames(Collection<Long> ids, Set<Long> tenantIds) {
         if (ids.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
         var wrapper = Wrappers.<AgentModelRoute>lambdaQuery()
                 .in(AgentModelRoute::getId, ids)
@@ -828,6 +828,6 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
         return baseMapper.selectList(wrapper).stream()
                 .filter(route -> route.getId() != null)
                 .collect(Collectors.toMap(AgentModelRoute::getId, AgentModelRoute::getModelName,
-                        (left, right) -> left));
+                        (left, right) -> left, HashMap::new));
     }
 }

@@ -152,7 +152,7 @@ class AdminCompletionsControllerTest {
         mockMvc.perform(post("/api/v1/admin/completions/7/prompts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                java.util.Map.of("promptUser", "{{input}}"))))
+                                java.util.Collections.singletonMap("promptUser", "{{input}}"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(11L));
     }
@@ -176,7 +176,7 @@ class AdminCompletionsControllerTest {
         mockMvc.perform(put("/api/v1/admin/completions/7/activate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                java.util.Map.of("promptId", 11))))
+                                java.util.Collections.singletonMap("promptId", 11))))
                 .andExpect(status().isOk());
     }
 
