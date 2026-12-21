@@ -1,9 +1,25 @@
 import {
   buildSessionPageNav,
   loadSessionPage,
+  sessionListQueryKey,
 } from '@/features/chat/sessionListModel';
 
 describe('session list model', () => {
+  it('builds tenant-scoped session list query keys', () => {
+    const keyA = sessionListQueryKey(2, 7, 'alpha', 1);
+    const keyB = sessionListQueryKey(3, 7, 'alpha', 1);
+    expect(keyA).toEqual(['tenant', 2, 'session-search', 7, 'alpha', 1]);
+    expect(keyA).not.toEqual(keyB);
+    expect(sessionListQueryKey(undefined, undefined, '', 1)).toEqual([
+      'tenant',
+      0,
+      'session-search',
+      '',
+      '',
+      1,
+    ]);
+  });
+
   it('loads instance-filtered backend pages with next-page detection', async () => {
     const rows = Array.from({ length: 12 }, (_, index) => ({
       id: index + 1,

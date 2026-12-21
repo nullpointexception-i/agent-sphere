@@ -5,6 +5,7 @@ import { App as AntApp, Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { PAGINATION } from '@/constants/pagination';
 import { ROUTES } from '@/constants/routes';
+import { useTenantId } from '@/hooks/useTenantId';
 import { dictApi } from '@/services/agentSphere/dict';
 import {
   imApi,
@@ -45,6 +46,7 @@ export function AvatarsTab({
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [busy, setBusy] = useState<BusyAction>();
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -56,18 +58,18 @@ export function AvatarsTab({
   const desktop = isDesktop() || Boolean(bridge);
 
   const avatarsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.superAgents,
+    queryKey: COLLAB_QUERY_KEYS.superAgents(tenantId),
     queryFn: () => superAgentApi.list(PAGINATION.SELECTOR_LIMIT),
   });
   const positionsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.positions,
+    queryKey: COLLAB_QUERY_KEYS.positions(tenantId),
     queryFn: () => dictApi.listActive(),
   });
   const positions = positionsQuery.data ?? [];
 
   const refresh = () => {
     void queryClient.invalidateQueries({
-      queryKey: COLLAB_QUERY_KEYS.superAgents,
+      queryKey: COLLAB_QUERY_KEYS.superAgents(tenantId),
     });
   };
 
@@ -111,7 +113,7 @@ export function AvatarsTab({
     try {
       const conversation = await imApi.createAgentDm(id);
       void queryClient.resetQueries({
-        queryKey: COLLAB_QUERY_KEYS.conversations,
+        queryKey: COLLAB_QUERY_KEYS.conversations(tenantId),
       });
       if (conversation?.id) onOpenConversation(Number(conversation.id));
     } catch (error) {

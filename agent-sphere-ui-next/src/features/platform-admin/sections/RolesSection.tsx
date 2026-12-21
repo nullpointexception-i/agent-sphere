@@ -9,14 +9,15 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import { EntityNameCell } from '../components/EntityNameCell';
 import {
   MODAL_WIDTH_COMPACT,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
   PLATFORM_PAGE_SIZE,
+  platformAdminQueryKey,
 } from '../constants';
 import type { Role, Tenant } from '../types';
 import { formatDateTime } from '../utils';
@@ -27,6 +28,7 @@ export function RolesSection() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Role | null>(null);
@@ -42,15 +44,18 @@ export function RolesSection() {
   );
 
   const rolesQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.ROLES,
       page,
-    ],
+    ),
     queryFn: () => adminApi.rolesPage({ page, size: PLATFORM_PAGE_SIZE }),
   });
   const tenantsQuery = useQuery({
-    queryKey: [PLATFORM_ADMIN_QUERY_ROOT, PLATFORM_ADMIN_QUERY_KEYS.TENANTS],
+    queryKey: platformAdminQueryKey(
+      tenantId,
+      PLATFORM_ADMIN_QUERY_KEYS.TENANTS,
+    ),
     queryFn: () => adminApi.tenantsList(),
     enabled: editorOpen && canReadTenants && !editing,
   });
@@ -59,7 +64,7 @@ export function RolesSection() {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: [PLATFORM_ADMIN_QUERY_ROOT],
+      queryKey: platformAdminQueryKey(tenantId),
     });
   };
 

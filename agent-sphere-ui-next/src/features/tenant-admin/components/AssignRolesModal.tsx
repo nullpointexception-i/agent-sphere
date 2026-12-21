@@ -3,6 +3,7 @@ import { useIntl } from '@umijs/max';
 import { App as AntApp, Checkbox, Modal } from 'antd';
 import { useEffect, useState } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/api';
 import { toErrorMessage } from '@/services/http';
 import { TENANT_ADMIN_QUERY_KEYS } from '../tenantAdmin.constants';
@@ -30,17 +31,18 @@ export function AssignRolesModal({
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
 
   const rolesQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLES_ALL],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.ROLES_ALL(tenantId),
     queryFn: () => adminApi.rolesList(),
     enabled: open,
   });
 
   const assignedQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.USER_ROLES, user?.id],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.USER_ROLES(tenantId, user?.id),
     queryFn: () => (user ? adminApi.rolesByUser(user.id) : Promise.resolve([])),
     enabled: open && Boolean(user?.id),
   });
@@ -79,13 +81,13 @@ export function AssignRolesModal({
         intl.formatMessage({ id: 'tenantAdmin.members.rolesAssigned' }),
       );
       void queryClient.invalidateQueries({
-        queryKey: [...TENANT_ADMIN_QUERY_KEYS.USERS],
+        queryKey: TENANT_ADMIN_QUERY_KEYS.USERS(tenantId),
       });
       void queryClient.invalidateQueries({
-        queryKey: [...TENANT_ADMIN_QUERY_KEYS.USER_ROLES, user.id],
+        queryKey: TENANT_ADMIN_QUERY_KEYS.USER_ROLES(tenantId, user.id),
       });
       void queryClient.invalidateQueries({
-        queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW],
+        queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(tenantId),
       });
       onClose();
     } catch (submitError) {

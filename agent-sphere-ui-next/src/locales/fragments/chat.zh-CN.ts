@@ -246,4 +246,5 @@ export default {
   'chat.pendingInput.withdrawAlreadyRunning': '消息已开始执行，无法撤回',
   'chat.pendingInput.withdrawNotFound': '待发送消息不存在',
   'chat.pendingInput.withdrawFailed': '撤回失败',
+  'chat.sessionListLoadFailed': '会话列表加载失败',
 } as const;

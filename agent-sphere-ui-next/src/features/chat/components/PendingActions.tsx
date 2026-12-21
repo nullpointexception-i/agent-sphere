@@ -23,8 +23,10 @@ import {
   localizedToolName,
   pendingApprovalCalls,
 } from '@/features/chat/model';
+import { useTenantId } from '@/hooks/useTenantId';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 interface PendingActionsProps {
   sessionId: number;
@@ -205,16 +207,22 @@ export function PendingActions({
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [submittingApproval, setSubmittingApproval] = useState(false);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
 
   const approvalsQuery = useQuery({
-    queryKey: ['session-pending-approvals', sessionId],
-    queryFn: () => sessionApi.pendingApprovals(sessionId),
+    queryKey: tenantQueryKey(tenantId, 'session-pending-approvals', sessionId),
+    queryFn: ({ signal }) => sessionApi.pendingApprovals(sessionId, { signal }),
   });
   const clarificationsQuery = useQuery({
-    queryKey: ['session-pending-clarifications', sessionId],
-    queryFn: () => sessionApi.pendingClarifications(sessionId),
+    queryKey: tenantQueryKey(
+      tenantId,
+      'session-pending-clarifications',
+      sessionId,
+    ),
+    queryFn: ({ signal }) =>
+      sessionApi.pendingClarifications(sessionId, { signal }),
   });
 
   const approval = approvalsQuery.data;
@@ -249,13 +257,21 @@ export function PendingActions({
 
   const invalidatePending = () => {
     void queryClient.invalidateQueries({
-      queryKey: ['session-pending-approvals', sessionId],
+      queryKey: tenantQueryKey(
+        tenantId,
+        'session-pending-approvals',
+        sessionId,
+      ),
     });
     void queryClient.invalidateQueries({
-      queryKey: ['session-pending-clarifications', sessionId],
+      queryKey: tenantQueryKey(
+        tenantId,
+        'session-pending-clarifications',
+        sessionId,
+      ),
     });
     void queryClient.invalidateQueries({
-      queryKey: ['runtime-state', sessionId],
+      queryKey: tenantQueryKey(tenantId, 'runtime-state', sessionId),
     });
     onResolved();
   };

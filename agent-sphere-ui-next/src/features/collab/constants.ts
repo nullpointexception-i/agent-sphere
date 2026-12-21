@@ -1,3 +1,5 @@
+import { tenantQueryKey } from '@/utils/queryKeys';
+
 export const COLLAB_TAB = {
   CONVERSATIONS: 'conversations',
   AVATARS: 'avatars',
@@ -7,25 +9,42 @@ export const COLLAB_TAB = {
 export type CollabTab = (typeof COLLAB_TAB)[keyof typeof COLLAB_TAB];
 
 export const COLLAB_QUERY_KEYS = {
-  conversations: ['im-conversations'] as const,
-  conversationDetail: (id?: number) => ['im-conversation-detail', id] as const,
-  conversationDetails: ['im-conversation-detail'] as const,
-  messages: (id?: number) => ['im-messages', id] as const,
-  contacts: (page: number, keyword: string, size: number) =>
-    ['collab-contacts', page, keyword, size] as const,
-  contactPicker: (page: number, keyword: string, size: number) =>
-    ['collab-contact-picker', page, keyword, size] as const,
-  conversationSetting: (id?: number) =>
-    ['im-conversation-setting', id] as const,
-  conversationGateConfig: (id?: number) =>
-    ['im-conversation-gate-config', id] as const,
-  superAgents: ['collab-super-agents'] as const,
-  contactGroups: ['collab-contact-groups'] as const,
-  positions: ['collab-positions'] as const,
-  training: (agentId?: number) => ['collab-training', agentId] as const,
-  groupCreateAvatars: (userId?: number) =>
-    ['collab-group-create-avatars', userId] as const,
-  groupAddAvatars: ['collab-group-add-avatars'] as const,
+  conversations: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'im-conversations'),
+  conversationDetail: (tenantId: number | null | undefined, id?: number) =>
+    tenantQueryKey(tenantId, 'im-conversation-detail', id),
+  conversationDetails: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'im-conversation-detail'),
+  messages: (tenantId: number | null | undefined, id?: number) =>
+    tenantQueryKey(tenantId, 'im-messages', id),
+  contacts: (
+    tenantId: number | null | undefined,
+    page: number,
+    keyword: string,
+    size: number,
+  ) => tenantQueryKey(tenantId, 'collab-contacts', page, keyword, size),
+  contactPicker: (
+    tenantId: number | null | undefined,
+    page: number,
+    keyword: string,
+    size: number,
+  ) => tenantQueryKey(tenantId, 'collab-contact-picker', page, keyword, size),
+  conversationSetting: (tenantId: number | null | undefined, id?: number) =>
+    tenantQueryKey(tenantId, 'im-conversation-setting', id),
+  conversationGateConfig: (tenantId: number | null | undefined, id?: number) =>
+    tenantQueryKey(tenantId, 'im-conversation-gate-config', id),
+  superAgents: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'collab-super-agents'),
+  contactGroups: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'collab-contact-groups'),
+  positions: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'collab-positions'),
+  training: (tenantId: number | null | undefined, agentId?: number) =>
+    tenantQueryKey(tenantId, 'collab-training', agentId),
+  groupCreateAvatars: (tenantId: number | null | undefined, userId?: number) =>
+    tenantQueryKey(tenantId, 'collab-group-create-avatars', userId),
+  groupAddAvatars: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'collab-group-add-avatars'),
 } as const;
 
 export const AVATAR_CREATE_LIMITS = {

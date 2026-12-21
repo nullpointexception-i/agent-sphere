@@ -18,7 +18,6 @@ export default {
   'chat.recentSessions': '最近会话',
   'chat.sessionListTitle': '会话列表',
   'chat.noMatchedSessions': '未找到匹配的会话',
-  'chat.closeSessionTitle': '关闭会话',
   'chat.closeSessionDesc': '确认关闭会话“{title}”吗？',
   'chat.sessionClosed': '会话已关闭',
   'chat.sessionCloseFailed': '关闭会话失败',

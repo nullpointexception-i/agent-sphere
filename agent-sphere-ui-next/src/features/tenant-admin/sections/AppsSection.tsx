@@ -10,6 +10,7 @@ import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { ROUTES } from '@/constants/routes';
 import { APPLICATION_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/api';
 import { QueryFeedback } from '../components/QueryFeedback';
 import {
@@ -33,12 +34,13 @@ import {
 export function AppsSection() {
   const intl = useIntl();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
 
   const canReadApps = hasPermission(permissions, PERMISSIONS.APPLICATION_READ);
   const appsQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.APPS, page, keyword],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.APPS(tenantId, page, keyword),
     queryFn: () =>
       applicationApi.manageApps({
         page,

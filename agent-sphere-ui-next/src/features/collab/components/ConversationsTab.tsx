@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PAGINATION } from '@/constants/pagination';
 import { TIMING } from '@/constants/timing';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { imApi } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
 import {
@@ -56,6 +57,7 @@ export function ConversationsTab({
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const tenantId = useTenantId();
 
   const [selectedId, setSelectedId] = useState<number | undefined>(
     activeConversationId,
@@ -79,7 +81,7 @@ export function ConversationsTab({
   });
 
   const conversationsQuery = useInfiniteQuery({
-    queryKey: COLLAB_QUERY_KEYS.conversations,
+    queryKey: COLLAB_QUERY_KEYS.conversations(tenantId),
     queryFn: ({ pageParam }) =>
       imApi.conversations({
         limit: PAGINATION.IM_CONVERSATION_LIMIT,
@@ -118,7 +120,7 @@ export function ConversationsTab({
   const activeConversation = conversations.find((item) => item.id === activeId);
 
   const conversationDetailQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.conversationDetail(activeId),
+    queryKey: COLLAB_QUERY_KEYS.conversationDetail(tenantId, activeId),
     queryFn: () => imApi.conversation(activeId as number),
     enabled: Boolean(activeId),
   });
@@ -138,19 +140,16 @@ export function ConversationsTab({
   const refreshTimerRef = useRef<number | undefined>(undefined);
 
   const refreshConversations = useCallback(() => {
+    const queryKey = COLLAB_QUERY_KEYS.conversations(tenantId);
     const cached = queryClient.getQueryData<{ pages: ImConversationPage[] }>(
-      COLLAB_QUERY_KEYS.conversations,
+      queryKey,
     );
     if ((cached?.pages?.length ?? 0) > 1) {
-      void queryClient.resetQueries({
-        queryKey: COLLAB_QUERY_KEYS.conversations,
-      });
+      void queryClient.resetQueries({ queryKey });
     } else {
-      void queryClient.invalidateQueries({
-        queryKey: COLLAB_QUERY_KEYS.conversations,
-      });
+      void queryClient.invalidateQueries({ queryKey });
     }
-  }, [queryClient]);
+  }, [queryClient, tenantId]);
 
   const flushEvents = useCallback(() => {
     const events = pendingEventsRef.current;
@@ -161,7 +160,7 @@ export function ConversationsTab({
     if (!refreshEvents.length) return;
     refreshConversations();
     void queryClient.invalidateQueries({
-      queryKey: COLLAB_QUERY_KEYS.conversationDetails,
+      queryKey: COLLAB_QUERY_KEYS.conversationDetails(tenantId),
     });
     const currentActiveId = activeIdRef.current;
     if (currentActiveId === undefined) return;
@@ -200,6 +199,7 @@ export function ConversationsTab({
     queryClient,
     refreshConversations,
     resetMessages,
+    tenantId,
   ]);
 
   const scheduleRefresh = useCallback(
@@ -224,7 +224,7 @@ export function ConversationsTab({
     onOpen: () => {
       refreshConversations();
       void queryClient.invalidateQueries({
-        queryKey: COLLAB_QUERY_KEYS.conversationDetails,
+        queryKey: COLLAB_QUERY_KEYS.conversationDetails(tenantId),
       });
       void catchUpNewer();
     },
@@ -250,7 +250,7 @@ export function ConversationsTab({
       .then(() => {
         refreshConversations();
         void queryClient.invalidateQueries({
-          queryKey: COLLAB_QUERY_KEYS.conversationDetail(activeId),
+          queryKey: COLLAB_QUERY_KEYS.conversationDetail(tenantId, activeId),
         });
       })
       .catch(() => {
@@ -261,7 +261,14 @@ export function ConversationsTab({
           markedReadRef.current = {};
         }
       });
-  }, [activeId, latestSeq, queryClient, refreshConversations, unread]);
+  }, [
+    activeId,
+    latestSeq,
+    queryClient,
+    refreshConversations,
+    tenantId,
+    unread,
+  ]);
 
   const renderedCount = messages.length + pendingMessages.length;
   useEffect(() => {
@@ -298,14 +305,14 @@ export function ConversationsTab({
   const invalidateActiveConversation = (conversationId: number) => {
     refreshConversations();
     void queryClient.invalidateQueries({
-      queryKey: COLLAB_QUERY_KEYS.conversationDetail(conversationId),
+      queryKey: COLLAB_QUERY_KEYS.conversationDetail(tenantId, conversationId),
     });
   };
 
   const refreshActiveConversation = async (conversationId: number) => {
     refreshConversations();
     await queryClient.invalidateQueries({
-      queryKey: COLLAB_QUERY_KEYS.conversationDetail(conversationId),
+      queryKey: COLLAB_QUERY_KEYS.conversationDetail(tenantId, conversationId),
     });
   };
 
@@ -317,7 +324,7 @@ export function ConversationsTab({
       appendMessage(sent);
     } else {
       void queryClient.invalidateQueries({
-        queryKey: COLLAB_QUERY_KEYS.messages(conversationId),
+        queryKey: COLLAB_QUERY_KEYS.messages(tenantId, conversationId),
       });
     }
     invalidateActiveConversation(conversationId);
@@ -469,7 +476,10 @@ export function ConversationsTab({
           await imApi.updateSetting(conversation.id, { pinned });
           refreshConversations();
           void queryClient.invalidateQueries({
-            queryKey: COLLAB_QUERY_KEYS.conversationDetail(conversation.id),
+            queryKey: COLLAB_QUERY_KEYS.conversationDetail(
+              tenantId,
+              conversation.id,
+            ),
           });
         } catch (error) {
           message.error(
@@ -497,11 +507,14 @@ export function ConversationsTab({
               resetMessages();
             } else {
               await queryClient.invalidateQueries({
-                queryKey: COLLAB_QUERY_KEYS.messages(conversation.id),
+                queryKey: COLLAB_QUERY_KEYS.messages(tenantId, conversation.id),
               });
             }
             void queryClient.invalidateQueries({
-              queryKey: COLLAB_QUERY_KEYS.conversationDetail(conversation.id),
+              queryKey: COLLAB_QUERY_KEYS.conversationDetail(
+                tenantId,
+                conversation.id,
+              ),
             });
             refreshConversations();
             message.success(intl.formatMessage({ id: 'collab.cleared' }));
@@ -540,10 +553,13 @@ export function ConversationsTab({
             const wasActive = conversation.id === activeId;
             refreshConversations();
             queryClient.removeQueries({
-              queryKey: COLLAB_QUERY_KEYS.messages(conversation.id),
+              queryKey: COLLAB_QUERY_KEYS.messages(tenantId, conversation.id),
             });
             queryClient.removeQueries({
-              queryKey: COLLAB_QUERY_KEYS.conversationDetail(conversation.id),
+              queryKey: COLLAB_QUERY_KEYS.conversationDetail(
+                tenantId,
+                conversation.id,
+              ),
             });
             if (wasActive) {
               setSelectedId(nextId);

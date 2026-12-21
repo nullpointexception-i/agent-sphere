@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Input } from 'antd';
 import { useState } from 'react';
+import { useTenantId } from '@/hooks/useTenantId';
 import { imApi } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
 import {
@@ -37,6 +38,7 @@ export function MessageCard({ message, conversationId }: MessageCardProps) {
   const intl = useIntl();
   const { message: toast } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const [freeText, setFreeText] = useState('');
@@ -75,10 +77,10 @@ export function MessageCard({ message, conversationId }: MessageCardProps) {
   const refreshMessages = async () => {
     if (!conversationId) return;
     await queryClient.invalidateQueries({
-      queryKey: COLLAB_QUERY_KEYS.messages(conversationId),
+      queryKey: COLLAB_QUERY_KEYS.messages(tenantId, conversationId),
     });
     void queryClient.invalidateQueries({
-      queryKey: COLLAB_QUERY_KEYS.conversationDetail(conversationId),
+      queryKey: COLLAB_QUERY_KEYS.conversationDetail(tenantId, conversationId),
     });
   };
 

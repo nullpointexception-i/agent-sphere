@@ -1,5 +1,5 @@
 import { API_PATHS } from '@/constants/endpoints';
-import { request } from '../http';
+import { request, type RequestOptions } from '../http';
 import type { PageParams, PageResult } from './types';
 
 export interface InstanceCapabilityBinding {
@@ -12,10 +12,18 @@ export interface InstanceCapabilityBinding {
 }
 
 export const instanceApi = {
-  listAll: () => request<any[]>(API_PATHS.INSTANCES_ALL),
+  listAll: (options?: RequestOptions) =>
+    request<any[]>(API_PATHS.INSTANCES_ALL, options),
   latest: (limit: number) => request<any[]>(API_PATHS.INSTANCES_LATEST(limit)),
-  page: (params: PageParams & { startTime?: string; endTime?: string; instanceRole?: string; scope?: string }) =>
-    request<PageResult<any>>(API_PATHS.INSTANCES, { params }),
+  page: (
+    params: PageParams & {
+      startTime?: string;
+      endTime?: string;
+      instanceRole?: string;
+      scope?: string;
+    },
+    options?: RequestOptions,
+  ) => request<PageResult<any>>(API_PATHS.INSTANCES, { ...options, params }),
   get: (id: number) => request<any>(API_PATHS.INSTANCE_DETAIL(id)),
   create: (data: any, scope?: string) =>
     request<any>(API_PATHS.INSTANCES, { method: 'POST', data, params: { scope } }),
@@ -26,8 +34,11 @@ export const instanceApi = {
     request<void>(API_PATHS.INSTANCES_BATCH, { method: 'DELETE', data: ids }),
   setModelRoute: (id: number, modelRouteId: number | null) =>
     request<any>(API_PATHS.INSTANCE_MODEL_ROUTE(id), { method: 'PUT', data: { modelRouteId } }),
-  capabilitiesFull: (instanceId: number) =>
-    request<InstanceCapabilityBinding[]>(API_PATHS.INSTANCE_CAPABILITIES_FULL(instanceId)),
+  capabilitiesFull: (instanceId: number, options?: RequestOptions) =>
+    request<InstanceCapabilityBinding[]>(
+      API_PATHS.INSTANCE_CAPABILITIES_FULL(instanceId),
+      options,
+    ),
   bindCapabilities: (capabilities: InstanceCapabilityBinding[]) =>
     request<InstanceCapabilityBinding[]>(API_PATHS.INSTANCE_CAPABILITIES_BATCH, {
       method: 'POST',

@@ -20,6 +20,7 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { PAGINATION } from '@/constants/pagination';
+import { useTenantId } from '@/hooks/useTenantId';
 import { imApi, superAgentApi, workspaceApi } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
 import {
@@ -71,6 +72,7 @@ export function GroupSettingsPanel({
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [groupName, setGroupName] = useState(conversation?.title || '');
   const [announcement, setAnnouncement] = useState(conversation?.purpose || '');
   const [remarkValue, setRemarkValue] = useState(conversation?.remark || '');
@@ -100,17 +102,20 @@ export function GroupSettingsPanel({
   const [removingMembers, setRemovingMembers] = useState(false);
 
   const settingQuery = useQuery<ImConversationSetting>({
-    queryKey: COLLAB_QUERY_KEYS.conversationSetting(conversationId),
+    queryKey: COLLAB_QUERY_KEYS.conversationSetting(tenantId, conversationId),
     queryFn: () => imApi.setting(conversationId),
     enabled: Boolean(conversationId),
   });
   const gateQuery = useQuery<ImGateConfig>({
-    queryKey: COLLAB_QUERY_KEYS.conversationGateConfig(conversationId),
+    queryKey: COLLAB_QUERY_KEYS.conversationGateConfig(
+      tenantId,
+      conversationId,
+    ),
     queryFn: () => imApi.gateConfig(conversationId),
     enabled: Boolean(conversationId),
   });
   const addAvatarsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.groupAddAvatars,
+    queryKey: COLLAB_QUERY_KEYS.groupAddAvatars(tenantId),
     enabled: addOpen,
     queryFn: async () => {
       const [mine, contactsPage] = await Promise.all([
@@ -285,7 +290,7 @@ export function GroupSettingsPanel({
         patch,
       )) as ImConversationSetting;
       queryClient.setQueryData(
-        COLLAB_QUERY_KEYS.conversationSetting(conversationId),
+        COLLAB_QUERY_KEYS.conversationSetting(tenantId, conversationId),
         updated,
       );
       if (patch.remark !== undefined) {
@@ -327,7 +332,7 @@ export function GroupSettingsPanel({
         trigger,
       })) as ImGateConfig;
       queryClient.setQueryData(
-        COLLAB_QUERY_KEYS.conversationGateConfig(conversationId),
+        COLLAB_QUERY_KEYS.conversationGateConfig(tenantId, conversationId),
         updated,
       );
       notifySaved();
@@ -349,7 +354,7 @@ export function GroupSettingsPanel({
         clarificationStrict: checked,
       })) as ImGateConfig;
       queryClient.setQueryData(
-        COLLAB_QUERY_KEYS.conversationGateConfig(conversationId),
+        COLLAB_QUERY_KEYS.conversationGateConfig(tenantId, conversationId),
         updated,
       );
       notifySaved();

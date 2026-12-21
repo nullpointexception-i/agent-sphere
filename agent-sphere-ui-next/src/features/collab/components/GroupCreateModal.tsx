@@ -4,6 +4,7 @@ import { Form, Input, Modal, Select } from 'antd';
 import { useEffect, useMemo } from 'react';
 import { PAGINATION } from '@/constants/pagination';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { superAgentApi, workspaceApi } from '@/services/agentSphere/im';
 import {
   COLLAB_QUERY_KEYS,
@@ -36,10 +37,11 @@ export function GroupCreateModal({
 }: GroupCreateModalProps) {
   const intl = useIntl();
   const { user } = useAuth();
+  const tenantId = useTenantId();
   const [form] = Form.useForm();
 
   const avatarsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.groupCreateAvatars(user?.id),
+    queryKey: COLLAB_QUERY_KEYS.groupCreateAvatars(tenantId, user?.id),
     enabled: open,
     queryFn: async () => {
       const [mine, contactsPage] = await Promise.all([

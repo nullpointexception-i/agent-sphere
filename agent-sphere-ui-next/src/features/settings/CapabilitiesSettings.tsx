@@ -48,7 +48,9 @@ import {
   SECURITY_LEVEL_OPTIONS,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { settingsQueryKeys } from '@/features/settings/queryKeys';
 import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
 import { toErrorMessage } from '@/services/http';
 
@@ -121,6 +123,7 @@ export function CapabilitiesSettings() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [category, setCategory] = useState<CapabilityType>(CAPABILITY_TYPE.MCP);
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
@@ -153,7 +156,7 @@ export function CapabilitiesSettings() {
 
   const isBuiltin = category === CAPABILITY_TYPE.BUILTIN;
   const listQuery = useQuery({
-    queryKey: ['settings-capabilities', category, page, keyword],
+    queryKey: settingsQueryKeys.capabilities(tenantId, category, page, keyword),
     queryFn: () => {
       const params = {
         page,
@@ -171,7 +174,7 @@ export function CapabilitiesSettings() {
     enabled: !isBuiltin,
   });
   const builtinQuery = useQuery({
-    queryKey: ['settings-builtin', page],
+    queryKey: settingsQueryKeys.builtin(tenantId, page),
     queryFn: () =>
       capabilityApi.builtinPage({
         page,
@@ -180,7 +183,7 @@ export function CapabilitiesSettings() {
     enabled: isBuiltin,
   });
   const toolsQuery = useQuery({
-    queryKey: ['settings-mcp-tools', toolsTarget?.id],
+    queryKey: settingsQueryKeys.mcpTools(tenantId, toolsTarget?.id),
     queryFn: () => capabilityApi.mcpTools(toolsTarget.id),
     enabled: Boolean(toolsTarget?.id),
   });
@@ -264,8 +267,12 @@ export function CapabilitiesSettings() {
   };
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['settings-capabilities'] });
-    void queryClient.invalidateQueries({ queryKey: ['hub'] });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.capabilitiesPrefix(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.hubPrefix(tenantId),
+    });
   };
 
   const openEditor = (type: CapabilityType, record?: any) => {

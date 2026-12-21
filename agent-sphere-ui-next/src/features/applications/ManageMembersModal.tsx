@@ -7,6 +7,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { AddMembersModal } from './AddMembersModal';
@@ -18,6 +19,7 @@ import {
   isSystemApplication,
   memberRoleLabelKey,
 } from './model';
+import { applicationQueryKeys } from './queryKeys';
 import type { ApplicationMemberVO, ApplicationVO } from './types';
 
 interface ManageMembersModalProps {
@@ -30,6 +32,7 @@ export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions, user } = useAuth();
+  const tenantId = useTenantId();
   const [addOpen, setAddOpen] = useState(false);
   const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
   const appId = app?.id;
@@ -47,12 +50,12 @@ export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
     hasPermission(permissions, PERMISSIONS.APPLICATION_MEMBER_MANAGE);
 
   const membersQuery = useQuery({
-    queryKey: ['manage-app-members', appId],
+    queryKey: applicationQueryKeys.manageMembers(tenantId, appId),
     queryFn: () => applicationApi.manageMembers(appId as number),
     enabled: Boolean(appId),
   });
   const rolesQuery = useQuery({
-    queryKey: ['app-member-roles'],
+    queryKey: applicationQueryKeys.memberRoles(tenantId),
     queryFn: () => applicationApi.memberRoles(),
     enabled: Boolean(appId),
   });
@@ -68,9 +71,11 @@ export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: ['manage-app-members', appId],
+      queryKey: applicationQueryKeys.manageMembers(tenantId, appId),
     });
-    void queryClient.invalidateQueries({ queryKey: ['apps-manage'] });
+    void queryClient.invalidateQueries({
+      queryKey: applicationQueryKeys.managePrefix(tenantId),
+    });
   };
 
   const changeRole = async (member: ApplicationMemberVO, nextRole: string) => {

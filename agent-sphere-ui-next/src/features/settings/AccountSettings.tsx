@@ -15,14 +15,14 @@ const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 export function AccountSettings({ onClose }: { onClose: () => void }) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
-  const { user, refreshUser, switchTenant, logout } = useAuth();
+  const { user, refreshUser, switchTenant, switchingTenant, logout } =
+    useAuth();
   const [profileForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
   const [avatar, setAvatar] = useState<string>(user?.avatar || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [savingPreference, setSavingPreference] = useState(false);
-  const [switchingTenant, setSwitchingTenant] = useState(false);
 
   const preferencesQuery = useQuery({
     queryKey: ['auth-preferences'],
@@ -111,11 +111,9 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
   };
 
   const changeTenant = async (tenantId: number) => {
-    setSwitchingTenant(true);
     try {
       await switchTenant(tenantId);
       message.success(intl.formatMessage({ id: 'account.tenantSwitched' }));
-      void tenantsQuery.refetch();
     } catch (error) {
       message.error(
         toErrorMessage(
@@ -123,8 +121,6 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
           intl.formatMessage({ id: 'account.tenantSwitchFailed' }),
         ),
       );
-    } finally {
-      setSwitchingTenant(false);
     }
   };
 
@@ -306,7 +302,10 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
               <Button
                 size="small"
                 loading={switchingTenant}
-                disabled={tenant.tenantStatus !== TENANT_STATUS.ACTIVE}
+                disabled={
+                  switchingTenant ||
+                  tenant.tenantStatus !== TENANT_STATUS.ACTIVE
+                }
                 onClick={() => void changeTenant(tenant.tenantId)}
               >
                 {intl.formatMessage({ id: 'account.switchTenant' })}

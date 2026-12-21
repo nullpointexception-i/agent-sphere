@@ -1,10 +1,12 @@
 import { API_PATHS } from '@/constants/endpoints';
-import { request } from '../http';
+import { request, type RequestOptions } from '../http';
 import type { PageParams, PageResult } from './types';
 
 export const modelApi = {
-  routes: (params: { providerId?: number; keyword?: string } = {}) =>
-    request<any[]>(API_PATHS.MODEL_ROUTES, { params }),
+  routes: (
+    params: { providerId?: number; keyword?: string } = {},
+    options?: RequestOptions,
+  ) => request<any[]>(API_PATHS.MODEL_ROUTES, { ...options, params }),
   systemRoutes: () => request<any[]>(API_PATHS.MODEL_ROUTES_SYSTEM),
   defaultRoute: () => request<any>(API_PATHS.MODEL_ROUTES_DEFAULT),
   routeDetail: (id: number) => request<any>(API_PATHS.MODEL_ROUTE_DETAIL(id)),
@@ -14,10 +16,19 @@ export const modelApi = {
   setDefaultRoute: (id: number) =>
     request<any>(API_PATHS.MODEL_ROUTE_DEFAULT(id), { method: 'PUT' }),
   deleteRoute: (id: number) => request<void>(API_PATHS.MODEL_ROUTE_DETAIL(id), { method: 'DELETE' }),
-  providerPage: (params: PageParams & { scope?: string }) =>
-    request<PageResult<any>>(API_PATHS.MODEL_PROVIDERS_PAGE, { params }),
-  providers: (keyword?: string) =>
-    request<any[]>(API_PATHS.MODEL_PROVIDERS, { params: { keyword } }),
+  providerPage: (
+    params: PageParams & { scope?: string },
+    options?: RequestOptions,
+  ) =>
+    request<PageResult<any>>(API_PATHS.MODEL_PROVIDERS_PAGE, {
+      ...options,
+      params,
+    }),
+  providers: (keyword?: string, options?: RequestOptions) =>
+    request<any[]>(API_PATHS.MODEL_PROVIDERS, {
+      ...options,
+      params: { keyword },
+    }),
   providerDetail: (id: number) => request<any>(API_PATHS.MODEL_PROVIDER_DETAIL(id)),
   createProvider: (data: any, scope?: string) =>
     request<any>(API_PATHS.MODEL_PROVIDERS, { method: 'POST', data, params: { scope } }),
@@ -31,8 +42,11 @@ export const modelApi = {
       data: { apiKeyId },
     }),
   companies: () => request<any[]>(API_PATHS.MODEL_PROVIDERS_COMPANIES),
-  apiKeys: (providerId: number, keyword?: string) =>
-    request<any[]>(API_PATHS.MODEL_API_KEYS, { params: { providerId, keyword } }),
+  apiKeys: (providerId: number, keyword?: string, options?: RequestOptions) =>
+    request<any[]>(API_PATHS.MODEL_API_KEYS, {
+      ...options,
+      params: { providerId, keyword },
+    }),
   createApiKey: (data: { providerId: number; alias?: string; keyValue: string; expiresAt?: string }) =>
     request<any>(API_PATHS.MODEL_API_KEYS, { method: 'POST', data }),
   updateApiKey: (id: number, data: any) =>

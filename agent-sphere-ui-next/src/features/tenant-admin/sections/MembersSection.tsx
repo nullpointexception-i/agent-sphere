@@ -10,6 +10,7 @@ import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { TENANT_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/api';
 import { AssignRolesModal } from '../components/AssignRolesModal';
 import { QueryFeedback } from '../components/QueryFeedback';
@@ -33,6 +34,7 @@ import {
 export function MembersSection() {
   const intl = useIntl();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const orgContext = useCurrentOrgContext();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [tenantFilter, setTenantFilter] = useState<number | undefined>(
@@ -51,7 +53,7 @@ export function MembersSection() {
   ]);
 
   const organizationsQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS, 'member-filter'],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS(tenantId, 'member-filter'),
     queryFn: () =>
       adminApi.organizationsPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -82,7 +84,7 @@ export function MembersSection() {
   }, [orgContext.tenantId, orgContext.tenantName, organizationsQuery.data]);
 
   const usersQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.USERS, page, tenantFilter],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.USERS(tenantId, page, tenantFilter),
     queryFn: () =>
       adminApi.usersPage({
         page,

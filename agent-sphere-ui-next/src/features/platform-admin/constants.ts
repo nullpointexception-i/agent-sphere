@@ -1,8 +1,16 @@
 import type { TagTone } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { PERMISSIONS, type PermissionCode } from '@/constants/permissions';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 export const PLATFORM_ADMIN_QUERY_ROOT = 'platform-admin';
+
+export function platformAdminQueryKey(
+  tenantId: number | null | undefined,
+  ...parts: unknown[]
+) {
+  return tenantQueryKey(tenantId, PLATFORM_ADMIN_QUERY_ROOT, ...parts);
+}
 
 export const PLATFORM_ADMIN_QUERY_KEYS = {
   OVERVIEW: 'overview',

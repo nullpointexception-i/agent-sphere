@@ -19,13 +19,14 @@ import {
   IDENTITY_PROVIDER_TYPE_OPTIONS,
   MODAL_WIDTH_MEDIUM,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
+  platformAdminQueryKey,
   RESOURCE_TEMPLATE_ROWS,
   SECRET_MASK,
   TEXT_AREA_ROWS,
 } from '@/features/platform-admin/constants';
 import type { IdentityProvider, Role } from '@/features/platform-admin/types';
 import { roleDisplayName } from '@/features/platform-admin/utils';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 
@@ -48,25 +49,26 @@ export function IdentityProviderEditorModal({
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [form] = Form.useForm();
   const canReadRoles = hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ);
   const isPlatformMode = mode === 'platform';
 
   const rolesQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.ROLES,
       'all',
-    ],
+    ),
     queryFn: () => adminApi.rolesList(),
     enabled: open && canReadRoles,
   });
   const enterprisesQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.TENANTS,
       'idp-enterprises',
-    ],
+    ),
     queryFn: () =>
       adminApi.enterprisesPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -76,11 +78,11 @@ export function IdentityProviderEditorModal({
     enabled: open && isPlatformMode,
   });
   const organizationsQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.ORGANIZATIONS,
       'idp-orgs',
-    ],
+    ),
     queryFn: () =>
       adminApi.organizationsPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -195,10 +197,10 @@ export function IdentityProviderEditorModal({
         message.success(intl.formatMessage({ id: 'platformAdmin.created' }));
       }
       void queryClient.invalidateQueries({
-        queryKey: [
-          PLATFORM_ADMIN_QUERY_ROOT,
+        queryKey: platformAdminQueryKey(
+          tenantId,
           PLATFORM_ADMIN_QUERY_KEYS.IDENTITY_PROVIDERS,
-        ],
+        ),
       });
       onClose();
     } catch (error) {

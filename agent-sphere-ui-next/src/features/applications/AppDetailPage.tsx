@@ -28,6 +28,7 @@ import {
   SYSTEM_PROJECTS_APP_KEY,
 } from '@/constants/status';
 import { ProjectWorkspace } from '@/features/projects/ProjectWorkspace';
+import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { imApi } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
@@ -43,6 +44,7 @@ import {
   triggerTypeLabelKey,
   visibilityLabelKey,
 } from './model';
+import { applicationQueryKeys } from './queryKeys';
 import type {
   ApplicationRunVO,
   ApplicationSceneVO,
@@ -71,6 +73,7 @@ interface AppDetailPageProps {
 export function AppDetailPage(props: AppDetailPageProps) {
   const intl = useIntl();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const { message } = AntApp.useApp();
   const [selectedScene, setSelectedScene] = useState<ApplicationSceneVO | null>(
     null,
@@ -84,7 +87,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
   const deepLinkHandledRef = useRef(false);
 
   const appQuery = useQuery({
-    queryKey: ['app-detail', props.appKey, props.appId],
+    queryKey: applicationQueryKeys.detail(tenantId, props.appKey, props.appId),
     queryFn: async (): Promise<ApplicationVO | null> => {
       if (props.appId) return applicationApi.detail(props.appId);
       const key = props.appKey || '';
@@ -102,14 +105,14 @@ export function AppDetailPage(props: AppDetailPageProps) {
   const app = appQuery.data;
 
   const scenesQuery = useQuery({
-    queryKey: ['app-detail-scenes', app?.id],
+    queryKey: applicationQueryKeys.detailScenes(tenantId, app?.id),
     queryFn: () => applicationApi.scenes(app?.id as number),
     enabled: Boolean(app?.id),
   });
   const scenes = (scenesQuery.data ?? []) as ApplicationSceneVO[];
 
   const runsQuery = useQuery({
-    queryKey: ['app-detail-runs', app?.id, runsPage],
+    queryKey: applicationQueryKeys.detailRuns(tenantId, app?.id, runsPage),
     queryFn: () =>
       applicationApi.runs({
         applicationId: app?.id,
@@ -159,7 +162,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
       message.success(intl.formatMessage({ id: 'apps.runStarted' }));
       setRunsPage(PAGINATION.DEFAULT_PAGE);
       void queryClient.invalidateQueries({
-        queryKey: ['app-detail-runs', app.id],
+        queryKey: applicationQueryKeys.detailRuns(tenantId, app.id),
       });
     } catch (error) {
       message.error(
@@ -313,7 +316,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
         message.success(intl.formatMessage({ id: 'apps.runResumed' }));
       }
       void queryClient.invalidateQueries({
-        queryKey: ['app-detail-runs', app.id],
+        queryKey: applicationQueryKeys.detailRuns(tenantId, app.id),
       });
     } catch (error) {
       message.error(

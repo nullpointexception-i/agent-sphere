@@ -13,10 +13,11 @@ import { EntityNameCell } from '@/features/platform-admin/components/EntityNameC
 import { StatusTag } from '@/features/platform-admin/components/StatusTag';
 import {
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
+  platformAdminQueryKey,
   SEARCH_INPUT_WIDTH,
 } from '@/features/platform-admin/constants';
 import type { IdentityProvider } from '@/features/platform-admin/types';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import { IdentityProviderEditorModal } from './IdentityProviderEditorModal';
@@ -30,6 +31,7 @@ export function IdentityProviderManagement({
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -57,12 +59,12 @@ export function IdentityProviderManagement({
   );
 
   const providersQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.IDENTITY_PROVIDERS,
       page,
       keyword,
-    ],
+    ),
     queryFn: () =>
       adminApi.identityProvidersPage({
         page,
@@ -75,10 +77,10 @@ export function IdentityProviderManagement({
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: [
-        PLATFORM_ADMIN_QUERY_ROOT,
+      queryKey: platformAdminQueryKey(
+        tenantId,
         PLATFORM_ADMIN_QUERY_KEYS.IDENTITY_PROVIDERS,
-      ],
+      ),
     });
   };
 

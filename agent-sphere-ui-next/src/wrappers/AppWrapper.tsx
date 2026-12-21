@@ -2,6 +2,7 @@ import { history, Outlet, useLocation } from '@umijs/max';
 import { Spin } from 'antd';
 import { useEffect } from 'react';
 import { PUBLIC_PATHS, ROUTES } from '@/constants/routes';
+import { TENANT_ID_UNKNOWN } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { AppShell } from '@/shell/AppShell';
 
@@ -11,7 +12,7 @@ function isPublicPath(pathname: string): boolean {
 
 export default function AppWrapper() {
   const { pathname, search } = useLocation();
-  const { loading, user } = useAuth();
+  const { loading, user, tenantEpoch } = useAuth();
   const isPublic = isPublicPath(pathname);
 
   useEffect(() => {
@@ -31,7 +32,9 @@ export default function AppWrapper() {
     );
   }
   return (
-    <AppShell>
+    <AppShell
+      key={`${user.currentTenantId ?? TENANT_ID_UNKNOWN}:${tenantEpoch}`}
+    >
       <Outlet />
     </AppShell>
   );

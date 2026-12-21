@@ -8,9 +8,9 @@ import {
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Popover, Spin } from 'antd';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { UserAvatar } from '@/components/ui/UserAvatar';
-import { UI_STORAGE_KEYS } from '@/constants/ui';
+import { TENANT_ID_UNKNOWN, UI_STORAGE_KEYS } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { SessionListPanel } from '@/features/chat/components/SessionListPanel';
 import { sessionListTitle } from '@/features/chat/sessionDisplay';
@@ -61,13 +61,23 @@ interface SessionStripProps {
 export function SessionStrip(props: SessionStripProps) {
   const intl = useIntl();
   const { user } = useAuth();
+  const tenantId = user?.currentTenantId ?? TENANT_ID_UNKNOWN;
   const [menuOpen, setMenuOpen] = useState(false);
   const [listOpen, setListOpenState] = useState<boolean>(readSessionListOpen);
   const listModalOpenRef = useRef(false);
+  const previousTenantIdRef = useRef(tenantId);
   const setListOpen = (next: boolean) => {
     setListOpenState(next);
     persistSessionListOpen(next);
   };
+
+  useEffect(() => {
+    if (previousTenantIdRef.current === tenantId) return;
+    previousTenantIdRef.current = tenantId;
+    setMenuOpen(false);
+    setListOpenState(false);
+    persistSessionListOpen(false);
+  }, [tenantId]);
 
   const activeInstance = props.instances.find(
     (item) => item.id === props.activeInstanceId,

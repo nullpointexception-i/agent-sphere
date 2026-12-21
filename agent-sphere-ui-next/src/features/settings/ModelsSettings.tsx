@@ -25,11 +25,13 @@ import {
   RESOURCE_SCOPE,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { settingsQueryKeys } from '@/features/settings/queryKeys';
 import {
   isInheritedResourceScope,
   resolveResourceScopes,
   useCurrentOrgContext,
 } from '@/hooks/useCurrentOrgContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
 
@@ -74,6 +76,7 @@ export function ModelsSettings() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const orgContext = useCurrentOrgContext();
   const [scope, setScope] = useState<string>(RESOURCE_SCOPE.USER);
   const [providerPage, setProviderPage] = useState<number>(
@@ -130,26 +133,35 @@ export function ModelsSettings() {
   );
 
   const providersQuery = useQuery({
-    queryKey: ['settings-providers', scope, providerPage, providerKeyword],
-    queryFn: () =>
-      modelApi.providerPage({
-        page: providerPage,
-        size: PAGINATION.COMPACT_PAGE_SIZE,
-        scope,
-        keyword: providerKeyword || undefined,
-      }),
+    queryKey: settingsQueryKeys.providers(
+      tenantId,
+      scope,
+      providerPage,
+      providerKeyword,
+    ),
+    queryFn: ({ signal }) =>
+      modelApi.providerPage(
+        {
+          page: providerPage,
+          size: PAGINATION.COMPACT_PAGE_SIZE,
+          scope,
+          keyword: providerKeyword || undefined,
+        },
+        { signal },
+      ),
   });
   const allProvidersQuery = useQuery({
-    queryKey: ['settings-provider-options'],
-    queryFn: () => modelApi.providers(),
+    queryKey: settingsQueryKeys.providerOptions(tenantId),
+    queryFn: ({ signal }) => modelApi.providers(undefined, { signal }),
   });
   const routesQuery = useQuery({
-    queryKey: ['settings-routes'],
-    queryFn: () => modelApi.routes(),
+    queryKey: settingsQueryKeys.routes(tenantId),
+    queryFn: ({ signal }) => modelApi.routes({}, { signal }),
   });
   const keysQuery = useQuery({
-    queryKey: ['settings-api-keys', keysProvider?.id],
-    queryFn: () => modelApi.apiKeys(keysProvider.id),
+    queryKey: settingsQueryKeys.apiKeys(tenantId, keysProvider?.id),
+    queryFn: ({ signal }) =>
+      modelApi.apiKeys(keysProvider.id, undefined, { signal }),
     enabled: Boolean(keysProvider?.id),
   });
 
@@ -164,14 +176,24 @@ export function ModelsSettings() {
   );
 
   const invalidateModelData = () => {
-    void queryClient.invalidateQueries({ queryKey: ['settings-providers'] });
     void queryClient.invalidateQueries({
-      queryKey: ['settings-provider-options'],
+      queryKey: settingsQueryKeys.providersPrefix(tenantId),
     });
-    void queryClient.invalidateQueries({ queryKey: ['settings-routes'] });
-    void queryClient.invalidateQueries({ queryKey: ['settings-api-keys'] });
-    void queryClient.invalidateQueries({ queryKey: ['model-routes'] });
-    void queryClient.invalidateQueries({ queryKey: ['model-providers'] });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.providerOptions(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.routes(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.apiKeys(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.routeOptions(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.modelProviders(tenantId),
+    });
   };
 
   const openProviderModal = (record?: any) => {

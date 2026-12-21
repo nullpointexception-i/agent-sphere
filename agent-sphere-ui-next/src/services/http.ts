@@ -11,6 +11,7 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   skipAuth?: boolean;
   responseType?: 'json' | 'blob';
+  signal?: AbortSignal;
 }
 
 export class ApiError extends Error {
@@ -80,6 +81,7 @@ export async function request<T>(url: string, options: RequestOptions = {}): Pro
     headers,
     body,
     cache: 'no-store',
+    signal: options.signal,
   });
   if (response.ok && options.responseType === 'blob') {
     return (await response.blob()) as T;

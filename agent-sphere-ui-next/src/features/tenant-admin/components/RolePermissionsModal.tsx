@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Modal, Tree } from 'antd';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/api';
 import { toErrorMessage } from '@/services/http';
 import { TENANT_ADMIN_QUERY_KEYS } from '../tenantAdmin.constants';
@@ -48,11 +49,12 @@ export function RolePermissionsModal({
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [checkedIds, setCheckedIds] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
 
   const treeQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLE_PERMISSIONS, role?.id],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.ROLE_PERMISSIONS(tenantId, role?.id),
     queryFn: () =>
       role ? adminApi.permissionsByRole(role.id) : Promise.resolve([]),
     enabled: Boolean(role?.id),
@@ -87,7 +89,7 @@ export function RolePermissionsModal({
         intl.formatMessage({ id: 'tenantAdmin.roles.permissionsSaved' }),
       );
       void queryClient.invalidateQueries({
-        queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLE_PERMISSIONS, role.id],
+        queryKey: TENANT_ADMIN_QUERY_KEYS.ROLE_PERMISSIONS(tenantId, role.id),
       });
       onClose();
     } catch (error) {

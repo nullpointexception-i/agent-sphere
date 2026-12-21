@@ -6,13 +6,14 @@ import { useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { PAGINATION } from '@/constants/pagination';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { EntityNameCell } from '../components/EntityNameCell';
 import { StatusTag } from '../components/StatusTag';
 import {
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
   PLATFORM_PAGE_SIZE,
+  platformAdminQueryKey,
 } from '../constants';
 import type { AdminUser } from '../types';
 import { formatDateTime, formatText } from '../utils';
@@ -34,15 +35,16 @@ function describeRoles(record: AdminUser): string {
 
 export function UsersSection() {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [accessUser, setAccessUser] = useState<AdminUser | null>(null);
 
   const usersQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.USERS,
       page,
-    ],
+    ),
     queryFn: () => adminApi.usersPage({ page, size: PLATFORM_PAGE_SIZE }),
   });
   const users = (usersQuery.data?.records || []) as AdminUser[];

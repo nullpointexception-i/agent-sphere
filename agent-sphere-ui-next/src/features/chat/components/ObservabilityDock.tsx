@@ -23,8 +23,10 @@ import {
   TOOL_STATUS_LABEL_KEYS,
 } from '@/features/chat/constants';
 import { localizedToolName } from '@/features/chat/model';
+import { useTenantId } from '@/hooks/useTenantId';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { cacheHitRate, contextPercent } from '@/utils/format';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 export type ObsTab = 'context' | 'tools' | 'usage' | 'auth' | 'runs';
 
@@ -60,27 +62,30 @@ function toolStatusLabel(
 
 export function ObservabilityDock(props: ObservabilityDockProps) {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const { sessionId, activeTab } = props;
   const hasTabs = props.tabs.length > 0;
 
   const usageQuery = useQuery({
-    queryKey: ['session-usage', sessionId],
-    queryFn: () => sessionApi.usage(sessionId),
+    queryKey: tenantQueryKey(tenantId, 'session-usage', sessionId),
+    queryFn: ({ signal }) => sessionApi.usage(sessionId, { signal }),
     enabled: hasTabs,
   });
   const contextQuery = useQuery({
-    queryKey: ['session-context', sessionId],
-    queryFn: () => sessionApi.contextComposition(sessionId),
+    queryKey: tenantQueryKey(tenantId, 'session-context', sessionId),
+    queryFn: ({ signal }) =>
+      sessionApi.contextComposition(sessionId, { signal }),
     enabled: hasTabs && activeTab === 'context',
   });
   const toolStatsQuery = useQuery({
-    queryKey: ['session-tool-stats', sessionId],
-    queryFn: () => sessionApi.toolStats(sessionId),
+    queryKey: tenantQueryKey(tenantId, 'session-tool-stats', sessionId),
+    queryFn: ({ signal }) =>
+      sessionApi.toolStats(sessionId, undefined, { signal }),
     enabled: hasTabs,
   });
   const latestToolsQuery = useQuery({
-    queryKey: ['session-latest-tools', sessionId],
-    queryFn: () => sessionApi.latestToolCalls(sessionId),
+    queryKey: tenantQueryKey(tenantId, 'session-latest-tools', sessionId),
+    queryFn: ({ signal }) => sessionApi.latestToolCalls(sessionId, { signal }),
     enabled: hasTabs && activeTab === 'tools',
   });
 

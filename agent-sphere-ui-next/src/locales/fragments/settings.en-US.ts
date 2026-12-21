@@ -18,7 +18,6 @@ export default {
   'chat.recentSessions': 'Recent sessions',
   'chat.sessionListTitle': 'Session list',
   'chat.noMatchedSessions': 'No matching sessions',
-  'chat.closeSessionTitle': 'Close session',
   'chat.closeSessionDesc': 'Close session "{title}"?',
   'chat.sessionClosed': 'Session closed',
   'chat.sessionCloseFailed': 'Failed to close session',

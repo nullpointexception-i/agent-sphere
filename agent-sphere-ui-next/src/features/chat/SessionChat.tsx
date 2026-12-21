@@ -79,6 +79,7 @@ import {
   type OptimisticUserMessage,
   removeSettledOptimisticMessages,
 } from '@/features/chat/optimistic';
+import { shouldFallbackToChatOnSessionError } from '@/features/chat/routeSession';
 import {
   type OpenSessionTab,
   readStoredActiveSessionMap,
@@ -86,6 +87,8 @@ import {
   writeStoredActiveSessionMap,
   writeStoredSessionTabs,
 } from '@/features/chat/tabStorage';
+import { instanceQueryKeys } from '@/features/instances/queryKeys';
+import { useTenantId } from '@/hooks/useTenantId';
 import {
   appendCompactionStreamDelta,
   appendStreamingDelta,
@@ -118,6 +121,7 @@ import { modelApi } from '@/services/agentSphere/models';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
 import { contextPercent, formatTokens } from '@/utils/format';
+import { tenantQueryKey } from '@/utils/queryKeys';
 import './chat.css';
 
 const CONTEXT_RING_RADIUS = 8;
@@ -210,6 +214,7 @@ export function SessionChat({
   const params = useParams<{ sessionId?: string }>();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const routeSessionId =
     sessionIdOverride ?? parsePositiveInt(params.sessionId);
   const embeddedMode = trainingMode || embedded;
@@ -320,29 +325,35 @@ export function SessionChat({
   }, [openTabs, embeddedMode]);
 
   const instancesQuery = useQuery({
-    queryKey: ['instances-all'],
-    queryFn: () => instanceApi.listAll(),
+    queryKey: instanceQueryKeys.all(tenantId),
+    queryFn: ({ signal }) => instanceApi.listAll({ signal }),
   });
   const routeSessionQuery = useQuery({
-    queryKey: ['session-detail', routeSessionId],
-    queryFn: () => sessionApi.get(routeSessionId as number),
+    queryKey: tenantQueryKey(tenantId, 'session-detail', routeSessionId),
+    queryFn: ({ signal }) =>
+      sessionApi.get(routeSessionId as number, { signal }),
     enabled: Boolean(routeSessionId),
   });
   const routesQuery = useQuery({
-    queryKey: ['model-routes'],
-    queryFn: () => modelApi.routes(),
+    queryKey: tenantQueryKey(tenantId, 'model-routes'),
+    queryFn: ({ signal }) => modelApi.routes({}, { signal }),
   });
   const devicesQuery = useQuery({
-    queryKey: ['devices'],
-    queryFn: () => deviceApi.list(),
+    queryKey: tenantQueryKey(tenantId, 'devices'),
+    queryFn: ({ signal }) => deviceApi.list({ signal }),
   });
 
   const instances = instancesQuery.data || [];
   const routeSession = routeSessionId
     ? routeSessionQuery.data || undefined
     : undefined;
+  const selectedInstanceAvailable =
+    selectedInstanceId != null &&
+    instances.some((item) => Number(item.id) === Number(selectedInstanceId));
   const resolvedInstanceId =
-    routeSession?.agentInstanceId ?? selectedInstanceId ?? instances[0]?.id;
+    routeSession?.agentInstanceId ??
+    (selectedInstanceAvailable ? selectedInstanceId : undefined) ??
+    instances[0]?.id;
   const activeSession = routeSession;
   const activeSessionId = activeSession?.id;
   const currentInstanceId =
@@ -350,6 +361,19 @@ export function SessionChat({
   const activeInstance = instances.find(
     (item) => item.id === currentInstanceId,
   );
+
+  useEffect(() => {
+    if (
+      shouldFallbackToChatOnSessionError({
+        embeddedMode,
+        routeSessionId,
+        sessionQueryFailed: routeSessionQuery.isError,
+        tenantId,
+      })
+    ) {
+      history.replace(ROUTES.CHAT);
+    }
+  }, [embeddedMode, routeSessionId, routeSessionQuery.isError, tenantId]);
 
   useEffect(() => {
     if (embeddedMode) return;
@@ -407,27 +431,44 @@ export function SessionChat({
     refresh: refreshTimeline,
   } = useSessionTimeline(activeSessionId);
   const runtimeStateQuery = useQuery({
-    queryKey: ['runtime-state', activeSessionId],
-    queryFn: () => sessionApi.runtimeState(activeSessionId as number),
+    queryKey: tenantQueryKey(tenantId, 'runtime-state', activeSessionId),
+    queryFn: ({ signal }) =>
+      sessionApi.runtimeState(activeSessionId as number, { signal }),
     enabled: Boolean(activeSessionId),
   });
   const reasoningQuery = useQuery({
-    queryKey: ['session-reasoning', activeSessionId, modelRouteId],
-    queryFn: () =>
-      sessionApi.reasoning(activeSessionId as number, modelRouteId),
+    queryKey: tenantQueryKey(
+      tenantId,
+      'session-reasoning',
+      activeSessionId,
+      modelRouteId,
+    ),
+    queryFn: ({ signal }) =>
+      sessionApi.reasoning(activeSessionId as number, modelRouteId, {
+        signal,
+      }),
     enabled: Boolean(activeSessionId && modelRouteId),
   });
   const usageForRingQuery = useQuery({
-    queryKey: ['session-usage', activeSessionId],
-    queryFn: () => sessionApi.usage(activeSessionId as number),
+    queryKey: tenantQueryKey(tenantId, 'session-usage', activeSessionId),
+    queryFn: ({ signal }) =>
+      sessionApi.usage(activeSessionId as number, { signal }),
     enabled: Boolean(activeSessionId),
   });
   const backgroundJobsQuery = useQuery({
-    queryKey: ['session-background-jobs', activeSessionId],
-    queryFn: () =>
-      sessionApi.backgroundJobs(activeSessionId as number, {
-        deliveryMode: BACKGROUND_JOB_DELIVERY_MODE,
-      }),
+    queryKey: tenantQueryKey(
+      tenantId,
+      'session-background-jobs',
+      activeSessionId,
+    ),
+    queryFn: ({ signal }) =>
+      sessionApi.backgroundJobs(
+        activeSessionId as number,
+        {
+          deliveryMode: BACKGROUND_JOB_DELIVERY_MODE,
+        },
+        { signal },
+      ),
     enabled: Boolean(activeSessionId),
     refetchInterval: activeSessionId ? TIMING.BACKGROUND_JOB_POLL_MS : false,
   });
@@ -537,22 +578,22 @@ export function SessionChat({
     (sessionId: number) => {
       const timelineRefresh = refreshTimeline(sessionId);
       const keys: Array<readonly unknown[]> = [
-        ['runtime-state', sessionId],
-        ['session-usage', sessionId],
-        ['session-context', sessionId],
-        ['session-tool-stats', sessionId],
-        ['session-latest-tools', sessionId],
-        ['session-pending-approvals', sessionId],
-        ['session-pending-clarifications', sessionId],
-        ['session-reasoning', sessionId],
-        ['session-background-jobs', sessionId],
+        tenantQueryKey(tenantId, 'runtime-state', sessionId),
+        tenantQueryKey(tenantId, 'session-usage', sessionId),
+        tenantQueryKey(tenantId, 'session-context', sessionId),
+        tenantQueryKey(tenantId, 'session-tool-stats', sessionId),
+        tenantQueryKey(tenantId, 'session-latest-tools', sessionId),
+        tenantQueryKey(tenantId, 'session-pending-approvals', sessionId),
+        tenantQueryKey(tenantId, 'session-pending-clarifications', sessionId),
+        tenantQueryKey(tenantId, 'session-reasoning', sessionId),
+        tenantQueryKey(tenantId, 'session-background-jobs', sessionId),
       ];
       for (const queryKey of keys) {
         void queryClient.invalidateQueries({ queryKey });
       }
       return timelineRefresh;
     },
-    [queryClient, refreshTimeline],
+    [queryClient, refreshTimeline, tenantId],
   );
 
   const invalidateRuntime = useCallback(() => {
@@ -571,7 +612,7 @@ export function SessionChat({
   const patchTimelineRows = useCallback(
     (sessionId: number, updater: (row: TimelineRow) => TimelineRow) => {
       queryClient.setQueryData<InfiniteData<TimelinePage>>(
-        timelineQueryKey(sessionId),
+        timelineQueryKey(tenantId, sessionId),
         (old) => {
           if (!old) return old;
           let changed = false;
@@ -590,7 +631,7 @@ export function SessionChat({
         },
       );
     },
-    [queryClient],
+    [queryClient, tenantId],
   );
 
   const handleBackgroundTool = useCallback(
@@ -622,7 +663,7 @@ export function SessionChat({
               : item,
           );
           queryClient.setQueryData<BackgroundJobLike[]>(
-            ['session-background-jobs', sid],
+            tenantQueryKey(tenantId, 'session-background-jobs', sid),
             (previous) =>
               mergeBackgroundJobs(Array.isArray(previous) ? previous : [], [
                 job,
@@ -646,6 +687,7 @@ export function SessionChat({
       readOnly,
       patchTimelineRows,
       queryClient,
+      tenantId,
       message,
       intl,
       invalidateRuntime,
@@ -674,7 +716,7 @@ export function SessionChat({
           return job ? toBackgroundJobRow(item, job) : item;
         });
         queryClient.setQueryData<BackgroundJobLike[]>(
-          ['session-background-jobs', sid],
+          tenantQueryKey(tenantId, 'session-background-jobs', sid),
           (previous) =>
             mergeBackgroundJobs(Array.isArray(previous) ? previous : [], jobs),
         );
@@ -703,6 +745,7 @@ export function SessionChat({
     backgroundingAll,
     patchTimelineRows,
     queryClient,
+    tenantId,
     message,
     intl,
     invalidateRuntime,
@@ -721,7 +764,7 @@ export function SessionChat({
       try {
         await sessionApi.stopBackgroundJob(sid, jobId);
         queryClient.setQueryData<BackgroundJobLike[]>(
-          ['session-background-jobs', sid],
+          tenantQueryKey(tenantId, 'session-background-jobs', sid),
           (previous) =>
             removeBackgroundJob(Array.isArray(previous) ? previous : [], jobId),
         );
@@ -729,7 +772,7 @@ export function SessionChat({
         void invalidateRuntime();
       } catch (error) {
         void queryClient.invalidateQueries({
-          queryKey: ['session-background-jobs', sid],
+          queryKey: tenantQueryKey(tenantId, 'session-background-jobs', sid),
         });
         message.error(
           toErrorMessage(
@@ -750,6 +793,7 @@ export function SessionChat({
       readOnly,
       stoppingBackgroundJobIds,
       queryClient,
+      tenantId,
       patchTimelineRows,
       invalidateRuntime,
       message,
@@ -841,7 +885,11 @@ export function SessionChat({
       ) {
         if (activeSessionId) {
           void queryClient.invalidateQueries({
-            queryKey: ['session-background-jobs', activeSessionId],
+            queryKey: tenantQueryKey(
+              tenantId,
+              'session-background-jobs',
+              activeSessionId,
+            ),
           });
         }
         scheduleRuntimeRefresh();
@@ -882,7 +930,11 @@ export function SessionChat({
       if (data?.reasoningSubType === RUNTIME_SUBTYPE.SESSION_UPDATED) {
         if (activeSessionId) {
           void queryClient.invalidateQueries({
-            queryKey: ['session-detail', activeSessionId],
+            queryKey: tenantQueryKey(
+              tenantId,
+              'session-detail',
+              activeSessionId,
+            ),
           });
         }
       }
@@ -1047,9 +1099,11 @@ export function SessionChat({
         writeStoredSessionTabs(nextTabs);
         setOpenTabs(nextTabs);
         rememberActiveSession(nextTab.agentInstanceId, nextTab.id);
-        void queryClient.invalidateQueries({ queryKey: ['session-search'] });
         void queryClient.invalidateQueries({
-          queryKey: ['session-detail', created.id],
+          queryKey: tenantQueryKey(tenantId, 'session-search'),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: tenantQueryKey(tenantId, 'session-detail', created.id),
         });
         rememberSelectedInstance(id);
         history.push(ROUTES.CHAT_DETAIL(created.id));
@@ -1109,9 +1163,11 @@ export function SessionChat({
           tab.id === sessionId ? { ...tab, title: nextTitle } : tab,
         ),
       );
-      void queryClient.invalidateQueries({ queryKey: ['session-search'] });
       void queryClient.invalidateQueries({
-        queryKey: ['session-detail', sessionId],
+        queryKey: tenantQueryKey(tenantId, 'session-search'),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: tenantQueryKey(tenantId, 'session-detail', sessionId),
       });
       message.success(intl.formatMessage({ id: 'chat.renamed' }));
       return true;
@@ -1133,9 +1189,11 @@ export function SessionChat({
       writeStoredSessionTabs(nextTabs);
       setOpenTabs(nextTabs);
       syncRememberedAfterTabRemoval(new Set([closedId]), nextTabs);
-      void queryClient.invalidateQueries({ queryKey: ['session-search'] });
       void queryClient.invalidateQueries({
-        queryKey: ['session-detail', closedId],
+        queryKey: tenantQueryKey(tenantId, 'session-search'),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: tenantQueryKey(tenantId, 'session-detail', closedId),
       });
       message.success(intl.formatMessage({ id: 'chat.sessionClosed' }));
       if (closedId === activeSessionId) {
@@ -1179,8 +1237,12 @@ export function SessionChat({
       writeStoredSessionTabs(nextTabs);
       setOpenTabs(nextTabs);
       syncRememberedAfterTabRemoval(idSet, nextTabs);
-      void queryClient.invalidateQueries({ queryKey: ['session-search'] });
-      void queryClient.invalidateQueries({ queryKey: ['session-detail'] });
+      void queryClient.invalidateQueries({
+        queryKey: tenantQueryKey(tenantId, 'session-search'),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: tenantQueryKey(tenantId, 'session-detail'),
+      });
       message.success(
         intl.formatMessage(
           { id: 'chat.batchCloseSuccess' },
@@ -1444,7 +1506,7 @@ export function SessionChat({
         message.success(intl.formatMessage({ id: 'chat.deviceUpdated' }));
       }
       void queryClient.invalidateQueries({
-        queryKey: ['session-detail', activeSessionId],
+        queryKey: tenantQueryKey(tenantId, 'session-detail', activeSessionId),
       });
     } catch (error) {
       message.error(

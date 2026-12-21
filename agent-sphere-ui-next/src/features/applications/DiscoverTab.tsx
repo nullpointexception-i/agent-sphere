@@ -8,11 +8,13 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { ROUTES } from '@/constants/routes';
 import { APPLICATION_TYPE, SYSTEM_PROJECTS_APP_KEY } from '@/constants/status';
+import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { AppIcon } from './components/AppIcon';
 import { ApplicationsErrorState } from './ErrorState';
 import { applicationTypeLabelKey, entryModeLabelKey } from './model';
+import { applicationQueryKeys } from './queryKeys';
 import type { ApplicationVO } from './types';
 import './apps.css';
 
@@ -67,12 +69,13 @@ function DiscoverAppCard({
 
 export function DiscoverTab() {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [searchText, setSearchText] = useState('');
   const [keyword, setKeyword] = useState('');
 
   const appsQuery = useQuery({
-    queryKey: ['apps-discover', page, keyword],
+    queryKey: applicationQueryKeys.discover(tenantId, page, keyword),
     queryFn: () =>
       applicationApi.listApps({
         page,
