@@ -36,4 +36,11 @@ public class TenantResourceTemplateItemDTO {
     private String route;
     private Boolean allowConsoleSession;
     private Boolean allowWidgetSession;
+
+    // completions
+    private String inputSchema;
+    private String outputSchema;
+    private String promptSystem;
+    private String promptUser;
+    private String remark;
 }

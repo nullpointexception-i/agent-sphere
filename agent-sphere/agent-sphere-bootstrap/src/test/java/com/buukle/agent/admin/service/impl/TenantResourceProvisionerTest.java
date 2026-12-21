@@ -6,6 +6,8 @@ import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.common.constant.OwnerScope;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScopeHolder;
+import com.buukle.agent.completions.dtvo.TenantCompletionProvisionDTO;
+import com.buukle.agent.completions.spi.CompletionsProvisioningSpi;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceRole;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
@@ -54,6 +56,8 @@ class TenantResourceProvisionerTest {
     RouteSpi routeSpi;
     @Mock
     InstanceSpi instanceSpi;
+    @Mock
+    CompletionsProvisioningSpi completionsProvisioningSpi;
 
     @AfterEach
     void tearDown() {
@@ -62,7 +66,8 @@ class TenantResourceProvisionerTest {
     }
 
     private TenantResourceProvisioner provisioner() {
-        return new TenantResourceProvisioner(systemConfigSpi, modelProviderSpi, routeSpi, instanceSpi);
+        return new TenantResourceProvisioner(systemConfigSpi, modelProviderSpi, routeSpi,
+                instanceSpi, completionsProvisioningSpi);
     }
 
     private SysTenant tenant() {
@@ -153,6 +158,67 @@ class TenantResourceProvisionerTest {
 
         assertNull(current);
         verify(modelProviderSpi, never()).createProvider(any());
+        verify(instanceSpi, never()).createInstance(any());
+    }
+
+    @Test
+    void provisionCreatesDefaultCompletionWithTemplateFieldsAndRoute() {
+        String template = """
+                [
+                  {"type":"model_provider","name":"Tenant Provider","baseUrl":"https://api.example.com"},
+                  {"type":"model_route","provider":"Tenant Provider","modelName":"tenant-model","company":"deepseek"},
+                  {"type":"completions","name":"Default completion","description":"desc",
+                   "businessType":"resume_parse","route":"tenant-model","config":"{\\"temperature\\":0.1}",
+                   "inputSchema":"{}","outputSchema":"{}","promptSystem":"system","promptUser":"{{input}}","remark":"default"}
+                ]
+                """;
+        given(systemConfigSpi.get(SystemConfigKeys.TENANT_RESOURCE_TEMPLATE, ""))
+                .willReturn(template);
+        ModelProviderVO provider = new ModelProviderVO();
+        provider.setId(11L);
+        given(modelProviderSpi.createProvider(any())).willReturn(provider);
+        ModelRouteVO route = new ModelRouteVO();
+        route.setId(22L);
+        given(routeSpi.createRoute(any())).willReturn(route);
+
+        provisioner().ensure(tenant(), "tester");
+
+        ArgumentCaptor<TenantCompletionProvisionDTO> captor =
+                ArgumentCaptor.forClass(TenantCompletionProvisionDTO.class);
+        verify(completionsProvisioningSpi).ensureTenantCompletion(captor.capture());
+        TenantCompletionProvisionDTO dto = captor.getValue();
+        assertEquals("Default completion", dto.getName());
+        assertEquals("resume_parse", dto.getBusinessType());
+        assertEquals(22L, dto.getModelRouteId());
+        assertEquals("{{input}}", dto.getPromptUser());
+        assertEquals("{\"temperature\":0.1}", dto.getConfig());
+    }
+
+    @Test
+    void ensureCompletionsOnlyHandlesCompletionsWithInheritedRouteLookup() {
+        String template = """
+                [
+                  {"type":"model_provider","name":"Tenant Provider","baseUrl":"https://api.example.com"},
+                  {"type":"model_route","provider":"Tenant Provider","modelName":"tenant-model","company":"deepseek"},
+                  {"type":"instance","name":"Tenant Router","instanceRole":"GROUP_ROUTER","route":"tenant-model"},
+                  {"type":"completions","name":"Org completion","businessType":"outreach","route":"shared-model","promptUser":"{{input}}"}
+                ]
+                """;
+        given(systemConfigSpi.get(SystemConfigKeys.TENANT_RESOURCE_TEMPLATE, ""))
+                .willReturn(template);
+        ModelRouteVO inherited = new ModelRouteVO();
+        inherited.setId(55L);
+        inherited.setModelName("shared-model");
+        given(routeSpi.listAllRoutes("shared-model")).willReturn(List.of(inherited));
+
+        provisioner().ensureCompletions(tenant(), "tester");
+
+        ArgumentCaptor<TenantCompletionProvisionDTO> captor =
+                ArgumentCaptor.forClass(TenantCompletionProvisionDTO.class);
+        verify(completionsProvisioningSpi).ensureTenantCompletion(captor.capture());
+        assertEquals(55L, captor.getValue().getModelRouteId());
+        verify(modelProviderSpi, never()).createProvider(any());
+        verify(routeSpi, never()).createRoute(any());
         verify(instanceSpi, never()).createInstance(any());
     }
 

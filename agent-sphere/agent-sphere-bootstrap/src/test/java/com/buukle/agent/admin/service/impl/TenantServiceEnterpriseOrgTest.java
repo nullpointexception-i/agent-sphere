@@ -135,6 +135,7 @@ class TenantServiceEnterpriseOrgTest {
                 List.of(TenantConstants.ROLE_ORG_ADMIN, TenantConstants.ROLE_USER),
                 roles.getAllValues().stream().map(SysRole::getCode).toList());
         verify(tenantResourceProvisioner, never()).ensure(any(), anyString());
+        verify(tenantResourceProvisioner).ensureCompletions(any(), anyString());
     }
 
     @Test

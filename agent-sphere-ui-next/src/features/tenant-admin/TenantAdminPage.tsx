@@ -7,11 +7,13 @@ import {
   KeyOutlined,
   SafetyOutlined,
   TeamOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/contexts/AuthContext';
+import { CompletionsSection } from '@/features/completions/CompletionsSection';
 import { AppsSection } from './sections/AppsSection';
 import { AuditSection } from './sections/AuditSection';
 import { CapabilitiesSection } from './sections/CapabilitiesSection';
@@ -34,6 +36,7 @@ const SECTION_ICONS: Record<TenantAdminSection, ReactNode> = {
   [TENANT_ADMIN_SECTION.MEMBERS]: <TeamOutlined />,
   [TENANT_ADMIN_SECTION.ROLES]: <SafetyOutlined />,
   [TENANT_ADMIN_SECTION.CAPABILITIES]: <ApiOutlined />,
+  [TENANT_ADMIN_SECTION.COMPLETIONS]: <ThunderboltOutlined />,
   [TENANT_ADMIN_SECTION.IDENTITY_PROVIDERS]: <KeyOutlined />,
   [TENANT_ADMIN_SECTION.APPS]: <AppstoreOutlined />,
   [TENANT_ADMIN_SECTION.AUDIT]: <AuditOutlined />,
@@ -49,6 +52,8 @@ function renderSection(section: TenantAdminSection) {
       return <RolesSection />;
     case TENANT_ADMIN_SECTION.CAPABILITIES:
       return <CapabilitiesSection />;
+    case TENANT_ADMIN_SECTION.COMPLETIONS:
+      return <CompletionsSection />;
     case TENANT_ADMIN_SECTION.IDENTITY_PROVIDERS:
       return <IdentityProvidersSection />;
     case TENANT_ADMIN_SECTION.APPS:

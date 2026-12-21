@@ -152,7 +152,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         return AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)
                 || AuthContext.hasPermission(PermissionCodes.ADMIN_ENTERPRISE_READ)
                 || AuthContext.hasPermission(PermissionCodes.ADMIN_ORGANIZATION_READ)
-                || AuthContext.hasPermission(PermissionCodes.ADMIN_TENANT_READ);
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_TENANT_READ)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_COMPLETIONS_READ)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_COMPLETIONS_CREATE)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_COMPLETIONS_UPDATE)
+                || AuthContext.hasPermission(PermissionCodes.ADMIN_COMPLETIONS_DELETE);
     }
 
     private void writeUnauthorized(HttpServletResponse response) throws IOException {

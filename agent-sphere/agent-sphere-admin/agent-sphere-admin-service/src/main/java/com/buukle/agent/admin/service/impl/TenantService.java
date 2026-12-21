@@ -515,6 +515,7 @@ public class TenantService implements TenantProvisioningSpi {
                 "Organization Admin", "Organization administrator for " + tenant.getName());
         createRoleFromTemplate(tenant, TenantConstants.ROLE_USER,
                 "User", "Tenant ordinary user for " + tenant.getName());
+        applyTenantResources(tenant);
         return tenant;
     }
 
@@ -784,6 +785,7 @@ public class TenantService implements TenantProvisioningSpi {
 
     private void ensureTenantResources(SysTenant tenant, String operator) {
         if (TenantKind.ORGANIZATION.equals(TenantKind.normalize(tenant.getTenantKind()))) {
+            tenantResourceProvisioner.ensureCompletions(tenant, operator);
             return;
         }
         Long currentInstanceId = tenantResourceProvisioner.ensure(tenant, operator);

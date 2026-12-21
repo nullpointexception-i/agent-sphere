@@ -20,6 +20,7 @@ import com.buukle.agent.model.spi.ApiKeySpi;
 import com.buukle.agent.runtime.kernel.config.RouteListBuilder;
 import com.buukle.agent.runtime.kernel.model.invoke.KernelLlmService;
 import com.buukle.agent.runtime.kernel.model.invoke.LlmInteractionMeta;
+import com.buukle.agent.admin.spi.TenantScopeSpi;
 import com.buukle.agent.sso.spi.CallerAuth;
 import com.buukle.agent.sso.spi.ResolvedIdentityVO;
 import com.buukle.agent.sso.spi.SsoIdentitySpi;
@@ -66,6 +67,8 @@ class CompletionsServiceTest {
     KernelLlmService llmService;
     @Mock
     SsoIdentitySpi ssoIdentitySpi;
+    @Mock
+    TenantScopeSpi tenantScopeSpi;
 
     @InjectMocks
     CompletionsServiceImpl completionsService;
@@ -99,6 +102,7 @@ class CompletionsServiceTest {
         AgentCompletions c = new AgentCompletions();
         c.setId(1L);
         c.setStatus("ACTIVE");
+        c.setTenantId(2L);
         c.setModelRouteId(10L);
         c.setActivePromptId(20L);
         stubCompletions(c);
@@ -131,6 +135,7 @@ class CompletionsServiceTest {
         assertEquals("好的，已处理", call.getOutput());
         assertEquals("SUCCESS", call.getStatus());
         assertEquals("elvin", call.getCaller());
+        assertEquals(2L, call.getTenantId());
     }
 
     @Test

@@ -1,6 +1,7 @@
 import appsEn from './fragments/apps.en-US';
 import chatEn from './fragments/chat.en-US';
 import collabEn from './fragments/collab.en-US';
+import completionsEn from './fragments/completions.en-US';
 import platformAdminEn from './fragments/platformAdmin.en-US';
 import projectsEn from './fragments/projects.en-US';
 import settingsEn from './fragments/settings.en-US';
@@ -308,5 +309,6 @@ export default {
   ...projectsEn,
   ...settingsEn,
   ...tenantAdminEn,
+  ...completionsEn,
   ...platformAdminEn,
 } as const;

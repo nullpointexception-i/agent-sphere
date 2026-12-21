@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -43,6 +44,7 @@ public class CompletionsPromptServiceImpl implements CompletionsPromptService {
         prompt.setPromptSystem(dto.getPromptSystem());
         prompt.setPromptUser(dto.getPromptUser());
         prompt.setStatus(CompletionsEnum.STATUS_ACTIVE);
+        prompt.setTenantId(c.getTenantId());
         promptMapper.insert(prompt);
         return toVO(prompt);
     }
@@ -68,6 +70,9 @@ public class CompletionsPromptServiceImpl implements CompletionsPromptService {
             throw new BizException(CompletionsErrorCode.PROMPT_NOT_FOUND);
         }
         if (!completionsId.equals(prompt.getCompletionsId())) {
+            throw new BizException(CompletionsErrorCode.PROMPT_NOT_BELONG);
+        }
+        if (!Objects.equals(prompt.getTenantId(), c.getTenantId())) {
             throw new BizException(CompletionsErrorCode.PROMPT_NOT_BELONG);
         }
         c.setActivePromptId(promptId);

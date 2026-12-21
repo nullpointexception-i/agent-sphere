@@ -2,6 +2,7 @@ export * from './admin';
 export * from './applications';
 export * from './auth';
 export * from './capabilities';
+export * from './completions';
 export * from './deviceConnections';
 export * from './devices';
 export * from './dict';

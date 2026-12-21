@@ -9,6 +9,7 @@ public enum TenantResourceTemplateType {
     MODEL_PROVIDER("model_provider"),
     MODEL_ROUTE("model_route"),
     INSTANCE("instance"),
+    COMPLETIONS("completions"),
     UNKNOWN("");
 
     private final String value;

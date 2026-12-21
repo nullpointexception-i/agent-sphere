@@ -17,6 +17,7 @@ export const TENANT_ADMIN_SECTION = {
   MEMBERS: 'members',
   ROLES: 'roles',
   CAPABILITIES: 'capabilities',
+  COMPLETIONS: 'completions',
   IDENTITY_PROVIDERS: 'identityProviders',
   APPS: 'apps',
   AUDIT: 'audit',
@@ -61,6 +62,11 @@ export const TENANT_ADMIN_SECTIONS: TenantAdminSectionMeta[] = [
     ],
   },
   {
+    key: TENANT_ADMIN_SECTION.COMPLETIONS,
+    labelId: 'tenantAdmin.nav.completions',
+    permissions: [PERMISSIONS.ADMIN_COMPLETIONS_READ],
+  },
+  {
     key: TENANT_ADMIN_SECTION.IDENTITY_PROVIDERS,
     labelId: 'tenantAdmin.nav.identityProviders',
     permissions: [PERMISSIONS.ADMIN_ENTERPRISE_IDENTITY_PROVIDER_READ],
@@ -98,6 +104,7 @@ export const TENANT_ADMIN_QUERY_KEYS = {
   ROLES_ALL: ['tenant-admin', 'roles-all'] as const,
   USER_ROLES: ['tenant-admin', 'user-roles'] as const,
   ROLE_PERMISSIONS: ['tenant-admin', 'role-permissions'] as const,
+  COMPLETIONS: ['tenant-admin', 'completions'] as const,
   HUB: ['tenant-admin', 'hub'] as const,
   APPS: ['tenant-admin', 'apps'] as const,
   AUDIT: ['tenant-admin', 'audit'] as const,

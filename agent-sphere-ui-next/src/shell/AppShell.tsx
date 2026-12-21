@@ -100,7 +100,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     (hasPermission(permissions, PERMISSIONS.ADMIN_ORGANIZATION_READ) ||
       hasPermission(permissions, PERMISSIONS.ADMIN_ORGANIZATION_UPDATE) ||
       hasPermission(permissions, PERMISSIONS.ADMIN_USER_READ) ||
-      hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ));
+      hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ) ||
+      hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_READ) ||
+      hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_CREATE) ||
+      hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_UPDATE) ||
+      hasPermission(permissions, PERMISSIONS.ADMIN_COMPLETIONS_DELETE));
   const canPlatformAdmin =
     isSuperAdminUser(user) ||
     hasPermission(permissions, PERMISSIONS.ADMIN_ENTERPRISE_READ) ||

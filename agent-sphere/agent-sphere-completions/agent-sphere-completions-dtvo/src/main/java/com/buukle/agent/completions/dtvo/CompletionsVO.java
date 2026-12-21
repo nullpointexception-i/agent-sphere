@@ -19,6 +19,9 @@ public class CompletionsVO implements Serializable {
     private String remark;
     private String businessType;
     private String createdBy;
+    private Long tenantId;
+    private String tenantName;
+    private Integer activePromptVersion;
     private List<CompletionsPromptVO> prompts;
     private String createdAt;
     private String updatedAt;

@@ -233,6 +233,15 @@ public class TenantScopeServiceImpl implements TenantScopeSpi {
     }
 
     @Override
+    public String findTenantName(Long tenantId) {
+        if (tenantId == null) {
+            return null;
+        }
+        SysTenant tenant = tenantMapper.selectById(tenantId);
+        return tenant == null ? null : tenant.getName();
+    }
+
+    @Override
     public List<Long> ancestorTenantIds(Long tenantId) {
         List<Long> result = new ArrayList<>();
         if (tenantId == null) {

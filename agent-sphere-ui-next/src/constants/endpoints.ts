@@ -29,6 +29,14 @@ export const API_PATHS = {
     withBase(`/admin/tenants/${id}/current-instance`),
 
   ADMIN_ENTERPRISES: withBase('/admin/enterprises'),
+  ADMIN_COMPLETIONS: withBase('/admin/completions'),
+  ADMIN_COMPLETION_DETAIL: (id: number) => withBase(`/admin/completions/${id}`),
+  ADMIN_COMPLETION_PROMPTS: (id: number) =>
+    withBase(`/admin/completions/${id}/prompts`),
+  ADMIN_COMPLETION_ACTIVATE: (id: number) =>
+    withBase(`/admin/completions/${id}/activate`),
+  ADMIN_COMPLETION_CALLS: (id: number) =>
+    withBase(`/admin/completions/${id}/calls`),
   ADMIN_ENTERPRISE_DETAIL: (id: number) => withBase(`/admin/enterprises/${id}`),
   ADMIN_ENTERPRISE_STATUS: (id: number) =>
     withBase(`/admin/enterprises/${id}/status`),

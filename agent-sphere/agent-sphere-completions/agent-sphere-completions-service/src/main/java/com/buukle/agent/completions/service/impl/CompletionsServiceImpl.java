@@ -2,6 +2,8 @@ package com.buukle.agent.completions.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.constant.LlmRoles;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.error.CommonErrorCode;
@@ -21,6 +23,7 @@ import com.buukle.agent.completions.repository.CompletionsPromptMapper;
 import com.buukle.agent.completions.service.CompletionsCallService;
 import com.buukle.agent.completions.service.CompletionsPromptService;
 import com.buukle.agent.completions.service.CompletionsService;
+import com.buukle.agent.admin.spi.TenantScopeSpi;
 import com.buukle.agent.model.dtvo.dto.LlmSamplingConfigDTO;
 import com.buukle.agent.model.dtvo.dto.LlmSamplingConfigMapper;
 import com.buukle.agent.model.dtvo.dto.complete.ChatCompletionRequestDTO;
@@ -44,6 +47,7 @@ import org.springframework.util.StringUtils;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -70,6 +74,7 @@ public class CompletionsServiceImpl implements CompletionsService {
     private final ApiKeySpi apiKeySpi;
     private final KernelLlmService llmService;
     private final SsoIdentitySpi ssoIdentitySpi;
+    private final TenantScopeSpi tenantScopeSpi;
 
     @Value("${hri-ai.completions.call-timeout:60s}")
     private Duration callTimeout;
@@ -86,91 +91,109 @@ public class CompletionsServiceImpl implements CompletionsService {
         if (c == null) {
             throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
         }
-        if (c.getModelRouteId() == null) {
-            throw new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
-        }
-        AgentCompletionsPrompt prompt = c.getActivePromptId() == null ? null : promptMapper.selectById(c.getActivePromptId());
-        if (prompt == null) {
-            throw new BizException(CompletionsErrorCode.NO_ACTIVE_PROMPT);
-        }
+        return executeWithTenantScope(c, identity, input);
+    }
 
-        Map<String, Object> inputMap = input == null ? java.util.Collections.emptyMap() : input.getValues();
-        List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
-        List<ModelRouteFullVO> routes = routeListBuilder.fromRouteId(c.getModelRouteId());
-        if (routes.isEmpty()) {
-            throw new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
-        }
+    private ChatCompletionsResp executeWithTenantScope(
+            AgentCompletions c, ResolvedIdentityVO identity, CompletionsInput input) {
+        TenantScope previousScope = TenantScopeHolder.get();
+        try {
+            TenantScopeHolder.start(TenantScope.tenantOnly(c.getTenantId(), identity.getUsername()));
+            if (c.getModelRouteId() == null) {
+                throw new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
+            }
+            AgentCompletionsPrompt prompt = c.getActivePromptId() == null
+                    ? null : promptMapper.selectById(c.getActivePromptId());
+            if (prompt == null) {
+                throw new BizException(CompletionsErrorCode.NO_ACTIVE_PROMPT);
+            }
 
-        String content = null;
-        String model = null;
-        com.fasterxml.jackson.databind.JsonNode usage = null;
-        String lastError = null;
-        for (ModelRouteFullVO route : routes) {
-            if (route.getApiKeyId() == null) {
-                lastError = "route " + route.getId() + " has no apiKey";
-                continue;
+            Map<String, Object> inputMap = input == null
+                    ? java.util.Collections.emptyMap() : input.getValues();
+            List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
+            List<ModelRouteFullVO> routes = routeListBuilder.fromRouteId(c.getModelRouteId());
+            if (routes.isEmpty()) {
+                throw new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
             }
-            String apiKey = apiKeySpi.getApiKeyValue(route.getApiKeyId());
-            if (!StringUtils.hasText(apiKey)) {
-                lastError = "route " + route.getId() + " apiKey is empty";
-                continue;
-            }
-            ChatCompletionRequestDTO request = new ChatCompletionRequestDTO();
-            request.setModel(route.getModelName());
-            request.setMessages(messages);
-            applyResponseFormat(request, c.getOutputSchema());
-            applyConfig(request, c.getConfig());
-            // usage collection is on by default (fallback when the config does not set it explicitly), so call
-            // records have observable usage.
-            if (request.getStreamOptions() == null
-                    || request.getStreamOptions().getIncludeUsage() == null) {
-                request.setStreamOptions(
-                        new com.buukle.agent.model.dtvo.dto.complete.StreamOptionsDTO().setIncludeUsage(true));
-            }
-            KernelLlmService.InvokeResult result;
-            try {
-                result = llmService.invokeSync(
-                        route.getCompany(), route.getBaseUrl(), apiKey, route.getModelName(),
-                        request,
-                        new LlmInteractionMeta(null, null, LlmInteractionType.COMPLETIONS),
-                        callTimeout.getSeconds());
-            } catch (Exception e) {
-                lastError = e.getMessage();
-                continue;
-            }
-            if (result.isSuccess()) {
-                content = result.getContent();
-                model = route.getModelName();
-                usage = result.getUsage();
-                break;
-            }
-            lastError = result.getError();
-        }
-        if (content == null) {
-            throw new BizException(CompletionsErrorCode.LLM_CALL_FAILED,
-                    lastError == null ? "all routes failed" : lastError);
-        }
 
-        AgentCompletionsCall call = new AgentCompletionsCall();
-        call.setCompletionsId(c.getId());
-        call.setPromptId(prompt.getId());
-        call.setInput(input == null ? null : JsonUtils.toJson(inputMap));
-        call.setOutput(content);
-        call.setModel(model);
-        call.setUsage(usage == null ? null : JsonUtils.toJson(usage));
-        call.setStatus(CompletionsEnum.CALL_STATUS_SUCCESS);
-        call.setCaller(identity.getUsername());
-        completionsCallService.record(call);
+            String content = null;
+            String model = null;
+            com.fasterxml.jackson.databind.JsonNode usage = null;
+            String lastError = null;
+            for (ModelRouteFullVO route : routes) {
+                if (route.getApiKeyId() == null) {
+                    lastError = "route " + route.getId() + " has no apiKey";
+                    continue;
+                }
+                String apiKey = apiKeySpi.getApiKeyValue(route.getApiKeyId());
+                if (!StringUtils.hasText(apiKey)) {
+                    lastError = "route " + route.getId() + " apiKey is empty";
+                    continue;
+                }
+                ChatCompletionRequestDTO request = new ChatCompletionRequestDTO();
+                request.setModel(route.getModelName());
+                request.setMessages(messages);
+                applyResponseFormat(request, c.getOutputSchema());
+                applyConfig(request, c.getConfig());
+                // usage collection is on by default (fallback when the config does not set it explicitly), so call
+                // records have observable usage.
+                if (request.getStreamOptions() == null
+                        || request.getStreamOptions().getIncludeUsage() == null) {
+                    request.setStreamOptions(
+                            new com.buukle.agent.model.dtvo.dto.complete.StreamOptionsDTO().setIncludeUsage(true));
+                }
+                KernelLlmService.InvokeResult result;
+                try {
+                    result = llmService.invokeSync(
+                            route.getCompany(), route.getBaseUrl(), apiKey, route.getModelName(),
+                            request,
+                            new LlmInteractionMeta(null, null, LlmInteractionType.COMPLETIONS),
+                            callTimeout.getSeconds());
+                } catch (Exception e) {
+                    lastError = e.getMessage();
+                    continue;
+                }
+                if (result.isSuccess()) {
+                    content = result.getContent();
+                    model = route.getModelName();
+                    usage = result.getUsage();
+                    break;
+                }
+                lastError = result.getError();
+            }
+            if (content == null) {
+                throw new BizException(CompletionsErrorCode.LLM_CALL_FAILED,
+                        lastError == null ? "all routes failed" : lastError);
+            }
 
-        ChatCompletionsResp resp = new ChatCompletionsResp();
-        resp.setContent(content);
-        resp.setModel(model);
-        Map<String, Object> usageMap = usage == null ? new LinkedHashMap<>()
-                : JsonUtils.getMapper().convertValue(usage,
-                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
-                });
-        resp.setUsage(usageMap);
-        return resp;
+            AgentCompletionsCall call = new AgentCompletionsCall();
+            call.setCompletionsId(c.getId());
+            call.setPromptId(prompt.getId());
+            call.setInput(input == null ? null : JsonUtils.toJson(inputMap));
+            call.setOutput(content);
+            call.setModel(model);
+            call.setUsage(usage == null ? null : JsonUtils.toJson(usage));
+            call.setStatus(CompletionsEnum.CALL_STATUS_SUCCESS);
+            call.setCaller(identity.getUsername());
+            call.setTenantId(c.getTenantId());
+            completionsCallService.record(call);
+
+            ChatCompletionsResp resp = new ChatCompletionsResp();
+            resp.setContent(content);
+            resp.setModel(model);
+            Map<String, Object> usageMap = usage == null ? new LinkedHashMap<>()
+                    : JsonUtils.getMapper().convertValue(usage,
+                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                    });
+            resp.setUsage(usageMap);
+            return resp;
+        } finally {
+            if (previousScope == null) {
+                TenantScopeHolder.clear();
+            } else {
+                TenantScopeHolder.start(previousScope);
+            }
+        }
     }
 
     @Override
@@ -244,7 +267,9 @@ public class CompletionsServiceImpl implements CompletionsService {
                 .orderByDesc(AgentCompletions::getId);
         var mpPage = completionsMapper.selectPage(new Page<>(page, size), qw);
         var voPage = new Page<CompletionsVO>(mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
-        voPage.setRecords(mpPage.getRecords().stream().map(c -> toVO(c, null)).toList());
+        List<CompletionsVO> records = mpPage.getRecords().stream().map(c -> toVO(c, null)).toList();
+        fillActivePromptVersions(records);
+        voPage.setRecords(records);
         return voPage;
     }
 
@@ -255,6 +280,28 @@ public class CompletionsServiceImpl implements CompletionsService {
             throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
         }
         return toVO(c, completionsPromptService.listByCompletions(id));
+    }
+
+    private void fillActivePromptVersions(List<CompletionsVO> records) {
+        List<Long> promptIds = records.stream()
+                .map(CompletionsVO::getActivePromptId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (promptIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Integer> versions = new HashMap<>();
+        for (AgentCompletionsPrompt prompt : promptMapper.selectBatchIds(promptIds)) {
+            if (prompt != null && prompt.getId() != null) {
+                versions.put(prompt.getId(), prompt.getVersion());
+            }
+        }
+        for (CompletionsVO record : records) {
+            if (record.getActivePromptId() != null) {
+                record.setActivePromptVersion(versions.get(record.getActivePromptId()));
+            }
+        }
     }
 
     @Override
@@ -356,9 +403,28 @@ public class CompletionsServiceImpl implements CompletionsService {
         vo.setRemark(c.getRemark());
         vo.setBusinessType(c.getBusinessType());
         vo.setCreatedBy(c.getCreatedBy());
+        vo.setTenantId(c.getTenantId());
+        vo.setTenantName(tenantName(c.getTenantId()));
+        if (c.getActivePromptId() != null && prompts != null) {
+            prompts.stream()
+                    .filter(prompt -> c.getActivePromptId().equals(prompt.getId()))
+                    .findFirst()
+                    .ifPresent(prompt -> vo.setActivePromptVersion(prompt.getVersion()));
+        }
         vo.setPrompts(prompts);
         vo.setCreatedAt(c.getCreatedAt() == null ? null : c.getCreatedAt().toString());
         vo.setUpdatedAt(c.getUpdatedAt() == null ? null : c.getUpdatedAt().toString());
         return vo;
+    }
+
+    private String tenantName(Long tenantId) {
+        if (tenantId == null || tenantScopeSpi == null) {
+            return null;
+        }
+        try {
+            return tenantScopeSpi.findTenantName(tenantId);
+        } catch (Exception e) {
+            return null;
+        }
     }
 }
