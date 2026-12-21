@@ -252,4 +252,7 @@ export default {
   'chat.pendingInput.withdrawNotFound': 'Pending message not found',
   'chat.pendingInput.withdrawFailed': 'Failed to withdraw',
   'chat.sessionListLoadFailed': 'Failed to load sessions',
+  'chat.closeSessionTitle': 'Close session',
+  'chat.liteTitle': 'Agent chat',
+  'chat.liteConsole': 'Console',
 } as const;

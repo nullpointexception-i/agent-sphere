@@ -39,8 +39,9 @@ public class RoleController extends BaseController {
     @GetMapping
     public ResponseEntity<Page<SysRoleVO>> listPage(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ok(roleSpi.listPage(page, size));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long tenantId) {
+        return ok(roleSpi.listPage(page, size, tenantId));
     }
 
     @RequirePermission(PermissionCodes.ADMIN_ROLE_READ)

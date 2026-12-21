@@ -9,11 +9,13 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { QueryFeedback } from '@/features/tenant-admin/components/QueryFeedback';
 import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import { EntityNameCell } from '../components/EntityNameCell';
 import {
+  ENTERPRISE_FILTER_WIDTH,
   MODAL_WIDTH_COMPACT,
   PLATFORM_ADMIN_QUERY_KEYS,
   PLATFORM_PAGE_SIZE,
@@ -30,6 +32,9 @@ export function RolesSection() {
   const { permissions } = useAuth();
   const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
+  const [tenantFilter, setTenantFilter] = useState<number | undefined>(
+    undefined,
+  );
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Role | null>(null);
   const [permissionsTarget, setPermissionsTarget] = useState<Role | null>(null);
@@ -48,16 +53,23 @@ export function RolesSection() {
       tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.ROLES,
       page,
+      tenantFilter,
     ),
-    queryFn: () => adminApi.rolesPage({ page, size: PLATFORM_PAGE_SIZE }),
+    queryFn: () =>
+      adminApi.rolesPage({
+        page,
+        size: PLATFORM_PAGE_SIZE,
+        tenantId: tenantFilter,
+      }),
   });
   const tenantsQuery = useQuery({
     queryKey: platformAdminQueryKey(
       tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.TENANTS,
+      'role-filter',
     ),
     queryFn: () => adminApi.tenantsList(),
-    enabled: editorOpen && canReadTenants && !editing,
+    enabled: canReadTenants,
   });
   const roles = (rolesQuery.data?.records || []) as Role[];
   const total = rolesQuery.data?.total || 0;
@@ -152,10 +164,31 @@ export function RolesSection() {
   return (
     <>
       <div className="platform-admin-toolbar">
-        <div className="faint">
-          {intl.formatMessage({ id: 'common.total' }, { total })}
+        <div className="platform-admin-filters">
+          {canReadTenants ? (
+            <Select
+              size="small"
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              style={{ width: ENTERPRISE_FILTER_WIDTH }}
+              value={tenantFilter}
+              loading={tenantsQuery.isLoading}
+              placeholder={intl.formatMessage({
+                id: 'platformAdmin.role.tenantFilter',
+              })}
+              options={tenantOptions}
+              onChange={(value) => {
+                setTenantFilter(value);
+                setPage(PAGINATION.DEFAULT_PAGE);
+              }}
+            />
+          ) : null}
         </div>
         <div className="inline-actions">
+          <span className="faint">
+            {intl.formatMessage({ id: 'common.total' }, { total })}
+          </span>
           <Button
             size="small"
             icon={<ReloadOutlined />}
@@ -180,89 +213,96 @@ export function RolesSection() {
         </div>
       </div>
 
-      <div className="color-card">
-        <DataTable
-          rowKey="id"
-          loading={rolesQuery.isLoading}
-          dataSource={roles}
-          locale={{ emptyText: intl.formatMessage({ id: 'common.empty' }) }}
-          columns={[
-            {
-              title: intl.formatMessage({ id: 'common.name' }),
-              dataIndex: 'name',
-              render: (value: string, record: Role) => (
-                <EntityNameCell title={value} subtitle={record.code} />
-              ),
-            },
-            {
-              title: intl.formatMessage({ id: 'platformAdmin.role.tenant' }),
-              dataIndex: 'tenantName',
-              width: 180,
-              render: (_: unknown, record: Role) =>
-                record.platformRole || record.tenantId == null ? (
-                  <TagPill tone="purple">
-                    {intl.formatMessage({ id: 'platformAdmin.role.platform' })}
-                  </TagPill>
-                ) : (
-                  record.tenantName || '-'
+      <QueryFeedback
+        error={rolesQuery.error}
+        onRetry={() => void rolesQuery.refetch()}
+      >
+        <div className="color-card">
+          <DataTable
+            rowKey="id"
+            loading={rolesQuery.isLoading}
+            dataSource={roles}
+            locale={{ emptyText: intl.formatMessage({ id: 'common.empty' }) }}
+            columns={[
+              {
+                title: intl.formatMessage({ id: 'common.name' }),
+                dataIndex: 'name',
+                render: (value: string, record: Role) => (
+                  <EntityNameCell title={value} subtitle={record.code} />
                 ),
-            },
-            {
-              title: intl.formatMessage({ id: 'common.description' }),
-              dataIndex: 'description',
-              render: (value?: string | null) => value || '-',
-            },
-            {
-              title: intl.formatMessage({ id: 'platformAdmin.createdAt' }),
-              dataIndex: 'createdAt',
-              width: 170,
-              render: (value?: string | null) => formatDateTime(value),
-            },
-            {
-              title: intl.formatMessage({ id: 'common.actions' }),
-              width: 260,
-              render: (_: unknown, record: Role) => (
-                <div className="table-actions">
-                  <Button
-                    size="small"
-                    onClick={() => setPermissionsTarget(record)}
-                  >
-                    {intl.formatMessage({
-                      id: 'platformAdmin.role.permissionsAction',
-                    })}
-                  </Button>
-                  {canUpdate ? (
+              },
+              {
+                title: intl.formatMessage({ id: 'platformAdmin.role.tenant' }),
+                dataIndex: 'tenantName',
+                width: 180,
+                render: (_: unknown, record: Role) =>
+                  record.platformRole || record.tenantId == null ? (
+                    <TagPill tone="purple">
+                      {intl.formatMessage({
+                        id: 'platformAdmin.role.platform',
+                      })}
+                    </TagPill>
+                  ) : (
+                    record.tenantName || '-'
+                  ),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.description' }),
+                dataIndex: 'description',
+                render: (value?: string | null) => value || '-',
+              },
+              {
+                title: intl.formatMessage({ id: 'platformAdmin.createdAt' }),
+                dataIndex: 'createdAt',
+                width: 170,
+                render: (value?: string | null) => formatDateTime(value),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.actions' }),
+                width: 260,
+                render: (_: unknown, record: Role) => (
+                  <div className="table-actions">
                     <Button
                       size="small"
-                      onClick={() => {
-                        setEditing(record);
-                        setEditorOpen(true);
-                      }}
+                      onClick={() => setPermissionsTarget(record)}
                     >
-                      {intl.formatMessage({ id: 'common.edit' })}
+                      {intl.formatMessage({
+                        id: 'platformAdmin.role.permissionsAction',
+                      })}
                     </Button>
-                  ) : null}
-                  {canDelete ? (
-                    <Button
-                      size="small"
-                      danger
-                      onClick={() => removeRole(record)}
-                    >
-                      {intl.formatMessage({ id: 'common.delete' })}
-                    </Button>
-                  ) : null}
-                </div>
-              ),
-            },
-          ]}
-        />
-        <BackendPagination
-          page={page}
-          pageSize={PLATFORM_PAGE_SIZE}
-          total={total}
-          onChange={(next) => setPage(next)}
-        />
-      </div>
+                    {canUpdate ? (
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          setEditing(record);
+                          setEditorOpen(true);
+                        }}
+                      >
+                        {intl.formatMessage({ id: 'common.edit' })}
+                      </Button>
+                    ) : null}
+                    {canDelete ? (
+                      <Button
+                        size="small"
+                        danger
+                        onClick={() => removeRole(record)}
+                      >
+                        {intl.formatMessage({ id: 'common.delete' })}
+                      </Button>
+                    ) : null}
+                  </div>
+                ),
+              },
+            ]}
+          />
+          <BackendPagination
+            page={page}
+            pageSize={PLATFORM_PAGE_SIZE}
+            total={total}
+            onChange={(next) => setPage(next)}
+          />
+        </div>
+      </QueryFeedback>
 
       <Modal
         open={editorOpen}

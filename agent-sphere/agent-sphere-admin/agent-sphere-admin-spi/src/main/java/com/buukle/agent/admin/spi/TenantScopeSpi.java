@@ -43,6 +43,11 @@ public interface TenantScopeSpi {
     /** User ids assigned to any of the supplied tenants. Used for user/contact lists. */
     List<Long> listUserIdsInTenants(Set<Long> tenantIds);
 
+    /** The tenant itself plus all active descendant tenants. */
+    default Set<Long> subtreeIds(Long tenantId) {
+        return tenantId == null ? Set.of() : Set.of(tenantId);
+    }
+
     /** Display name of a tenant, or null when it does not exist. */
     default String findTenantName(Long tenantId) {
         return null;

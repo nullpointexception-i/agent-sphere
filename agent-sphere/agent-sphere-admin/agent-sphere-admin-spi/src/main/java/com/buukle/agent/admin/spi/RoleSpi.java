@@ -10,6 +10,11 @@ public interface RoleSpi {
 
     Page<SysRoleVO> listPage(int page, int size);
 
+    /** Role page optionally filtered to one tenant (platform tenant includes platform roles). */
+    default Page<SysRoleVO> listPage(int page, int size, Long tenantId) {
+        return listPage(page, size);
+    }
+
     List<SysRoleVO> listByUserId(Long userId);
 
     default List<SysRoleVO> listByUserId(Long userId, Long tenantId) {

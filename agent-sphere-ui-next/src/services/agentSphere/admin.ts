@@ -3,9 +3,10 @@ import { request } from '../http';
 import type { PageParams, PageResult } from './types';
 
 export const adminApi = {
-  usersPage: (params: PageParams & { tenantId?: number }) =>
+  usersPage: (params: PageParams & { tenantId?: number; username?: string }) =>
     request<PageResult<any>>(API_PATHS.ADMIN_USERS, { params }),
-  rolesPage: (params: PageParams) => request<PageResult<any>>(API_PATHS.ADMIN_ROLES, { params }),
+  rolesPage: (params: PageParams & { tenantId?: number }) =>
+    request<PageResult<any>>(API_PATHS.ADMIN_ROLES, { params }),
   rolesList: () => request<any[]>(API_PATHS.ADMIN_ROLES_ALL),
   rolesByUser: (userId: number) => request<any[]>(API_PATHS.ADMIN_ROLES_BY_USER(userId)),
   createRole: (data: any) => request<any>(API_PATHS.ADMIN_ROLES, { method: 'POST', data }),

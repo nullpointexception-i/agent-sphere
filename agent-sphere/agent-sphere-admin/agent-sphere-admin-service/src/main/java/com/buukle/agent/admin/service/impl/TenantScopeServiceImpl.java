@@ -222,6 +222,7 @@ public class TenantScopeServiceImpl implements TenantScopeSpi {
         return ids;
     }
 
+    @Override
     public Set<Long> subtreeIds(Long tenantId) {
         Set<Long> result = new LinkedHashSet<>();
         if (tenantId == null) {

@@ -51,30 +51,51 @@ public class RoleServiceImpl implements RoleSpi {
 
     @Override
     public Page<SysRoleVO> listPage(int page, int size) {
+        return listPage(page, size, null);
+    }
+
+    @Override
+    public Page<SysRoleVO> listPage(int page, int size, Long tenantId) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, size);
         var query = Wrappers.lambdaQuery(SysRole.class).orderByAsc(SysRole::getId);
+        boolean platformTenant = tenantId != null && isPlatformTenant(tenantId);
         if (!AuthContext.isSuperAdmin()) {
             TenantScope scope = TenantScopeHolder.get();
             Set<Long> visible = scope == null ? Set.of() : scope.visibleTenantIds();
             if (visible.isEmpty()) {
-                var empty = new Page<SysRoleVO>(Math.max(1, page), Math.max(1, size), 0);
-                empty.setRecords(List.of());
-                return empty;
+                return emptyRolePage(safePage, safeSize);
+            }
+            if (tenantId != null && !visible.contains(tenantId)) {
+                return emptyRolePage(safePage, safeSize);
             }
             query.in(SysRole::getTenantId, visible);
             if (scope.selfOnly()) {
                 String username = AuthContext.getUsername();
                 if (username == null || username.isBlank()) {
-                    var empty = new Page<SysRoleVO>(Math.max(1, page), Math.max(1, size), 0);
-                    empty.setRecords(List.of());
-                    return empty;
+                    return emptyRolePage(safePage, safeSize);
                 }
                 query.eq(SysRole::getCreatedBy, username);
             }
         }
-        var mpPage = roleMapper.selectPage(new Page<>(page, size), query);
+        if (platformTenant) {
+            Long platformTenantId = tenantId;
+            query.and(w -> w.isNull(SysRole::getTenantId)
+                    .or()
+                    .eq(SysRole::getTenantId, platformTenantId));
+        } else if (tenantId != null) {
+            query.eq(SysRole::getTenantId, tenantId);
+        }
+        var mpPage = roleMapper.selectPage(new Page<>(safePage, safeSize), query);
         var voPage = new Page<SysRoleVO>(mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
         voPage.setRecords(mpPage.getRecords().stream().map(this::toVo).toList());
         return voPage;
+    }
+
+    private static Page<SysRoleVO> emptyRolePage(int page, int size) {
+        var empty = new Page<SysRoleVO>(page, size, 0);
+        empty.setRecords(List.of());
+        return empty;
     }
 
     @Override

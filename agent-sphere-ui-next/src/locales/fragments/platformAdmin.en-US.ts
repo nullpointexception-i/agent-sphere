@@ -64,6 +64,8 @@ export default {
   'platformAdmin.resourceSummary':
     'Providers {providers} / Routes {routes} / Instances {instances}',
   'platformAdmin.user.accessAction': 'Tenants & roles',
+  'platformAdmin.user.enterpriseFilter': 'Filter by enterprise',
+  'platformAdmin.user.usernamePlaceholder': 'Search by username',
   'platformAdmin.user.accessTitle': '{name} · Tenants & roles',
   'platformAdmin.user.username': 'User',
   'platformAdmin.user.email': 'Email',
@@ -95,6 +97,7 @@ export default {
   'platformAdmin.role.editTitle': 'Edit role',
   'platformAdmin.role.deleteTitle': 'Delete role',
   'platformAdmin.role.deleteDesc': 'Delete role {name}?',
+  'platformAdmin.role.tenantFilter': 'Filter by tenant',
   'platformAdmin.role.tenantPlaceholder': 'Select tenant (optional)',
   'platformAdmin.role.tenantHint':
     'Platform administrators may leave this empty to create a platform role; other administrators default to the current tenant.',

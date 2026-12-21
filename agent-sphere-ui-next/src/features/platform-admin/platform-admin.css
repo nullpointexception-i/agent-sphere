@@ -69,6 +69,29 @@
   white-space: pre-wrap;
 }
 
+.platform-admin-table-code {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #475467;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-card {
+  overflow: hidden;
+}
+
+.settings-table .ant-table-thead > tr > th {
+  white-space: nowrap;
+}
+
+.settings-table .ant-table-tbody > tr > td {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
 .platform-admin-mono {
   font-family: var(--font-mono);
   font-size: 11.5px;

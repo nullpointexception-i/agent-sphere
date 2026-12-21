@@ -17,6 +17,7 @@ import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { TENANT_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { QueryFeedback } from '@/features/tenant-admin/components/QueryFeedback';
 import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
@@ -227,118 +228,123 @@ export function TenantsSection() {
         </div>
       ) : null}
 
-      <div className="color-card">
-        <DataTable
-          rowKey="id"
-          loading={enterprisesQuery.isLoading}
-          dataSource={enterprises}
-          locale={{ emptyText: intl.formatMessage({ id: 'common.empty' }) }}
-          columns={[
-            {
-              title: intl.formatMessage({ id: 'common.name' }),
-              dataIndex: 'name',
-              render: (value: string, record: Tenant) => (
-                <EntityNameCell title={value} subtitle={record.code} />
-              ),
-            },
-            {
-              title: intl.formatMessage({ id: 'platformAdmin.sortOrder' }),
-              dataIndex: 'sortOrder',
-              width: 90,
-              render: (value?: number | null) => formatText(value),
-            },
-            {
-              title: intl.formatMessage({
-                id: 'platformAdmin.organizationCount',
-              }),
-              dataIndex: 'organizationCount',
-              width: 120,
-              render: (value?: number | null) => value ?? 0,
-            },
-            {
-              title: intl.formatMessage({ id: 'platformAdmin.memberCount' }),
-              dataIndex: 'memberCount',
-              width: 110,
-              render: (value?: number | null) => value ?? 0,
-            },
-            {
-              title: intl.formatMessage({ id: 'platformAdmin.resources' }),
-              width: 190,
-              render: (_: unknown, record: Tenant) =>
-                intl.formatMessage(
-                  { id: 'platformAdmin.resourceSummary' },
-                  {
-                    providers: record.providerCount ?? 0,
-                    routes: record.routeCount ?? 0,
-                    instances: record.instanceCount ?? 0,
-                  },
+      <QueryFeedback
+        error={enterprisesQuery.error}
+        onRetry={() => void enterprisesQuery.refetch()}
+      >
+        <div className="color-card">
+          <DataTable
+            rowKey="id"
+            loading={enterprisesQuery.isLoading}
+            dataSource={enterprises}
+            locale={{ emptyText: intl.formatMessage({ id: 'common.empty' }) }}
+            columns={[
+              {
+                title: intl.formatMessage({ id: 'common.name' }),
+                dataIndex: 'name',
+                render: (value: string, record: Tenant) => (
+                  <EntityNameCell title={value} subtitle={record.code} />
                 ),
-            },
-            {
-              title: intl.formatMessage({ id: 'common.status' }),
-              dataIndex: 'status',
-              width: 110,
-              render: (value?: string | null) => <StatusTag status={value} />,
-            },
-            {
-              title: intl.formatMessage({ id: 'platformAdmin.remark' }),
-              dataIndex: 'remark',
-              render: (value?: string | null) => value || '-',
-            },
-            ...(canUpdate || canDelete
-              ? [
-                  {
-                    title: intl.formatMessage({ id: 'common.actions' }),
-                    width: 230,
-                    render: (_: unknown, record: Tenant) => (
-                      <div className="table-actions">
-                        {canUpdate ? (
-                          <>
+              },
+              {
+                title: intl.formatMessage({ id: 'platformAdmin.sortOrder' }),
+                dataIndex: 'sortOrder',
+                width: 90,
+                render: (value?: number | null) => formatText(value),
+              },
+              {
+                title: intl.formatMessage({
+                  id: 'platformAdmin.organizationCount',
+                }),
+                dataIndex: 'organizationCount',
+                width: 120,
+                render: (value?: number | null) => value ?? 0,
+              },
+              {
+                title: intl.formatMessage({ id: 'platformAdmin.memberCount' }),
+                dataIndex: 'memberCount',
+                width: 110,
+                render: (value?: number | null) => value ?? 0,
+              },
+              {
+                title: intl.formatMessage({ id: 'platformAdmin.resources' }),
+                width: 190,
+                render: (_: unknown, record: Tenant) =>
+                  intl.formatMessage(
+                    { id: 'platformAdmin.resourceSummary' },
+                    {
+                      providers: record.providerCount ?? 0,
+                      routes: record.routeCount ?? 0,
+                      instances: record.instanceCount ?? 0,
+                    },
+                  ),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.status' }),
+                dataIndex: 'status',
+                width: 110,
+                render: (value?: string | null) => <StatusTag status={value} />,
+              },
+              {
+                title: intl.formatMessage({ id: 'platformAdmin.remark' }),
+                dataIndex: 'remark',
+                render: (value?: string | null) => value || '-',
+              },
+              ...(canUpdate || canDelete
+                ? [
+                    {
+                      title: intl.formatMessage({ id: 'common.actions' }),
+                      width: 230,
+                      render: (_: unknown, record: Tenant) => (
+                        <div className="table-actions">
+                          {canUpdate ? (
+                            <>
+                              <Button
+                                size="small"
+                                onClick={() => {
+                                  setEditing(record);
+                                  setEditorOpen(true);
+                                }}
+                              >
+                                {intl.formatMessage({ id: 'common.edit' })}
+                              </Button>
+                              <Button
+                                size="small"
+                                onClick={() => void toggleStatus(record)}
+                              >
+                                {intl.formatMessage({
+                                  id:
+                                    record.status === TENANT_STATUS.ACTIVE
+                                      ? 'platformAdmin.disable'
+                                      : 'platformAdmin.enable',
+                                })}
+                              </Button>
+                            </>
+                          ) : null}
+                          {canDelete ? (
                             <Button
                               size="small"
-                              onClick={() => {
-                                setEditing(record);
-                                setEditorOpen(true);
-                              }}
+                              danger
+                              onClick={() => removeEnterprise(record)}
                             >
-                              {intl.formatMessage({ id: 'common.edit' })}
+                              {intl.formatMessage({ id: 'common.delete' })}
                             </Button>
-                            <Button
-                              size="small"
-                              onClick={() => void toggleStatus(record)}
-                            >
-                              {intl.formatMessage({
-                                id:
-                                  record.status === TENANT_STATUS.ACTIVE
-                                    ? 'platformAdmin.disable'
-                                    : 'platformAdmin.enable',
-                              })}
-                            </Button>
-                          </>
-                        ) : null}
-                        {canDelete ? (
-                          <Button
-                            size="small"
-                            danger
-                            onClick={() => removeEnterprise(record)}
-                          >
-                            {intl.formatMessage({ id: 'common.delete' })}
-                          </Button>
-                        ) : null}
-                      </div>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-        <BackendPagination
-          page={page}
-          pageSize={PLATFORM_PAGE_SIZE}
-          total={total}
-          onChange={(next) => setPage(next)}
-        />
-      </div>
+                          ) : null}
+                        </div>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          <BackendPagination
+            page={page}
+            pageSize={PLATFORM_PAGE_SIZE}
+            total={total}
+            onChange={(next) => setPage(next)}
+          />
+        </div>
+      </QueryFeedback>
 
       <Modal
         open={editorOpen}

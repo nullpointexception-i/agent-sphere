@@ -382,6 +382,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
     @Override
     public com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO> listPage(
             int page, int size, Long tenantId) {
+        return listPage(page, size, tenantId, null);
+    }
+
+    @Override
+    public com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO> listPage(
+            int page, int size, Long tenantId, String username) {
         TenantScope scope = TenantScopeHolder.currentOrFallback();
         if (scope == null || scope.selfOnly()) {
             // SELF_ONLY means the user may only see rows they created. The admin
@@ -389,20 +395,34 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, AgentUser> implemen
             // excluded anyway, so the directory is empty for this visibility.
             return emptyUserPage(page, size);
         }
-        if (tenantId != null && !scope.visibleTenantIds().contains(tenantId)) {
-            return emptyUserPage(page, size);
+        Set<Long> targetTenantIds;
+        if (tenantId != null) {
+            Set<Long> subtree = tenantScopeSpi.subtreeIds(tenantId);
+            Set<Long> tree = new java.util.LinkedHashSet<>(
+                    subtree == null ? Set.of(tenantId) : subtree);
+            tree.retainAll(scope.visibleTenantIds());
+            if (tree.isEmpty()) {
+                return emptyUserPage(page, size);
+            }
+            targetTenantIds = tree;
+        } else {
+            targetTenantIds = scope.visibleTenantIds();
         }
-        Set<Long> targetTenantIds = tenantId != null
-                ? Set.of(tenantId) : scope.visibleTenantIds();
         List<Long> userIds = tenantScopeSpi.listUserIdsInTenants(targetTenantIds);
         if (userIds.isEmpty()) {
             return emptyUserPage(page, size);
         }
         Long currentUserId = AuthContext.getUserId();
+        String usernameKeyword = username == null ? null : username.trim();
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, size);
         var mpPage = lambdaQuery()
                 .in(AgentUser::getId, userIds)
                 .ne(currentUserId != null, AgentUser::getId, currentUserId)
-                .page(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(page, size));
+                .like(usernameKeyword != null && !usernameKeyword.isEmpty(),
+                        AgentUser::getUsername, usernameKeyword)
+                .page(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
+                        safePage, safeSize));
         var voPage = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserVO>(
                 mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
         voPage.setRecords(mpPage.getRecords().stream().map(this::toVO).toList());

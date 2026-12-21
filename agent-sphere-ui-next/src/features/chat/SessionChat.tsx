@@ -1,9 +1,11 @@
 ﻿import {
   BarChartOutlined,
+  DesktopOutlined,
   ExportOutlined,
   HistoryOutlined,
   KeyOutlined,
   LoadingOutlined,
+  RobotOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
 import {
@@ -12,7 +14,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { history, useIntl, useParams } from '@umijs/max';
-import { App as AntApp, Drawer, Spin } from 'antd';
+import { App as AntApp, Button, Drawer, Spin } from 'antd';
 import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -1783,6 +1785,21 @@ export function SessionChat({
     <div
       className={`chat-page${trainingMode ? ' chat-page-training' : ''}${embedded ? ' chat-page-embedded' : ''}${minimal ? ' chat-page-minimal' : ''}`}
     >
+      {minimal && !activeSessionId ? (
+        <div className="chat-minimal-topbar">
+          <span className="chat-minimal-brand">
+            <RobotOutlined />
+            {intl.formatMessage({ id: 'chat.liteTitle' })}
+          </span>
+          <Button
+            size="small"
+            icon={<DesktopOutlined />}
+            onClick={() => history.push(CHAT_SURFACE_BASE_PATH.console)}
+          >
+            {intl.formatMessage({ id: 'chat.liteConsole' })}
+          </Button>
+        </div>
+      ) : null}
       {!embeddedMode ? (
         <SessionStrip
           instances={instances}

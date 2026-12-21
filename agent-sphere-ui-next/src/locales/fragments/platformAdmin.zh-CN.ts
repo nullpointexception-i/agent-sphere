@@ -56,6 +56,8 @@ export default {
   'platformAdmin.resourceSummary':
     '供应商 {providers} / 路由 {routes} / 实例 {instances}',
   'platformAdmin.user.accessAction': '租户与角色',
+  'platformAdmin.user.enterpriseFilter': '按企业筛选',
+  'platformAdmin.user.usernamePlaceholder': '按用户名搜索',
   'platformAdmin.user.accessTitle': '{name} · 租户与角色',
   'platformAdmin.user.username': '用户',
   'platformAdmin.user.email': '邮箱',
@@ -87,6 +89,7 @@ export default {
   'platformAdmin.role.editTitle': '编辑角色',
   'platformAdmin.role.deleteTitle': '删除角色',
   'platformAdmin.role.deleteDesc': '确定删除角色 {name} 吗？',
+  'platformAdmin.role.tenantFilter': '按租户筛选',
   'platformAdmin.role.tenantPlaceholder': '选择租户（可留空）',
   'platformAdmin.role.tenantHint':
     '平台管理员可留空以创建平台角色；其他管理员默认归属当前租户。',

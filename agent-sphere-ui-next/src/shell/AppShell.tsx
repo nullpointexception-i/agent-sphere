@@ -255,6 +255,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         tenantName(currentMembership?.tenantName ?? user?.currentTenantName),
       ].filter(Boolean);
   const currentPathLabel = currentPathNames.join(' / ');
+  const ancestorPathLabel =
+    currentPathNames.length > 1
+      ? currentPathNames.slice(0, -1).join(' / ')
+      : '';
 
   const tenantOptions = memberships.map((tenant) => ({
     value: tenant.tenantId,
@@ -280,6 +284,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           className="brand"
+          title={intl.formatMessage({ id: 'app.name' })}
+          aria-label={intl.formatMessage({ id: 'app.name' })}
           onClick={() => history.push(ROUTES.CHAT)}
         >
           <BrandMark size={34} className="brand-mark" />
@@ -290,15 +296,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav className="main-nav">
           {NAV_ITEMS.map((item) => {
             const active = location.pathname.startsWith(item.path);
+            const label = intl.formatMessage({ id: item.labelId });
             return (
               <button
                 key={item.key}
                 type="button"
                 className={`topnav-item ${active ? 'active' : ''}`}
+                title={label}
+                aria-label={label}
                 onClick={() => history.push(item.path)}
               >
                 {NAV_ICONS[item.key]}
-                {intl.formatMessage({ id: item.labelId })}
+                <span className="topnav-item-label">{label}</span>
               </button>
             );
           })}
@@ -308,8 +317,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="tenant-context"
             title={currentPathLabel || intl.formatMessage({ id: 'nav.tenant' })}
           >
-            {currentPathLabel ? (
-              <span className="tenant-path">{currentPathLabel}</span>
+            {ancestorPathLabel ? (
+              <span className="tenant-path">{ancestorPathLabel}</span>
             ) : null}
             <Select
               size="small"
@@ -319,6 +328,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               loading={tenantsQuery.isLoading || switchingTenant}
               disabled={switchingTenant}
               placeholder={intl.formatMessage({ id: 'nav.tenant' })}
+              aria-label={intl.formatMessage({ id: 'nav.tenant' })}
               popupMatchSelectWidth={false}
               onChange={(value) => void handleTenantChange(value)}
               options={[...tenantOptions, ...fallbackTenantOptions]}
@@ -330,7 +340,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="top-locale-select"
             popupMatchSelectWidth={false}
             value={intl.locale}
-            style={{ width: 104 }}
             aria-label={intl.formatMessage({ id: 'nav.language' })}
             onChange={(value) => setLocale(value, false)}
             options={[

@@ -117,6 +117,7 @@ textarea {
   align-items: center;
   gap: 8px;
   flex: none;
+  min-width: 0;
   margin-left: auto;
 }
 
@@ -136,6 +137,136 @@ textarea {
   font-size: 11.5px;
   font-weight: 600;
   color: #667085;
+}
+
+.top-right .tenant-switcher.ant-select {
+  min-width: 0;
+  max-width: 220px;
+}
+
+.top-right .tenant-switcher.ant-select .ant-select-content,
+.top-right .tenant-switcher.ant-select .ant-select-selection-item,
+.top-right .top-locale-select.ant-select .ant-select-content,
+.top-right .top-locale-select.ant-select .ant-select-selection-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-right .top-locale-select.ant-select {
+  width: 104px;
+  flex: none;
+}
+
+@media (max-width: 1024px) {
+  .topnav {
+    gap: 14px;
+    padding: 0 16px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .tenant-context {
+    max-width: 220px;
+  }
+}
+
+@media (max-width: 840px) {
+  .topnav {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .main-nav {
+    gap: 2px;
+  }
+
+  .topnav-item {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .topnav-item-label {
+    display: none;
+  }
+
+  .top-right {
+    gap: 2px;
+  }
+
+  .tenant-context,
+  .top-right .tenant-switcher.ant-select {
+    max-width: 150px;
+  }
+
+  .top-right .top-locale-select.ant-select {
+    width: 92px;
+  }
+}
+
+@media (max-width: 600px) {
+  .topnav {
+    gap: 4px;
+    padding: 0 10px;
+  }
+
+  .brand .brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+
+  .topnav-item {
+    width: 30px;
+  }
+
+  .tenant-context,
+  .top-right .tenant-switcher.ant-select {
+    max-width: 116px;
+  }
+
+  .top-right .top-locale-select.ant-select {
+    width: 80px;
+    font-size: 11px;
+  }
+
+  .avatar-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (max-width: 420px) {
+  .topnav {
+    gap: 2px;
+    padding: 0 8px;
+  }
+
+  .brand .brand-mark {
+    width: 26px;
+    height: 26px;
+  }
+
+  .topnav-item {
+    width: 28px;
+    height: 32px;
+  }
+
+  .tenant-context,
+  .top-right .tenant-switcher.ant-select {
+    max-width: 90px;
+  }
+
+  .top-right .top-locale-select.ant-select {
+    width: 76px;
+  }
+
+  .avatar-btn {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 .avatar-btn {
@@ -983,6 +1114,27 @@ textarea {
   display: flex;
   flex-direction: column;
   background: var(--surface);
+}
+
+.chat-minimal-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #eef2f8;
+  background: var(--surface);
+}
+
+.chat-minimal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .session-strip {
