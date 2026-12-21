@@ -102,3 +102,13 @@
   justify-content: flex-end;
   margin-top: 12px;
 }
+
+.platform-template-card {
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.platform-template-key {
+  margin-top: 8px;
+  color: var(--muted);
+}

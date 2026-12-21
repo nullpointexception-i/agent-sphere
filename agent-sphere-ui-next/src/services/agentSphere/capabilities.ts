@@ -41,6 +41,8 @@ export const capabilityApi = {
     request<any>(API_PATHS.MCP_HUB_FOLLOW(hubId), { method: 'DELETE' }),
   mcpHubInstall: (hubId: number, autoUpdate: boolean) =>
     request<any>(API_PATHS.MCP_HUB_INSTALL(hubId), { method: 'POST', data: { autoUpdate } }),
+  mcpHubTakedown: (hubId: number) =>
+    request<any>(API_PATHS.MCP_HUB_TAKEDOWN(hubId), { method: 'POST' }),
 
   skillPage: (params: CapabilityPageParams) =>
     request<PageResult<any>>(API_PATHS.SKILL, { params }),
@@ -71,6 +73,8 @@ export const capabilityApi = {
     request<any>(API_PATHS.SKILL_HUB_FOLLOW(hubId), { method: 'DELETE' }),
   skillHubInstall: (hubId: number, autoUpdate: boolean) =>
     request<any>(API_PATHS.SKILL_HUB_INSTALL(hubId), { method: 'POST', data: { autoUpdate } }),
+  skillHubTakedown: (hubId: number) =>
+    request<any>(API_PATHS.SKILL_HUB_TAKEDOWN(hubId), { method: 'POST' }),
 
   cliPage: (params: CapabilityPageParams) =>
     request<PageResult<any>>(API_PATHS.CLI, { params }),

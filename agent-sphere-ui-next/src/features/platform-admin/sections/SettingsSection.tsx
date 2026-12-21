@@ -2,7 +2,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Button, Form, Input, Modal, Tooltip } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
@@ -24,6 +24,10 @@ import {
   SETTINGS_TABLE_SCROLL_X,
   TEXT_AREA_ROWS,
 } from '../constants';
+import {
+  findPlatformTemplateConfig,
+  isPlatformTemplateKey,
+} from '../model';
 import type { SystemConfigItem } from '../types';
 
 export function SettingsSection() {
@@ -48,6 +52,10 @@ export function SettingsSection() {
     queryFn: () => adminApi.systemConfigs(),
   });
   const configs = (configsQuery.data || []) as SystemConfigItem[];
+  const templateConfig = useMemo(
+    () => findPlatformTemplateConfig(configs),
+    [configs],
+  );
 
   useEffect(() => {
     if (!editing) return;
@@ -84,6 +92,38 @@ export function SettingsSection() {
 
   return (
     <>
+      <div className="color-card platform-template-card">
+        <div className="section-title">
+          <span>
+            {intl.formatMessage({ id: 'platformAdmin.template.title' })}
+          </span>
+          {templateConfig && canUpdate ? (
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => setEditing(templateConfig)}
+            >
+              {intl.formatMessage({ id: 'platformAdmin.template.editAction' })}
+            </Button>
+          ) : null}
+        </div>
+        <p className="platform-admin-section-desc">
+          {intl.formatMessage({ id: 'platformAdmin.template.desc' })}
+        </p>
+        <div className="faint">
+          {intl.formatMessage({ id: 'platformAdmin.template.scopeNote' })}
+        </div>
+        {templateConfig ? (
+          <div className="platform-admin-table-code platform-template-key">
+            {templateConfig.configKey}
+          </div>
+        ) : (
+          <div className="faint">
+            {intl.formatMessage({ id: 'platformAdmin.template.notConfigured' })}
+          </div>
+        )}
+      </div>
+
       <div className="platform-admin-toolbar">
         <div className="faint">
           {intl.formatMessage(
@@ -129,7 +169,18 @@ export function SettingsSection() {
                 width: SETTINGS_CONFIG_KEY_WIDTH,
                 render: (value: string) => (
                   <Tooltip title={value}>
-                    <span className="platform-admin-table-code">{value}</span>
+                    <span className="inline-actions">
+                      <span className="platform-admin-table-code">
+                        {value}
+                      </span>
+                      {isPlatformTemplateKey(value) ? (
+                        <TagPill tone="purple">
+                          {intl.formatMessage({
+                            id: 'platformAdmin.template.badge',
+                          })}
+                        </TagPill>
+                      ) : null}
+                    </span>
                   </Tooltip>
                 ),
               },
