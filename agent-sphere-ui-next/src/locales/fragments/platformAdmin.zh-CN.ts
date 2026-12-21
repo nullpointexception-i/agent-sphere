@@ -10,7 +10,46 @@ export default {
   'platformAdmin.rolesDesc': '维护角色并分配权限集合。',
   'platformAdmin.permissionsDesc': '后端提供的只读权限目录。',
   'platformAdmin.identityProvidersDesc': '配置 OIDC 身份提供商并测试连通性。',
-  'platformAdmin.settingsDesc': '查看并更新系统配置项。',
+  'platformAdmin.settingsDesc':
+    '查看并更新系统配置项与企业默认资源模板（tenant.resource-template）。',
+  'platformAdmin.platformHubs': '平台 Hub',
+  'platformAdmin.platformHubsDesc':
+    '管理平台官方 MCP、Skill 与 CLI Hub 条目（scopeKind=PLATFORM），支持检索与下架治理。',
+  'platformAdmin.systemApps': '系统应用',
+  'platformAdmin.systemAppsDesc':
+    '管理平台归属（ownerScope=PLATFORM）的系统应用、平台应用、场景与成员。',
+  'platformAdmin.systemApps.platformOnly':
+    '系统应用管理需要在平台租户上下文中操作。',
+  'platformAdmin.systemApps.noPermission': '当前账号没有查看系统应用的权限。',
+  'platformAdmin.systemApps.empty': '暂无平台应用。',
+  'platformAdmin.hubs.searchPlaceholder': '搜索条目名称或描述',
+  'platformAdmin.hubs.publisher': '发布者',
+  'platformAdmin.hubs.scope': '发布范围',
+  'platformAdmin.hubs.version': '版本',
+  'platformAdmin.hubs.metrics': '关注 / 安装',
+  'platformAdmin.hubs.metricsValue': '关注 {follows} · 安装 {installs}',
+  'platformAdmin.hubs.empty.MCP': '暂无平台 MCP Hub 条目。',
+  'platformAdmin.hubs.empty.SKILL': '暂无平台 Skill Hub 条目。',
+  'platformAdmin.hubs.empty.CLI': '暂无平台 CLI Hub 条目。',
+  'platformAdmin.hubs.noPermission': '当前账号没有查看平台 Hub 的权限。',
+  'platformAdmin.hubs.takedown': '下架',
+  'platformAdmin.hubs.takedownTitle': '下架平台 Hub 条目',
+  'platformAdmin.hubs.takedownDesc':
+    '确认下架“{name}”吗？下架后该条目将不再出现在平台 Hub 中。',
+  'platformAdmin.hubs.takedownConfirm': '确认下架',
+  'platformAdmin.hubs.takedownSuccess': '已下架平台 Hub 条目',
+  'platformAdmin.hubs.takedownFailed': '下架失败',
+  'platformAdmin.hubs.cliGapNotice':
+    'CLI Hub 当前仅支持浏览、关注与安装；后端尚未提供下架（takedown）接口，因此此处不提供下架操作。',
+  'platformAdmin.template.title': '企业默认资源模板',
+  'platformAdmin.template.desc':
+    '仅管理企业默认资源模板（tenant.resource-template）：默认 Provider（不含密钥）、默认 Route、8 个默认 Completions 及 Prompt、GROUP_ROUTER 与 PROJECT_ROUTER。',
+  'platformAdmin.template.scopeNote':
+    '该模板仅用于新企业一次性初始化默认共享资源，不会创建个人用户模板或个人资源副本。',
+  'platformAdmin.template.editAction': '编辑企业默认模板',
+  'platformAdmin.template.notConfigured':
+    '当前未找到 tenant.resource-template 配置项。',
+  'platformAdmin.template.badge': '平台模板',
   'platformAdmin.auditDesc': '检索平台审计日志并查看请求详情。',
   'platformAdmin.noAccess': '当前账号没有平台管理权限。',
   'platformAdmin.reset': '重置',

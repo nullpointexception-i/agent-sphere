@@ -120,6 +120,27 @@ export interface SystemConfigItem {
   description?: string | null;
 }
 
+export interface PlatformHubEntry {
+  id: number;
+  tenantId?: number;
+  scopeKind?: string | null;
+  sourceMcpId?: number | null;
+  sourceSkillId?: number | null;
+  sourceCliId?: number | null;
+  publisherUserId?: number | null;
+  publisherName?: string | null;
+  name?: string | null;
+  description?: string | null;
+  version?: number | null;
+  sourceVersion?: number | null;
+  installCount?: number | null;
+  followCount?: number | null;
+  followed?: boolean | null;
+  mine?: boolean | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
 export interface DictionaryItem {
   id: number;
   dicType: string;

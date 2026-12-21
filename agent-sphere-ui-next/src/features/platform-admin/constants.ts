@@ -1,6 +1,7 @@
 import type { TagTone } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { PERMISSIONS, type PermissionCode } from '@/constants/permissions';
+import { RESOURCE_SCOPE } from '@/constants/status';
 import { tenantQueryKey } from '@/utils/queryKeys';
 
 export const PLATFORM_ADMIN_QUERY_ROOT = 'platform-admin';
@@ -26,6 +27,7 @@ export const PLATFORM_ADMIN_QUERY_KEYS = {
   USER_ROLES: 'user-roles',
   ROLE_PERMISSIONS: 'role-permissions',
   ORGANIZATIONS: 'organizations',
+  PLATFORM_HUBS: 'platform-hubs',
 } as const;
 
 export const PLATFORM_ADMIN_SECTIONS = {
@@ -35,6 +37,8 @@ export const PLATFORM_ADMIN_SECTIONS = {
   ROLES: 'roles',
   PERMISSIONS: 'permissions',
   IDENTITY_PROVIDERS: 'identityProviders',
+  PLATFORM_HUBS: 'platformHubs',
+  SYSTEM_APPS: 'systemApps',
   SETTINGS: 'settings',
   DICTIONARIES: 'dictionaries',
   AUDIT: 'audit',
@@ -100,6 +104,22 @@ export const PLATFORM_ADMIN_NAV: PlatformAdminNavItem[] = [
     permissions: [PERMISSIONS.ADMIN_IDENTITY_PROVIDER_READ],
   },
   {
+    key: PLATFORM_ADMIN_SECTIONS.PLATFORM_HUBS,
+    labelId: 'platformAdmin.platformHubs',
+    descId: 'platformAdmin.platformHubsDesc',
+    permissions: [
+      PERMISSIONS.CAPABILITY_MCP_READ,
+      PERMISSIONS.CAPABILITY_SKILL_READ,
+      PERMISSIONS.CAPABILITY_CLI_READ,
+    ],
+  },
+  {
+    key: PLATFORM_ADMIN_SECTIONS.SYSTEM_APPS,
+    labelId: 'platformAdmin.systemApps',
+    descId: 'platformAdmin.systemAppsDesc',
+    permissions: [PERMISSIONS.APPLICATION_READ],
+  },
+  {
     key: PLATFORM_ADMIN_SECTIONS.SETTINGS,
     labelId: 'platformAdmin.settings',
     descId: 'platformAdmin.settingsDesc',
@@ -118,6 +138,12 @@ export const PLATFORM_ADMIN_NAV: PlatformAdminNavItem[] = [
     permissions: [PERMISSIONS.ADMIN_AUDIT_LOG_READ],
   },
 ];
+
+export const PLATFORM_TEMPLATE_CONFIG_KEY = 'tenant.resource-template';
+export const PLATFORM_HUB_SCOPE_KIND = RESOURCE_SCOPE.PLATFORM;
+export const PLATFORM_APP_OWNER_SCOPE = RESOURCE_SCOPE.PLATFORM;
+export const SYSTEM_APP_SCENES_MODAL_WIDTH = 900;
+export const SYSTEM_APP_MEMBERS_MODAL_WIDTH = 760;
 
 export const PLATFORM_PAGE_SIZE = PAGINATION.COMPACT_PAGE_SIZE;
 export const COUNT_ONLY_PAGE_SIZE = 1;

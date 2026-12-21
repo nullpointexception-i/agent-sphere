@@ -1,5 +1,7 @@
 import {
   ApartmentOutlined,
+  ApiOutlined,
+  AppstoreOutlined,
   BookOutlined,
   DashboardOutlined,
   FileTextOutlined,
@@ -25,8 +27,10 @@ import { DictionariesSection } from './sections/DictionariesSection';
 import { IdentityProvidersSection } from './sections/IdentityProvidersSection';
 import { OverviewSection } from './sections/OverviewSection';
 import { PermissionsSection } from './sections/PermissionsSection';
+import { PlatformHubsSection } from './sections/PlatformHubsSection';
 import { RolesSection } from './sections/RolesSection';
 import { SettingsSection } from './sections/SettingsSection';
+import { SystemAppsSection } from './sections/SystemAppsSection';
 import { TenantsSection } from './sections/TenantsSection';
 import { UsersSection } from './sections/UsersSection';
 
@@ -37,6 +41,8 @@ const SECTION_ICONS: Record<PlatformAdminSection, ReactNode> = {
   [PLATFORM_ADMIN_SECTIONS.ROLES]: <TeamOutlined />,
   [PLATFORM_ADMIN_SECTIONS.PERMISSIONS]: <KeyOutlined />,
   [PLATFORM_ADMIN_SECTIONS.IDENTITY_PROVIDERS]: <GlobalOutlined />,
+  [PLATFORM_ADMIN_SECTIONS.PLATFORM_HUBS]: <ApiOutlined />,
+  [PLATFORM_ADMIN_SECTIONS.SYSTEM_APPS]: <AppstoreOutlined />,
   [PLATFORM_ADMIN_SECTIONS.SETTINGS]: <SettingOutlined />,
   [PLATFORM_ADMIN_SECTIONS.DICTIONARIES]: <BookOutlined />,
   [PLATFORM_ADMIN_SECTIONS.AUDIT]: <FileTextOutlined />,
@@ -54,6 +60,10 @@ function renderSection(section: PlatformAdminSection) {
       return <PermissionsSection />;
     case PLATFORM_ADMIN_SECTIONS.IDENTITY_PROVIDERS:
       return <IdentityProvidersSection />;
+    case PLATFORM_ADMIN_SECTIONS.PLATFORM_HUBS:
+      return <PlatformHubsSection />;
+    case PLATFORM_ADMIN_SECTIONS.SYSTEM_APPS:
+      return <SystemAppsSection />;
     case PLATFORM_ADMIN_SECTIONS.SETTINGS:
       return <SettingsSection />;
     case PLATFORM_ADMIN_SECTIONS.DICTIONARIES:
