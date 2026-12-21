@@ -962,6 +962,7 @@ FROM (
     LEFT JOIN agent_instance parent ON parent.id = child.instance_id
     WHERE child.delete_flag = 0
       AND child.instance_id IS NOT NULL
+      AND child.instance_id <> 0
       AND (parent.id IS NULL OR parent.delete_flag <> 0)
     UNION ALL
     SELECT 'agent_document_folder.instance_id -> agent_instance',
@@ -1324,6 +1325,7 @@ FROM (
     LEFT JOIN agent_session parent ON parent.id = child.session_id
     WHERE child.delete_flag = 0
       AND child.session_id IS NOT NULL
+      AND child.session_id <> 0
       AND (parent.id IS NULL OR parent.delete_flag <> 0)
     UNION ALL
     SELECT 'agent_document.folder_id -> agent_document_folder',
@@ -1388,6 +1390,9 @@ SELECT '35_role_permission_summary' AS section,
        t.tenant_kind,
        COUNT(rp.permission_id) AS active_permission_count,
        COUNT(*) FILTER (WHERE p.code LIKE 'admin:%') AS admin_permission_count,
+       COUNT(*) FILTER (WHERE p.code IN (
+           'model:provider:tenant', 'instance:tenant', 'application:tenant:manage'
+       )) AS shared_manage_permission_count,
        COUNT(*) FILTER (WHERE p.code = 'capability:cli:publish') AS has_cli_publish,
        COUNT(*) FILTER (WHERE p.code = 'capability:cli:install') AS has_cli_install
 FROM sys_role r
@@ -1433,3 +1438,253 @@ LEFT JOIN sys_permission parent ON parent.id = p.parent_id
 WHERE p.code LIKE 'capability:cli:%'
    OR p.code IN ('capability:skill:publish', 'capability:skill:install')
 ORDER BY p.parent_id, p.sort, p.id;
+
+-- ------------------------------------------------------------
+-- 38. Enterprise canonical resource gaps (providers, default routes,
+--     GROUP_ROUTER, PROJECT_ROUTER, enterprises completions)
+-- ------------------------------------------------------------
+SELECT '38_enterprise_canonical_resource_gaps' AS section,
+       tenant.id AS enterprise_id,
+       tenant.code,
+       tenant.name,
+       (SELECT COUNT(*)
+        FROM agent_model_provider provider
+        WHERE provider.tenant_id = tenant.id
+          AND provider.owner_scope = 'ENTERPRISE'
+          AND provider.delete_flag = 0) AS enterprise_provider_count,
+       (SELECT COUNT(*)
+        FROM agent_model_route route
+        WHERE route.tenant_id = tenant.id
+          AND route.owner_scope = 'ENTERPRISE'
+          AND route.is_default = TRUE
+          AND route.delete_flag = 0) AS enterprise_default_route_count,
+       (SELECT COUNT(*)
+        FROM agent_instance instance
+        WHERE instance.tenant_id = tenant.id
+          AND instance.owner_scope = 'ENTERPRISE'
+          AND instance.delete_flag = 0
+          AND instance.instance_role = 'GROUP_ROUTER') AS group_router_count,
+       (SELECT COUNT(*)
+        FROM agent_instance instance
+        WHERE instance.tenant_id = tenant.id
+          AND instance.owner_scope = 'ENTERPRISE'
+          AND instance.delete_flag = 0
+          AND instance.instance_role = 'PROJECT_ROUTER') AS project_router_count,
+       (SELECT COUNT(*)
+        FROM agent_completions completion
+        WHERE completion.tenant_id = tenant.id
+          AND COALESCE(to_jsonb(completion)->>'owner_scope', 'ENTERPRISE') = 'ENTERPRISE'
+          AND completion.delete_flag = 0) AS active_enterprise_completion_count
+FROM sys_tenant tenant
+WHERE tenant.tenant_kind = 'ENTERPRISE'
+  AND tenant.delete_flag = 0
+ORDER BY tenant.id;
+
+-- ------------------------------------------------------------
+-- 39. Hub conflict candidates after projecting tenant/scope mapping
+-- ------------------------------------------------------------
+WITH hub_projection AS (
+    SELECT 'capability_mcp_hub' AS hub_type,
+           hub.id,
+           hub.name,
+           hub.source_mcp_id AS source_id,
+           hub.version,
+           hub.updated_at,
+           CASE
+               WHEN hub.scope_kind = 'PLATFORM' THEN 'PLATFORM'
+               WHEN hub.scope_kind = 'ENTERPRISE' THEN 'ENTERPRISE'
+               WHEN tenant.tenant_kind = 'PLATFORM' THEN 'PLATFORM'
+               ELSE 'ENTERPRISE'
+           END AS projected_scope,
+           CASE
+               WHEN hub.scope_kind = 'PLATFORM' THEN (
+                   SELECT platform.id FROM sys_tenant platform
+                   WHERE platform.tenant_kind = 'PLATFORM'
+                   ORDER BY platform.id LIMIT 1
+               )
+               WHEN tenant.tenant_kind = 'PLATFORM' AND hub.scope_kind IN ('TENANT', 'ORGANIZATION')
+                   THEN tenant.id
+               WHEN tenant.tenant_kind = 'ORGANIZATION'
+                   THEN COALESCE(tenant.root_enterprise_id, tenant.id)
+               ELSE tenant.id
+           END AS projected_tenant_id
+    FROM capability_mcp_hub hub
+    LEFT JOIN sys_tenant tenant ON tenant.id = hub.tenant_id
+    WHERE hub.delete_flag = 0
+    UNION ALL
+    SELECT 'capability_skill_hub',
+           hub.id,
+           hub.name,
+           hub.source_skill_id,
+           hub.version,
+           hub.updated_at,
+           CASE
+               WHEN hub.scope_kind = 'PLATFORM' THEN 'PLATFORM'
+               WHEN hub.scope_kind = 'ENTERPRISE' THEN 'ENTERPRISE'
+               WHEN tenant.tenant_kind = 'PLATFORM' THEN 'PLATFORM'
+               ELSE 'ENTERPRISE'
+           END,
+           CASE
+               WHEN hub.scope_kind = 'PLATFORM' THEN (
+                   SELECT platform.id FROM sys_tenant platform
+                   WHERE platform.tenant_kind = 'PLATFORM'
+                   ORDER BY platform.id LIMIT 1
+               )
+               WHEN tenant.tenant_kind = 'PLATFORM' AND hub.scope_kind IN ('TENANT', 'ORGANIZATION')
+                   THEN tenant.id
+               WHEN tenant.tenant_kind = 'ORGANIZATION'
+                   THEN COALESCE(tenant.root_enterprise_id, tenant.id)
+               ELSE tenant.id
+           END
+    FROM capability_skill_hub hub
+    LEFT JOIN sys_tenant tenant ON tenant.id = hub.tenant_id
+    WHERE hub.delete_flag = 0
+)
+SELECT '39_hub_projected_conflicts' AS section,
+       hub_type,
+       conflict_type,
+       projected_scope,
+       projected_tenant_id,
+       conflict_key,
+       COUNT(*) AS row_count,
+       string_agg(id::text, ',' ORDER BY version DESC NULLS LAST,
+                  updated_at DESC NULLS LAST, id DESC) AS ids
+FROM (
+    SELECT hub_type,
+           'same_source' AS conflict_type,
+           projected_scope,
+           projected_tenant_id,
+           'source=' || source_id::text AS conflict_key,
+           id,
+           version,
+           updated_at
+    FROM hub_projection
+    WHERE source_id IS NOT NULL
+    UNION ALL
+    SELECT hub_type,
+           'same_name',
+           projected_scope,
+           projected_tenant_id,
+           'name=' || btrim(name),
+           id,
+           version,
+           updated_at
+    FROM hub_projection
+    WHERE btrim(COALESCE(name, '')) <> ''
+) conflict_rows
+GROUP BY hub_type, conflict_type, projected_scope, projected_tenant_id, conflict_key
+HAVING COUNT(*) > 1
+ORDER BY hub_type, conflict_type, projected_tenant_id, conflict_key;
+
+-- ------------------------------------------------------------
+-- 40. Personal GROUP_ROUTER / PROJECT_ROUTER rows to archive and remap
+-- ------------------------------------------------------------
+SELECT '40_personal_shared_router_instances' AS section,
+       instance.id,
+       instance.tenant_id,
+       tenant.tenant_kind,
+       tenant.root_enterprise_id,
+       instance.name,
+       instance.instance_role,
+       instance.model_route_id,
+       instance.created_by,
+       instance.updated_at
+FROM agent_instance instance
+LEFT JOIN sys_tenant tenant ON tenant.id = instance.tenant_id
+WHERE instance.delete_flag = 0
+  AND instance.owner_scope = 'USER'
+  AND instance.instance_role IN ('GROUP_ROUTER', 'PROJECT_ROUTER')
+ORDER BY instance.id;
+
+-- ------------------------------------------------------------
+-- 41. Resource template item type distribution
+-- ------------------------------------------------------------
+SELECT '41_template_item_type_distribution' AS section,
+       config.config_key,
+       COALESCE(item.elem->>'type', '<missing>') AS item_type,
+       COUNT(*) AS item_count
+FROM agent_system_config config
+LEFT JOIN LATERAL jsonb_array_elements(
+    CASE
+        WHEN config.config_value IS NOT NULL
+         AND left(btrim(config.config_value), 1) = '['
+         AND jsonb_typeof(config.config_value::jsonb) = 'array'
+            THEN config.config_value::jsonb
+        ELSE '[]'::jsonb
+    END
+) AS item(elem) ON TRUE
+WHERE config.config_key IN ('user.resource-template', 'tenant.resource-template')
+  AND config.delete_flag = 0
+GROUP BY config.config_key, COALESCE(item.elem->>'type', '<missing>')
+ORDER BY config.config_key, item_type;
+
+-- ------------------------------------------------------------
+-- 42. Legacy user template copy candidates (exact enterprise match)
+-- ------------------------------------------------------------
+SELECT '42_personal_template_copy_candidates' AS section,
+       resource_type,
+       COUNT(*) AS candidate_count
+FROM (
+    SELECT 'agent_model_provider' AS resource_type
+    FROM agent_model_provider user_provider
+    JOIN sys_tenant tenant ON tenant.id = user_provider.tenant_id
+    WHERE user_provider.delete_flag = 0
+      AND user_provider.owner_scope = 'USER'
+      AND user_provider.api_key_id IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM agent_api_key api_key
+          WHERE api_key.provider_id = user_provider.id AND api_key.delete_flag = 0
+      )
+      AND EXISTS (
+          SELECT 1 FROM agent_model_provider enterprise_provider
+          WHERE enterprise_provider.delete_flag = 0
+            AND enterprise_provider.owner_scope = 'ENTERPRISE'
+            AND enterprise_provider.tenant_id = COALESCE(tenant.root_enterprise_id, tenant.id)
+            AND enterprise_provider.name = user_provider.name
+            AND enterprise_provider.base_url IS NOT DISTINCT FROM user_provider.base_url
+            AND enterprise_provider.config IS NOT DISTINCT FROM user_provider.config
+      )
+    UNION ALL
+    SELECT 'agent_model_route'
+    FROM agent_model_route user_route
+    JOIN agent_model_provider user_provider
+      ON user_provider.id = user_route.provider_id
+     AND user_provider.owner_scope = 'USER'
+     AND user_provider.delete_flag = 0
+    JOIN sys_tenant tenant ON tenant.id = user_route.tenant_id
+    WHERE user_route.delete_flag = 0
+      AND user_route.owner_scope = 'USER'
+      AND EXISTS (
+          SELECT 1
+          FROM agent_model_route enterprise_route
+          JOIN agent_model_provider enterprise_provider
+            ON enterprise_provider.id = enterprise_route.provider_id
+           AND enterprise_provider.delete_flag = 0
+           AND enterprise_provider.owner_scope = 'ENTERPRISE'
+           AND enterprise_provider.name = user_provider.name
+           AND enterprise_provider.base_url IS NOT DISTINCT FROM user_provider.base_url
+          WHERE enterprise_route.delete_flag = 0
+            AND enterprise_route.owner_scope = 'ENTERPRISE'
+            AND enterprise_route.tenant_id = COALESCE(tenant.root_enterprise_id, tenant.id)
+            AND enterprise_route.model_name = user_route.model_name
+            AND enterprise_route.company IS NOT DISTINCT FROM user_route.company
+      )
+    UNION ALL
+    SELECT 'agent_instance'
+    FROM agent_instance user_instance
+    JOIN sys_tenant tenant ON tenant.id = user_instance.tenant_id
+    WHERE user_instance.delete_flag = 0
+      AND user_instance.owner_scope = 'USER'
+      AND EXISTS (
+          SELECT 1 FROM agent_instance enterprise_instance
+          WHERE enterprise_instance.delete_flag = 0
+            AND enterprise_instance.owner_scope = 'ENTERPRISE'
+            AND enterprise_instance.tenant_id = COALESCE(tenant.root_enterprise_id, tenant.id)
+            AND enterprise_instance.name = user_instance.name
+            AND enterprise_instance.instance_role = user_instance.instance_role
+            AND enterprise_instance.business_type IS NOT DISTINCT FROM user_instance.business_type
+            AND enterprise_instance.system_prompt IS NOT DISTINCT FROM user_instance.system_prompt
+      )
+) candidates
+GROUP BY resource_type
+ORDER BY resource_type;

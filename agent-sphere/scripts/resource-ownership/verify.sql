@@ -64,7 +64,38 @@ constants AS (
            ARRAY[
                'idx_completions_scope_business', 'idx_completions_call_completions',
                'idx_completions_call_caller_tenant'
-           ]::text[] AS completions_index_names
+           ]::text[] AS completions_index_names,
+           ARRAY[
+               'uk_completions_tenant_business_type',
+               'uk_provider_enterprise_name', 'uk_provider_user_name',
+               'idx_provider_tenant_scope_creator',
+               'uk_route_enterprise_default', 'uk_route_user_default',
+               'idx_route_tenant_scope_creator',
+               'uk_instance_enterprise_group_router', 'uk_instance_enterprise_project_router',
+               'idx_instance_tenant_creator_role_status', 'idx_instance_tenant_scope_role_status',
+               'uk_biz_application_app_key', 'idx_biz_application_tenant_scope_status',
+               'uk_mcp_hub_source', 'uk_skill_hub_source',
+               'idx_mcp_hub_tenant_scope', 'idx_skill_hub_tenant_scope',
+               'idx_mcp_owner', 'idx_skill_owner', 'idx_cli_owner'
+           ]::text[] AS final_index_names,
+           ARRAY[
+               'uk_route_default_owner', 'uk_biz_application_key',
+               'uk_instance_group_router_tenant', 'uk_instance_project_router_tenant'
+           ]::text[] AS removed_index_names,
+           ARRAY[
+               'resume_parse', 'five_dim_match', 'outreach', 'nl_search',
+               'org_collect', 'recommend_reason', 'interview_questions', 'profile_generate'
+           ]::text[] AS required_completion_business_types,
+           ARRAY[
+               'model_provider', 'model_route', 'instance', 'completions'
+           ]::text[] AS allowed_template_types,
+           ARRAY[
+               'admin:completions', 'admin:completions:read', 'admin:completions:create',
+               'admin:completions:update', 'admin:completions:delete'
+           ]::text[] AS completions_permission_codes,
+           ARRAY[
+               'model:provider:tenant', 'instance:tenant', 'application:tenant:manage'
+           ]::text[] AS shared_manage_permission_codes
     FROM scope_values sv
 ),
 checks AS (
@@ -347,17 +378,18 @@ checks AS (
            (
                SELECT COUNT(*)
                FROM (
-                   SELECT owner_scope FROM agent_model_provider
+                   SELECT owner_scope, delete_flag FROM agent_model_provider
                    UNION ALL
-                   SELECT owner_scope FROM agent_model_route
+                   SELECT owner_scope, delete_flag FROM agent_model_route
                    UNION ALL
-                   SELECT owner_scope FROM agent_api_key
+                   SELECT owner_scope, delete_flag FROM agent_api_key
                    UNION ALL
-                   SELECT owner_scope FROM agent_instance
+                   SELECT owner_scope, delete_flag FROM agent_instance
                ) scoped_rows
                CROSS JOIN constants c
-               WHERE scoped_rows.owner_scope IS NULL
-                  OR NOT (scoped_rows.owner_scope = ANY(c.model_owner_scopes))
+               WHERE scoped_rows.delete_flag = 0
+                 AND (scoped_rows.owner_scope IS NULL
+                      OR NOT (scoped_rows.owner_scope = ANY(c.model_owner_scopes)))
            )
     UNION ALL
     SELECT 'application visibility conflicts remaining',
@@ -443,13 +475,14 @@ checks AS (
            (
                SELECT COUNT(*)
                FROM (
-                   SELECT scope_kind, tenant_id FROM capability_mcp_hub
+                   SELECT scope_kind, tenant_id, delete_flag FROM capability_mcp_hub
                    UNION ALL
-                   SELECT scope_kind, tenant_id FROM capability_skill_hub
+                   SELECT scope_kind, tenant_id, delete_flag FROM capability_skill_hub
                ) hub_rows
                LEFT JOIN sys_tenant tenant ON tenant.id = hub_rows.tenant_id
                CROSS JOIN constants c
-               WHERE hub_rows.scope_kind IN (c.platform_scope, c.enterprise_scope)
+               WHERE hub_rows.delete_flag = 0
+                 AND hub_rows.scope_kind IN (c.platform_scope, c.enterprise_scope)
                  AND (
                      (hub_rows.scope_kind = c.platform_scope
                          AND (tenant.tenant_kind IS NULL OR tenant.tenant_kind <> c.platform_scope))
@@ -769,7 +802,7 @@ checks AS (
     UNION ALL
     SELECT 'ordinary roles holding admin permissions',
            'cleanup',
-           'V235',
+           'V234',
            (
                SELECT COUNT(*)
                FROM sys_role role
@@ -781,6 +814,316 @@ checks AS (
                CROSS JOIN constants c
                WHERE role.code = ANY(c.ordinary_role_codes)
                  AND permission.code LIKE c.admin_permission_pattern
+           )
+    UNION ALL
+    SELECT 'duplicate active application app_key rows',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM (
+                   SELECT 1
+                   FROM biz_application application
+                   WHERE application.delete_flag = FALSE
+                   GROUP BY application.app_key
+                   HAVING COUNT(*) > 1
+               ) duplicates
+           )
+    UNION ALL
+    SELECT 'duplicate active hub source rows per tenant',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM (
+                   SELECT 1
+                   FROM capability_mcp_hub hub
+                   WHERE hub.delete_flag = 0
+                     AND hub.source_mcp_id IS NOT NULL
+                   GROUP BY hub.tenant_id, hub.source_mcp_id
+                   HAVING COUNT(*) > 1
+                   UNION ALL
+                   SELECT 1
+                   FROM capability_skill_hub hub
+                   WHERE hub.delete_flag = 0
+                     AND hub.source_skill_id IS NOT NULL
+                   GROUP BY hub.tenant_id, hub.source_skill_id
+                   HAVING COUNT(*) > 1
+               ) duplicates
+           )
+    UNION ALL
+    SELECT 'duplicate active hub names per tenant',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM (
+                   SELECT 1
+                   FROM capability_mcp_hub hub
+                   WHERE hub.delete_flag = 0
+                     AND btrim(COALESCE(hub.name, '')) <> ''
+                   GROUP BY hub.tenant_id, btrim(hub.name)
+                   HAVING COUNT(*) > 1
+                   UNION ALL
+                   SELECT 1
+                   FROM capability_skill_hub hub
+                   WHERE hub.delete_flag = 0
+                     AND btrim(COALESCE(hub.name, '')) <> ''
+                   GROUP BY hub.tenant_id, btrim(hub.name)
+                   HAVING COUNT(*) > 1
+               ) duplicates
+           )
+    UNION ALL
+    SELECT 'tenant.resource-template matches enterprise default shape',
+           'data',
+           'V234',
+           (
+               WITH template_config AS (
+                   SELECT config.config_value::jsonb AS arr
+                   FROM agent_system_config config
+                   CROSS JOIN constants c
+                   WHERE config.config_key = c.tenant_template_config_key
+                     AND config.delete_flag = 0
+                     AND left(btrim(COALESCE(config.config_value, '')), 1) = '['
+                   ORDER BY config.id
+                   LIMIT 1
+               ),
+               template_items AS (
+                   SELECT item.elem
+                   FROM template_config
+                   CROSS JOIN LATERAL jsonb_array_elements(
+                       CASE
+                           WHEN jsonb_typeof(template_config.arr) = 'array'
+                               THEN template_config.arr
+                           ELSE '[]'::jsonb
+                       END
+                   ) AS item(elem)
+               )
+               SELECT CASE
+                          WHEN (SELECT COUNT(*) FROM template_config) <> 1 THEN 1::bigint
+                          WHEN (SELECT COUNT(*) FROM template_config
+                                WHERE jsonb_typeof(template_config.arr) <> 'array') > 0 THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                CROSS JOIN constants c
+                                WHERE COALESCE(template_items.elem->>'type', '') = 'api_key'
+                                   OR NOT (template_items.elem->>'type' = ANY(c.allowed_template_types))) > 0 THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                WHERE template_items.elem->>'type' = 'model_provider') <> 1 THEN 1::bigint
+                          WHEN EXISTS (
+                              SELECT 1
+                              FROM template_items
+                              WHERE template_items.elem->>'type' = 'model_provider'
+                                AND (template_items.elem ? 'apiKeyId'
+                                     OR template_items.elem ? 'apiKey'
+                                     OR template_items.elem ? 'api_key'
+                                     OR template_items.elem ? 'key')
+                          ) THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                WHERE template_items.elem->>'type' = 'model_route') <> 1 THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                WHERE template_items.elem->>'type' = 'model_route'
+                                  AND lower(COALESCE(template_items.elem->>'isDefault', 'false')) = 'true') <> 1 THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                WHERE template_items.elem->>'type' = 'instance') <> 2 THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                WHERE template_items.elem->>'type' = 'instance'
+                                  AND template_items.elem->>'instanceRole' = 'GROUP_ROUTER') <> 1 THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                WHERE template_items.elem->>'type' = 'instance'
+                                  AND template_items.elem->>'instanceRole' = 'PROJECT_ROUTER') <> 1 THEN 1::bigint
+                          WHEN (SELECT COUNT(*)
+                                FROM template_items
+                                WHERE template_items.elem->>'type' = 'completions') <> 8 THEN 1::bigint
+                          WHEN (
+                              SELECT COUNT(DISTINCT template_items.elem->>'businessType')
+                              FROM template_items
+                              WHERE template_items.elem->>'type' = 'completions'
+                          ) <> 8 THEN 1::bigint
+                          WHEN EXISTS (
+                              SELECT 1
+                              FROM constants c
+                              CROSS JOIN unnest(c.required_completion_business_types) AS expected(business_type)
+                              WHERE NOT EXISTS (
+                                  SELECT 1
+                                  FROM template_items
+                                  WHERE template_items.elem->>'type' = 'completions'
+                                    AND template_items.elem->>'businessType' = expected.business_type
+                                    AND NULLIF(btrim(template_items.elem->>'promptUser'), '') IS NOT NULL
+                              )
+                          ) THEN 1::bigint
+                          ELSE 0::bigint
+                      END
+           )
+    UNION ALL
+    SELECT 'USER roles holding shared management or admin permissions',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM sys_role role
+               JOIN sys_role_permission role_permission
+                 ON role_permission.role_id = role.id
+                AND (role_permission.status IS NULL OR role_permission.status = 'ACTIVE')
+               JOIN sys_permission permission
+                 ON permission.id = role_permission.permission_id
+               CROSS JOIN constants c
+               WHERE role.code = 'USER'
+                 AND (permission.code = ANY(c.shared_manage_permission_codes)
+                      OR permission.code = 'admin'
+                      OR permission.code LIKE c.admin_permission_pattern)
+           )
+    UNION ALL
+    SELECT 'ORG_ADMIN roles holding enterprise write permissions',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM sys_role role
+               JOIN sys_role_permission role_permission
+                 ON role_permission.role_id = role.id
+                AND (role_permission.status IS NULL OR role_permission.status = 'ACTIVE')
+               JOIN sys_permission permission
+                 ON permission.id = role_permission.permission_id
+               WHERE role.code = 'ORG_ADMIN'
+                 AND permission.code IN (
+                     'model:provider:tenant', 'instance:tenant',
+                     'admin:completions:create', 'admin:completions:update', 'admin:completions:delete'
+                 )
+           )
+    UNION ALL
+    SELECT 'ORG_ADMIN roles missing read-only inherited permissions',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM sys_role role
+               CROSS JOIN (VALUES ('admin:completions:read'), ('application:tenant:manage')) AS required(code)
+               WHERE role.code = 'ORG_ADMIN'
+                 AND NOT EXISTS (
+                     SELECT 1
+                     FROM sys_role_permission role_permission
+                     JOIN sys_permission permission
+                       ON permission.id = role_permission.permission_id
+                     WHERE role_permission.role_id = role.id
+                       AND (role_permission.status IS NULL OR role_permission.status = 'ACTIVE')
+                       AND permission.code = required.code
+                 )
+           )
+    UNION ALL
+    SELECT 'ENTERPRISE_ADMIN roles missing enterprise shared permissions',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM sys_role role
+               CROSS JOIN (
+                   VALUES
+                       ('model:provider:tenant'), ('instance:tenant'),
+                       ('admin:completions:read'), ('admin:completions:create'),
+                       ('admin:completions:update'), ('admin:completions:delete'),
+                       ('application:tenant:manage')
+               ) AS required(code)
+               WHERE role.code = 'ENTERPRISE_ADMIN'
+                 AND NOT EXISTS (
+                     SELECT 1
+                     FROM sys_role_permission role_permission
+                     JOIN sys_permission permission
+                       ON permission.id = role_permission.permission_id
+                     WHERE role_permission.role_id = role.id
+                       AND (role_permission.status IS NULL OR role_permission.status = 'ACTIVE')
+                       AND permission.code = required.code
+                 )
+           )
+    UNION ALL
+    SELECT 'platform administrator roles missing platform management permissions',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM sys_role role
+               JOIN sys_tenant tenant ON tenant.id = role.tenant_id
+               CROSS JOIN (
+                   VALUES ('instance:tenant'), ('application:tenant:manage'), ('admin:settings:update')
+               ) AS required(code)
+               WHERE tenant.tenant_kind = 'PLATFORM'
+                 AND role.code IN ('TENANT_ADMIN', 'ENTERPRISE_ADMIN', 'ORG_ADMIN')
+                 AND NOT EXISTS (
+                     SELECT 1
+                     FROM sys_role_permission role_permission
+                     JOIN sys_permission permission
+                       ON permission.id = role_permission.permission_id
+                     WHERE role_permission.role_id = role.id
+                       AND (role_permission.status IS NULL OR role_permission.status = 'ACTIVE')
+                       AND permission.code = required.code
+                 )
+           )
+    UNION ALL
+    SELECT 'platform administrator roles holding completions permissions',
+           'data',
+           'V234',
+           (
+               SELECT COUNT(*)
+               FROM sys_role role
+               JOIN sys_tenant tenant ON tenant.id = role.tenant_id
+               JOIN sys_role_permission role_permission
+                 ON role_permission.role_id = role.id
+                AND (role_permission.status IS NULL OR role_permission.status = 'ACTIVE')
+               JOIN sys_permission permission
+                 ON permission.id = role_permission.permission_id
+               CROSS JOIN constants c
+               WHERE tenant.tenant_kind = 'PLATFORM'
+                 AND role.code IN ('TENANT_ADMIN', 'ENTERPRISE_ADMIN', 'ORG_ADMIN')
+                 AND permission.code = ANY(c.completions_permission_codes)
+           )
+    UNION ALL
+    SELECT 'final indexes complete',
+           'cleanup',
+           'V235',
+           (
+               SELECT COUNT(*)
+               FROM constants c
+               CROSS JOIN unnest(c.final_index_names) AS expected(index_name)
+               WHERE to_regclass(expected.index_name) IS NULL
+           )
+    UNION ALL
+    SELECT 'obsolete indexes removed',
+           'cleanup',
+           'V235',
+           (
+               SELECT COUNT(*)
+               FROM constants c
+               CROSS JOIN unnest(c.removed_index_names) AS removed(index_name)
+               WHERE to_regclass(removed.index_name) IS NOT NULL
+           )
+    UNION ALL
+    SELECT 'MCP/Skill Hub scope constraints allow only hub scopes',
+           'cleanup',
+           'V235',
+           (
+               SELECT CASE
+                          WHEN (
+                              SELECT COUNT(*)
+                              FROM pg_constraint pc
+                              WHERE pc.conrelid IN (
+                                        to_regclass('capability_mcp_hub'),
+                                        to_regclass('capability_skill_hub')
+                                    )
+                                AND pc.conname IN ('ck_mcp_hub_scope_kind', 'ck_skill_hub_scope_kind')
+                                AND pc.contype = 'c'
+                                AND pg_get_constraintdef(pc.oid) ILIKE '%PLATFORM%'
+                                AND pg_get_constraintdef(pc.oid) ILIKE '%ENTERPRISE%'
+                                AND pg_get_constraintdef(pc.oid) NOT ILIKE '%ORGANIZATION%'
+                                AND pg_get_constraintdef(pc.oid) NOT ILIKE '%TENANT%'
+                          ) = 2 THEN 0::bigint
+                          ELSE 1::bigint
+                      END
            )
 )
 SELECT check_name,
@@ -855,6 +1198,7 @@ FROM (
     LEFT JOIN agent_instance parent ON parent.id = child.instance_id
     WHERE child.delete_flag = 0
       AND child.instance_id IS NOT NULL
+      AND child.instance_id <> 0
       AND (parent.id IS NULL OR parent.delete_flag <> 0)
     UNION ALL
     SELECT 'agent_document_folder.instance_id -> agent_instance',
@@ -1235,6 +1579,7 @@ FROM (
     LEFT JOIN agent_session parent ON parent.id = child.session_id
     WHERE child.delete_flag = 0
       AND child.session_id IS NOT NULL
+      AND child.session_id <> 0
       AND (parent.id IS NULL OR parent.delete_flag <> 0)
     UNION ALL
     SELECT 'agent_document.folder_id -> agent_document_folder',
@@ -1303,3 +1648,25 @@ WHERE permission.code = ANY (
     ARRAY['capability:cli:publish', 'capability:cli:install']
 )
 ORDER BY permission.sort, permission.id;
+
+SELECT 'diagnostic_archived_legacy_platform_model_resources' AS section,
+       resource_type,
+       owner_scope,
+       COUNT(*) AS row_count
+FROM (
+    SELECT 'agent_model_provider' AS resource_type, owner_scope, delete_flag
+    FROM agent_model_provider
+    UNION ALL
+    SELECT 'agent_model_route', owner_scope, delete_flag
+    FROM agent_model_route
+    UNION ALL
+    SELECT 'agent_api_key', owner_scope, delete_flag
+    FROM agent_api_key
+    UNION ALL
+    SELECT 'agent_instance', owner_scope, delete_flag
+    FROM agent_instance
+) rows_with_scope
+WHERE delete_flag <> 0
+  AND owner_scope NOT IN ('USER', 'ENTERPRISE')
+GROUP BY resource_type, owner_scope
+ORDER BY resource_type, owner_scope;
