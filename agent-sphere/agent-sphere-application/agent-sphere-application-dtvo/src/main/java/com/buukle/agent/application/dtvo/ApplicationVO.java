@@ -23,7 +23,7 @@ public class ApplicationVO {
     private String compatibleAs;
     private String allowedOrigins;
     private String healthUrl;
-    private String visibility;
+    /** Ownership scope: PLATFORM / ENTERPRISE / ORGANIZATION / USER. */
     private String ownerScope;
     private Long ownerUserId;
     private String ownerName;

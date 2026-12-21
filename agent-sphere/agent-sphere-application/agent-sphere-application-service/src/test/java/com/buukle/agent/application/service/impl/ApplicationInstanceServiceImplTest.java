@@ -1,36 +1,64 @@
 package com.buukle.agent.application.service.impl;
 
 import com.buukle.agent.application.domain.BizApplication;
+import com.buukle.agent.application.domain.BizApplicationInstance;
 import com.buukle.agent.application.domain.BizApplicationScene;
 import com.buukle.agent.application.dtvo.ApplicationInstanceCandidateVO;
+import com.buukle.agent.application.dtvo.ApplicationInstanceVO;
 import com.buukle.agent.application.repository.BizApplicationInstanceMapper;
 import com.buukle.agent.application.repository.BizApplicationMapper;
+import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.capability.mcp.spi.CapabilityMcpSpi;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.constant.TenantKind;
+import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
+import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.SharedResourceRef;
+import com.buukle.agent.common.resource.SharedResourceResolver;
+import com.buukle.agent.common.resource.SharedResourceType;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.spi.InstanceCapabilitySpi;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
 import com.buukle.agent.model.spi.RouteSpi;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Candidate filtering for the scene rebind selector. */
+/** Candidate filtering, binding scope checks, and runtime shared-instance resolution. */
 @ExtendWith(MockitoExtension.class)
 class ApplicationInstanceServiceImplTest {
 
     private static final Long APP_ID = 1L;
     private static final Long SCENE_ID = 5L;
+    private static final Long ENTERPRISE_ID = 2L;
+    private static final Long ORGANIZATION_ID = 10L;
+    private static final Long OWNER_USER_ID = 7L;
+    private static final String OWNER_USERNAME = "owner";
+    private static final String ADMIN_USERNAME = "admin";
 
     @Mock
     private BizApplicationMapper applicationMapper;
@@ -38,6 +66,8 @@ class ApplicationInstanceServiceImplTest {
     private BizApplicationSceneMapper sceneMapper;
     @Mock
     private BizApplicationInstanceMapper bindingMapper;
+    @Mock
+    private BizApplicationMemberMapper memberMapper;
     @Mock
     private InstanceSpi instanceSpi;
     @Mock
@@ -48,23 +78,38 @@ class ApplicationInstanceServiceImplTest {
     private RouteSpi routeSpi;
     @Mock
     private UserSpi userSpi;
+    @Mock
+    private ObjectProvider<SharedResourceResolver> sharedResourceResolverProvider;
+    @Mock
+    private SharedResourceResolver sharedResourceResolver;
 
     @InjectMocks
     private ApplicationInstanceServiceImpl service;
 
-    @Test
-    void tenantApplicationListsTenantChatInstances() {
-        stubScene();
-        BizApplication app = new BizApplication();
-        app.setId(APP_ID);
-        app.setVisibility("TENANT");
-        when(applicationMapper.selectById(APP_ID)).thenReturn(app);
+    @AfterEach
+    void tearDown() {
+        AuthContext.clear();
+        TenantContext.clear();
+        TenantScopeHolder.clear();
+    }
 
-        InstanceVO instance = instance(101L, "Tenant chat", "TENANT", 131L);
-        when(instanceSpi.listChatInstances("TENANT", null)).thenReturn(List.of(instance));
-        ModelRouteVO route = new ModelRouteVO();
+    @Test
+    void enterpriseApplicationCandidatesOnlyIncludeEnterpriseInstances() {
+        login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID,
+                Set.of(PermissionCodes.APPLICATION_TENANT_MANAGE));
+        BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
+        stubScene(app);
+        InstanceVO enterprise = instance(101L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 131L);
+        InstanceVO personal = instance(102L, "Personal chat", ResourceScope.USER,
+                ENTERPRISE_ID, ADMIN_USERNAME, 132L);
+        InstanceVO organization = instance(103L, "Org chat", ResourceScope.ORGANIZATION,
+                ORGANIZATION_ID, ADMIN_USERNAME, 133L);
+        when(instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null))
+                .thenReturn(List.of(enterprise, personal, organization));
+        ModelRouteVO route = route(131L, ResourceScope.ENTERPRISE);
         route.setModelName("deepseek-flash");
-        route.setProviderName("Tenant Provider");
+        route.setProviderName("Enterprise Provider");
         when(routeSpi.getRoute(131L)).thenReturn(route);
 
         List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
@@ -72,28 +117,155 @@ class ApplicationInstanceServiceImplTest {
         assertEquals(1, candidates.size());
         ApplicationInstanceCandidateVO candidate = candidates.getFirst();
         assertEquals(101L, candidate.id());
-        assertEquals("TENANT", candidate.ownerScope());
+        assertEquals(ResourceScope.ENTERPRISE, candidate.ownerScope());
         assertEquals("deepseek-flash", candidate.modelName());
-        assertEquals("Tenant Provider", candidate.providerName());
+        assertEquals("Enterprise Provider", candidate.providerName());
     }
 
     @Test
-    void privateApplicationListsOwnerInstances() {
-        stubScene();
-        BizApplication app = new BizApplication();
-        app.setId(APP_ID);
-        app.setVisibility("PRIVATE");
-        app.setCreatedBy("owner");
-        when(applicationMapper.selectById(APP_ID)).thenReturn(app);
-        InstanceVO instance = instance(55L, "My chat", "USER", 12L);
-        when(instanceSpi.listChatInstances("USER", "owner")).thenReturn(List.of(instance));
+    void personalApplicationCandidatesIncludeOwnerPersonalAndAccessibleSharedInstances() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID, Set.of());
+        BizApplication app = application(ResourceScope.USER, ENTERPRISE_ID, OWNER_USER_ID, OWNER_USERNAME);
+        stubScene(app);
+        InstanceVO own = instance(55L, "My chat", ResourceScope.USER,
+                ENTERPRISE_ID, OWNER_USERNAME, 12L);
+        InstanceVO other = instance(56L, "Other chat", ResourceScope.USER,
+                ENTERPRISE_ID, "other", 13L);
+        InstanceVO shared = instance(57L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 14L);
+        when(instanceSpi.listChatInstances(ResourceScope.USER, OWNER_USERNAME))
+                .thenReturn(List.of(own, other));
+        when(instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null))
+                .thenReturn(List.of(shared));
+        when(instanceSpi.listChatInstances(ResourceScope.ORGANIZATION, null))
+                .thenReturn(List.of());
+        when(routeSpi.getRoute(12L)).thenReturn(route(12L, ResourceScope.USER));
+        when(routeSpi.getRoute(14L)).thenReturn(route(14L, ResourceScope.ENTERPRISE));
 
-        service.candidates(APP_ID, SCENE_ID);
+        List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
 
-        verify(instanceSpi).listChatInstances("USER", "owner");
+        assertEquals(List.of(55L, 57L), candidates.stream().map(ApplicationInstanceCandidateVO::id).toList());
     }
 
-    private void stubScene() {
+    @Test
+    void sharedApplicationCannotBindPersonalInstance() {
+        login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID,
+                Set.of(PermissionCodes.APPLICATION_TENANT_MANAGE));
+        BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
+        stubScene(app);
+        InstanceVO personal = instance(50L, "Personal", ResourceScope.USER,
+                ENTERPRISE_ID, ADMIN_USERNAME, 7L);
+        when(instanceSpi.getInstanceShared(50L)).thenReturn(personal);
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.bind(APP_ID, SCENE_ID, 50L));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(bindingMapper, never()).insert(any(BizApplicationInstance.class));
+    }
+
+    @Test
+    void personalApplicationCannotBindAnotherUsersPersonalInstance() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID, Set.of());
+        BizApplication app = application(ResourceScope.USER, ENTERPRISE_ID, OWNER_USER_ID, OWNER_USERNAME);
+        stubScene(app);
+        InstanceVO other = instance(51L, "Other personal", ResourceScope.USER,
+                ENTERPRISE_ID, "other", 7L);
+        when(instanceSpi.getInstanceShared(51L)).thenReturn(other);
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.bind(APP_ID, SCENE_ID, 51L));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(bindingMapper, never()).insert(any(BizApplicationInstance.class));
+    }
+
+    @Test
+    void personalApplicationCanBindOwnPersonalInstance() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID, Set.of());
+        BizApplication app = application(ResourceScope.USER, ENTERPRISE_ID, OWNER_USER_ID, OWNER_USERNAME);
+        stubScene(app);
+        InstanceVO own = instance(60L, "My chat", ResourceScope.USER,
+                ENTERPRISE_ID, OWNER_USERNAME, 7L);
+        when(instanceSpi.getInstanceShared(60L)).thenReturn(own);
+        when(routeSpi.getRoute(7L)).thenReturn(route(7L, ResourceScope.USER));
+        when(bindingMapper.selectOne(any())).thenReturn(null);
+
+        ApplicationInstanceVO bound = service.bind(APP_ID, SCENE_ID, 60L);
+
+        assertEquals(60L, bound.instanceId());
+        ArgumentCaptor<BizApplicationInstance> captor =
+                ArgumentCaptor.forClass(BizApplicationInstance.class);
+        verify(bindingMapper).insert(captor.capture());
+        BizApplicationInstance binding = captor.getValue();
+        assertEquals(ResourceScope.USER, binding.getOwnerScope());
+        assertEquals(OWNER_USER_ID, binding.getOwnerUserId());
+        assertEquals(ENTERPRISE_ID, binding.getTenantId());
+    }
+
+    @Test
+    void resolveExistingSharedBindingUsesSharedResolver() {
+        login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID,
+                Set.of(PermissionCodes.APPLICATION_TENANT_MANAGE));
+        BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
+        stubScene(app);
+        BizApplicationInstance binding = new BizApplicationInstance();
+        binding.setId(20L);
+        binding.setApplicationId(APP_ID);
+        binding.setSceneId(SCENE_ID);
+        binding.setOwnerScope(ResourceScope.ENTERPRISE);
+        binding.setInstanceId(88L);
+        binding.setStatus("ACTIVE");
+        when(bindingMapper.selectOne(any())).thenReturn(binding);
+        InstanceVO shared = instance(88L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 7L);
+        when(instanceSpi.getInstanceShared(88L)).thenReturn(shared);
+        when(routeSpi.getRoute(7L)).thenReturn(route(7L, ResourceScope.ENTERPRISE));
+        when(sharedResourceResolverProvider.getIfAvailable()).thenReturn(sharedResourceResolver);
+        when(sharedResourceResolver.resolveSharedInstanceForRuntime(88L))
+                .thenReturn(new SharedResourceRef(SharedResourceType.INSTANCE, 88L,
+                        ResourceScope.ENTERPRISE, ENTERPRISE_ID, ENTERPRISE_ID, ADMIN_USERNAME));
+
+        ApplicationInstanceVO resolved = service.resolve(APP_ID, SCENE_ID);
+
+        assertEquals(88L, resolved.instanceId());
+        verify(sharedResourceResolver, atLeastOnce()).resolveSharedInstanceForRuntime(88L);
+        verify(instanceSpi, never()).createInstance(any());
+        verify(instanceSpi, never()).createManagedInstance(any(), any());
+    }
+
+    @Test
+    void resolveRejectedWhenSharedResolverDeniesInstance() {
+        login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID,
+                Set.of(PermissionCodes.APPLICATION_TENANT_MANAGE));
+        BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
+        stubScene(app);
+        BizApplicationInstance binding = new BizApplicationInstance();
+        binding.setId(20L);
+        binding.setApplicationId(APP_ID);
+        binding.setSceneId(SCENE_ID);
+        binding.setOwnerScope(ResourceScope.ENTERPRISE);
+        binding.setInstanceId(88L);
+        binding.setStatus("ACTIVE");
+        when(bindingMapper.selectOne(any())).thenReturn(binding);
+        InstanceVO shared = instance(88L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 7L);
+        when(instanceSpi.getInstanceShared(88L)).thenReturn(shared);
+        when(sharedResourceResolverProvider.getIfAvailable()).thenReturn(sharedResourceResolver);
+        when(sharedResourceResolver.resolveSharedInstanceForRuntime(88L)).thenReturn(null);
+        when(sharedResourceResolver.resolveEnterpriseDefaultRoute(ENTERPRISE_ID)).thenReturn(null);
+        when(routeSpi.getTenantDefaultRoute(ENTERPRISE_ID)).thenReturn(null);
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.resolve(APP_ID, SCENE_ID));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(instanceSpi, never()).createInstance(any());
+        verify(instanceSpi, never()).createManagedInstance(any(), any());
+    }
+
+    private void stubScene(BizApplication app) {
+        when(applicationMapper.selectById(APP_ID)).thenReturn(app);
         BizApplicationScene scene = new BizApplicationScene();
         scene.setId(SCENE_ID);
         scene.setApplicationId(APP_ID);
@@ -101,13 +273,52 @@ class ApplicationInstanceServiceImplTest {
         when(sceneMapper.selectById(SCENE_ID)).thenReturn(scene);
     }
 
-    private static InstanceVO instance(Long id, String name, String scope, Long routeId) {
+    private static BizApplication application(String scope, Long tenantId,
+                                               Long ownerUserId, String createdBy) {
+        BizApplication app = new BizApplication();
+        app.setId(APP_ID);
+        app.setName("Demo");
+        app.setAppKey("demo-app");
+        app.setAppType("CUSTOM");
+        app.setStatus("ACTIVE");
+        app.setOwnerScope(scope);
+        app.setTenantId(tenantId);
+        app.setOwnerUserId(ownerUserId);
+        app.setCreatedBy(createdBy);
+        return app;
+    }
+
+    private static InstanceVO instance(Long id, String name, String scope, Long tenantId,
+                                       String createdBy, Long routeId) {
         InstanceVO instance = new InstanceVO();
         instance.setId(id);
         instance.setName(name);
         instance.setOwnerScope(scope);
+        instance.setTenantId(tenantId);
+        instance.setCreatedBy(createdBy);
         instance.setModelRouteId(routeId);
         instance.setStatus("ENABLED");
+        instance.setInstanceRole("CHAT");
         return instance;
+    }
+
+    private static ModelRouteVO route(Long id, String scope) {
+        ModelRouteVO route = new ModelRouteVO();
+        route.setId(id);
+        route.setOwnerScope(scope);
+        route.setTenantId(ENTERPRISE_ID);
+        route.setCreatedBy(OWNER_USERNAME);
+        return route;
+    }
+
+    private static void login(Long userId, String username, Long tenantId, Set<String> permissions) {
+        AuthContext.setUserId(userId);
+        AuthContext.setUsername(username);
+        AuthContext.setSuperAdmin(false);
+        AuthContext.setPermissions(permissions);
+        TenantContext.set(tenantId);
+        TenantScopeHolder.start(new TenantScope(userId, username, tenantId,
+                Set.of(tenantId), false, Set.of(tenantId), true,
+                TenantKind.ENTERPRISE, tenantId, "/1/" + tenantId + "/", 1));
     }
 }
