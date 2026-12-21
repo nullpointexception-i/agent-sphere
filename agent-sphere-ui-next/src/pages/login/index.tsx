@@ -37,11 +37,11 @@ import {
   AUTH_LOCALES,
   AUTH_SHOWCASE_SLIDES,
   providerInitial,
+  resolveLoginRedirect,
   SHOWCASE_AUTO_ROTATE_MS,
   type ShowcaseIconKey,
   SSO_QUERY_ERROR,
   SSO_QUERY_OTC,
-  safeRedirect,
 } from './loginModel';
 
 const SHOWCASE_ICON_COMPONENTS: Record<ShowcaseIconKey, ReactNode> = {
@@ -68,7 +68,7 @@ export default function LoginPage() {
   const { message } = AntApp.useApp();
   const isRegister = location.pathname === ROUTES.REGISTER;
   const desktop = isDesktop();
-  const defaultRoute = desktop ? ROUTES.CHAT_LITE : ROUTES.CHAT;
+  const defaultRoute = ROUTES.CHAT;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [repeatPassword, setRepeatPassword] = useState('');
@@ -113,7 +113,9 @@ export default function LoginPage() {
           '',
           `${window.location.pathname}${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`,
         );
-        history.replace(safeRedirect(redirect, defaultRoute));
+        history.replace(
+          resolveLoginRedirect(redirect, desktop, defaultRoute),
+        );
       } catch (error) {
         setErrorText(
           toErrorMessage(error, intl.formatMessage({ id: 'auth.ssoFailed' })),
@@ -123,7 +125,7 @@ export default function LoginPage() {
         setSubmitting(false);
       }
     })();
-  }, [defaultRoute, intl, location.search, ssoExchange]);
+  }, [defaultRoute, desktop, intl, location.search, ssoExchange]);
 
   const validate = (): boolean => {
     const trimmed = username.trim();
@@ -161,7 +163,9 @@ export default function LoginPage() {
       if (isRegister) await register(username.trim(), password, repeatPassword);
       else await login(username.trim(), password);
       const params = new URLSearchParams(location.search);
-      history.replace(safeRedirect(params.get('redirect'), defaultRoute));
+      history.replace(
+        resolveLoginRedirect(params.get('redirect'), desktop, defaultRoute),
+      );
     } catch (error) {
       const fallback = intl.formatMessage({
         id: isRegister ? 'auth.registerFailed' : 'auth.loginFailed',

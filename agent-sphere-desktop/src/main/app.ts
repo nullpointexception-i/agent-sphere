@@ -23,8 +23,8 @@ import { browserProfileDirectoryName } from './browser/BrowserIdentity';
 import { IPC } from './ipc/channels';
 import { logger } from './logging/logger';
 
-/** Default console landing route; the minimal chat surface is the product default. */
-export const DEFAULT_CONSOLE_PATH = '/chat-lite';
+/** Default console landing route; use the full web console shell on desktop. */
+export const DEFAULT_CONSOLE_PATH = '/chat';
 
 export class AppController {
   private readonly settings = new SettingsStore();

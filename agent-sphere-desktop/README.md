@@ -22,7 +22,7 @@ npm run dev          # starts UI Next dev server (:8002) and Electron together
 and launches Electron with `AS_DEV_URL=http://localhost:8002`. `npm run build:main`
 bundles the main process and preload only.
 
-The app loads `app://bundle/chat-lite` in production and `AS_DEV_URL` in development.
+The app loads `app://bundle/chat` in production and `AS_DEV_URL` in development.
 Both the Electron shell and the UI Next bundle are built from this repository; the
 old `agent-sphere-ui` project is kept only as a fallback reference.
 

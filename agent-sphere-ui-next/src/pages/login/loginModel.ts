@@ -183,6 +183,21 @@ export function safeRedirect(
   return raw;
 }
 
+/** Desktop console uses the full web shell, so legacy minimal-chat redirects map to /chat. */
+export function resolveLoginRedirect(
+  raw: string | null,
+  desktop: boolean,
+  fallback: string = ROUTES.CHAT,
+): string {
+  const target = safeRedirect(raw, fallback);
+  if (!desktop) return target;
+  if (target === ROUTES.CHAT_LITE) return ROUTES.CHAT;
+  if (target.startsWith(`${ROUTES.CHAT_LITE}/`)) {
+    return `${ROUTES.CHAT}${target.slice(ROUTES.CHAT_LITE.length)}`;
+  }
+  return target;
+}
+
 export function providerInitial(
   name?: string | null,
   code?: string | null,

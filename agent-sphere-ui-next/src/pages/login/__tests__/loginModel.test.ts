@@ -1,6 +1,7 @@
 import {
   AUTH_SHOWCASE_SLIDES,
   providerInitial,
+  resolveLoginRedirect,
   safeRedirect,
 } from '../loginModel';
 
@@ -10,6 +11,14 @@ describe('login model', () => {
     expect(safeRedirect('//example.com')).toBe('/chat');
     expect(safeRedirect('https://example.com')).toBe('/chat');
     expect(safeRedirect(null)).toBe('/chat');
+  });
+
+  it('normalizes legacy minimal-chat redirects on desktop', () => {
+    expect(resolveLoginRedirect('/chat-lite', true)).toBe('/chat');
+    expect(resolveLoginRedirect('/chat-lite/7', true)).toBe('/chat/7');
+    expect(resolveLoginRedirect('/chat/7', true)).toBe('/chat/7');
+    expect(resolveLoginRedirect('//example.com', true)).toBe('/chat');
+    expect(resolveLoginRedirect('/chat-lite', false)).toBe('/chat-lite');
   });
 
   it('builds a stable provider initial', () => {
