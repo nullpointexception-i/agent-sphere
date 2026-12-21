@@ -5,6 +5,7 @@ import completionsZh from './fragments/completions.zh-CN';
 import desktopZh from './fragments/desktop.zh-CN';
 import platformAdminZh from './fragments/platformAdmin.zh-CN';
 import projectsZh from './fragments/projects.zh-CN';
+import resourcesZh from './fragments/resources.zh-CN';
 import settingsZh from './fragments/settings.zh-CN';
 import tenantAdminZh from './fragments/tenantAdmin.zh-CN';
 
@@ -291,6 +292,7 @@ export default {
   ...collabZh,
   ...appsZh,
   ...projectsZh,
+  ...resourcesZh,
   ...settingsZh,
   ...tenantAdminZh,
   ...completionsZh,

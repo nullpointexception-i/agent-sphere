@@ -205,6 +205,21 @@ export const API_PATHS = {
     withBase(`/capability/skill/hub/${hubId}/install`),
   CLI: withBase('/capability/cli'),
   CLI_DETAIL: (id: number) => withBase(`/capability/cli/${id}`),
+  CLI_PUBLISH: (id: number) => withBase(`/capability/cli/${id}/publish`),
+  CLI_WITHDRAW: (id: number) => withBase(`/capability/cli/${id}/withdraw`),
+  CLI_PUBLISH_STATE: (id: number) =>
+    withBase(`/capability/cli/${id}/publish-state`),
+  CLI_AUTO_UPDATE: (id: number) =>
+    withBase(`/capability/cli/${id}/auto-update`),
+  CLI_HUB: withBase('/capability/cli/hub'),
+  CLI_HUB_FOLLOWED: withBase('/capability/cli/hub/followed'),
+  CLI_HUB_DETAIL: (hubId: number) =>
+    withBase(`/capability/cli/hub/${hubId}`),
+  CLI_HUB_FOLLOW: (hubId: number) =>
+    withBase(`/capability/cli/hub/${hubId}/follow`),
+  CLI_HUB_INSTALL: (hubId: number) =>
+    withBase(`/capability/cli/hub/${hubId}/install`),
+  CLI_SYNC_NOW: withBase('/capability/cli/sync-now'),
   BUILTIN: withBase('/capability/builtin'),
 
   DEVICES: withBase('/devices'),

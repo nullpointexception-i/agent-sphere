@@ -181,21 +181,25 @@ export const APPLICATION_ENTRY_MODE_UNKNOWN_KEY =
 
 export type HubKind = (typeof HUB_KIND)[keyof typeof HUB_KIND];
 
+// CLI is part of the hub kind contract; existing admin tabs stay unchanged until the Hub admin work enables them.
 export const HUB_KIND_OPTIONS: HubKind[] = [HUB_KIND.MCP, HUB_KIND.SKILL];
 
 export const HUB_KIND_PERMISSIONS: Record<HubKind, PermissionCode> = {
   [HUB_KIND.MCP]: PERMISSIONS.CAPABILITY_MCP_READ,
   [HUB_KIND.SKILL]: PERMISSIONS.CAPABILITY_SKILL_READ,
+  [HUB_KIND.CLI]: PERMISSIONS.CAPABILITY_CLI_READ,
 };
 
 export const HUB_KIND_LABEL_KEYS: Record<HubKind, string> = {
   [HUB_KIND.MCP]: 'tenantAdmin.capabilities.mcp',
   [HUB_KIND.SKILL]: 'tenantAdmin.capabilities.skill',
+  [HUB_KIND.CLI]: 'tenantAdmin.capabilities.cli',
 };
 
 export const HUB_KIND_EMPTY_KEYS: Record<HubKind, string> = {
   [HUB_KIND.MCP]: 'tenantAdmin.capabilities.mcpEmpty',
   [HUB_KIND.SKILL]: 'tenantAdmin.capabilities.skillEmpty',
+  [HUB_KIND.CLI]: 'tenantAdmin.capabilities.cliEmpty',
 };
 
 export const AUDIT_ACTION_LABEL_KEYS: Record<string, string> = {
