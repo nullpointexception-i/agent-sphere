@@ -274,6 +274,7 @@ export default {
   'capabilities.bindingType.localTool': '本地工具',
   'hub.kind.MCP': 'MCP Hub',
   'hub.kind.SKILL': 'Skill Hub',
+  'hub.kind.CLI': 'CLI Hub',
   'hub.mine': '我发布的',
   'hub.metrics': '关注 / 安装',
   'hub.installWithAutoUpdate': '安装时自动更新',

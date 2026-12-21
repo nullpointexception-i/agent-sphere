@@ -5,6 +5,7 @@ import completionsEn from './fragments/completions.en-US';
 import desktopEn from './fragments/desktop.en-US';
 import platformAdminEn from './fragments/platformAdmin.en-US';
 import projectsEn from './fragments/projects.en-US';
+import resourcesEn from './fragments/resources.en-US';
 import settingsEn from './fragments/settings.en-US';
 import tenantAdminEn from './fragments/tenantAdmin.en-US';
 
@@ -308,6 +309,7 @@ export default {
   ...collabEn,
   ...appsEn,
   ...projectsEn,
+  ...resourcesEn,
   ...settingsEn,
   ...tenantAdminEn,
   ...completionsEn,

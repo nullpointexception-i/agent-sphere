@@ -4,7 +4,7 @@ import type { PageParams, PageResult } from './types';
 
 export const modelApi = {
   routes: (
-    params: { providerId?: number; keyword?: string } = {},
+    params: { providerId?: number; keyword?: string; scope?: string } = {},
     options?: RequestOptions,
   ) => request<any[]>(API_PATHS.MODEL_ROUTES, { ...options, params }),
   systemRoutes: () => request<any[]>(API_PATHS.MODEL_ROUTES_SYSTEM),
@@ -24,11 +24,17 @@ export const modelApi = {
       ...options,
       params,
     }),
-  providers: (keyword?: string, options?: RequestOptions) =>
-    request<any[]>(API_PATHS.MODEL_PROVIDERS, {
-      ...options,
-      params: { keyword },
-    }),
+  providers: (
+    keyword?: string,
+    options?: RequestOptions & { scope?: string },
+    scope?: string,
+  ) => {
+    const { scope: optionScope, ...requestOptions } = options || {};
+    return request<any[]>(API_PATHS.MODEL_PROVIDERS, {
+      ...requestOptions,
+      params: { keyword, scope: scope ?? optionScope },
+    });
+  },
   providerDetail: (id: number) => request<any>(API_PATHS.MODEL_PROVIDER_DETAIL(id)),
   createProvider: (data: any, scope?: string) =>
     request<any>(API_PATHS.MODEL_PROVIDERS, { method: 'POST', data, params: { scope } }),

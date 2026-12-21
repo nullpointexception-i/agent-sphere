@@ -12,6 +12,9 @@ export interface InstanceCapabilityBinding {
 }
 
 export const instanceApi = {
+  // Personal chat instance list; the backend scopes /instances/all to the current user.
+  listMine: (options?: RequestOptions) =>
+    request<any[]>(API_PATHS.INSTANCES_ALL, options),
   listAll: (options?: RequestOptions) =>
     request<any[]>(API_PATHS.INSTANCES_ALL, options),
   latest: (limit: number) => request<any[]>(API_PATHS.INSTANCES_LATEST(limit)),

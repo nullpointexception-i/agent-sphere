@@ -276,6 +276,7 @@ export default {
   'capabilities.bindingType.localTool': 'Local tool',
   'hub.kind.MCP': 'MCP Hub',
   'hub.kind.SKILL': 'Skill Hub',
+  'hub.kind.CLI': 'CLI Hub',
   'hub.mine': 'Published by me',
   'hub.metrics': 'Follows / installs',
   'hub.installWithAutoUpdate': 'Auto-update after install',
