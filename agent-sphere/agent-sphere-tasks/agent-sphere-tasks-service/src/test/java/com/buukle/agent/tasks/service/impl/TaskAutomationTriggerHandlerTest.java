@@ -14,6 +14,8 @@ import com.buukle.agent.tasks.dtvo.automation.TaskAutomationConstants;
 import com.buukle.agent.tasks.dtvo.automation.TaskAutomationInputVO;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
+import com.buukle.agent.tasks.repository.TaskTenantMetadata;
+import com.buukle.agent.tasks.repository.TaskTenantMetadataMapper;
 import com.buukle.agent.util.json.JsonUtils;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -60,6 +62,8 @@ class TaskAutomationTriggerHandlerTest {
     private TaskAutomationSettings settings;
     @Mock
     private TaskAutomationDeferredQueue deferredQueue;
+    @Mock
+    private TaskTenantMetadataMapper tenantMetadataMapper;
 
     private TaskAutomationTerminalLogWriter terminalLogWriter() {
         return new TaskAutomationTerminalLogWriter(
@@ -82,7 +86,46 @@ class TaskAutomationTriggerHandlerTest {
         lenient().when(settings.getQueueDelayMs()).thenReturn(30000L);
         lenient().when(settings.getAutoPauseFailures()).thenReturn(5);
         return new TaskAutomationTriggerHandler(automationMapper, logMapper, sessionSpi,
-                runSpi, chatRuntimeService, settings, deferredQueue, terminalLogWriter());
+                runSpi, chatRuntimeService, settings, deferredQueue, terminalLogWriter(),
+                tenantMetadataMapper);
+    }
+
+    @Test
+    void triggerRunsWithCompleteTenantScope() {
+        AgentTaskAutomation automation = automation();
+        automation.setTenantId(5L);
+        automation.setStatus(TaskAutomationConstants.STATUS_ACTIVE);
+        when(automationMapper.selectById(AUTOMATION_ID)).thenReturn(automation);
+        when(runSpi.findActiveRun(SESSION_ID)).thenReturn(null);
+        SessionVO session = new SessionVO();
+        session.setId(SESSION_ID);
+        when(sessionSpi.getSession(SESSION_ID)).thenReturn(session);
+        when(logMapper.insertIgnore(any())).thenReturn(1);
+        TaskTenantMetadata metadata = new TaskTenantMetadata();
+        metadata.setId(5L);
+        metadata.setTenantKind("ORGANIZATION");
+        metadata.setRootEnterpriseId(2L);
+        metadata.setPath("/1/2/5/");
+        metadata.setDepth(2);
+        when(tenantMetadataMapper.selectById(5L)).thenReturn(metadata);
+        ChatMessageResponseVO response = new ChatMessageResponseVO();
+        response.setRunId(99L);
+        java.util.concurrent.atomic.AtomicReference<com.buukle.agent.common.context.TenantScope> scopeRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        when(chatRuntimeService.chat(eq(SESSION_ID), any(SendMessageDTO.class))).thenAnswer(inv -> {
+            scopeRef.set(com.buukle.agent.common.context.TenantScopeHolder.get());
+            return response;
+        });
+
+        handler().trigger(new TaskAutomationTimeWheel.Fire(AUTOMATION_ID, SCHEDULED));
+
+        com.buukle.agent.common.context.TenantScope scope = scopeRef.get();
+        org.junit.jupiter.api.Assertions.assertNotNull(scope);
+        assertEquals(5L, scope.currentTenantId());
+        assertEquals("ORGANIZATION", scope.tenantKind());
+        assertEquals(2L, scope.rootEnterpriseId());
+        assertEquals("/1/2/5/", scope.path());
+        assertEquals(Integer.valueOf(2), scope.depth());
     }
 
     @Test

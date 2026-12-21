@@ -60,14 +60,14 @@ public class AdminTasksController extends BaseController {
     @RequirePermission(PermissionCodes.ADMIN_TASKS_READ)
     @GetMapping("/{id}")
     public ResponseEntity<TaskVO> detail(@PathVariable Long id) {
-        return ok(taskService.get(id, null, null, CallerAuth.of(null, null, null)));
+        return ok(taskService.get(id, null, null, CallerAuth.of(null, null, null), null));
     }
 
     @AuditLog(action = "STOP_TASK", resourceType = "Task", resourceId = "#id")
     @RequirePermission(PermissionCodes.ADMIN_TASKS_UPDATE)
     @PostMapping("/{id}/stop")
     public ResponseEntity<?> stop(@PathVariable Long id) {
-        taskService.stop(id, CallerAuth.of(null, null, null));
+        taskService.stop(id, CallerAuth.of(null, null, null), null);
         return ok();
     }
 }
