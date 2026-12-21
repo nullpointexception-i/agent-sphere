@@ -22,6 +22,7 @@ import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
 import com.buukle.agent.model.spi.RouteSpi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -51,7 +52,9 @@ public class ProjectRouterProvisioner {
     private final InstanceCapabilitySpi capabilitySpi;
     private final RouteSpi routeSpi;
     private final InstanceConverter instanceConverter;
-    private final TenantProvisioningSpi tenantProvisioningSpi;
+    // Resolve lazily: InstanceServiceImpl -> ProjectRouterProvisioner -> TenantService
+    // -> TenantResourceProvisioner -> InstanceSpi would otherwise form a constructor cycle.
+    private final ObjectProvider<TenantProvisioningSpi> tenantProvisioningSpiProvider;
 
     /**
      * Ensure the tenant has exactly one PROJECT_ROUTER with the project tools bound.
@@ -69,7 +72,10 @@ public class ProjectRouterProvisioner {
             // a self-only request scope would hide them and attempt duplicate inserts.
             com.buukle.agent.common.context.TenantScopeHolder.start(
                     com.buukle.agent.common.context.TenantScope.tenantOnly(tenantId, null));
-            TenantInfo tenantInfo = tenantProvisioningSpi.findTenant(tenantId);
+            TenantProvisioningSpi tenantProvisioningSpi =
+                    tenantProvisioningSpiProvider.getIfAvailable();
+            TenantInfo tenantInfo = tenantProvisioningSpi == null
+                    ? null : tenantProvisioningSpi.findTenant(tenantId);
             String ownerScope = tenantInfo != null && TenantKind.isOrganization(tenantInfo.tenantKind())
                     ? ResourceScope.ORGANIZATION : ResourceScope.ENTERPRISE;
             AgentInstance instance = find(tenantId);
