@@ -110,6 +110,8 @@ public final class PermissionCodes {
     public static final String CAPABILITY_CLI_CREATE = "capability:cli:create";
     public static final String CAPABILITY_CLI_UPDATE = "capability:cli:update";
     public static final String CAPABILITY_CLI_DELETE = "capability:cli:delete";
+    public static final String CAPABILITY_CLI_PUBLISH = "capability:cli:publish";
+    public static final String CAPABILITY_CLI_INSTALL = "capability:cli:install";
 
     // ---- document ----
     public static final String DOCUMENT_READ = "document:read";
