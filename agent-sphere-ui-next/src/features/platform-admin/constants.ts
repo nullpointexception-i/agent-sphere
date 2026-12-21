@@ -177,7 +177,6 @@ export const ADMIN_STATUS_TONES: Record<string, TagTone> = {
 
 export const DICTIONARY_CODE_PATTERN = /^[A-Za-z0-9_-]+$/;
 export const TEXT_AREA_ROWS = 3;
-export const RESOURCE_TEMPLATE_ROWS = 6;
 export const FILTER_INPUT_WIDTH = 170;
 export const SEARCH_INPUT_WIDTH = 210;
 export const ENTERPRISE_FILTER_WIDTH = 240;

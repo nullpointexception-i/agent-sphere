@@ -119,7 +119,6 @@ export default {
   'platformAdmin.identityProvider.enterprise': '所属企业',
   'platformAdmin.identityProvider.defaultOrg': '默认组织',
   'platformAdmin.identityProvider.defaultOrgPlaceholder': '可选默认组织',
-  'platformAdmin.identityProvider.resourceTemplate': '资源模板',
   'platformAdmin.identityProvider.enabled': '启用',
   'platformAdmin.identityProvider.claimMappings': '声明映射',
   'platformAdmin.identityProvider.secretColumn': '密钥配置',
