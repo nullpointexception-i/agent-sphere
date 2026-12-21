@@ -3,11 +3,12 @@ import { useIntl } from '@umijs/max';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import {
   COUNT_ONLY_PAGE_SIZE,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
+  platformAdminQueryKey,
 } from '../constants';
 
 interface OverviewCard {
@@ -22,6 +23,7 @@ interface OverviewCard {
 export function OverviewSection() {
   const intl = useIntl();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
 
   const canTenants = hasPermission(permissions, [
     PERMISSIONS.ADMIN_ENTERPRISE_READ,
@@ -32,11 +34,11 @@ export function OverviewSection() {
   const canAudit = hasPermission(permissions, PERMISSIONS.ADMIN_AUDIT_LOG_READ);
 
   const tenantsQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.OVERVIEW,
       'tenants',
-    ],
+    ),
     queryFn: () =>
       adminApi.enterprisesPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -45,11 +47,11 @@ export function OverviewSection() {
     enabled: canTenants,
   });
   const usersQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.OVERVIEW,
       'users',
-    ],
+    ),
     queryFn: () =>
       adminApi.usersPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -58,11 +60,11 @@ export function OverviewSection() {
     enabled: canUsers,
   });
   const rolesQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.OVERVIEW,
       'roles',
-    ],
+    ),
     queryFn: () =>
       adminApi.rolesPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -71,11 +73,11 @@ export function OverviewSection() {
     enabled: canRoles,
   });
   const auditQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.OVERVIEW,
       'audit',
-    ],
+    ),
     queryFn: () =>
       adminApi.auditLogs({
         page: PAGINATION.DEFAULT_PAGE,

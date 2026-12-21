@@ -6,12 +6,14 @@ import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
+import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { workspaceApi } from '@/services/agentSphere/im';
 import type { PageResult } from '@/services/agentSphere/types';
 import { toErrorMessage } from '@/services/http';
 import { ApplicationsErrorState } from './ErrorState';
 import { DEFAULT_MEMBER_ROLE, memberRoleLabelKey } from './model';
+import { applicationQueryKeys } from './queryKeys';
 import type { ApplicationMemberCandidateVO } from './types';
 
 interface AddMembersModalProps {
@@ -33,6 +35,7 @@ export function AddMembersModal({
 }: AddMembersModalProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [searchText, setSearchText] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -41,7 +44,7 @@ export function AddMembersModal({
   const [saving, setSaving] = useState(false);
 
   const contactsQuery = useQuery({
-    queryKey: ['app-member-candidates', page, keyword],
+    queryKey: applicationQueryKeys.memberCandidates(tenantId, page, keyword),
     queryFn: async () =>
       (await workspaceApi.contacts({
         page,

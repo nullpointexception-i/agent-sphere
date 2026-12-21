@@ -14,6 +14,7 @@ import {
   RESOURCE_SCOPE,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { ApplicationFormModal } from './ApplicationFormModal';
@@ -33,6 +34,7 @@ import {
   statusValueLabelKey,
   visibilityLabelKey,
 } from './model';
+import { applicationQueryKeys } from './queryKeys';
 import type { ApplicationVO } from './types';
 
 export function ManageAppsTab() {
@@ -40,6 +42,7 @@ export function ManageAppsTab() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions, user } = useAuth();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [searchText, setSearchText] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -67,8 +70,8 @@ export function ManageAppsTab() {
   );
 
   const appsQuery = useQuery({
-    queryKey: [
-      'apps-manage',
+    queryKey: applicationQueryKeys.manage(
+      tenantId,
       page,
       keyword,
       appType,
@@ -76,7 +79,7 @@ export function ManageAppsTab() {
       visibility,
       ownerScope,
       includeSystem,
-    ],
+    ),
     queryFn: () =>
       applicationApi.manageApps({
         page,
@@ -94,8 +97,12 @@ export function ManageAppsTab() {
   const total = appsQuery.data?.total ?? 0;
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['apps-manage'] });
-    void queryClient.invalidateQueries({ queryKey: ['apps-discover'] });
+    void queryClient.invalidateQueries({
+      queryKey: applicationQueryKeys.managePrefix(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: applicationQueryKeys.discoverPrefix(tenantId),
+    });
   };
 
   const search = (value: string) => {

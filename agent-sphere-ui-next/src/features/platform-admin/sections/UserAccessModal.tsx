@@ -7,6 +7,7 @@ import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { TENANT_KIND } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import { EntityNameCell } from '../components/EntityNameCell';
@@ -15,7 +16,7 @@ import {
   DEFAULT_TENANT_VISIBILITY,
   MODAL_WIDTH_WIDE,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
+  platformAdminQueryKey,
   TENANT_VISIBILITY_LABEL_KEYS,
   TENANT_VISIBILITY_OPTIONS,
 } from '../constants';
@@ -43,6 +44,7 @@ export function UserAccessModal({ user, onClose }: UserAccessModalProps) {
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [tenantRows, setTenantRows] = useState<TenantDraftRow[]>([]);
   const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
@@ -61,34 +63,37 @@ export function UserAccessModal({ user, onClose }: UserAccessModalProps) {
   const userId = user?.id;
 
   const assignmentsQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.USER_TENANT_ASSIGNMENTS,
       userId,
-    ],
+    ),
     queryFn: () => adminApi.userTenantAssignments(userId as number),
     enabled: Boolean(userId),
   });
   const tenantsQuery = useQuery({
-    queryKey: [PLATFORM_ADMIN_QUERY_ROOT, PLATFORM_ADMIN_QUERY_KEYS.TENANTS],
+    queryKey: platformAdminQueryKey(
+      tenantId,
+      PLATFORM_ADMIN_QUERY_KEYS.TENANTS,
+    ),
     queryFn: () => adminApi.tenantsList(),
     enabled: Boolean(userId) && canReadTenants,
   });
   const rolesQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.ROLES,
       'all',
-    ],
+    ),
     queryFn: () => adminApi.rolesList(),
     enabled: Boolean(userId) && canReadRoles,
   });
   const rolesByUserQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.USER_ROLES,
       userId,
-    ],
+    ),
     queryFn: () => adminApi.rolesByUser(userId as number),
     enabled: Boolean(userId) && canReadRoles,
   });
@@ -234,7 +239,7 @@ export function UserAccessModal({ user, onClose }: UserAccessModalProps) {
       }
       message.success(intl.formatMessage({ id: 'platformAdmin.saved' }));
       void queryClient.invalidateQueries({
-        queryKey: [PLATFORM_ADMIN_QUERY_ROOT],
+        queryKey: platformAdminQueryKey(tenantId),
       });
       onClose();
     } catch (error) {

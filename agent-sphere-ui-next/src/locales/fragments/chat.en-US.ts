@@ -251,4 +251,5 @@ export default {
     'Message already started and cannot be withdrawn',
   'chat.pendingInput.withdrawNotFound': 'Pending message not found',
   'chat.pendingInput.withdrawFailed': 'Failed to withdraw',
+  'chat.sessionListLoadFailed': 'Failed to load sessions',
 } as const;

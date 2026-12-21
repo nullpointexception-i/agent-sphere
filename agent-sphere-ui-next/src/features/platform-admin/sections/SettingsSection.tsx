@@ -7,12 +7,13 @@ import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import {
   MODAL_WIDTH_COMPACT,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
+  platformAdminQueryKey,
   TEXT_AREA_ROWS,
 } from '../constants';
 import type { SystemConfigItem } from '../types';
@@ -22,6 +23,7 @@ export function SettingsSection() {
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [editing, setEditing] = useState<SystemConfigItem | null>(null);
   const [form] = Form.useForm();
 
@@ -31,10 +33,10 @@ export function SettingsSection() {
   );
 
   const configsQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.SYSTEM_CONFIGS,
-    ],
+    ),
     queryFn: () => adminApi.systemConfigs(),
   });
   const configs = (configsQuery.data || []) as SystemConfigItem[];
@@ -55,10 +57,10 @@ export function SettingsSection() {
       message.success(intl.formatMessage({ id: 'platformAdmin.saved' }));
       setEditing(null);
       void queryClient.invalidateQueries({
-        queryKey: [
-          PLATFORM_ADMIN_QUERY_ROOT,
+        queryKey: platformAdminQueryKey(
+          tenantId,
           PLATFORM_ADMIN_QUERY_KEYS.SYSTEM_CONFIGS,
-        ],
+        ),
       });
     } catch (error) {
       if (error instanceof Error) {

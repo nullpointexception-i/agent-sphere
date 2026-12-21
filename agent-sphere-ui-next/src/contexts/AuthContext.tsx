@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { history } from '@umijs/max';
 import {
   createContext,
@@ -6,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { ROUTES } from '@/constants/routes';
@@ -18,11 +20,15 @@ import {
   setStoredUser,
 } from '@/services/auth';
 import { onUnauthorized } from '@/services/http';
+import { tenantSafeFallbackRoute } from '@/utils/tenantRoutes';
+import { clearTenantScopedStorage } from '@/utils/tenantSession';
 
 interface AuthContextValue {
   user: StoredUser | null;
   permissions: string[];
   loading: boolean;
+  tenantEpoch: number;
+  switchingTenant: boolean;
   login: (username: string, password: string) => Promise<void>;
   register: (
     username: string,
@@ -38,8 +44,12 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<StoredUser | null>(() => getStoredUser());
   const [loading, setLoading] = useState(true);
+  const [tenantEpoch, setTenantEpoch] = useState(0);
+  const [switchingTenant, setSwitchingTenant] = useState(false);
+  const switchingTenantRef = useRef(false);
 
   const redirectToLogin = useCallback(() => {
     const current = history.location;
@@ -141,15 +151,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const switchTenant = useCallback(
     async (tenantId: number) => {
-      const result = await tenantApi.switchTenant(tenantId);
-      if (result?.token && user) {
-        const next = normalizeStoredUser({ ...user, token: result.token });
+      if (
+        switchingTenantRef.current ||
+        !user ||
+        user.currentTenantId === tenantId
+      ) {
+        return;
+      }
+      switchingTenantRef.current = true;
+      setSwitchingTenant(true);
+      try {
+        const result = await tenantApi.switchTenant(tenantId);
+        const next = normalizeStoredUser({
+          ...user,
+          ...(result?.token ? { token: result.token } : {}),
+          currentTenantId: result?.currentTenantId ?? tenantId,
+          currentTenantName:
+            result?.currentTenantName ?? user.currentTenantName,
+        });
+
+        await queryClient.cancelQueries();
+        queryClient.clear();
+        clearTenantScopedStorage();
+
+        const fallbackPathname =
+          typeof window !== 'undefined' ? window.location.pathname : '';
+        const pathname = history.location?.pathname || fallbackPathname || '';
+        const fallback = tenantSafeFallbackRoute(pathname);
+        if (fallback) {
+          history.replace(fallback);
+        }
+
         setStoredUser(next);
         setUser(next);
+
+        await refreshUser();
+        setTenantEpoch((previous) => previous + 1);
+      } finally {
+        switchingTenantRef.current = false;
+        setSwitchingTenant(false);
       }
-      await refreshUser();
     },
-    [refreshUser, user],
+    [queryClient, refreshUser, user],
   );
 
   const value = useMemo<AuthContextValue>(
@@ -157,6 +200,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       permissions: user?.permissions || [],
       loading,
+      tenantEpoch,
+      switchingTenant,
       login,
       register,
       ssoExchange,
@@ -172,6 +217,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       ssoExchange,
       switchTenant,
+      switchingTenant,
+      tenantEpoch,
       user,
     ],
   );

@@ -11,6 +11,7 @@ import { type ReactNode, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
+import { useTenantId } from '@/hooks/useTenantId';
 import {
   imApi,
   type SuperAgentRecord,
@@ -91,6 +92,7 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [searchInput, setSearchInput] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -98,7 +100,7 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
   const pageSize = PAGINATION.COMPACT_PAGE_SIZE;
 
   const contactsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.contacts(page, keyword, pageSize),
+    queryKey: COLLAB_QUERY_KEYS.contacts(tenantId, page, keyword, pageSize),
     queryFn: () =>
       workspaceApi.contacts({
         page,
@@ -107,11 +109,11 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
       }),
   });
   const agentsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.superAgents,
+    queryKey: COLLAB_QUERY_KEYS.superAgents(tenantId),
     queryFn: () => superAgentApi.list(PAGINATION.SELECTOR_LIMIT),
   });
   const groupsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.contactGroups,
+    queryKey: COLLAB_QUERY_KEYS.contactGroups(tenantId),
     queryFn: () =>
       imApi.conversations({
         limit: PAGINATION.IM_CONVERSATION_LIMIT,
@@ -181,7 +183,7 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
         participantUserIds: [id],
       });
       void queryClient.resetQueries({
-        queryKey: COLLAB_QUERY_KEYS.conversations,
+        queryKey: COLLAB_QUERY_KEYS.conversations(tenantId),
       });
       if (conversation?.id) onOpenConversation(Number(conversation.id));
     } catch (error) {
@@ -208,7 +210,7 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
     try {
       const conversation = await imApi.createAgentDm(id);
       void queryClient.resetQueries({
-        queryKey: COLLAB_QUERY_KEYS.conversations,
+        queryKey: COLLAB_QUERY_KEYS.conversations(tenantId),
       });
       if (conversation?.id) onOpenConversation(Number(conversation.id));
     } catch (error) {

@@ -8,6 +8,7 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/api';
 import { QueryFeedback } from '../components/QueryFeedback';
 import {
@@ -26,6 +27,7 @@ import {
 export function AuditSection() {
   const intl = useIntl();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [username, setUsername] = useState('');
   const [action, setAction] = useState<string | undefined>(undefined);
@@ -39,13 +41,13 @@ export function AuditSection() {
     PERMISSIONS.ADMIN_AUDIT_LOG_READ,
   );
   const auditQuery = useQuery({
-    queryKey: [
-      ...TENANT_ADMIN_QUERY_KEYS.AUDIT,
+    queryKey: TENANT_ADMIN_QUERY_KEYS.AUDIT(
+      tenantId,
       page,
       username,
       action,
       resourceType,
-    ],
+    ),
     queryFn: () =>
       adminApi.auditLogs({
         page,

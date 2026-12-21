@@ -14,6 +14,9 @@ import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { HUB_KIND, RESOURCE_SCOPE } from '@/constants/status';
+import { instanceQueryKeys } from '@/features/instances/queryKeys';
+import { settingsQueryKeys } from '@/features/settings/queryKeys';
+import { useTenantId } from '@/hooks/useTenantId';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
 import { toErrorMessage } from '@/services/http';
 
@@ -30,6 +33,7 @@ export function HubSettings() {
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [kind, setKind] = useState<HubKind>(HUB_KIND.MCP);
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
@@ -38,7 +42,7 @@ export function HubSettings() {
   const pageSize = PAGINATION.SETTINGS_LIST_PAGE_SIZE;
 
   const hubQuery = useQuery({
-    queryKey: ['hub', kind, page, keyword, scopeFilter],
+    queryKey: settingsQueryKeys.hub(tenantId, kind, page, keyword, scopeFilter),
     queryFn: () => {
       const params = {
         page,
@@ -55,9 +59,15 @@ export function HubSettings() {
   const total = hubQuery.data?.total || 0;
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['hub', kind] });
-    void queryClient.invalidateQueries({ queryKey: ['settings-capabilities'] });
-    void queryClient.invalidateQueries({ queryKey: ['instances-all'] });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.hubPrefix(tenantId, kind),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: settingsQueryKeys.capabilitiesPrefix(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: instanceQueryKeys.all(tenantId),
+    });
   };
 
   const runAction = async (

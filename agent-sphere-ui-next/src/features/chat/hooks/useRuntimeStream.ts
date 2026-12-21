@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { API_PATHS } from '@/constants/endpoints';
 import { SSE_STATUS } from '@/constants/status';
 import { TIMING } from '@/constants/timing';
+import { useAuth } from '@/contexts/AuthContext';
 import { parseRuntimeEnvelope } from '@/models/chatStream';
 import { getToken } from '@/services/auth';
 import { connectSse } from '@/services/sse';
@@ -27,6 +28,7 @@ export function useRuntimeStream(
   sessionId: number | undefined,
   handlers: StreamHandlers,
 ) {
+  const { tenantEpoch } = useAuth();
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
   const [status, setStatus] = useState<string>(SSE_STATUS.CONNECTING);
@@ -105,7 +107,7 @@ export function useRuntimeStream(
         reconnectTimer = undefined;
       }
     };
-  }, [sessionId]);
+  }, [sessionId, tenantEpoch]);
 
   return status;
 }

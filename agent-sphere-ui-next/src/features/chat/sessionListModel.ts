@@ -1,4 +1,20 @@
 import { PAGINATION } from '@/constants/pagination';
+import { tenantQueryKey } from '@/utils/queryKeys';
+
+export function sessionListQueryKey(
+  tenantId: number | null | undefined,
+  activeInstanceId: number | undefined,
+  keyword: string,
+  page: number,
+) {
+  return tenantQueryKey(
+    tenantId,
+    'session-search',
+    activeInstanceId ?? '',
+    keyword,
+    page,
+  );
+}
 
 export function formatSessionListTime(
   value?: string | null,

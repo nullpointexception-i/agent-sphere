@@ -7,14 +7,15 @@ import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { EntityNameCell } from '../components/EntityNameCell';
 import {
   FILTER_INPUT_WIDTH,
   MODAL_WIDTH_MEDIUM,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
   PLATFORM_PAGE_SIZE,
+  platformAdminQueryKey,
 } from '../constants';
 import type { AuditLogItem } from '../types';
 import { formatDateTime, formatText } from '../utils';
@@ -33,18 +34,19 @@ const EMPTY_FILTERS: AuditFilters = {
 
 export function AuditLogsSection() {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [draft, setDraft] = useState<AuditFilters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<AuditFilters>(EMPTY_FILTERS);
   const [detail, setDetail] = useState<AuditLogItem | null>(null);
 
   const auditQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.AUDIT_LOGS,
       page,
       applied,
-    ],
+    ),
     queryFn: () =>
       adminApi.auditLogs({
         page,

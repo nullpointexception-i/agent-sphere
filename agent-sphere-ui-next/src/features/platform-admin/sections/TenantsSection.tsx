@@ -17,6 +17,7 @@ import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { TENANT_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import { EntityNameCell } from '../components/EntityNameCell';
@@ -25,8 +26,8 @@ import {
   DEFAULT_SORT_ORDER,
   MODAL_WIDTH_COMPACT,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
   PLATFORM_PAGE_SIZE,
+  platformAdminQueryKey,
   SEARCH_INPUT_WIDTH,
 } from '../constants';
 import type { Tenant } from '../types';
@@ -39,6 +40,7 @@ export function TenantsSection() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
@@ -59,12 +61,12 @@ export function TenantsSection() {
   );
 
   const enterprisesQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.TENANTS,
       page,
       keyword,
-    ],
+    ),
     queryFn: () =>
       adminApi.enterprisesPage({
         page,
@@ -77,7 +79,10 @@ export function TenantsSection() {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: [PLATFORM_ADMIN_QUERY_ROOT, PLATFORM_ADMIN_QUERY_KEYS.TENANTS],
+      queryKey: platformAdminQueryKey(
+        tenantId,
+        PLATFORM_ADMIN_QUERY_KEYS.TENANTS,
+      ),
     });
   };
 

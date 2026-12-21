@@ -20,10 +20,12 @@ import {
   buildSessionPageNav,
   formatSessionListTime,
   loadSessionPage,
+  sessionListQueryKey,
 } from '@/features/chat/sessionListModel';
+import { useTenantId } from '@/hooks/useTenantId';
 import { sessionApi } from '@/services/agentSphere/sessions';
 
-interface SessionListPanelProps {
+export interface SessionListPanelProps {
   open: boolean;
   instances: any[];
   activeInstanceId?: number;
@@ -38,6 +40,7 @@ interface SessionListPanelProps {
 export function SessionListPanel(props: SessionListPanelProps) {
   const intl = useIntl();
   const { modal } = AntApp.useApp();
+  const tenantId = useTenantId();
   const pageSize = PAGINATION.SESSION_LIST_PAGE_SIZE;
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
@@ -64,19 +67,22 @@ export function SessionListPanel(props: SessionListPanelProps) {
 
   useEffect(() => {
     setPage(PAGINATION.DEFAULT_PAGE);
+    setKeyword('');
+    setPageInput(String(PAGINATION.DEFAULT_PAGE));
     setEditingId(null);
     setEditingTitle('');
+    setSaving(false);
     setSelectMode(false);
     setSelectedIds(new Set());
-  }, [props.activeInstanceId]);
+  }, [props.activeInstanceId, tenantId]);
 
   const searchQuery = useQuery({
-    queryKey: [
-      'session-search',
-      props.activeInstanceId ?? '',
+    queryKey: sessionListQueryKey(
+      tenantId,
+      props.activeInstanceId,
       trimmedKeyword,
       page,
-    ],
+    ),
     queryFn: () =>
       loadSessionPage({
         fetchPage: (params) => sessionApi.list(params),
@@ -85,7 +91,7 @@ export function SessionListPanel(props: SessionListPanelProps) {
         page,
         pageSize,
       }),
-    enabled: Boolean(props.open && props.activeInstanceId != null),
+    enabled: Boolean(props.open && props.activeInstanceId != null && tenantId),
     placeholderData: keepPreviousData,
     staleTime: 0,
     refetchOnMount: 'always',
@@ -336,6 +342,10 @@ export function SessionListPanel(props: SessionListPanelProps) {
           {searchQuery.isLoading && !searchQuery.data ? (
             <div className="loading-block">
               <Spin size="small" />
+            </div>
+          ) : searchQuery.isError ? (
+            <div className="empty-block">
+              {intl.formatMessage({ id: 'chat.sessionListLoadFailed' })}
             </div>
           ) : items.length ? (
             items.map((session: any) => {

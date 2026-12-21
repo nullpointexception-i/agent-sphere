@@ -10,6 +10,7 @@ import {
   HUB_KIND,
   TENANT_STATUS,
 } from '@/constants/status';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 export const TENANT_ADMIN_SECTION = {
   OVERVIEW: 'overview',
@@ -90,17 +91,27 @@ export function canAccessTenantAdminSection(
 }
 
 export const TENANT_ADMIN_QUERY_KEYS = {
-  OVERVIEW: ['tenant-admin', 'overview'] as const,
-  ORGANIZATIONS: ['tenant-admin', 'organizations'] as const,
+  OVERVIEW: (tenantId: number | null | undefined, ...parts: unknown[]) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'overview', ...parts),
+  ORGANIZATIONS: (tenantId: number | null | undefined, ...parts: unknown[]) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'organizations', ...parts),
   TENANTS_MINE: ['my-tenants'] as const,
-  USERS: ['tenant-admin', 'users'] as const,
-  ROLES: ['tenant-admin', 'roles'] as const,
-  ROLES_ALL: ['tenant-admin', 'roles-all'] as const,
-  USER_ROLES: ['tenant-admin', 'user-roles'] as const,
-  ROLE_PERMISSIONS: ['tenant-admin', 'role-permissions'] as const,
-  HUB: ['tenant-admin', 'hub'] as const,
-  APPS: ['tenant-admin', 'apps'] as const,
-  AUDIT: ['tenant-admin', 'audit'] as const,
+  USERS: (tenantId: number | null | undefined, ...parts: unknown[]) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'users', ...parts),
+  ROLES: (tenantId: number | null | undefined, ...parts: unknown[]) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'roles', ...parts),
+  ROLES_ALL: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'roles-all'),
+  USER_ROLES: (tenantId: number | null | undefined, userId?: number) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'user-roles', userId),
+  ROLE_PERMISSIONS: (tenantId: number | null | undefined, roleId?: number) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'role-permissions', roleId),
+  HUB: (tenantId: number | null | undefined, ...parts: unknown[]) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'hub', ...parts),
+  APPS: (tenantId: number | null | undefined, ...parts: unknown[]) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'apps', ...parts),
+  AUDIT: (tenantId: number | null | undefined, ...parts: unknown[]) =>
+    tenantQueryKey(tenantId, 'tenant-admin', 'audit', ...parts),
 } as const;
 
 /** Overview counters only need the backend total, so request a single row. */

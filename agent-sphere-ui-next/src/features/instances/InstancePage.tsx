@@ -46,11 +46,13 @@ import {
   SECURITY_LEVEL_LABEL_KEYS,
 } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { instanceQueryKeys } from '@/features/instances/queryKeys';
 import {
   isInheritedResourceScope,
   resolveResourceScopes,
   useCurrentOrgContext,
 } from '@/hooks/useCurrentOrgContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
 import { deviceApi } from '@/services/agentSphere/devices';
 import { instanceApi } from '@/services/agentSphere/instances';
@@ -139,6 +141,7 @@ export function InstancePage() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const orgContext = useCurrentOrgContext();
   const [scope, setScope] = useState<string>(RESOURCE_SCOPE.USER);
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
@@ -186,26 +189,30 @@ export function InstancePage() {
   );
 
   const instancesQuery = useQuery({
-    queryKey: ['instances-page', page, scope, keyword],
-    queryFn: () =>
-      instanceApi.page({
-        page,
-        size: PAGINATION.COMPACT_PAGE_SIZE,
-        scope,
-        keyword: keyword || undefined,
-      }),
+    queryKey: instanceQueryKeys.page(tenantId, page, scope, keyword),
+    queryFn: ({ signal }) =>
+      instanceApi.page(
+        {
+          page,
+          size: PAGINATION.COMPACT_PAGE_SIZE,
+          scope,
+          keyword: keyword || undefined,
+        },
+        { signal },
+      ),
   });
   const routesQuery = useQuery({
-    queryKey: ['instances-model-routes'],
-    queryFn: () => modelApi.routes(),
+    queryKey: instanceQueryKeys.modelRoutes(tenantId),
+    queryFn: ({ signal }) => modelApi.routes({}, { signal }),
   });
   const boundQuery = useQuery({
-    queryKey: ['instance-capabilities-full', bindingTarget?.id],
-    queryFn: () => instanceApi.capabilitiesFull(bindingTarget.id),
+    queryKey: instanceQueryKeys.capabilitiesFull(tenantId, bindingTarget?.id),
+    queryFn: ({ signal }) =>
+      instanceApi.capabilitiesFull(bindingTarget.id, { signal }),
     enabled: Boolean(bindingTarget?.id),
   });
   const bindingOptionsQuery = useQuery({
-    queryKey: ['instance-binding-options', bindingType],
+    queryKey: instanceQueryKeys.bindingOptions(tenantId, bindingType),
     queryFn: async () => {
       const withDetails = (item: any, value: string, label: string) => ({
         value,
@@ -267,7 +274,7 @@ export function InstancePage() {
     enabled: Boolean(bindingTarget),
   });
   const builtinCatalogQuery = useQuery({
-    queryKey: ['instance-builtin-catalog'],
+    queryKey: instanceQueryKeys.builtinCatalog(tenantId),
     queryFn: () => capabilityApi.builtinList(),
     enabled: Boolean(bindingTarget),
   });
@@ -368,9 +375,15 @@ export function InstancePage() {
   }));
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['instances-page'] });
-    void queryClient.invalidateQueries({ queryKey: ['instances-all'] });
-    void queryClient.invalidateQueries({ queryKey: ['chat-sessions'] });
+    void queryClient.invalidateQueries({
+      queryKey: instanceQueryKeys.pagePrefix(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: instanceQueryKeys.all(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: instanceQueryKeys.chatSessions(tenantId),
+    });
   };
 
   const openEditor = (record?: any) => {
@@ -555,7 +568,10 @@ export function InstancePage() {
       setBoundKeyword('');
       message.success(intl.formatMessage({ id: 'instances.bindingAdded' }));
       void queryClient.invalidateQueries({
-        queryKey: ['instance-capabilities-full', bindingTarget.id],
+        queryKey: instanceQueryKeys.capabilitiesFull(
+          tenantId,
+          bindingTarget.id,
+        ),
       });
       invalidate();
     } catch (error) {
@@ -576,7 +592,10 @@ export function InstancePage() {
       await instanceApi.unbindCapability(binding.id);
       message.success(intl.formatMessage({ id: 'instances.bindingRemoved' }));
       void queryClient.invalidateQueries({
-        queryKey: ['instance-capabilities-full', bindingTarget.id],
+        queryKey: instanceQueryKeys.capabilitiesFull(
+          tenantId,
+          bindingTarget.id,
+        ),
       });
       invalidate();
     } catch (error) {

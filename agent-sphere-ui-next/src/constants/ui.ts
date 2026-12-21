@@ -16,6 +16,8 @@ export const UI_STORAGE_KEYS = {
   ACTIVE_SESSION_BY_INSTANCE: 'agent-sphere-ui-next:active-session-by-instance',
 } as const;
 
+export const TENANT_ID_UNKNOWN = 0;
+
 export const SSE_EVENT_DEFAULT = 'message';
 
 export const SSE_HEADER_EVENT_PREFIX = 'event:';

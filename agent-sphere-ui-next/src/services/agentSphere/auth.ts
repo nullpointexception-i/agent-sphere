@@ -11,6 +11,12 @@ export interface UserPreferences {
   defaultActiveInputMode?: string;
 }
 
+export interface TenantSwitchResult {
+  currentTenantId?: number;
+  currentTenantName?: string;
+  token?: string;
+}
+
 export const authApi = {
   login: (username: string, password: string) =>
     request<any>(API_PATHS.AUTH_LOGIN, {
@@ -56,5 +62,8 @@ export const authApi = {
 export const tenantApi = {
   mine: () => request<any[]>(API_PATHS.TENANTS_MINE),
   switchTenant: (tenantId: number) =>
-    request<any>(API_PATHS.TENANTS_SWITCH, { method: 'POST', params: { tenantId } }),
+    request<TenantSwitchResult>(API_PATHS.TENANTS_SWITCH, {
+      method: 'POST',
+      params: { tenantId },
+    }),
 };

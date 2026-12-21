@@ -9,6 +9,7 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/api';
 import { toErrorMessage } from '@/services/http';
 import { QueryFeedback } from '../components/QueryFeedback';
@@ -26,6 +27,7 @@ export function RolesSection() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorRole, setEditorRole] = useState<AdminRole | null>(null);
@@ -43,7 +45,7 @@ export function RolesSection() {
   );
 
   const rolesQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLES, page],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.ROLES(tenantId, page),
     queryFn: () =>
       adminApi.rolesPage({ page, size: PAGINATION.COMPACT_PAGE_SIZE }),
     enabled: canReadRoles,
@@ -59,13 +61,13 @@ export function RolesSection() {
 
   const invalidateRoles = () => {
     void queryClient.invalidateQueries({
-      queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLES],
+      queryKey: TENANT_ADMIN_QUERY_KEYS.ROLES(tenantId),
     });
     void queryClient.invalidateQueries({
-      queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLES_ALL],
+      queryKey: TENANT_ADMIN_QUERY_KEYS.ROLES_ALL(tenantId),
     });
     void queryClient.invalidateQueries({
-      queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW],
+      queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(tenantId),
     });
   };
 

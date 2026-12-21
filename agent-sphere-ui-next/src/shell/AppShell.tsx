@@ -10,9 +10,9 @@ import {
   TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { history, setLocale, useIntl, useLocation } from '@umijs/max';
-import { Popover, Select } from 'antd';
+import { App as AntApp, Popover, Select } from 'antd';
 import { type ReactNode, useState } from 'react';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -27,6 +27,7 @@ import {
 import { useCurrentOrgContext } from '@/hooks/useCurrentOrgContext';
 import { tenantApi } from '@/services/agentSphere/auth';
 import { isSuperAdminUser } from '@/services/auth';
+import { toErrorMessage } from '@/services/http';
 import { localizedKnownText } from '@/utils/i18nDefaults';
 
 const NAV_ICONS: Record<string, ReactNode> = {
@@ -61,10 +62,11 @@ const SETTINGS_ENTRIES: {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const intl = useIntl();
+  const { message } = AntApp.useApp();
   const location = useLocation();
-  const { user, permissions, logout, switchTenant } = useAuth();
+  const { user, permissions, logout, switchTenant, switchingTenant } =
+    useAuth();
   const orgContext = useCurrentOrgContext();
-  const queryClient = useQueryClient();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('models');
   const [avatarOpen, setAvatarOpen] = useState(false);
@@ -83,9 +85,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const handleTenantChange = async (tenantId: number) => {
     try {
       await switchTenant(tenantId);
-      await queryClient.invalidateQueries();
-    } catch {
-      // Keep the previous tenant when switching fails.
+    } catch (error) {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({ id: 'account.tenantSwitchFailed' }),
+        ),
+      );
     }
   };
 
@@ -274,7 +280,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               variant="borderless"
               className="tenant-switcher"
               value={user?.currentTenantId}
-              loading={tenantsQuery.isLoading}
+              loading={tenantsQuery.isLoading || switchingTenant}
+              disabled={switchingTenant}
               placeholder={intl.formatMessage({ id: 'nav.tenant' })}
               popupMatchSelectWidth={false}
               onChange={(value) => void handleTenantChange(value)}

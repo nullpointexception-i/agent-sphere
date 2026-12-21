@@ -1,5 +1,5 @@
 import { API_PATHS } from '@/constants/endpoints';
-import { request } from '../http';
+import { request, type RequestOptions } from '../http';
 import type { OffsetPageParams } from './types';
 
 export interface ChatPayload {
@@ -13,14 +13,16 @@ export interface ChatPayload {
 }
 
 export const sessionApi = {
-  list: (params: OffsetPageParams) => request<any[]>(API_PATHS.SESSIONS, { params }),
+  list: (params: OffsetPageParams, options?: RequestOptions) =>
+    request<any[]>(API_PATHS.SESSIONS, { ...options, params }),
   create: (data: {
     agentInstanceId: number;
     title: string;
     overrideModelRouteId?: number;
     deviceConnectionId?: number;
   }) => request<any>(API_PATHS.SESSIONS, { method: 'POST', data }),
-  get: (id: number) => request<any>(API_PATHS.SESSION_DETAIL(id)),
+  get: (id: number, options?: RequestOptions) =>
+    request<any>(API_PATHS.SESSION_DETAIL(id), options),
   update: (id: number, title: string) =>
     request<any>(API_PATHS.SESSION_DETAIL(id), { method: 'PUT', data: { title } }),
   close: (id: number) => request<void>(API_PATHS.SESSION_DETAIL(id), { method: 'DELETE' }),
@@ -41,11 +43,17 @@ export const sessionApi = {
   timeline: (
     id: number,
     params: { beforeSeq?: number; afterSeq?: number; limit?: number } = {},
-  ) => request<any>(API_PATHS.SESSION_TIMELINE(id), { params }),
+    options?: RequestOptions,
+  ) => request<any>(API_PATHS.SESSION_TIMELINE(id), { ...options, params }),
   backgroundJobs: (
     id: number,
     params: { status?: string; deliveryMode?: string } = {},
-  ) => request<any[]>(API_PATHS.SESSION_BACKGROUND_JOBS(id), { params }),
+    options?: RequestOptions,
+  ) =>
+    request<any[]>(API_PATHS.SESSION_BACKGROUND_JOBS(id), {
+      ...options,
+      params,
+    }),
   stopBackgroundJob: (sessionId: number, jobId: string) =>
     request<any>(API_PATHS.SESSION_BACKGROUND_JOB_STOP(sessionId, jobId), {
       method: 'POST',
@@ -60,11 +68,17 @@ export const sessionApi = {
       API_PATHS.SESSION_BACKGROUND_ALL(sessionId),
       { method: 'POST' },
     ),
-  usage: (id: number) => request<any>(API_PATHS.SESSION_USAGE(id)),
-  contextComposition: (id: number) => request<any>(API_PATHS.SESSION_CONTEXT_COMPOSITION(id)),
-  toolStats: (id: number, runId?: number | null) =>
-    request<any>(API_PATHS.SESSION_TOOL_STATS(id), { params: { runId } }),
-  latestToolCalls: (id: number) => request<any[]>(API_PATHS.SESSION_LATEST_TOOL_CALLS(id)),
+  usage: (id: number, options?: RequestOptions) =>
+    request<any>(API_PATHS.SESSION_USAGE(id), options),
+  contextComposition: (id: number, options?: RequestOptions) =>
+    request<any>(API_PATHS.SESSION_CONTEXT_COMPOSITION(id), options),
+  toolStats: (id: number, runId?: number | null, options?: RequestOptions) =>
+    request<any>(API_PATHS.SESSION_TOOL_STATS(id), {
+      ...options,
+      params: { runId },
+    }),
+  latestToolCalls: (id: number, options?: RequestOptions) =>
+    request<any[]>(API_PATHS.SESSION_LATEST_TOOL_CALLS(id), options),
   todos: (id: number) => request<any[]>(API_PATHS.SESSION_TODOS(id)),
   subAgentRuns: (id: number) => request<any[]>(API_PATHS.SESSION_SUB_AGENT_RUNS(id)),
   feedback: (
@@ -86,17 +100,21 @@ export const sessionApi = {
     }>(API_PATHS.SESSION_MESSAGE_HISTORY(id), { params: { direction, runId } }),
   chat: (id: number, payload: ChatPayload) =>
     request<any>(API_PATHS.RUNTIME_CHAT(id), { method: 'POST', data: payload }),
-  runtimeState: (id: number) => request<any>(API_PATHS.RUNTIME_STATE(id)),
-  reasoning: (id: number, modelRouteId?: number) =>
-    request<any>(API_PATHS.RUNTIME_REASONING(id), { params: { modelRouteId } }),
+  runtimeState: (id: number, options?: RequestOptions) =>
+    request<any>(API_PATHS.RUNTIME_STATE(id), options),
+  reasoning: (id: number, modelRouteId?: number, options?: RequestOptions) =>
+    request<any>(API_PATHS.RUNTIME_REASONING(id), {
+      ...options,
+      params: { modelRouteId },
+    }),
   stop: (id: number) => request<any>(API_PATHS.RUNTIME_STOP(id), { method: 'POST' }),
   stopRun: (id: number, runId: number) =>
     request<any>(API_PATHS.RUNTIME_RUN_STOP(id, runId), { method: 'POST' }),
   queue: (id: number) => request<any[]>(API_PATHS.RUNTIME_QUEUE(id)),
   withdrawQueue: (id: number, queueId: string) =>
     request<{ result: string }>(API_PATHS.RUNTIME_QUEUE_ITEM(id, queueId), { method: 'DELETE' }),
-  pendingApprovals: (id: number) =>
-    request<any>(API_PATHS.RUNTIME_TOOL_APPROVALS_PENDING(id)),
+  pendingApprovals: (id: number, options?: RequestOptions) =>
+    request<any>(API_PATHS.RUNTIME_TOOL_APPROVALS_PENDING(id), options),
   resolveApproval: (
     sessionId: number,
     runId: number,
@@ -107,8 +125,8 @@ export const sessionApi = {
       method: 'POST',
       data: { decisions },
     }),
-  pendingClarifications: (id: number) =>
-    request<any[]>(API_PATHS.RUNTIME_CLARIFICATIONS_PENDING(id)),
+  pendingClarifications: (id: number, options?: RequestOptions) =>
+    request<any[]>(API_PATHS.RUNTIME_CLARIFICATIONS_PENDING(id), options),
   resolveClarifications: (
     sessionId: number,
     runId: number,

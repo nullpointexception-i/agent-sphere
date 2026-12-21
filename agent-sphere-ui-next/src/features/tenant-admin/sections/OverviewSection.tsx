@@ -6,6 +6,7 @@ import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { TENANT_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import {
   adminApi,
   applicationApi,
@@ -58,6 +59,7 @@ function StatCard({ label, value, loading, error, onRetry }: StatCardProps) {
 export function OverviewSection() {
   const intl = useIntl();
   const { user, permissions } = useAuth();
+  const currentTenantId = useTenantId();
 
   const canReadUsers = hasPermission(permissions, PERMISSIONS.ADMIN_USER_READ);
   const canReadRoles = hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_READ);
@@ -77,7 +79,7 @@ export function OverviewSection() {
   });
 
   const usersQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW, 'users'],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(currentTenantId, 'users'),
     queryFn: () =>
       adminApi.usersPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -87,7 +89,7 @@ export function OverviewSection() {
   });
 
   const rolesQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW, 'roles'],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(currentTenantId, 'roles'),
     queryFn: () =>
       adminApi.rolesPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -97,7 +99,7 @@ export function OverviewSection() {
   });
 
   const appsQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW, 'apps'],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(currentTenantId, 'apps'),
     queryFn: () =>
       applicationApi.manageApps({
         page: PAGINATION.DEFAULT_PAGE,
@@ -107,7 +109,7 @@ export function OverviewSection() {
   });
 
   const mcpHubQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW, 'mcp-hub'],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(currentTenantId, 'mcp-hub'),
     queryFn: () =>
       capabilityApi.mcpHub({
         page: PAGINATION.DEFAULT_PAGE,
@@ -117,7 +119,7 @@ export function OverviewSection() {
   });
 
   const skillHubQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW, 'skill-hub'],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(currentTenantId, 'skill-hub'),
     queryFn: () =>
       capabilityApi.skillHub({
         page: PAGINATION.DEFAULT_PAGE,

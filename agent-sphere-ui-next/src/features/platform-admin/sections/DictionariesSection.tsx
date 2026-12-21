@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { DataTable } from '@/components/ui/DataTable';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import { EntityNameCell } from '../components/EntityNameCell';
@@ -26,7 +27,7 @@ import {
   FILTER_INPUT_WIDTH,
   MODAL_WIDTH_COMPACT,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
+  platformAdminQueryKey,
   SEARCH_INPUT_WIDTH,
   TEXT_AREA_ROWS,
 } from '../constants';
@@ -38,6 +39,7 @@ export function DictionariesSection() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [typeFilter, setTypeFilter] = useState('');
   const [keyword, setKeyword] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
@@ -58,12 +60,12 @@ export function DictionariesSection() {
   );
 
   const dictionariesQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.DICTIONARIES,
       typeFilter,
       keyword,
-    ],
+    ),
     queryFn: () =>
       adminApi.dictionaries({
         type: typeFilter.trim() || undefined,
@@ -74,10 +76,10 @@ export function DictionariesSection() {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: [
-        PLATFORM_ADMIN_QUERY_ROOT,
+      queryKey: platformAdminQueryKey(
+        tenantId,
         PLATFORM_ADMIN_QUERY_KEYS.DICTIONARIES,
-      ],
+      ),
     });
   };
 

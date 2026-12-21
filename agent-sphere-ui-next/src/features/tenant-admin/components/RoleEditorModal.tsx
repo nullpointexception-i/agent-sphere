@@ -3,6 +3,7 @@ import { useIntl } from '@umijs/max';
 import { App as AntApp, Form, Input, Modal } from 'antd';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/api';
 import { toErrorMessage } from '@/services/http';
 import {
@@ -31,6 +32,7 @@ export function RoleEditorModal({ open, role, onClose }: RoleEditorModalProps) {
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const tenantId = useTenantId();
   const [form] = Form.useForm<RoleFormValues>();
   const [saving, setSaving] = useState(false);
   const editing = Boolean(role);
@@ -68,13 +70,13 @@ export function RoleEditorModal({ open, role, onClose }: RoleEditorModalProps) {
         );
       }
       void queryClient.invalidateQueries({
-        queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLES],
+        queryKey: TENANT_ADMIN_QUERY_KEYS.ROLES(tenantId),
       });
       void queryClient.invalidateQueries({
-        queryKey: [...TENANT_ADMIN_QUERY_KEYS.ROLES_ALL],
+        queryKey: TENANT_ADMIN_QUERY_KEYS.ROLES_ALL(tenantId),
       });
       void queryClient.invalidateQueries({
-        queryKey: [...TENANT_ADMIN_QUERY_KEYS.OVERVIEW],
+        queryKey: TENANT_ADMIN_QUERY_KEYS.OVERVIEW(tenantId),
       });
       onClose();
     } catch (error) {

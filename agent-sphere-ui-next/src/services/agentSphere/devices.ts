@@ -1,10 +1,13 @@
 import { API_PATHS } from '@/constants/endpoints';
-import { request } from '../http';
+import { request, type RequestOptions } from '../http';
 
 export const deviceApi = {
-  list: () => request<any[]>(API_PATHS.DEVICES),
-  summary: () => request<any[]>(API_PATHS.DEVICES_SUMMARY),
-  catalog: () => request<any[]>(API_PATHS.DEVICE_TOOLS_CATALOG),
+  list: (options?: RequestOptions) =>
+    request<any[]>(API_PATHS.DEVICES, options),
+  summary: (options?: RequestOptions) =>
+    request<any[]>(API_PATHS.DEVICES_SUMMARY, options),
+  catalog: (options?: RequestOptions) =>
+    request<any[]>(API_PATHS.DEVICE_TOOLS_CATALOG, options),
   create: (data: {
     name: string;
     connectionKind: string;

@@ -22,6 +22,7 @@ import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { TENANT_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import { QueryFeedback } from '../components/QueryFeedback';
@@ -44,6 +45,7 @@ export function OrganizationsSection() {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
   const [parentId, setParentId] = useState<number | undefined>(undefined);
@@ -66,12 +68,12 @@ export function OrganizationsSection() {
   ]);
 
   const orgsQuery = useQuery({
-    queryKey: [
-      ...TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS,
+    queryKey: TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS(
+      tenantId,
       page,
       keyword,
       parentId,
-    ],
+    ),
     queryFn: () =>
       adminApi.organizationsPage({
         page,
@@ -84,7 +86,7 @@ export function OrganizationsSection() {
   const total = orgsQuery.data?.total || 0;
 
   const parentOptionsQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS, 'parent-options'],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS(tenantId, 'parent-options'),
     queryFn: () =>
       adminApi.organizationsPage({
         page: PAGINATION.DEFAULT_PAGE,
@@ -120,7 +122,7 @@ export function OrganizationsSection() {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: [...TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS],
+      queryKey: TENANT_ADMIN_QUERY_KEYS.ORGANIZATIONS(tenantId),
     });
   };
 

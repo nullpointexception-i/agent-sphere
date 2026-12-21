@@ -15,8 +15,10 @@ import {
   tokenTrendStats,
   tokenTrendWindowUsage,
 } from '@/features/chat/runModel';
+import { useTenantId } from '@/hooks/useTenantId';
 import { runApi } from '@/services/agentSphere/runs';
 import { cacheHitRate, formatTokens } from '@/utils/format';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 interface RunTokenTrendPanelProps {
   runId: number;
@@ -25,20 +27,29 @@ interface RunTokenTrendPanelProps {
 
 export function RunTokenTrendPanel(props: RunTokenTrendPanelProps) {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const [mode, setMode] = useState<'main' | 'all'>('main');
   const [hiddenSeries, setHiddenSeries] = useState<Set<string>>(
     () => new Set(),
   );
 
   const seriesQuery = useQuery({
-    queryKey: ['run-usage-series', props.runId, props.sessionId],
-    queryFn: () =>
-      runApi.usageSeries({
-        runId: props.runId,
-        sessionId: props.sessionId,
-        afterId: 0,
-        limit: RUN_USAGE_SERIES_LIMIT,
-      }),
+    queryKey: tenantQueryKey(
+      tenantId,
+      'run-usage-series',
+      props.runId,
+      props.sessionId,
+    ),
+    queryFn: ({ signal }) =>
+      runApi.usageSeries(
+        {
+          runId: props.runId,
+          sessionId: props.sessionId,
+          afterId: 0,
+          limit: RUN_USAGE_SERIES_LIMIT,
+        },
+        { signal },
+      ),
     refetchInterval: TIMING.USAGE_REFRESH_MS,
     placeholderData: keepPreviousData,
   });

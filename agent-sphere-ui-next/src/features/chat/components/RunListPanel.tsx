@@ -6,9 +6,11 @@ import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { runStatusLabelKey, runStatusTone } from '@/features/chat/runModel';
+import { useTenantId } from '@/hooks/useTenantId';
 import { runApi } from '@/services/agentSphere/runs';
 import { resolvePage } from '@/services/agentSphere/types';
 import { cacheHitRate, formatDateTime, formatTokens } from '@/utils/format';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 interface RunListPanelProps {
   sessionId: number;
@@ -49,16 +51,26 @@ function RunTokensCell({ usage }: { usage?: any }) {
 
 export function RunListPanel(props: RunListPanelProps) {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const pageSize = PAGINATION.COMPACT_PAGE_SIZE;
   const runsQuery = useQuery({
-    queryKey: ['session-runs', props.sessionId, props.page, props.keyword],
-    queryFn: () =>
-      runApi.listBySession({
-        sessionId: props.sessionId,
-        page: props.page,
-        size: pageSize,
-        keyword: props.keyword || undefined,
-      }),
+    queryKey: tenantQueryKey(
+      tenantId,
+      'session-runs',
+      props.sessionId,
+      props.page,
+      props.keyword,
+    ),
+    queryFn: ({ signal }) =>
+      runApi.listBySession(
+        {
+          sessionId: props.sessionId,
+          page: props.page,
+          size: pageSize,
+          keyword: props.keyword || undefined,
+        },
+        { signal },
+      ),
     placeholderData: keepPreviousData,
   });
   const pageData = resolvePage<any>(runsQuery.data);

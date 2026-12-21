@@ -23,6 +23,8 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { TagPill, type TagTone } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
+import { instanceQueryKeys } from '@/features/instances/queryKeys';
+import { useTenantId } from '@/hooks/useTenantId';
 import { capabilityApi } from '@/services/agentSphere/capabilities';
 import { instanceApi } from '@/services/agentSphere/instances';
 import { toErrorMessage } from '@/services/http';
@@ -70,6 +72,7 @@ export function WorkerCapabilityDrawer({
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [activeTab, setActiveTab] = useState<CapabilityDrawerTab>(initialTab);
   const [bindingType, setBindingType] = useState<string>(
     CAPABILITY_BINDING_TYPES[0],
@@ -87,17 +90,21 @@ export function WorkerCapabilityDrawer({
   }, [open, initialTab]);
 
   const boundQuery = useQuery({
-    queryKey: ['worker-capabilities', instanceId],
+    queryKey: instanceQueryKeys.workerCapabilities(tenantId, instanceId),
     queryFn: () => instanceApi.capabilitiesFull(instanceId as number),
     enabled: open && Boolean(instanceId),
   });
   const builtinQuery = useQuery({
-    queryKey: ['worker-builtin-catalog'],
+    queryKey: instanceQueryKeys.workerBuiltinCatalog(tenantId),
     queryFn: () => capabilityApi.builtinList(),
     enabled: open,
   });
   const optionsQuery = useQuery({
-    queryKey: ['worker-capability-options', bindingType, intl.locale],
+    queryKey: instanceQueryKeys.workerCapabilityOptions(
+      tenantId,
+      bindingType,
+      intl.locale,
+    ),
     enabled: open,
     queryFn: async (): Promise<CapabilityOption[]> => {
       if (bindingType === 'mcp') {
@@ -203,9 +210,11 @@ export function WorkerCapabilityDrawer({
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: ['worker-capabilities', instanceId],
+      queryKey: instanceQueryKeys.workerCapabilities(tenantId, instanceId),
     });
-    void queryClient.invalidateQueries({ queryKey: ['instances-all'] });
+    void queryClient.invalidateQueries({
+      queryKey: instanceQueryKeys.all(tenantId),
+    });
     onSaved();
   };
 

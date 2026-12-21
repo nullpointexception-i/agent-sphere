@@ -11,6 +11,7 @@ import { Input } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { PAGINATION } from '@/constants/pagination';
+import { useTenantId } from '@/hooks/useTenantId';
 import { workspaceApi } from '@/services/agentSphere/im';
 import { resolvePage } from '@/services/agentSphere/types';
 import { COLLAB_QUERY_KEYS } from '../constants';
@@ -34,6 +35,7 @@ export function ContactMultiPicker({
   excludeUserIds,
 }: ContactMultiPickerProps) {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [searchInput, setSearchInput] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -44,7 +46,12 @@ export function ContactMultiPicker({
   const pageSize = PAGINATION.COMPACT_PAGE_SIZE;
 
   const contactsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.contactPicker(page, keyword, pageSize),
+    queryKey: COLLAB_QUERY_KEYS.contactPicker(
+      tenantId,
+      page,
+      keyword,
+      pageSize,
+    ),
     queryFn: () =>
       workspaceApi.contacts({
         page,

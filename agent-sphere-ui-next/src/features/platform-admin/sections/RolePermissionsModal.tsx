@@ -4,12 +4,13 @@ import { App as AntApp, Button, Modal, Spin, Tree } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { adminApi } from '@/services/agentSphere/admin';
 import { toErrorMessage } from '@/services/http';
 import {
   MODAL_WIDTH_MEDIUM,
   PLATFORM_ADMIN_QUERY_KEYS,
-  PLATFORM_ADMIN_QUERY_ROOT,
+  platformAdminQueryKey,
 } from '../constants';
 import type { PermissionNode, Role } from '../types';
 
@@ -33,16 +34,17 @@ export function RolePermissionsModal({
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const [checkedKeys, setCheckedKeys] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const canAssign = hasPermission(permissions, PERMISSIONS.ADMIN_ROLE_ASSIGN);
 
   const permissionsQuery = useQuery({
-    queryKey: [
-      PLATFORM_ADMIN_QUERY_ROOT,
+    queryKey: platformAdminQueryKey(
+      tenantId,
       PLATFORM_ADMIN_QUERY_KEYS.ROLE_PERMISSIONS,
       role?.id,
-    ],
+    ),
     queryFn: () => adminApi.permissionsByRole(role?.id as number),
     enabled: Boolean(role?.id),
   });
@@ -79,7 +81,7 @@ export function RolePermissionsModal({
       await adminApi.assignRolePermissions(role.id, checkedKeys.map(Number));
       message.success(intl.formatMessage({ id: 'platformAdmin.saved' }));
       void queryClient.invalidateQueries({
-        queryKey: [PLATFORM_ADMIN_QUERY_ROOT],
+        queryKey: platformAdminQueryKey(tenantId),
       });
       onClose();
     } catch (error) {

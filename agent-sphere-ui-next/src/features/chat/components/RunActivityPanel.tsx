@@ -7,7 +7,7 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Button, Spin, type TableProps } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
@@ -22,8 +22,10 @@ import {
   isLlmActivity,
   toolStatusTone,
 } from '@/features/chat/runModel';
+import { useTenantId } from '@/hooks/useTenantId';
 import { runApi } from '@/services/agentSphere/runs';
 import { cacheHitRate, formatDateTime, formatTokens } from '@/utils/format';
+import { tenantQueryKey } from '@/utils/queryKeys';
 
 interface RunActivityPanelProps {
   sessionId: number;
@@ -33,6 +35,7 @@ interface RunActivityPanelProps {
 
 export function RunActivityPanel(props: RunActivityPanelProps) {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const { message } = AntApp.useApp();
   const [view, setView] = useState<'activities' | 'trend'>('activities');
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
@@ -41,27 +44,38 @@ export function RunActivityPanel(props: RunActivityPanelProps) {
   const pageSize = PAGINATION.COMPACT_PAGE_SIZE;
   const offset = (page - PAGINATION.DEFAULT_PAGE) * pageSize;
 
+  useEffect(() => {
+    setView('activities');
+    setPage(PAGINATION.DEFAULT_PAGE);
+    setDetailRecord(null);
+    setDetailLoadingKey(null);
+  }, [tenantId]);
+
   const activitiesQuery = useQuery({
-    queryKey: [
+    queryKey: tenantQueryKey(
+      tenantId,
       'run-activities',
       props.run.id,
       props.sessionId,
       offset,
       pageSize,
-    ],
-    queryFn: () =>
-      runApi.activities({
-        runId: Number(props.run.id),
-        sessionId: props.sessionId,
-        offset,
-        limit: pageSize,
-      }),
+    ),
+    queryFn: ({ signal }) =>
+      runApi.activities(
+        {
+          runId: Number(props.run.id),
+          sessionId: props.sessionId,
+          offset,
+          limit: pageSize,
+        },
+        { signal },
+      ),
     placeholderData: keepPreviousData,
     enabled: view === 'activities',
   });
   const usageQuery = useQuery({
-    queryKey: ['run-usage', props.run.id],
-    queryFn: () => runApi.usage(Number(props.run.id)),
+    queryKey: tenantQueryKey(tenantId, 'run-usage', props.run.id),
+    queryFn: ({ signal }) => runApi.usage(Number(props.run.id), { signal }),
     enabled: view === 'activities',
   });
 

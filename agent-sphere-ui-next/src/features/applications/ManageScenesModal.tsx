@@ -8,6 +8,7 @@ import { TagPill } from '@/components/ui/TagPill';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { APPLICATION_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { ApplicationsErrorState } from './ErrorState';
@@ -18,6 +19,7 @@ import {
   sceneTypeLabelKey,
   statusValueLabelKey,
 } from './model';
+import { applicationQueryKeys } from './queryKeys';
 import { SceneFormModal } from './SceneFormModal';
 import type { ApplicationSceneVO, ApplicationVO } from './types';
 
@@ -31,6 +33,7 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { permissions, user } = useAuth();
+  const tenantId = useTenantId();
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ApplicationSceneVO | null>(null);
   const [busySceneId, setBusySceneId] = useState<number | null>(null);
@@ -59,7 +62,7 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
     hasPermission(permissions, PERMISSIONS.APPLICATION_SCENE_DELETE);
 
   const scenesQuery = useQuery({
-    queryKey: ['manage-app-scenes', appId],
+    queryKey: applicationQueryKeys.manageScenes(tenantId, appId),
     queryFn: () => applicationApi.manageScenes(appId as number),
     enabled: Boolean(appId) && canRead,
   });
@@ -68,10 +71,14 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({
-      queryKey: ['manage-app-scenes', appId],
+      queryKey: applicationQueryKeys.manageScenes(tenantId, appId),
     });
-    void queryClient.invalidateQueries({ queryKey: ['apps-manage'] });
-    void queryClient.invalidateQueries({ queryKey: ['app-scenes', appId] });
+    void queryClient.invalidateQueries({
+      queryKey: applicationQueryKeys.managePrefix(tenantId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: applicationQueryKeys.scenes(tenantId, appId),
+    });
   };
 
   const toggleScene = async (scene: ApplicationSceneVO) => {

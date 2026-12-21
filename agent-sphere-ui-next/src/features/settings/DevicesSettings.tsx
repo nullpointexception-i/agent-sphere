@@ -26,6 +26,8 @@ import {
   TOOL_AUTHORIZATION,
   TOOL_RISK,
 } from '@/constants/status';
+import { settingsQueryKeys } from '@/features/settings/queryKeys';
+import { useTenantId } from '@/hooks/useTenantId';
 import { deviceApi } from '@/services/agentSphere/devices';
 import { toErrorMessage } from '@/services/http';
 
@@ -39,17 +41,18 @@ export function DevicesSettings() {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
+  const tenantId = useTenantId();
   const [createOpen, setCreateOpen] = useState(false);
   const [issuedToken, setIssuedToken] = useState('');
   const [form] = Form.useForm();
 
   const summaryQuery = useQuery({
-    queryKey: ['settings-devices-summary'],
-    queryFn: () => deviceApi.summary(),
+    queryKey: settingsQueryKeys.devicesSummary(tenantId),
+    queryFn: ({ signal }) => deviceApi.summary({ signal }),
   });
   const catalogQuery = useQuery({
-    queryKey: ['settings-device-catalog'],
-    queryFn: () => deviceApi.catalog(),
+    queryKey: settingsQueryKeys.deviceCatalog(tenantId),
+    queryFn: ({ signal }) => deviceApi.catalog({ signal }),
   });
 
   const devices = summaryQuery.data || [];
@@ -58,10 +61,10 @@ export function DevicesSettings() {
 
   const refresh = () => {
     void queryClient.invalidateQueries({
-      queryKey: ['settings-devices-summary'],
+      queryKey: settingsQueryKeys.devicesSummary(tenantId),
     });
     void queryClient.invalidateQueries({
-      queryKey: ['settings-device-catalog'],
+      queryKey: settingsQueryKeys.deviceCatalog(tenantId),
     });
   };
 

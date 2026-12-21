@@ -9,6 +9,7 @@ import { PAGINATION } from '@/constants/pagination';
 import { hasPermission } from '@/constants/permissions';
 import { HUB_KIND } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTenantId } from '@/hooks/useTenantId';
 import { capabilityApi } from '@/services/agentSphere/api';
 import { QueryFeedback } from '../components/QueryFeedback';
 import {
@@ -24,6 +25,7 @@ import { EMPTY_VALUE, type HubEntry } from '../tenantAdmin.models';
 export function CapabilitiesSection() {
   const intl = useIntl();
   const { permissions } = useAuth();
+  const tenantId = useTenantId();
   const allowedKinds = useMemo(
     () =>
       HUB_KIND_OPTIONS.filter((kind) =>
@@ -47,7 +49,7 @@ export function CapabilitiesSection() {
 
   const kindAllowed = allowedKinds.includes(kind);
   const hubQuery = useQuery({
-    queryKey: [...TENANT_ADMIN_QUERY_KEYS.HUB, kind, page, keyword],
+    queryKey: TENANT_ADMIN_QUERY_KEYS.HUB(tenantId, kind, page, keyword),
     queryFn: () => {
       const params = {
         page,
