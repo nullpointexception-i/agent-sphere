@@ -14,6 +14,10 @@ public interface ModelProviderSpi {
 
     ModelProviderVO getProvider(Long id);
 
+    /**
+     * Internal/runtime provider lookup without personal-page scoping. Personal UI dropdowns
+     * must use the explicit scope query on the service instead.
+     */
     List<ModelProviderVO> listProviders(String keyword);
 
     long countProviders();

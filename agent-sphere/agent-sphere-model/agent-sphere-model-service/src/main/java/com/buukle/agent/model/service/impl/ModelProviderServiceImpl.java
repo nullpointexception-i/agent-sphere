@@ -1,17 +1,17 @@
 package com.buukle.agent.model.service.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
-import com.buukle.agent.common.constant.OwnerScope;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ResourceScope;
-import com.buukle.agent.common.constant.TenantKind;
-import com.buukle.agent.common.context.AuthContext;
-import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.metrics.AgentMetrics;
+import com.buukle.agent.common.resource.PersonalScope;
+import com.buukle.agent.common.resource.ResourceAccessPolicy;
+import com.buukle.agent.model.domain.AgentApiKey;
 import com.buukle.agent.model.domain.AgentModelProvider;
 import com.buukle.agent.model.dtvo.complete.LLMEvent;
 import com.buukle.agent.model.dtvo.complete.LlmStreamStats;
@@ -20,6 +20,7 @@ import com.buukle.agent.model.dtvo.dto.TokenUsage;
 import com.buukle.agent.model.dtvo.dto.complete.ChatCompletionRequestDTO;
 import com.buukle.agent.model.dtvo.vo.ModelProviderVO;
 import com.buukle.agent.model.exception.ModelErrorCode;
+import com.buukle.agent.model.repository.ApiKeyMapper;
 import com.buukle.agent.model.repository.ModelProviderMapper;
 import com.buukle.agent.model.service.ModelProviderService;
 import com.buukle.agent.model.service.adapter.ChatRequestAdapter;
@@ -29,6 +30,7 @@ import com.buukle.agent.model.service.constants.LlmApiConstants;
 import com.buukle.agent.model.service.converter.ModelProviderConverter;
 import com.buukle.agent.model.service.stream.LlmStreamUtils;
 import com.buukle.agent.model.service.stream.ToolStream;
+import com.buukle.agent.model.service.support.ModelResourceScopeSupport;
 import com.buukle.agent.util.json.JsonUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +47,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -57,6 +60,7 @@ import java.util.function.Consumer;
 @Primary
 public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, AgentModelProvider> implements ModelProviderService {
     private final ModelProviderConverter modelProviderConverter;
+    private final ApiKeyMapper apiKeyMapper;
     private final AgentRuntimeProperties properties;
     private final AgentMetrics metrics;
     private final HttpClient httpClient;
@@ -74,10 +78,12 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
     ChatResponseAdapter chatResponseAdapter;
 
     public ModelProviderServiceImpl(ModelProviderConverter modelProviderConverter,
+                                    ApiKeyMapper apiKeyMapper,
                                     AgentRuntimeProperties properties,
                                     AgentMetrics metrics,
                                     @Value("${buukle.agent.llm.log-body-max-length:2000}") int logBodyMaxLength) {
         this.modelProviderConverter = modelProviderConverter;
+        this.apiKeyMapper = apiKeyMapper;
         this.properties = properties;
         this.metrics = metrics;
         this.logBodyMaxLength = logBodyMaxLength;
@@ -91,82 +97,121 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
 
     @Override
     public ModelProviderVO createProvider(CreateModelProviderDTO dto) {
-        String scope = ResourceScope.normalize(dto.getOwnerScope());
-        assertOwnerScopeContext(scope);
-        dto.setOwnerScope(scope);
+        String scope = ModelResourceScopeSupport.resolveScope(dto.getOwnerScope());
         AgentModelProvider provider = modelProviderConverter.toDO(dto);
+        provider.setOwnerScope(scope);
+        if (ResourceScope.USER.equals(scope)) {
+            PersonalScope personal = ModelResourceScopeSupport.requirePersonalScope();
+            provider.setTenantId(personal.tenantId());
+            provider.setCreatedBy(personal.username());
+            assertProviderNameUnique(scope, personal.tenantId(), personal.username(),
+                    dto.getName(), null);
+            validateApiKeyForProvider(scope, personal.tenantId(), personal.username(), null,
+                    dto.getApiKeyId());
+        } else {
+            Long rootId = ModelResourceScopeSupport.requireEnterpriseCreateRoot(
+                    PermissionCodes.MODEL_PROVIDER_TENANT);
+            provider.setTenantId(rootId);
+            provider.setCreatedBy(ModelResourceScopeSupport.currentActorUsername());
+            assertProviderNameUnique(scope, rootId, null, dto.getName(), null);
+            validateApiKeyForProvider(scope, rootId, null, null, dto.getApiKeyId());
+        }
         save(provider);
         return modelProviderConverter.toVO(provider);
     }
 
     @Override
     public ModelProviderVO getProvider(Long id) {
-        AgentModelProvider provider = getById(id);
-        if (provider == null) throw new BizException(ModelErrorCode.PROVIDER_NOT_FOUND);
+        AgentModelProvider provider = requireProvider(id);
+        TenantScope current = TenantScopeHolder.currentOrFallback();
+        if (current == null) {
+            ModelResourceScopeSupport.requireSupportedOwnerScope(provider.getOwnerScope());
+        } else {
+            assertProviderReadable(provider);
+        }
         return modelProviderConverter.toVO(provider);
     }
 
     @Override
     public List<ModelProviderVO> listProviders(String keyword) {
-        List<AgentModelProvider> providers = lambdaQuery()
-                .like(keyword != null && !keyword.isBlank(), AgentModelProvider::getName, keyword)
-                .orderByDesc(AgentModelProvider::getCreatedAt)
-                .list();
+        List<AgentModelProvider> providers = baseMapper.selectList(
+                Wrappers.<AgentModelProvider>lambdaQuery()
+                        .in(AgentModelProvider::getOwnerScope,
+                                ResourceScope.USER, ResourceScope.ENTERPRISE)
+                        .like(keyword != null && !keyword.isBlank(),
+                                AgentModelProvider::getName, keyword)
+                        .orderByDesc(AgentModelProvider::getCreatedAt));
+        return providers.stream().map(modelProviderConverter::toVO).toList();
+    }
+
+    @Override
+    public List<ModelProviderVO> listProviders(String keyword, String scope) {
+        String resolvedScope = ModelResourceScopeSupport.resolveScope(scope);
+        var query = Wrappers.<AgentModelProvider>lambdaQuery();
+        if (ResourceScope.USER.equals(resolvedScope)) {
+            PersonalScope personal = ModelResourceScopeSupport.requirePersonalScope();
+            query.eq(AgentModelProvider::getOwnerScope, ResourceScope.USER)
+                    .eq(AgentModelProvider::getTenantId, personal.tenantId())
+                    .eq(AgentModelProvider::getCreatedBy, personal.username());
+        } else {
+            Long rootId = ModelResourceScopeSupport.requireEnterpriseReadRoot();
+            query.eq(AgentModelProvider::getOwnerScope, ResourceScope.ENTERPRISE)
+                    .eq(AgentModelProvider::getTenantId, rootId);
+        }
+        List<AgentModelProvider> providers = baseMapper.selectList(
+                query.like(keyword != null && !keyword.isBlank(),
+                                AgentModelProvider::getName, keyword)
+                        .orderByDesc(AgentModelProvider::getCreatedAt));
         return providers.stream().map(modelProviderConverter::toVO).toList();
     }
 
     @Override
     public com.baomidou.mybatisplus.core.metadata.IPage<ModelProviderVO> pageProviders(
             int page, int size, String keyword) {
-        return pageProviders(page, size, keyword, null);
+        return pageProviders(page, size, keyword, ResourceScope.USER);
     }
 
     @Override
     public com.baomidou.mybatisplus.core.metadata.IPage<ModelProviderVO> pageProviders(
             int page, int size, String keyword, String scope) {
-        TenantScope currentScope = TenantScopeHolder.currentOrFallback();
-        String resolvedScope = ResourceScope.resolveRequested(
-                scope, currentScope == null ? null : currentScope.tenantKind());
-        boolean sharedScope = ResourceScope.isShared(resolvedScope);
-        TenantScope previousScope = TenantScopeHolder.get();
-        try {
-            if (sharedScope) {
-                TenantScope widened = ResourceScopeContext.widenForSharedRead(currentScope);
-                if (widened != null) {
-                    TenantScopeHolder.start(widened);
-                }
-            }
-            var query = lambdaQuery()
-                    .eq(AgentModelProvider::getOwnerScope, resolvedScope)
-                    .like(keyword != null && !keyword.isBlank(), AgentModelProvider::getName, keyword)
-                    .orderByDesc(AgentModelProvider::getCreatedAt);
-            if (sharedScope) {
-                Long ownerTenantId = ResourceScopeContext.ownerTenantIdFor(resolvedScope, currentScope);
-                if (ownerTenantId != null) {
-                    query.eq(AgentModelProvider::getTenantId, ownerTenantId);
-                }
-            }
-            return query.page(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
-                            Math.max(1, page), Math.max(1, size)))
-                    .convert(modelProviderConverter::toVO);
-        } finally {
-            if (previousScope == null) {
-                TenantScopeHolder.clear();
-            } else {
-                TenantScopeHolder.start(previousScope);
-            }
+        String resolvedScope = ModelResourceScopeSupport.resolveScope(scope);
+        var query = Wrappers.<AgentModelProvider>lambdaQuery();
+        if (ResourceScope.USER.equals(resolvedScope)) {
+            PersonalScope personal = ModelResourceScopeSupport.requirePersonalScope();
+            query.eq(AgentModelProvider::getOwnerScope, ResourceScope.USER)
+                    .eq(AgentModelProvider::getTenantId, personal.tenantId())
+                    .eq(AgentModelProvider::getCreatedBy, personal.username());
+        } else {
+            Long rootId = ModelResourceScopeSupport.requireEnterpriseReadRoot();
+            query.eq(AgentModelProvider::getOwnerScope, ResourceScope.ENTERPRISE)
+                    .eq(AgentModelProvider::getTenantId, rootId);
         }
+        query.like(keyword != null && !keyword.isBlank(), AgentModelProvider::getName, keyword)
+                .orderByDesc(AgentModelProvider::getCreatedAt);
+        return baseMapper.selectPage(
+                        new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
+                                Math.max(1, page), Math.max(1, size)), query)
+                .convert(modelProviderConverter::toVO);
     }
 
     @Override
     public long countProviders() {
-        return count();
+        PersonalScope personal = ModelResourceScopeSupport.requirePersonalScope();
+        return baseMapper.selectCount(Wrappers.<AgentModelProvider>lambdaQuery()
+                .eq(AgentModelProvider::getOwnerScope, ResourceScope.USER)
+                .eq(AgentModelProvider::getTenantId, personal.tenantId())
+                .eq(AgentModelProvider::getCreatedBy, personal.username()));
     }
 
     @Override
     public ModelProviderVO updateProvider(Long id, CreateModelProviderDTO dto) {
         AgentModelProvider existing = requireProvider(id);
-        requireTenantPermission(existing);
+        assertProviderWritable(existing);
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(existing.getOwnerScope());
+        String ownerUsername = ResourceScope.USER.equals(scope) ? existing.getCreatedBy() : null;
+        assertProviderNameUnique(scope, existing.getTenantId(), ownerUsername, dto.getName(), id);
+        validateApiKeyForProvider(scope, existing.getTenantId(), ownerUsername, id,
+                dto.getApiKeyId());
         AgentModelProvider provider = modelProviderConverter.toDO(dto);
         provider.setId(id);
         provider.setOwnerScope(existing.getOwnerScope());
@@ -175,13 +220,13 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
             provider.setApiKeyId(existing.getApiKeyId());
         }
         updateById(provider);
-        return modelProviderConverter.toVO(getById(id));
+        return modelProviderConverter.toVO(requireProvider(id));
     }
 
     @Override
     public void deleteProvider(Long id) {
         AgentModelProvider existing = requireProvider(id);
-        requireTenantPermission(existing);
+        assertProviderWritable(existing);
         if (baseMapper.countCurrentInstanceUsage(id) > 0) {
             throw new BizException(com.buukle.agent.common.error.CommonErrorCode.PARAM_INVALID,
                     "The provider is used by the current tenant instance and cannot be deleted");
@@ -190,80 +235,83 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
     }
 
     private AgentModelProvider requireProvider(Long id) {
-        AgentModelProvider provider = getById(id);
+        AgentModelProvider provider = ModelResourceScopeSupport.withSharedRead(() -> getById(id));
         if (provider == null) {
             throw new BizException(ModelErrorCode.PROVIDER_NOT_FOUND);
         }
         return provider;
     }
 
-    /** Shared providers may only be maintained by administrators of the owning scope. */
-    private void requireTenantPermission(AgentModelProvider provider) {
-        String scope = ResourceScope.normalize(provider.getOwnerScope());
-        if (!ResourceScope.isShared(scope)) {
-            return;
-        }
-        if (AuthContext.isSuperAdmin()) {
-            return;
-        }
-        if (!AuthContext.hasPermission(PermissionCodes.MODEL_PROVIDER_TENANT)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Cannot operate on a shared provider");
-        }
-        TenantScope current = TenantScopeHolder.currentOrFallback();
-        if (current == null || current.tenantKind() == null) {
-            return;
-        }
-        String kind = TenantKind.normalize(current.tenantKind());
-        if (ResourceScope.ENTERPRISE.equals(scope)) {
-            if (!TenantKind.ENTERPRISE.equals(kind)
-                    || !java.util.Objects.equals(current.enterpriseId(), provider.getTenantId())) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                        "Enterprise providers can only be maintained in their enterprise context");
-            }
-            return;
-        }
-        if (ResourceScope.ORGANIZATION.equals(scope)) {
-            if (!TenantKind.ORGANIZATION.equals(kind)
-                    || !java.util.Objects.equals(current.currentTenantId(), provider.getTenantId())) {
-                throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                        "Organization providers can only be maintained in their organization context");
-            }
-            return;
-        }
-        if (ResourceScope.PLATFORM.equals(scope) && !TenantKind.PLATFORM.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Platform providers can only be maintained in the platform context");
+    private void assertProviderReadable(AgentModelProvider provider) {
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(provider.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    scope, provider.getCreatedBy(), provider.getTenantId());
+        } else {
+            ModelResourceScopeSupport.assertEnterpriseRead(scope, provider.getTenantId());
         }
     }
 
-    private void assertOwnerScopeContext(String scope) {
-        if (!ResourceScope.isShared(scope)) {
+    private void assertProviderWritable(AgentModelProvider provider) {
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(provider.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)) {
+            ResourceAccessPolicy.assertPersonalOwnership(
+                    scope, provider.getCreatedBy(), provider.getTenantId());
+        } else {
+            ModelResourceScopeSupport.assertEnterpriseManage(
+                    scope, provider.getTenantId(), PermissionCodes.MODEL_PROVIDER_TENANT);
+        }
+    }
+
+    private void assertProviderNameUnique(String scope, Long tenantId, String ownerUsername,
+                                          String name, Long excludeId) {
+        if (name == null || name.isBlank()) {
             return;
         }
-        TenantScope current = TenantScopeHolder.currentOrFallback();
-        if (current == null || current.tenantKind() == null) {
+        var query = Wrappers.<AgentModelProvider>lambdaQuery()
+                .eq(AgentModelProvider::getOwnerScope, scope)
+                .eq(AgentModelProvider::getTenantId, tenantId)
+                .eq(AgentModelProvider::getName, name)
+                .ne(excludeId != null, AgentModelProvider::getId, excludeId);
+        if (ResourceScope.USER.equals(scope)) {
+            query.eq(AgentModelProvider::getCreatedBy, ownerUsername);
+        }
+        if (baseMapper.selectCount(query) > 0) {
+            throw new BizException(ModelErrorCode.PROVIDER_NAME_DUPLICATED);
+        }
+    }
+
+    private void validateApiKeyForProvider(String scope, Long tenantId, String ownerUsername,
+                                           Long providerId, Long apiKeyId) {
+        if (apiKeyId == null) {
             return;
         }
-        String kind = TenantKind.normalize(current.tenantKind());
-        if (ResourceScope.ENTERPRISE.equals(scope) && !TenantKind.ENTERPRISE.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Enterprise providers require an enterprise context");
+        AgentApiKey apiKey = ModelResourceScopeSupport.withSharedRead(
+                () -> apiKeyMapper.selectById(apiKeyId));
+        if (apiKey == null) {
+            throw new BizException(ModelErrorCode.API_KEY_NOT_FOUND);
         }
-        if (ResourceScope.ORGANIZATION.equals(scope) && !TenantKind.ORGANIZATION.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Organization providers require an organization context");
-        }
-        if (ResourceScope.PLATFORM.equals(scope) && !TenantKind.PLATFORM.equals(kind)) {
-            throw new BizException(com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
-                    "Platform providers require the platform context");
+        String keyScope = ModelResourceScopeSupport.requireSupportedOwnerScope(apiKey.getOwnerScope());
+        boolean ownerMatches = scope.equals(keyScope)
+                && Objects.equals(tenantId, apiKey.getTenantId())
+                && (!ResourceScope.USER.equals(scope)
+                || Objects.equals(ownerUsername, apiKey.getCreatedBy()));
+        if (!ownerMatches
+                || (providerId != null && !Objects.equals(providerId, apiKey.getProviderId()))) {
+            throw new BizException(ModelErrorCode.API_KEY_PROVIDER_MISMATCH);
         }
     }
 
     @Override
     public void setActiveKey(Long id, Long apiKeyId) {
-        lambdaUpdate().eq(AgentModelProvider::getId, id)
-                .set(AgentModelProvider::getApiKeyId, apiKeyId).update();
+        AgentModelProvider existing = requireProvider(id);
+        assertProviderWritable(existing);
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(existing.getOwnerScope());
+        String ownerUsername = ResourceScope.USER.equals(scope) ? existing.getCreatedBy() : null;
+        validateApiKeyForProvider(scope, existing.getTenantId(), ownerUsername, id, apiKeyId);
+        baseMapper.update(null, Wrappers.<AgentModelProvider>lambdaUpdate()
+                .eq(AgentModelProvider::getId, id)
+                .set(AgentModelProvider::getApiKeyId, apiKeyId));
     }
 
     @Override
