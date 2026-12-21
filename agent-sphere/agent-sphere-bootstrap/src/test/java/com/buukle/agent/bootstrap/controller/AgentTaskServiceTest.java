@@ -8,10 +8,16 @@ import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.chrome.UserConnectionRegistry;
 import com.buukle.agent.common.config.SystemConfigKeys;
 import com.buukle.agent.common.config.SystemConfigSpi;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
+import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.ExternalTenantContext;
+import com.buukle.agent.common.resource.ExternalTenantResolver;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.dto.SendMessageDTO;
+import com.buukle.agent.instance.dtvo.enums.InstanceEnum;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
@@ -29,11 +35,15 @@ import com.buukle.agent.tasks.dtvo.CreateTaskDTO;
 import com.buukle.agent.tasks.dtvo.TaskVO;
 import com.buukle.agent.tasks.repository.AgentTaskArtifactMapper;
 import com.buukle.agent.tasks.repository.AgentTaskMapper;
+import com.buukle.agent.tasks.repository.TaskSharedInstanceMapper;
+import com.buukle.agent.tasks.repository.TaskTenantMetadata;
+import com.buukle.agent.tasks.repository.TaskTenantMetadataMapper;
 import com.buukle.agent.tasks.service.TaskCallbackService;
 import com.buukle.agent.tasks.service.TaskContractValidator;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
 import com.buukle.agent.tasks.service.impl.AgentTaskServiceImpl;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +58,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -70,6 +81,11 @@ class AgentTaskServiceTest {
 
     private static final CallerAuth AUTH = CallerAuth.of("bole", "elvin", "sourcing");
     private static final CallerAuth BROWSER_AUTH = CallerAuth.of("bole", "elvin", "task");
+    private static final String TENANT_CODE = "acme";
+    private static final Long ENTERPRISE_ID = 2L;
+    private static final Long ORGANIZATION_ID = 5L;
+    private static final String ORGANIZATION_PATH = "/1/2/5/";
+    private static final int ORGANIZATION_DEPTH = 2;
 
     @Mock
     AgentTaskMapper taskMapper;
@@ -97,6 +113,12 @@ class AgentTaskServiceTest {
     SystemConfigSpi systemConfigSpi;
     @Mock
     UserConnectionRegistry userConnectionRegistry;
+    @Mock
+    ExternalTenantResolver externalTenantResolver;
+    @Mock
+    TaskSharedInstanceMapper sharedInstanceMapper;
+    @Mock
+    TaskTenantMetadataMapper tenantMetadataMapper;
 
     @InjectMocks
     AgentTaskServiceImpl taskService;
@@ -114,9 +136,28 @@ class AgentTaskServiceTest {
         lenient().when(runtimeProperties.getRunner()).thenReturn(new AgentRuntimeProperties.RunnerConfig());
     }
 
+    @AfterEach
+    void tearDown() {
+        TenantScopeHolder.clear();
+        com.buukle.agent.common.context.TenantContext.clear();
+        com.buukle.agent.common.context.AuthContext.clear();
+    }
+
     private void stubIdentity() {
         given(ssoIdentitySpi.resolveByCodeSubject("bole", "elvin"))
                 .willReturn(ResolvedIdentityVO.of(1L, "elvin", "Elvin"));
+        lenient().when(externalTenantResolver.resolveForCaller(TENANT_CODE, 1L))
+                .thenReturn(new ExternalTenantContext(
+                        ENTERPRISE_ID, TENANT_CODE, "Acme", "ENTERPRISE", ENTERPRISE_ID));
+    }
+
+    private void stubSharedInstance(Long instanceId) {
+        given(sharedInstanceMapper.selectEnabledInstanceId(
+                org.mockito.ArgumentMatchers.eq(ENTERPRISE_ID),
+                any(),
+                org.mockito.ArgumentMatchers.eq(ResourceScope.ENTERPRISE),
+                org.mockito.ArgumentMatchers.eq(InstanceEnum.STATUS_ENABLED)))
+                .willReturn(instanceId);
     }
 
     private InstanceVO instance(long id) {
@@ -132,7 +173,7 @@ class AgentTaskServiceTest {
     @Test
     void submit_shouldPersistResolveInstanceAndStartRun() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(instance(2L)));
+        stubSharedInstance(2L);
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("整理月报");
@@ -140,6 +181,7 @@ class AgentTaskServiceTest {
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
 
         SessionVO session = new SessionVO();
         session.setId(11L);
@@ -173,13 +215,14 @@ class AgentTaskServiceTest {
     @Test
     void submit_shouldWriteTaskAndStartRunInsideInstanceTenant() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(instance(2L)));
+        stubSharedInstance(2L);
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("整理月报");
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
 
         SessionVO session = new SessionVO();
         session.setId(11L);
@@ -209,13 +252,14 @@ class AgentTaskServiceTest {
     @Test
     void submit_withoutEnabledBusinessInstance_shouldThrow() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of());
+        given(sharedInstanceMapper.selectEnabledInstanceId(any(), any(), any(), any())).willReturn(null);
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("写总结");
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
 
         assertThrows(BizException.class, () -> taskService.submit(dto, AUTH));
     }
@@ -229,6 +273,7 @@ class AgentTaskServiceTest {
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
 
         assertThrows(BizException.class, () -> taskService.submit(dto, AUTH));
     }
@@ -242,7 +287,7 @@ class AgentTaskServiceTest {
         assertThrows(BizException.class, () -> taskService.submit(browserDto(), BROWSER_AUTH));
 
         verify(taskMapper, never()).insert(any(AgentTask.class));
-        verify(instanceSpi, never()).listInstances(any(), any(), any());
+        verify(sharedInstanceMapper, never()).selectEnabledInstanceId(any(), any(), any(), any());
     }
 
     /** Old extensions do not report a version: with a minimum configured they must be rejected. */
@@ -262,7 +307,7 @@ class AgentTaskServiceTest {
         stubIdentity();
         given(systemConfigSpi.get(SystemConfigKeys.PLUGIN_MIN_EXTENSION_VERSION)).willReturn("1.0.171");
         given(userConnectionRegistry.pick("elvin")).willReturn(selection("1.0.171"));
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(browserInstance(2L)));
+        stubSharedInstance(2L);
         SessionVO session = new SessionVO();
         session.setId(11L);
         given(sessionSpi.createSession(any(CreateSessionDTO.class))).willReturn(session);
@@ -288,7 +333,7 @@ class AgentTaskServiceTest {
                 System.currentTimeMillis());
         given(userConnectionRegistry.pick("elvin")).willReturn(new UserConnectionRegistry.Selection(
                 UserConnectionRegistry.SelectionState.OK, view, List.of(view), null));
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(browserInstance(2L)));
+        stubSharedInstance(2L);
         SessionVO session = new SessionVO();
         session.setId(11L);
         given(sessionSpi.createSession(any(CreateSessionDTO.class))).willReturn(session);
@@ -308,7 +353,7 @@ class AgentTaskServiceTest {
     @Test
     void submit_extensionVersionUnset_shouldSkipGate() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(browserInstance(2L)));
+        stubSharedInstance(2L);
         SessionVO session = new SessionVO();
         session.setId(11L);
         given(sessionSpi.createSession(any(CreateSessionDTO.class))).willReturn(session);
@@ -329,6 +374,7 @@ class AgentTaskServiceTest {
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("task");
+        dto.setTenantCode(TENANT_CODE);
         return dto;
     }
 
@@ -356,14 +402,15 @@ class AgentTaskServiceTest {
         task.setId(7L);
         task.setStatus("RUNNING");
         task.setCreatedBy("elvin");
+        task.setTenantId(ENTERPRISE_ID);
         task.setInstanceId(2L);
         task.setSessionId(11L);
         task.setRunId(22L);
         given(taskMapper.selectById(7L)).willReturn(task);
-        given(instanceSpi.getInstance(2L)).willReturn(instance(2L));
+        given(instanceSpi.getInstanceShared(2L)).willReturn(instance(2L));
         given(taskMapper.update(isNull(), any())).willReturn(1);
 
-        taskService.stop(7L, AUTH);
+        taskService.stop(7L, AUTH, TENANT_CODE);
 
         ArgumentCaptor<AgentTask> captor = ArgumentCaptor.forClass(AgentTask.class);
         verify(taskCallbackService).notifyTerminal(captor.capture());
@@ -378,11 +425,12 @@ class AgentTaskServiceTest {
         task.setId(7L);
         task.setStatus("RUNNING");
         task.setCreatedBy("elvin");
+        task.setTenantId(ENTERPRISE_ID);
         task.setInstanceId(2L);
         task.setSessionId(11L);
         task.setRunId(22L);
         given(taskMapper.selectById(7L)).willReturn(task);
-        given(instanceSpi.getInstance(2L)).willReturn(instance(2L));
+        given(instanceSpi.getInstanceShared(2L)).willReturn(instance(2L));
         given(taskMapper.update(isNull(), any())).willReturn(1);
 
         java.util.concurrent.atomic.AtomicReference<String> ctxAtCall =
@@ -392,7 +440,7 @@ class AgentTaskServiceTest {
             return null;
         }).when(chatRuntimeService).stopRun(eq(11L), eq(22L));
 
-        taskService.stop(7L, AUTH);
+        taskService.stop(7L, AUTH, TENANT_CODE);
 
         // Cancelling a run must execute as the task creator (otherwise assertSessionOwnership throws FORBIDDEN and it is swallowed)
         assertEquals("elvin", ctxAtCall.get());
@@ -410,19 +458,20 @@ class AgentTaskServiceTest {
         task.setCreatedBy("someone-else");
         given(taskMapper.selectById(7L)).willReturn(task);
 
-        assertThrows(BizException.class, () -> taskService.stop(7L, AUTH));
+        assertThrows(BizException.class, () -> taskService.stop(7L, AUTH, TENANT_CODE));
     }
 
     @Test
     void submit_shouldSendAutonomousMessageWithoutClarification() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(instance(2L)));
+        stubSharedInstance(2L);
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("整理月报");
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
 
         SessionVO session = new SessionVO();
         session.setId(11L);
@@ -456,13 +505,14 @@ class AgentTaskServiceTest {
     @Test
     void submit_shouldRenderTaskConfigAsMarkdownSections() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(instance(2L)));
+        stubSharedInstance(2L);
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("寻访候选人");
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
         java.util.Map<String, Object> section = new java.util.LinkedHashMap<>();
         section.put("title", "硬性门槛（必要条件，任一不满足即不得收藏）");
         section.put("body", "学历符合其一：bachelor；期望薪资 ≥ 30K。");
@@ -501,13 +551,14 @@ class AgentTaskServiceTest {
     @Test
     void submit_shouldPersistCallbackUrl() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(instance(2L)));
+        stubSharedInstance(2L);
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("寻访任务");
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
         dto.setCallbackUrl("https://callback.example/api/v1/tasks/callback");
 
         SessionVO session = new SessionVO();
@@ -536,7 +587,7 @@ class AgentTaskServiceTest {
     void get_notFound_shouldThrow() {
         given(taskMapper.selectById(99L)).willReturn(null);
 
-        assertThrows(BizException.class, () -> taskService.get(99L, null, null, AUTH));
+        assertThrows(BizException.class, () -> taskService.get(99L, null, null, AUTH, TENANT_CODE));
     }
 
     @Test
@@ -547,19 +598,20 @@ class AgentTaskServiceTest {
         task.setCreatedBy("someone-else");
         given(taskMapper.selectById(7L)).willReturn(task);
 
-        assertThrows(BizException.class, () -> taskService.get(7L, null, null, AUTH));
+        assertThrows(BizException.class, () -> taskService.get(7L, null, null, AUTH, TENANT_CODE));
     }
 
     @Test
     void submit_chatThrows_shouldMarkFailedAndRethrow() {
         stubIdentity();
-        given(instanceSpi.listInstances(any(), any(), any())).willReturn(List.of(instance(2L)));
+        stubSharedInstance(2L);
 
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("整理月报");
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode(TENANT_CODE);
 
         SessionVO session = new SessionVO();
         session.setId(11L);
@@ -695,6 +747,248 @@ class AgentTaskServiceTest {
                 "loop cap 失败也必须让业务方看到 run 产出");
         org.junit.jupiter.api.Assertions.assertNotNull(taskCaptor.getValue().getRemark(),
                 "失败原因要写进 remark（此前线上全部为空串）");
+    }
+
+    @Test
+    void submit_missingTenantCode_shouldThrowParamInvalid() {
+        stubIdentity();
+        CreateTaskDTO dto = new CreateTaskDTO();
+        dto.setGoal("write summary");
+        dto.setCode("bole");
+        dto.setSubject("elvin");
+        dto.setBusinessType("sourcing");
+        dto.setTenantCode("  ");
+
+        BizException ex = assertThrows(BizException.class, () -> taskService.submit(dto, AUTH));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), ex.getErrorCode());
+        verify(sharedInstanceMapper, never()).selectEnabledInstanceId(any(), any(), any(), any());
+        verify(taskMapper, never()).insert(any(AgentTask.class));
+    }
+
+    @Test
+    void submit_unknownTenant_shouldThrowParamInvalid() {
+        stubIdentity();
+        given(externalTenantResolver.resolveForCaller("missing", 1L))
+                .willThrow(new BizException(CommonErrorCode.PARAM_INVALID,
+                        "Tenant is not found or disabled: missing"));
+        CreateTaskDTO dto = new CreateTaskDTO();
+        dto.setGoal("write summary");
+        dto.setCode("bole");
+        dto.setSubject("elvin");
+        dto.setBusinessType("sourcing");
+        dto.setTenantCode("missing");
+
+        BizException ex = assertThrows(BizException.class, () -> taskService.submit(dto, AUTH));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), ex.getErrorCode());
+        verify(taskMapper, never()).insert(any(AgentTask.class));
+    }
+
+    @Test
+    void submit_nonMemberTenant_shouldThrowForbidden() {
+        stubIdentity();
+        given(externalTenantResolver.resolveForCaller("other", 1L))
+                .willThrow(new BizException(CommonErrorCode.FORBIDDEN,
+                        "Caller is not an active member of tenant: other"));
+        CreateTaskDTO dto = new CreateTaskDTO();
+        dto.setGoal("write summary");
+        dto.setCode("bole");
+        dto.setSubject("elvin");
+        dto.setBusinessType("sourcing");
+        dto.setTenantCode("other");
+
+        BizException ex = assertThrows(BizException.class, () -> taskService.submit(dto, AUTH));
+
+        assertEquals(CommonErrorCode.FORBIDDEN.getCode(), ex.getErrorCode());
+        verify(taskMapper, never()).insert(any(AgentTask.class));
+    }
+
+    @Test
+    void submit_orgTenant_shouldResolveRootInstanceAndUseExecutionTenantForTask() {
+        stubIdentity();
+        given(externalTenantResolver.resolveForCaller("org-a", 1L))
+                .willReturn(new ExternalTenantContext(
+                        ORGANIZATION_ID, "org-a", "Org A", "ORGANIZATION", ENTERPRISE_ID));
+        TaskTenantMetadata metadata = new TaskTenantMetadata();
+        metadata.setId(ORGANIZATION_ID);
+        metadata.setTenantKind("ORGANIZATION");
+        metadata.setRootEnterpriseId(ENTERPRISE_ID);
+        metadata.setPath(ORGANIZATION_PATH);
+        metadata.setDepth(ORGANIZATION_DEPTH);
+        given(tenantMetadataMapper.selectById(ORGANIZATION_ID)).willReturn(metadata);
+        given(sharedInstanceMapper.selectEnabledInstanceId(
+                ENTERPRISE_ID, "sourcing", ResourceScope.ENTERPRISE,
+                InstanceEnum.STATUS_ENABLED)).willReturn(33L);
+        SessionVO session = new SessionVO();
+        session.setId(11L);
+        AtomicReference<CreateSessionDTO> sessionDtoCaptor = new AtomicReference<>();
+        given(sessionSpi.createSession(any(CreateSessionDTO.class))).willAnswer(inv -> {
+            sessionDtoCaptor.set(inv.getArgument(0));
+            return session;
+        });
+        ChatMessageResponseVO chatResp = new ChatMessageResponseVO();
+        chatResp.setRunId(22L);
+        given(chatRuntimeService.chat(anyLong(), any(SendMessageDTO.class))).willReturn(chatResp);
+        AtomicReference<TenantScope> scopeAtInsert = new AtomicReference<>();
+        AtomicReference<Long> tenantContextAtInsert = new AtomicReference<>();
+        given(taskMapper.insert(any(AgentTask.class))).willAnswer(inv -> {
+            scopeAtInsert.set(TenantScopeHolder.get());
+            tenantContextAtInsert.set(com.buukle.agent.common.context.TenantContext.get());
+            inv.<AgentTask>getArgument(0).setId(1L);
+            return 1;
+        });
+        CreateTaskDTO dto = new CreateTaskDTO();
+        dto.setGoal("monthly report");
+        dto.setCode("bole");
+        dto.setSubject("elvin");
+        dto.setBusinessType("sourcing");
+        dto.setTenantCode("org-a");
+
+        TaskVO vo = taskService.submit(dto, AUTH);
+
+        assertEquals(33L, vo.getInstanceId());
+        ArgumentCaptor<AgentTask> taskCaptor = ArgumentCaptor.forClass(AgentTask.class);
+        verify(taskMapper).insert(taskCaptor.capture());
+        AgentTask inserted = taskCaptor.getValue();
+        assertEquals(ORGANIZATION_ID, inserted.getTenantId());
+        assertEquals(33L, inserted.getInstanceId());
+        assertEquals("elvin", inserted.getCreatedBy());
+        assertEquals(33L, sessionDtoCaptor.get().getAgentInstanceId());
+        TenantScope scope = scopeAtInsert.get();
+        assertNotNull(scope);
+        assertEquals(ORGANIZATION_ID, scope.currentTenantId());
+        assertEquals("ORGANIZATION", scope.tenantKind());
+        assertEquals(ENTERPRISE_ID, scope.rootEnterpriseId());
+        assertEquals(ORGANIZATION_PATH, scope.path());
+        assertEquals(ORGANIZATION_DEPTH, scope.depth());
+        assertEquals(ORGANIZATION_ID, tenantContextAtInsert.get());
+        verify(sharedInstanceMapper).selectEnabledInstanceId(
+                ENTERPRISE_ID, "sourcing", ResourceScope.ENTERPRISE,
+                InstanceEnum.STATUS_ENABLED);
+    }
+
+    @Test
+    void get_blankCallerWithoutInternalContext_shouldThrowUnauthorized() {
+        AgentTask task = new AgentTask();
+        task.setId(7L);
+        task.setCreatedBy("elvin");
+        task.setTenantId(ENTERPRISE_ID);
+        given(taskMapper.selectById(7L)).willReturn(task);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> taskService.get(7L, null, null, CallerAuth.of(" ", " ", "sourcing"), TENANT_CODE));
+
+        assertEquals(CommonErrorCode.UNAUTHORIZED.getCode(), ex.getErrorCode());
+    }
+
+    @Test
+    void get_missingTenantCode_shouldThrowParamInvalid() {
+        stubIdentity();
+        AgentTask task = new AgentTask();
+        task.setId(7L);
+        task.setCreatedBy("elvin");
+        task.setTenantId(ENTERPRISE_ID);
+        given(taskMapper.selectById(7L)).willReturn(task);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> taskService.get(7L, null, null, AUTH, "  "));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), ex.getErrorCode());
+        verify(instanceSpi, never()).getInstanceShared(any());
+    }
+
+    @Test
+    void get_wrongTenant_shouldThrowForbidden() {
+        stubIdentity();
+        AgentTask task = new AgentTask();
+        task.setId(7L);
+        task.setCreatedBy("elvin");
+        task.setTenantId(ORGANIZATION_ID);
+        given(taskMapper.selectById(7L)).willReturn(task);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> taskService.get(7L, null, null, AUTH, TENANT_CODE));
+
+        assertEquals(CommonErrorCode.FORBIDDEN.getCode(), ex.getErrorCode());
+        verify(instanceSpi, never()).getInstanceShared(any());
+    }
+
+    @Test
+    void get_shouldValidateTenantAndReturnTask() {
+        stubIdentity();
+        AgentTask task = new AgentTask();
+        task.setId(7L);
+        task.setCreatedBy("elvin");
+        task.setTenantId(ENTERPRISE_ID);
+        task.setInstanceId(2L);
+        task.setStatus("COMPLETED");
+        given(taskMapper.selectById(7L)).willReturn(task);
+        given(instanceSpi.getInstanceShared(2L)).willReturn(instance(2L));
+
+        TaskVO vo = taskService.get(7L, null, null, AUTH, TENANT_CODE);
+
+        assertEquals(7L, vo.getId());
+        assertEquals("COMPLETED", vo.getStatus());
+        verify(externalTenantResolver).resolveForCaller(TENANT_CODE, 1L);
+        verify(instanceSpi).getInstanceShared(2L);
+    }
+
+    @Test
+    void stop_wrongTenant_shouldThrowForbidden() {
+        stubIdentity();
+        AgentTask task = new AgentTask();
+        task.setId(7L);
+        task.setStatus("RUNNING");
+        task.setCreatedBy("elvin");
+        task.setTenantId(ORGANIZATION_ID);
+        task.setInstanceId(2L);
+        given(taskMapper.selectById(7L)).willReturn(task);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> taskService.stop(7L, AUTH, TENANT_CODE));
+
+        assertEquals(CommonErrorCode.FORBIDDEN.getCode(), ex.getErrorCode());
+        verify(taskMapper, never()).update(isNull(), any());
+        verify(chatRuntimeService, never()).stopRun(anyLong(), anyLong());
+    }
+
+    @Test
+    void runAsTaskTenant_buildsCompleteTenantScopeForScheduler() {
+        TaskTenantMetadata metadata = new TaskTenantMetadata();
+        metadata.setId(ORGANIZATION_ID);
+        metadata.setTenantKind("ORGANIZATION");
+        metadata.setRootEnterpriseId(ENTERPRISE_ID);
+        metadata.setPath(ORGANIZATION_PATH);
+        metadata.setDepth(ORGANIZATION_DEPTH);
+        given(tenantMetadataMapper.selectById(ORGANIZATION_ID)).willReturn(metadata);
+        AgentTask task = new AgentTask();
+        task.setId(9L);
+        task.setTenantId(ORGANIZATION_ID);
+        task.setCreatedBy("elvin");
+        AtomicReference<TenantScope> capturedScope = new AtomicReference<>();
+        AtomicReference<Long> capturedTenantContext = new AtomicReference<>();
+        AtomicReference<String> capturedUsername = new AtomicReference<>();
+
+        Runnable action = () -> {
+            capturedScope.set(TenantScopeHolder.get());
+            capturedTenantContext.set(com.buukle.agent.common.context.TenantContext.get());
+            capturedUsername.set(com.buukle.agent.common.context.AuthContext.getUsername());
+        };
+        ReflectionTestUtils.invokeMethod(taskService, "runAsTaskTenant", task, action);
+
+        TenantScope scope = capturedScope.get();
+        assertNotNull(scope);
+        assertEquals(ORGANIZATION_ID, scope.currentTenantId());
+        assertEquals("ORGANIZATION", scope.tenantKind());
+        assertEquals(ENTERPRISE_ID, scope.rootEnterpriseId());
+        assertEquals(ORGANIZATION_PATH, scope.path());
+        assertEquals(ORGANIZATION_DEPTH, scope.depth());
+        assertEquals(ORGANIZATION_ID, capturedTenantContext.get());
+        assertEquals("elvin", capturedUsername.get());
+        assertNull(TenantScopeHolder.get());
+        assertNull(com.buukle.agent.common.context.TenantContext.get());
+        assertNull(com.buukle.agent.common.context.AuthContext.getUsername());
     }
 
     private static com.fasterxml.jackson.databind.JsonNode json(java.util.Map<String, Object> value) {

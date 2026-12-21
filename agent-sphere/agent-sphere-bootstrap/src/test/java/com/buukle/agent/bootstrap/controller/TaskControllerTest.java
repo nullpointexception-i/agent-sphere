@@ -44,13 +44,18 @@ class TaskControllerTest {
         mockMvc = MockMvcBuilders.standaloneSetup(taskController).build();
     }
 
-    @Test
-    void submit_shouldReturn201() throws Exception {
+    private CreateTaskDTO dto() {
         CreateTaskDTO dto = new CreateTaskDTO();
-        dto.setGoal("梳理 4 月订单");
+        dto.setGoal("Prepare April report");
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
+        dto.setTenantCode("acme");
+        return dto;
+    }
+
+    @Test
+    void submit_shouldReturn201() throws Exception {
         TaskVO vo = new TaskVO();
         vo.setId(1L);
         vo.setStatus("RUNNING");
@@ -58,18 +63,27 @@ class TaskControllerTest {
 
         mockMvc.perform(post("/api/v1/api/tasks")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(dto)))
+                        .content(objectMapper.writeValueAsString(dto())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1L));
     }
 
     @Test
+    void submit_missingTenantCode_returns400() throws Exception {
+        CreateTaskDTO dto = dto();
+        dto.setTenantCode(null);
+
+        mockMvc.perform(post("/api/v1/api/tasks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
     void submit_withOutOfRangeTimeout_returns400() throws Exception {
-        CreateTaskDTO dto = new CreateTaskDTO();
-        dto.setGoal("梳理 4 月订单");
-        dto.setCode("bole");
-        dto.setSubject("elvin");
-        dto.setBusinessType("sourcing");
+        CreateTaskDTO dto = dto();
         dto.setTaskTimeoutSeconds(10); // below @Min(60)
 
         mockMvc.perform(post("/api/v1/api/tasks")
@@ -86,24 +100,49 @@ class TaskControllerTest {
         TaskVO vo = new TaskVO();
         vo.setId(7L);
         vo.setStatus("COMPLETED");
-        given(taskService.get(eq(7L), isNull(), isNull(), any(CallerAuth.class))).willReturn(vo);
+        given(taskService.get(eq(7L), isNull(), isNull(), any(CallerAuth.class), eq("acme")))
+                .willReturn(vo);
 
         mockMvc.perform(get("/api/v1/api/tasks/7")
                         .param("code", "bole")
                         .param("subject", "elvin")
-                        .param("businessType", "sourcing"))
+                        .param("businessType", "sourcing")
+                        .param("tenantCode", "acme"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(7L));
     }
 
     @Test
+    void get_missingTenantCode_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/api/tasks/7")
+                        .param("code", "bole")
+                        .param("subject", "elvin")
+                        .param("businessType", "sourcing"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
+    }
+
+    @Test
     void stop_shouldReturnOk() throws Exception {
-        willDoNothing().given(taskService).stop(eq(7L), any(CallerAuth.class));
+        willDoNothing().given(taskService).stop(eq(7L), any(CallerAuth.class), eq("acme"));
 
         mockMvc.perform(post("/api/v1/api/tasks/7/stop")
                         .param("code", "bole")
                         .param("subject", "elvin")
-                        .param("businessType", "sourcing"))
+                        .param("businessType", "sourcing")
+                        .param("tenantCode", "acme"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void stop_missingTenantCode_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/api/tasks/7/stop")
+                        .param("code", "bole")
+                        .param("subject", "elvin")
+                        .param("businessType", "sourcing"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(taskService);
     }
 }

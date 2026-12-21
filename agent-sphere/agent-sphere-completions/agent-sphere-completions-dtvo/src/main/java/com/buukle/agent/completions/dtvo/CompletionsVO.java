@@ -18,6 +18,7 @@ public class CompletionsVO implements Serializable {
     private String status;
     private String remark;
     private String businessType;
+    private String ownerScope;
     private String createdBy;
     private Long tenantId;
     private String tenantName;

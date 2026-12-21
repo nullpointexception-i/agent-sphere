@@ -2,11 +2,18 @@ package com.buukle.agent.completions.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.admin.spi.TenantScopeSpi;
+import com.buukle.agent.common.constant.LlmRoles;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.context.ResourceScopeContext;
+import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
-import com.buukle.agent.common.constant.LlmRoles;
-import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.resource.ExternalTenantContext;
+import com.buukle.agent.common.resource.ExternalTenantResolver;
 import com.buukle.agent.completions.domain.AgentCompletions;
 import com.buukle.agent.completions.domain.AgentCompletionsCall;
 import com.buukle.agent.completions.domain.AgentCompletionsPrompt;
@@ -23,13 +30,14 @@ import com.buukle.agent.completions.repository.CompletionsPromptMapper;
 import com.buukle.agent.completions.service.CompletionsCallService;
 import com.buukle.agent.completions.service.CompletionsPromptService;
 import com.buukle.agent.completions.service.CompletionsService;
-import com.buukle.agent.admin.spi.TenantScopeSpi;
 import com.buukle.agent.model.dtvo.dto.LlmSamplingConfigDTO;
 import com.buukle.agent.model.dtvo.dto.LlmSamplingConfigMapper;
 import com.buukle.agent.model.dtvo.dto.complete.ChatCompletionRequestDTO;
 import com.buukle.agent.model.dtvo.dto.complete.ChatMessageDTO;
 import com.buukle.agent.model.dtvo.vo.ModelRouteFullVO;
+import com.buukle.agent.model.dtvo.vo.ModelRouteVO;
 import com.buukle.agent.model.spi.ApiKeySpi;
+import com.buukle.agent.model.spi.RouteSpi;
 import com.buukle.agent.runtime.kernel.config.RouteListBuilder;
 import com.buukle.agent.runtime.kernel.model.invoke.KernelLlmService;
 import com.buukle.agent.runtime.kernel.model.invoke.LlmInteractionMeta;
@@ -39,6 +47,7 @@ import com.buukle.agent.sso.spi.ResolvedIdentityVO;
 import com.buukle.agent.sso.spi.SsoIdentitySpi;
 import com.buukle.agent.util.json.JsonUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,12 +57,16 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CompletionsServiceImpl implements CompletionsService {
@@ -75,6 +88,8 @@ public class CompletionsServiceImpl implements CompletionsService {
     private final KernelLlmService llmService;
     private final SsoIdentitySpi ssoIdentitySpi;
     private final TenantScopeSpi tenantScopeSpi;
+    private final ExternalTenantResolver externalTenantResolver;
+    private final RouteSpi routeSpi;
 
     @Value("${hri-ai.completions.call-timeout:60s}")
     private Duration callTimeout;
@@ -82,39 +97,73 @@ public class CompletionsServiceImpl implements CompletionsService {
     @Override
     public ChatCompletionsResp execute(CallerAuth auth, CompletionsInput input) {
         ResolvedIdentityVO identity = resolveCallerIdentity(auth);
+        if (!StringUtils.hasText(auth.businessType())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "businessType must not be empty");
+        }
+        String tenantCode = input == null ? null : input.getTenantCode();
+        if (!StringUtils.hasText(tenantCode)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "tenantCode is required");
+        }
+        ExternalTenantContext externalTenant =
+                externalTenantResolver.resolveForCaller(tenantCode, identity.getAgentUserId());
+        if (externalTenant == null || externalTenant.tenantId() == null
+                || externalTenant.enterpriseRootId() == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "Tenant is not available for external completions: " + tenantCode);
+        }
+        Long enterpriseRootId = externalTenant.enterpriseRootId();
         AgentCompletions c = completionsMapper.selectOne(
                 new LambdaQueryWrapper<AgentCompletions>()
+                        .eq(AgentCompletions::getTenantId, enterpriseRootId)
+                        .eq(AgentCompletions::getOwnerScope, ResourceScope.ENTERPRISE)
                         .eq(AgentCompletions::getBusinessType, auth.businessType())
-                        .eq(AgentCompletions::getCreatedBy, identity.getUsername())
                         .eq(AgentCompletions::getStatus, CompletionsEnum.STATUS_ACTIVE)
                         .last("LIMIT 1"));
         if (c == null) {
             throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
         }
-        return executeWithTenantScope(c, identity, input);
+        return executeWithTenantScope(c, identity, externalTenant, input);
     }
 
     private ChatCompletionsResp executeWithTenantScope(
-            AgentCompletions c, ResolvedIdentityVO identity, CompletionsInput input) {
+            AgentCompletions c, ResolvedIdentityVO identity,
+            ExternalTenantContext externalTenant, CompletionsInput input) {
         TenantScope previousScope = TenantScopeHolder.get();
+        Long previousTenant = TenantContext.get();
         try {
-            TenantScopeHolder.start(TenantScope.tenantOnly(c.getTenantId(), identity.getUsername()));
+            TenantScopeHolder.start(buildExecutionScope(externalTenant, identity.getUsername()));
+            TenantContext.set(externalTenant.tenantId());
             if (c.getModelRouteId() == null) {
                 throw new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
             }
             AgentCompletionsPrompt prompt = c.getActivePromptId() == null
-                    ? null : promptMapper.selectById(c.getActivePromptId());
+                    ? null : promptMapper.selectOne(
+                            new LambdaQueryWrapper<AgentCompletionsPrompt>()
+                                    .eq(AgentCompletionsPrompt::getId, c.getActivePromptId())
+                                    .eq(AgentCompletionsPrompt::getTenantId, c.getTenantId())
+                                    .last("LIMIT 1"));
             if (prompt == null) {
                 throw new BizException(CompletionsErrorCode.NO_ACTIVE_PROMPT);
             }
 
-            Map<String, Object> inputMap = input == null
-                    ? java.util.Collections.emptyMap() : input.getValues();
-            List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
+            Long enterpriseRootId = externalTenant.enterpriseRootId();
+            assertEnterpriseSharedRoute(c.getModelRouteId(), enterpriseRootId, true);
             List<ModelRouteFullVO> routes = routeListBuilder.fromRouteId(c.getModelRouteId());
             if (routes.isEmpty()) {
                 throw new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
             }
+            for (ModelRouteFullVO route : routes) {
+                if (route == null || route.getId() == null) {
+                    throw new BizException(CompletionsErrorCode.MODEL_ROUTE_NOT_ENTERPRISE_SHARED);
+                }
+                if (!c.getModelRouteId().equals(route.getId())) {
+                    assertEnterpriseSharedRoute(route.getId(), enterpriseRootId, false);
+                }
+            }
+
+            Map<String, Object> inputMap = input == null || input.getValues() == null
+                    ? java.util.Collections.emptyMap() : input.getValues();
+            List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
 
             String content = null;
             String model = null;
@@ -125,7 +174,7 @@ public class CompletionsServiceImpl implements CompletionsService {
                     lastError = "route " + route.getId() + " has no apiKey";
                     continue;
                 }
-                String apiKey = apiKeySpi.getApiKeyValue(route.getApiKeyId());
+                String apiKey = loadSharedApiKey(route.getApiKeyId(), externalTenant);
                 if (!StringUtils.hasText(apiKey)) {
                     lastError = "route " + route.getId() + " apiKey is empty";
                     continue;
@@ -175,7 +224,8 @@ public class CompletionsServiceImpl implements CompletionsService {
             call.setUsage(usage == null ? null : JsonUtils.toJson(usage));
             call.setStatus(CompletionsEnum.CALL_STATUS_SUCCESS);
             call.setCaller(identity.getUsername());
-            call.setTenantId(c.getTenantId());
+            call.setCallerTenantId(externalTenant.tenantId());
+            call.setTenantId(externalTenant.tenantId());
             completionsCallService.record(call);
 
             ChatCompletionsResp resp = new ChatCompletionsResp();
@@ -188,6 +238,10 @@ public class CompletionsServiceImpl implements CompletionsService {
             resp.setUsage(usageMap);
             return resp;
         } finally {
+            TenantContext.clear();
+            if (previousTenant != null) {
+                TenantContext.set(previousTenant);
+            }
             if (previousScope == null) {
                 TenantScopeHolder.clear();
             } else {
@@ -196,9 +250,82 @@ public class CompletionsServiceImpl implements CompletionsService {
         }
     }
 
+    /**
+     * Loads an enterprise shared API key with the enterprise root visible in the current
+     * tenant scope, so shared key resolution is not narrowed to the execution tenant.
+     */
+    private String loadSharedApiKey(Long apiKeyId, ExternalTenantContext externalTenant) {
+        TenantScope previous = TenantScopeHolder.get();
+        try {
+            TenantScopeHolder.start(buildSharedResourceScope(previous, externalTenant));
+            return apiKeySpi.getApiKeyValue(apiKeyId);
+        } finally {
+            if (previous == null) {
+                TenantScopeHolder.clear();
+            } else {
+                TenantScopeHolder.start(previous);
+            }
+        }
+    }
+
+    private TenantScope buildSharedResourceScope(TenantScope current, ExternalTenantContext tenant) {
+        TenantScope widened = ResourceScopeContext.widenForSharedRead(current);
+        if (widened != null && widened.visibleTo(tenant.enterpriseRootId())) {
+            return widened;
+        }
+        Set<Long> visible = new LinkedHashSet<>();
+        if (current != null) {
+            visible.addAll(current.visibleTenantIds());
+        }
+        if (widened != null) {
+            visible.addAll(widened.visibleTenantIds());
+        }
+        visible.add(tenant.tenantId());
+        visible.add(tenant.enterpriseRootId());
+        return new TenantScope(
+                current == null ? null : current.userId(),
+                current == null ? null : current.username(),
+                current == null ? tenant.tenantId() : current.currentTenantId(),
+                visible,
+                false,
+                current == null ? Set.of(tenant.tenantId()) : current.manageableTenantIds(),
+                false,
+                current == null ? tenant.tenantKind() : current.tenantKind(),
+                tenant.enterpriseRootId(),
+                current == null ? null : current.path(),
+                current == null ? null : current.depth());
+    }
+
+    private TenantScope buildExecutionScope(ExternalTenantContext tenant, String username) {
+        String path = null;
+        Integer depth = null;
+        try {
+            List<Long> ancestors = tenantScopeSpi.ancestorTenantIds(tenant.tenantId());
+            if (ancestors != null && !ancestors.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = ancestors.size() - 1; i >= 0; i--) {
+                    sb.append('/').append(ancestors.get(i));
+                }
+                sb.append('/');
+                path = sb.toString();
+                depth = Math.max(0, ancestors.size() - 1);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to resolve tenant ancestors for completions: tenantId={}, error={}",
+                    tenant.tenantId(), e.getMessage());
+        }
+        return TenantScope.tenantOnly(tenant.tenantId(), username,
+                tenant.tenantKind(), tenant.enterpriseRootId(), path, depth);
+    }
+
     @Override
     @Transactional
     public CompletionsVO create(CreateCompletionsDTO dto) {
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertWritable(
+                enterpriseRootId, PermissionCodes.ADMIN_COMPLETIONS_CREATE);
+        assertUniqueBusinessType(enterpriseRootId, dto.getBusinessType(), null);
+        assertEnterpriseRouteForAdmin(dto.getModelRouteId(), enterpriseRootId);
         AgentCompletions c = new AgentCompletions();
         c.setName(dto.getName());
         c.setDescription(dto.getDescription());
@@ -209,6 +336,8 @@ public class CompletionsServiceImpl implements CompletionsService {
         c.setRemark(dto.getRemark());
         c.setBusinessType(dto.getBusinessType());
         c.setStatus(CompletionsEnum.STATUS_ACTIVE);
+        c.setOwnerScope(ResourceScope.ENTERPRISE);
+        c.setTenantId(enterpriseRootId);
         completionsMapper.insert(c);
         return toVO(c, List.of());
     }
@@ -216,10 +345,10 @@ public class CompletionsServiceImpl implements CompletionsService {
     @Override
     @Transactional
     public CompletionsVO update(Long id, CreateCompletionsDTO dto) {
-        AgentCompletions c = completionsMapper.selectById(id);
-        if (c == null) {
-            throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
-        }
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertWritable(
+                enterpriseRootId, PermissionCodes.ADMIN_COMPLETIONS_UPDATE);
+        AgentCompletions c = requireCompletionForRoot(id, enterpriseRootId);
         if (dto.getName() != null) {
             c.setName(dto.getName());
         }
@@ -227,6 +356,7 @@ public class CompletionsServiceImpl implements CompletionsService {
             c.setDescription(dto.getDescription());
         }
         if (dto.getModelRouteId() != null) {
+            assertEnterpriseRouteForAdmin(dto.getModelRouteId(), enterpriseRootId);
             c.setModelRouteId(dto.getModelRouteId());
         }
         if (dto.getInputSchema() != null) {
@@ -241,9 +371,13 @@ public class CompletionsServiceImpl implements CompletionsService {
         if (dto.getRemark() != null) {
             c.setRemark(dto.getRemark());
         }
-        if (dto.getBusinessType() != null) {
+        if (dto.getBusinessType() != null
+                && !Objects.equals(dto.getBusinessType(), c.getBusinessType())) {
+            assertUniqueBusinessType(enterpriseRootId, dto.getBusinessType(), id);
             c.setBusinessType(dto.getBusinessType());
         }
+        c.setOwnerScope(ResourceScope.ENTERPRISE);
+        c.setTenantId(enterpriseRootId);
         completionsMapper.updateById(c);
         return toVO(c, completionsPromptService.listByCompletions(id));
     }
@@ -251,16 +385,22 @@ public class CompletionsServiceImpl implements CompletionsService {
     @Override
     @Transactional
     public void delete(Long id) {
-        AgentCompletions c = completionsMapper.selectById(id);
-        if (c == null) {
-            throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
-        }
-        completionsMapper.deleteById(id);
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertWritable(
+                enterpriseRootId, PermissionCodes.ADMIN_COMPLETIONS_DELETE);
+        AgentCompletions c = requireCompletionForRoot(id, enterpriseRootId);
+        // Logical delete only: call records and prompt history remain auditable.
+        completionsMapper.deleteById(c.getId());
     }
 
     @Override
-    public Page<CompletionsVO> list(String keyword, LocalDateTime startTime, LocalDateTime endTime, int page, int size) {
+    public Page<CompletionsVO> list(String keyword, LocalDateTime startTime, LocalDateTime endTime,
+                                    int page, int size) {
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertReadable(enterpriseRootId);
         LambdaQueryWrapper<AgentCompletions> qw = new LambdaQueryWrapper<AgentCompletions>()
+                .eq(AgentCompletions::getTenantId, enterpriseRootId)
+                .eq(AgentCompletions::getOwnerScope, ResourceScope.ENTERPRISE)
                 .like(StringUtils.hasText(keyword), AgentCompletions::getName, keyword)
                 .ge(startTime != null, AgentCompletions::getCreatedAt, startTime)
                 .le(endTime != null, AgentCompletions::getCreatedAt, endTime)
@@ -275,17 +415,16 @@ public class CompletionsServiceImpl implements CompletionsService {
 
     @Override
     public CompletionsVO detail(Long id) {
-        AgentCompletions c = completionsMapper.selectById(id);
-        if (c == null) {
-            throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
-        }
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertReadable(enterpriseRootId);
+        AgentCompletions c = requireCompletionForRoot(id, enterpriseRootId);
         return toVO(c, completionsPromptService.listByCompletions(id));
     }
 
     private void fillActivePromptVersions(List<CompletionsVO> records) {
         List<Long> promptIds = records.stream()
                 .map(CompletionsVO::getActivePromptId)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .distinct()
                 .toList();
         if (promptIds.isEmpty()) {
@@ -306,16 +445,80 @@ public class CompletionsServiceImpl implements CompletionsService {
 
     @Override
     public Page<CompletionsCallVO> listCalls(Long id, int page, int size) {
-        return completionsCallService.pageByCompletions(id, page, size);
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertReadable(enterpriseRootId);
+        requireCompletionForRoot(id, enterpriseRootId);
+        Set<Long> tenantIds = new LinkedHashSet<>();
+        tenantIds.add(enterpriseRootId);
+        try {
+            Set<Long> subtree = tenantScopeSpi.subtreeIds(enterpriseRootId);
+            if (subtree != null && !subtree.isEmpty()) {
+                tenantIds.addAll(subtree);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to resolve tenant subtree for completions calls: enterpriseRootId={}, error={}",
+                    enterpriseRootId, e.getMessage());
+        }
+        return completionsCallService.pageByCompletions(id, tenantIds, page, size);
     }
 
-    /** Resolve the external caller identity: look up the SSO identity by code+subject; on failure → 401. */
+    /** Resolve the external caller identity: look up the SSO identity by code+subject; on failure 401. */
     private ResolvedIdentityVO resolveCallerIdentity(CallerAuth auth) {
         ResolvedIdentityVO identity = ssoIdentitySpi.resolveByCodeSubject(auth.code(), auth.subject());
         if (identity == null) {
             throw new BizException(CommonErrorCode.UNAUTHORIZED);
         }
         return identity;
+    }
+
+    private AgentCompletions requireCompletionForRoot(Long id, Long enterpriseRootId) {
+        AgentCompletions c = completionsMapper.selectOne(
+                new LambdaQueryWrapper<AgentCompletions>()
+                        .eq(AgentCompletions::getId, id)
+                        .eq(AgentCompletions::getTenantId, enterpriseRootId)
+                        .eq(AgentCompletions::getOwnerScope, ResourceScope.ENTERPRISE)
+                        .last("LIMIT 1"));
+        if (c == null) {
+            throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
+        }
+        return c;
+    }
+
+    private void assertUniqueBusinessType(Long enterpriseRootId, String businessType, Long excludeId) {
+        if (!StringUtils.hasText(businessType)) {
+            return;
+        }
+        Long count = completionsMapper.selectCount(
+                new LambdaQueryWrapper<AgentCompletions>()
+                        .eq(AgentCompletions::getTenantId, enterpriseRootId)
+                        .eq(AgentCompletions::getOwnerScope, ResourceScope.ENTERPRISE)
+                        .eq(AgentCompletions::getBusinessType, businessType)
+                        .ne(excludeId != null, AgentCompletions::getId, excludeId));
+        if (count != null && count > 0) {
+            throw new BizException(CompletionsErrorCode.BUSINESS_TYPE_CONFLICT);
+        }
+    }
+
+    private void assertEnterpriseRouteForAdmin(Long routeId, Long enterpriseRootId) {
+        if (routeId == null) {
+            return;
+        }
+        assertEnterpriseSharedRoute(routeId, enterpriseRootId, false);
+    }
+
+    private void assertEnterpriseSharedRoute(Long routeId, Long enterpriseRootId,
+                                             boolean missingAsNoRoute) {
+        ModelRouteVO route = routeSpi.getRoute(routeId);
+        if (route == null) {
+            throw new BizException(missingAsNoRoute
+                    ? CompletionsErrorCode.NO_MODEL_ROUTE
+                    : CompletionsErrorCode.MODEL_ROUTE_NOT_ENTERPRISE_SHARED);
+        }
+        boolean enterpriseScope = ResourceScope.ENTERPRISE.equals(
+                ResourceScope.normalize(route.getOwnerScope()));
+        if (!enterpriseScope || !Objects.equals(enterpriseRootId, route.getTenantId())) {
+            throw new BizException(CompletionsErrorCode.MODEL_ROUTE_NOT_ENTERPRISE_SHARED);
+        }
     }
 
     private List<ChatMessageDTO> renderPrompt(AgentCompletionsPrompt prompt, Map<String, Object> input, String outputSchema) {
@@ -402,6 +605,7 @@ public class CompletionsServiceImpl implements CompletionsService {
         vo.setStatus(c.getStatus());
         vo.setRemark(c.getRemark());
         vo.setBusinessType(c.getBusinessType());
+        vo.setOwnerScope(c.getOwnerScope());
         vo.setCreatedBy(c.getCreatedBy());
         vo.setTenantId(c.getTenantId());
         vo.setTenantName(tenantName(c.getTenantId()));

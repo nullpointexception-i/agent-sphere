@@ -25,6 +25,7 @@ public class AgentCompletionsCall {
     private String status;
     private BigDecimal cost;
     private String caller;
+    private Long callerTenantId;
     private String remark;
     @TableLogic
     private Boolean deleteFlag;

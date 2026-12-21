@@ -14,7 +14,9 @@ public enum CompletionsErrorCode implements ErrorCode {
     NO_ACTIVE_PROMPT("C0005", "No active prompt version", "Create and activate a prompt version first"),
     NO_MODEL_ROUTE("C0006", "No model route bound", "Bind modelRouteId first"),
     NO_API_KEY("C0007", "The route provider has no API key", "Configure an API key for the provider"),
-    LLM_CALL_FAILED("C0008", "Model call failed", "Retry later or switch models");
+    LLM_CALL_FAILED("C0008", "Model call failed", "Retry later or switch models"),
+    MODEL_ROUTE_NOT_ENTERPRISE_SHARED("C0009", "Model route is not an enterprise shared route", "Bind an enterprise shared model route"),
+    BUSINESS_TYPE_CONFLICT("C0010", "Business type already exists in this enterprise", "Choose a different business type");
 
     private final String code;
     private final String message;

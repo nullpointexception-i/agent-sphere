@@ -18,5 +18,8 @@ public class ChatCompletionsReq implements Serializable {
     @NotBlank(message = "businessType can't be blank")
     @Size(max = 64)
     private String businessType;
+    @NotBlank(message = "tenantCode can't be blank")
+    @Size(max = 64)
+    private String tenantCode;
     private Map<String, Object> input;
 }

@@ -31,6 +31,7 @@ public class CompletionsController extends BaseController {
     @PostMapping
     public ResponseEntity<ChatCompletionsResp> execute(@Valid @RequestBody ChatCompletionsReq req) {
         CallerAuth auth = CallerAuth.of(req.getCode(), req.getSubject(), req.getBusinessType());
-        return ok(completionsService.execute(auth, CompletionsInput.of(req.getInput())));
+        return ok(completionsService.execute(auth,
+                CompletionsInput.of(req.getTenantCode(), req.getInput())));
     }
 }

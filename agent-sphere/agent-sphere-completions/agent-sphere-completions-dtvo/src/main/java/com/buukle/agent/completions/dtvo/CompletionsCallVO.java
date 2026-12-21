@@ -15,6 +15,8 @@ public class CompletionsCallVO implements Serializable {
     private String usage;
     private String status;
     private String caller;
+    private Long callerTenantId;
+    private Long tenantId;
     private String remark;
     private String createdAt;
 }

@@ -1,6 +1,9 @@
 package com.buukle.agent.completions.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.completions.domain.AgentCompletions;
 import com.buukle.agent.completions.domain.AgentCompletionsPrompt;
 import com.buukle.agent.completions.dtvo.CompletionsPromptVO;
@@ -10,7 +13,6 @@ import com.buukle.agent.completions.exception.CompletionsErrorCode;
 import com.buukle.agent.completions.repository.CompletionsMapper;
 import com.buukle.agent.completions.repository.CompletionsPromptMapper;
 import com.buukle.agent.completions.service.CompletionsPromptService;
-import com.buukle.agent.common.exception.BizException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,13 +30,14 @@ public class CompletionsPromptServiceImpl implements CompletionsPromptService {
     @Override
     @Transactional
     public CompletionsPromptVO addVersion(Long completionsId, CreatePromptDTO dto) {
-        AgentCompletions c = completionsMapper.selectById(completionsId);
-        if (c == null) {
-            throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
-        }
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertWritable(
+                enterpriseRootId, PermissionCodes.ADMIN_COMPLETIONS_UPDATE);
+        AgentCompletions c = requireCompletion(completionsId, enterpriseRootId);
         Integer maxVersion = promptMapper.selectList(
                         new LambdaQueryWrapper<AgentCompletionsPrompt>()
                                 .eq(AgentCompletionsPrompt::getCompletionsId, completionsId)
+                                .eq(AgentCompletionsPrompt::getTenantId, c.getTenantId())
                                 .orderByDesc(AgentCompletionsPrompt::getVersion))
                 .stream().findFirst().map(AgentCompletionsPrompt::getVersion).orElse(0);
 
@@ -51,9 +54,13 @@ public class CompletionsPromptServiceImpl implements CompletionsPromptService {
 
     @Override
     public List<CompletionsPromptVO> listByCompletions(Long completionsId) {
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertReadable(enterpriseRootId);
+        AgentCompletions c = requireCompletion(completionsId, enterpriseRootId);
         return promptMapper.selectList(
                         new LambdaQueryWrapper<AgentCompletionsPrompt>()
                                 .eq(AgentCompletionsPrompt::getCompletionsId, completionsId)
+                                .eq(AgentCompletionsPrompt::getTenantId, c.getTenantId())
                                 .orderByAsc(AgentCompletionsPrompt::getVersion))
                 .stream().map(this::toVO).toList();
     }
@@ -61,11 +68,15 @@ public class CompletionsPromptServiceImpl implements CompletionsPromptService {
     @Override
     @Transactional
     public void activate(Long completionsId, Long promptId) {
-        AgentCompletions c = completionsMapper.selectById(completionsId);
-        if (c == null) {
-            throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
-        }
-        AgentCompletionsPrompt prompt = promptMapper.selectById(promptId);
+        Long enterpriseRootId = CompletionsEnterpriseGuard.requireEnterpriseRoot();
+        CompletionsEnterpriseGuard.assertWritable(
+                enterpriseRootId, PermissionCodes.ADMIN_COMPLETIONS_UPDATE);
+        AgentCompletions c = requireCompletion(completionsId, enterpriseRootId);
+        AgentCompletionsPrompt prompt = promptMapper.selectOne(
+                new LambdaQueryWrapper<AgentCompletionsPrompt>()
+                        .eq(AgentCompletionsPrompt::getId, promptId)
+                        .eq(AgentCompletionsPrompt::getTenantId, c.getTenantId())
+                        .last("LIMIT 1"));
         if (prompt == null) {
             throw new BizException(CompletionsErrorCode.PROMPT_NOT_FOUND);
         }
@@ -77,6 +88,19 @@ public class CompletionsPromptServiceImpl implements CompletionsPromptService {
         }
         c.setActivePromptId(promptId);
         completionsMapper.updateById(c);
+    }
+
+    private AgentCompletions requireCompletion(Long completionsId, Long enterpriseRootId) {
+        AgentCompletions c = completionsMapper.selectOne(
+                new LambdaQueryWrapper<AgentCompletions>()
+                        .eq(AgentCompletions::getId, completionsId)
+                        .eq(AgentCompletions::getTenantId, enterpriseRootId)
+                        .eq(AgentCompletions::getOwnerScope, ResourceScope.ENTERPRISE)
+                        .last("LIMIT 1"));
+        if (c == null) {
+            throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
+        }
+        return c;
     }
 
     private CompletionsPromptVO toVO(AgentCompletionsPrompt p) {
