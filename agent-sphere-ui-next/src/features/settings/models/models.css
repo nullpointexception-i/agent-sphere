@@ -1,0 +1,27 @@
+.models-panel {
+  margin-bottom: 18px;
+}
+
+.models-panel:last-child {
+  margin-bottom: 0;
+}
+
+.models-panel-head {
+  margin-top: 14px;
+}
+
+.models-tab-bar {
+  margin: 10px 0 14px;
+}
+
+.models-toolbar-search {
+  width: 180px;
+}
+
+.models-modal-hint {
+  margin-bottom: 12px;
+}
+
+.models-number-input {
+  width: 100%;
+}
