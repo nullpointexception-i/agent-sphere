@@ -1,6 +1,9 @@
-import { APPLICATION_STATUS, APPLICATION_TYPE } from '@/constants/status';
 import {
-  APPLICATION_VISIBILITY,
+  APPLICATION_STATUS,
+  APPLICATION_TYPE,
+  RESOURCE_SCOPE,
+} from '@/constants/status';
+import {
   applicationTypeLabelKey,
   buildApplicationPayload,
   buildScenePayload,
@@ -8,16 +11,39 @@ import {
   canEditApplication,
   canToggleApplicationStatus,
   canWriteApplication,
+  creatableSharedScopes,
+  defaultSharedAppScope,
   entryModeLabelKey,
+  findMemberRole,
+  instanceStatusLabelKey,
+  isReadOnlyInheritedApplication,
+  isSystemApplication,
   isValidConfigJson,
   nextToggleStatus,
+  normalizeApplicationOwnerScope,
   parseJsonObject,
   runStatusLabelKey,
   sceneConfigTemplate,
   sceneTypeLabelKey,
+  sharedFilterScopes,
   statusValueLabelKey,
-  visibilityLabelKey,
 } from '@/features/applications/model';
+
+const ENTERPRISE_CONTEXT = {
+  isPlatform: false,
+  isEnterprise: true,
+  isOrganization: false,
+};
+const ORGANIZATION_CONTEXT = {
+  isPlatform: false,
+  isEnterprise: false,
+  isOrganization: true,
+};
+const PLATFORM_CONTEXT = {
+  isPlatform: true,
+  isEnterprise: false,
+  isOrganization: false,
+};
 
 describe('application model helpers', () => {
   it('parses only plain JSON objects', () => {
@@ -40,83 +66,296 @@ describe('application model helpers', () => {
     expect(sceneTypeLabelKey(undefined)).toBe('apps.sceneType.UNKNOWN');
     expect(runStatusLabelKey('RUNNING')).toBe('apps.runStatus.RUNNING');
     expect(runStatusLabelKey('BAD')).toBe('apps.runStatus.UNKNOWN');
-    expect(visibilityLabelKey(APPLICATION_VISIBILITY.TENANT)).toBe(
-      'apps.visibilityValue.TENANT',
-    );
     expect(entryModeLabelKey('NEW_TAB')).toBe('apps.entryModeValue.NEW_TAB');
     expect(statusValueLabelKey(APPLICATION_STATUS.ACTIVE)).toBe(
       'apps.statusValue.ACTIVE',
     );
     expect(statusValueLabelKey(undefined)).toBe('apps.statusValue.UNKNOWN');
+    expect(instanceStatusLabelKey('ENABLED')).toBe('apps.statusValue.ACTIVE');
+    expect(instanceStatusLabelKey('disabled')).toBe(
+      'apps.statusValue.DISABLED',
+    );
+    expect(instanceStatusLabelKey(null)).toBe('apps.statusValue.UNKNOWN');
   });
 
-  it('toggles application status and enforces write restrictions', () => {
+  it('normalizes only the four ownership scope values', () => {
+    expect(normalizeApplicationOwnerScope(' enterprise ')).toBe(
+      RESOURCE_SCOPE.ENTERPRISE,
+    );
+    expect(normalizeApplicationOwnerScope('ORGANIZATION')).toBe(
+      RESOURCE_SCOPE.ORGANIZATION,
+    );
+    expect(normalizeApplicationOwnerScope('PLATFORM')).toBe(
+      RESOURCE_SCOPE.PLATFORM,
+    );
+    expect(normalizeApplicationOwnerScope('USER')).toBe(RESOURCE_SCOPE.USER);
+    expect(normalizeApplicationOwnerScope('TENANT')).toBeUndefined();
+    expect(normalizeApplicationOwnerScope('PRIVATE')).toBeUndefined();
+    expect(normalizeApplicationOwnerScope('')).toBeUndefined();
+    expect(normalizeApplicationOwnerScope(undefined)).toBeUndefined();
+  });
+
+  it('derives shared application scopes from the organization context', () => {
+    expect(sharedFilterScopes(ENTERPRISE_CONTEXT)).toEqual([
+      RESOURCE_SCOPE.ENTERPRISE,
+    ]);
+    expect(sharedFilterScopes(ORGANIZATION_CONTEXT)).toEqual([
+      RESOURCE_SCOPE.ORGANIZATION,
+      RESOURCE_SCOPE.ENTERPRISE,
+    ]);
+    expect(sharedFilterScopes(PLATFORM_CONTEXT)).toEqual([]);
+    expect(defaultSharedAppScope(ENTERPRISE_CONTEXT)).toBe(
+      RESOURCE_SCOPE.ENTERPRISE,
+    );
+    expect(defaultSharedAppScope(ORGANIZATION_CONTEXT)).toBe(
+      RESOURCE_SCOPE.ORGANIZATION,
+    );
+    expect(defaultSharedAppScope(PLATFORM_CONTEXT)).toBeUndefined();
+    expect(
+      creatableSharedScopes(ENTERPRISE_CONTEXT, true),
+    ).toEqual([RESOURCE_SCOPE.ENTERPRISE]);
+    expect(
+      creatableSharedScopes(ORGANIZATION_CONTEXT, true),
+    ).toEqual([RESOURCE_SCOPE.ORGANIZATION]);
+    expect(creatableSharedScopes(ENTERPRISE_CONTEXT, false)).toEqual([]);
+    expect(
+      isReadOnlyInheritedApplication(
+        {
+          id: 1,
+          appKey: 'shared',
+          ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+        },
+        ORGANIZATION_CONTEXT,
+      ),
+    ).toBe(true);
+    expect(
+      isReadOnlyInheritedApplication(
+        {
+          id: 1,
+          appKey: 'shared',
+          ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+        },
+        ENTERPRISE_CONTEXT,
+      ),
+    ).toBe(false);
+  });
+
+  it('enforces owner and shared scope write rules', () => {
+    const personalApp = {
+      id: 2,
+      appKey: 'mine',
+      appType: APPLICATION_TYPE.CUSTOM,
+      ownerScope: RESOURCE_SCOPE.USER,
+      ownerUserId: 7,
+    };
+    const enterpriseApp = {
+      id: 3,
+      appKey: 'corp',
+      appType: APPLICATION_TYPE.CUSTOM,
+      ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+    };
+    const organizationApp = {
+      id: 4,
+      appKey: 'org',
+      appType: APPLICATION_TYPE.CUSTOM,
+      ownerScope: RESOURCE_SCOPE.ORGANIZATION,
+    };
+    const platformApp = {
+      id: 5,
+      appKey: 'platform',
+      appType: APPLICATION_TYPE.CUSTOM,
+      ownerScope: RESOURCE_SCOPE.PLATFORM,
+    };
+    const systemApp = {
+      id: 6,
+      appKey: 'system-a',
+      appType: APPLICATION_TYPE.SYSTEM,
+      ownerScope: RESOURCE_SCOPE.PLATFORM,
+    };
+
+    expect(
+      canWriteApplication(personalApp, {
+        userId: 7,
+        canManageTenant: false,
+      }),
+    ).toBe(true);
+    expect(
+      canWriteApplication(personalApp, {
+        userId: 8,
+        canManageTenant: false,
+      }),
+    ).toBe(false);
+    expect(
+      canWriteApplication(personalApp, {
+        userId: 8,
+        canManageTenant: true,
+        orgContext: ENTERPRISE_CONTEXT,
+      }),
+    ).toBe(false);
+    expect(
+      canWriteApplication(personalApp, {
+        userId: 8,
+        canManageTenant: false,
+        memberRole: 'ADMIN',
+      }),
+    ).toBe(true);
+    expect(
+      canWriteApplication(personalApp, {
+        userId: 8,
+        canManageTenant: false,
+        memberRole: 'MEMBER',
+      }),
+    ).toBe(false);
+    expect(
+      canWriteApplication(enterpriseApp, {
+        canManageTenant: true,
+        orgContext: ENTERPRISE_CONTEXT,
+      }),
+    ).toBe(true);
+    expect(
+      canWriteApplication(enterpriseApp, {
+        canManageTenant: true,
+        orgContext: ORGANIZATION_CONTEXT,
+      }),
+    ).toBe(false);
+    expect(
+      canWriteApplication(enterpriseApp, {
+        canManageTenant: false,
+        orgContext: ENTERPRISE_CONTEXT,
+      }),
+    ).toBe(false);
+    expect(
+      canWriteApplication(organizationApp, {
+        canManageTenant: true,
+        orgContext: ORGANIZATION_CONTEXT,
+      }),
+    ).toBe(true);
+    expect(
+      canWriteApplication(organizationApp, {
+        canManageTenant: true,
+        orgContext: ENTERPRISE_CONTEXT,
+      }),
+    ).toBe(false);
+    expect(
+      canWriteApplication(platformApp, {
+        canManageTenant: true,
+        orgContext: PLATFORM_CONTEXT,
+      }),
+    ).toBe(true);
+    expect(
+      canWriteApplication(platformApp, {
+        canManageTenant: true,
+        orgContext: PLATFORM_CONTEXT,
+        allowPlatformScope: false,
+      }),
+    ).toBe(false);
+    expect(
+      canWriteApplication(systemApp, {
+        canManageTenant: true,
+        orgContext: PLATFORM_CONTEXT,
+      }),
+    ).toBe(false);
+    expect(isSystemApplication(systemApp)).toBe(true);
+    expect(
+      canWriteApplication(
+        { id: 9, appKey: 'legacy' },
+        { canManageTenant: true, orgContext: ENTERPRISE_CONTEXT },
+      ),
+    ).toBe(false);
+    expect(findMemberRole([], 7)).toBeUndefined();
+    expect(
+      findMemberRole(
+        [
+          {
+            id: 1,
+            applicationId: 2,
+            userId: 7,
+            memberRole: 'OWNER',
+          },
+        ],
+        7,
+      ),
+    ).toBe('OWNER');
+  });
+
+  it('toggles application status and enforces action permissions', () => {
     expect(nextToggleStatus(APPLICATION_STATUS.ACTIVE)).toBe(
       APPLICATION_STATUS.DISABLED,
     );
     expect(nextToggleStatus(APPLICATION_STATUS.DISABLED)).toBe(
       APPLICATION_STATUS.ACTIVE,
     );
+    const ownApp = {
+      id: 2,
+      appKey: 'mine',
+      appType: APPLICATION_TYPE.CUSTOM,
+      ownerScope: RESOURCE_SCOPE.USER,
+      ownerUserId: 7,
+    };
+    const sharedApp = {
+      id: 3,
+      appKey: 'corp',
+      appType: APPLICATION_TYPE.CUSTOM,
+      ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+    };
     const systemApp = {
       id: 1,
       appKey: 'system-a',
       appType: APPLICATION_TYPE.SYSTEM,
-    };
-    const ownPrivateApp = {
-      id: 2,
-      appKey: 'mine',
-      appType: APPLICATION_TYPE.CUSTOM,
-      visibility: APPLICATION_VISIBILITY.PRIVATE,
+      ownerScope: RESOURCE_SCOPE.USER,
       ownerUserId: 7,
     };
-    const tenantApp = {
-      ...ownPrivateApp,
-      id: 3,
-      visibility: APPLICATION_VISIBILITY.TENANT,
+    const personalOptions = {
+      canUpdate: true,
+      userId: 7,
+      canManageTenant: false,
     };
+    expect(canEditApplication(ownApp, personalOptions)).toBe(true);
     expect(
-      canWriteApplication(ownPrivateApp, { userId: 7, canManageTenant: false }),
-    ).toBe(true);
-    expect(
-      canWriteApplication(ownPrivateApp, { userId: 8, canManageTenant: false }),
+      canEditApplication(ownApp, { ...personalOptions, canUpdate: false }),
     ).toBe(false);
+    expect(canEditApplication(systemApp, personalOptions)).toBe(false);
+    expect(canToggleApplicationStatus(ownApp, personalOptions)).toBe(true);
     expect(
-      canWriteApplication(systemApp, { userId: 7, canManageTenant: true }),
-    ).toBe(false);
-    expect(
-      canEditApplication(ownPrivateApp, {
-        canUpdate: true,
-        canManageTenant: false,
-        userId: 7,
-      }),
-    ).toBe(true);
-    expect(
-      canEditApplication(tenantApp, {
-        canUpdate: true,
-        canManageTenant: false,
-        userId: 7,
-      }),
-    ).toBe(false);
-    expect(
-      canEditApplication(tenantApp, {
+      canEditApplication(sharedApp, {
         canUpdate: true,
         canManageTenant: true,
+        orgContext: ORGANIZATION_CONTEXT,
+        userId: 7,
+      }),
+    ).toBe(false);
+    expect(
+      canEditApplication(sharedApp, {
+        canUpdate: true,
+        canManageTenant: true,
+        orgContext: ENTERPRISE_CONTEXT,
         userId: 7,
       }),
     ).toBe(true);
     expect(
-      canToggleApplicationStatus(systemApp, {
-        canUpdate: true,
-        canManageTenant: true,
+      canDeleteApplication(ownApp, {
+        canDelete: true,
         userId: 7,
+        canManageTenant: false,
+      }),
+    ).toBe(true);
+    expect(
+      canDeleteApplication(ownApp, {
+        canDelete: false,
+        userId: 7,
+        canManageTenant: false,
       }),
     ).toBe(false);
-    expect(canDeleteApplication(systemApp, true)).toBe(false);
-    expect(canDeleteApplication(ownPrivateApp, true)).toBe(true);
-    expect(canDeleteApplication(ownPrivateApp, false)).toBe(false);
+    expect(
+      canDeleteApplication(systemApp, {
+        canDelete: true,
+        userId: 7,
+        canManageTenant: false,
+      }),
+    ).toBe(false);
   });
 
-  it('builds normalized application and scene payloads', () => {
+  it('builds normalized application payloads without legacy visibility', () => {
     const appPayload = buildApplicationPayload(
       {
         appKey: ' demo ',
@@ -126,7 +365,7 @@ describe('application model helpers', () => {
         entryMode: 'MICRO',
         entryUrl: ' https://app.example.com ',
         activeRule: ' /apps/demo ',
-        visibility: APPLICATION_VISIBILITY.PRIVATE,
+        ownerScope: RESOURCE_SCOPE.USER,
         remark: ' note ',
         config: ' {"a":1} ',
       },
@@ -140,11 +379,43 @@ describe('application model helpers', () => {
       entryMode: 'MICRO',
       entryUrl: 'https://app.example.com',
       activeRule: '/apps/demo',
+      ownerScope: RESOURCE_SCOPE.USER,
       remark: 'note',
       config: '{"a":1}',
       sortOrder: 100,
       status: APPLICATION_STATUS.ACTIVE,
     });
+    expect(appPayload).not.toHaveProperty('visibility');
+
+    const sharedPayload = buildApplicationPayload({
+      appKey: 'shared',
+      name: 'Shared',
+      ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+    });
+    expect(sharedPayload.ownerScope).toBe(RESOURCE_SCOPE.ENTERPRISE);
+
+    const fallbackPayload = buildApplicationPayload({
+      appKey: 'fallback',
+      name: 'Fallback',
+      ownerScope: 'TENANT',
+    });
+    expect(fallbackPayload.ownerScope).toBe(RESOURCE_SCOPE.USER);
+
+    const editPayload = buildApplicationPayload(
+      {
+        appKey: 'locked',
+        name: 'Locked',
+        ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+      },
+      {
+        id: 5,
+        appKey: 'locked',
+        appType: APPLICATION_TYPE.CUSTOM,
+        ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+      },
+    );
+    expect(editPayload).not.toHaveProperty('visibility');
+    expect(editPayload).not.toHaveProperty('ownerScope');
 
     const scenePayload = buildScenePayload(
       {

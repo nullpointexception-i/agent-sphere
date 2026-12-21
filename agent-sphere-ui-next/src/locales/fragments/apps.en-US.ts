@@ -45,13 +45,7 @@ export default {
   'apps.sceneType.PERIODIC': 'Scheduled',
   'apps.sceneType.ACTION': 'Action',
   'apps.sceneType.UNKNOWN': 'Unknown type',
-  'apps.visibility': 'Visibility',
-  'apps.visibilityValue.TENANT': 'Tenant visible',
-  'apps.visibilityValue.PRIVATE': 'Owner / members only',
-  'apps.visibilityValue.UNKNOWN': 'Unknown visibility',
-  'apps.visibilityHint':
-    'Only tenant administrators can create tenant-visible applications; your application stays private.',
-  'apps.entryMode': 'Entry mode',
+  'apps.entryMode': '入口模式',
   'apps.entryModeValue.WORKBENCH': 'Workbench',
   'apps.entryModeValue.MICRO': 'Micro app',
   'apps.entryModeValue.IFRAME': 'iframe',
@@ -75,13 +69,6 @@ export default {
   'apps.includeSystem': 'Include system apps',
   'apps.filterType': 'Application type',
   'apps.filterStatus': 'Status',
-  'apps.filterVisibility': 'Visibility',
-  'apps.ownerScope': 'Ownership scope',
-  'apps.filterOwnerScope': 'Ownership scope',
-  'apps.scope.USER': 'Personal',
-  'apps.scope.ENTERPRISE': 'Enterprise shared',
-  'apps.scope.ORGANIZATION': 'Organization local',
-  'apps.scope.PLATFORM': 'Platform official',
   'apps.searchPlaceholder': 'Search name, app key, or description',
   'apps.createApp': 'New application',
   'apps.editApp': 'Edit application',
@@ -163,4 +150,35 @@ export default {
   'apps.external.loadFailed': 'Failed to load external application',
   'apps.external.loadFailedDesc':
     'Check the application entry URL or open it in a new window.',
+  'apps.scopePersonalHint':
+    'Personal applications always belong to the current user and are visible only to the owner and members.',
+  'apps.scopeSharedHint':
+    'Shared applications are maintained by administrators at the matching scope and shared accordingly.',
+  'apps.scopeImmutableHint':
+    'Ownership scope cannot be changed after creation.',
+  'apps.sharedManageTitle': 'Shared applications',
+  'apps.sharedManageDesc':
+    'Manage enterprise and organization shared applications, scenes, and members. Organization contexts can view inherited enterprise applications read-only.',
+  'apps.sharedEmpty': 'No shared applications yet.',
+  'apps.sharedScopeUnavailable':
+    'Shared application management is unavailable in the current tenant context. Manage platform applications in Platform Admin.',
+  'apps.memberReadOnlyHint':
+    'You can view members only. Only the application owner, an admin member, or the matching administrator can modify them.',
+  'apps.bindInstance': 'Bind instance',
+  'apps.viewInstance': 'View instance',
+  'apps.sceneInstanceTitle': '{name} · Instance binding',
+  'apps.instanceCurrent': 'Current binding',
+  'apps.instanceUnbound': 'No instance is bound yet.',
+  'apps.instanceCandidates': 'Candidate instances',
+  'apps.instanceCandidatesEmpty': 'No bindable instances available.',
+  'apps.instanceBindingPersonalHint':
+    'Personal applications can bind the owner\'s personal instances or accessible shared instances. Candidates are returned by the backend ownership rules.',
+  'apps.instanceBindingSharedHint':
+    'Shared applications can bind only instances at the matching shared scope. Candidates are returned by the backend ownership rules.',
+  'apps.instanceBindingReadOnlyHint':
+    'You can view the instance binding but cannot modify it.',
+  'apps.instanceBindingSaved': 'Instance binding saved',
+  'apps.instanceBindingFailed': 'Failed to bind instance',
+  'apps.instanceLoadFailed': 'Failed to load instance binding',
+  'apps.instanceCandidatesFailed': 'Failed to load candidate instances',
 } as const;

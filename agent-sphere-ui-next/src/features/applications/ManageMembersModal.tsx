@@ -12,9 +12,9 @@ import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { AddMembersModal } from './AddMembersModal';
 import { ApplicationsErrorState } from './ErrorState';
+import { useApplicationAccess } from './hooks/useApplicationAccess';
 import {
   APPLICATION_MEMBER_ROLE_OPTIONS,
-  canWriteApplication,
   DEFAULT_MEMBER_ROLE,
   isSystemApplication,
   memberRoleLabelKey,
@@ -31,20 +31,13 @@ export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
   const queryClient = useQueryClient();
-  const { permissions, user } = useAuth();
+  const { permissions } = useAuth();
   const tenantId = useTenantId();
+  const { canWrite } = useApplicationAccess(app);
   const [addOpen, setAddOpen] = useState(false);
   const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
   const appId = app?.id;
   const appName = app?.name || app?.nameKey || app?.appKey || '';
-  const canManageTenant = hasPermission(
-    permissions,
-    PERMISSIONS.APPLICATION_TENANT_MANAGE,
-  );
-  const canWrite = canWriteApplication(app, {
-    userId: user?.id,
-    canManageTenant,
-  });
   const canManage =
     canWrite &&
     hasPermission(permissions, PERMISSIONS.APPLICATION_MEMBER_MANAGE);
@@ -72,6 +65,9 @@ export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
   const invalidate = () => {
     void queryClient.invalidateQueries({
       queryKey: applicationQueryKeys.manageMembers(tenantId, appId),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: applicationQueryKeys.members(tenantId, appId),
     });
     void queryClient.invalidateQueries({
       queryKey: applicationQueryKeys.managePrefix(tenantId),
@@ -214,6 +210,10 @@ export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
       {isSystemApplication(app) ? (
         <div className="hint-banner">
           {intl.formatMessage({ id: 'apps.systemReadOnlyHint' })}
+        </div>
+      ) : !canManage ? (
+        <div className="hint-banner">
+          {intl.formatMessage({ id: 'apps.memberReadOnlyHint' })}
         </div>
       ) : null}
       <div className="section-title">
