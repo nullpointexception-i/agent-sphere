@@ -8,6 +8,10 @@ export const DESKTOP_SHELL = {
   PANEL_WIDTH: 320,
   DIRECTORY_WIDTH: 280,
   MAX_USED_TAB_DEPTH: 20,
+  SPLIT_DEFAULT_PERCENT: 58,
+  SPLIT_MIN_PERCENT: 35,
+  SPLIT_MAX_PERCENT: 72,
+  SPLIT_STORAGE_KEY: 'agent-sphere-desktop:split-percent',
 } as const;
 
 export const DESKTOP_RUNTIME_STATE_LABEL_KEYS: Record<string, string> = {

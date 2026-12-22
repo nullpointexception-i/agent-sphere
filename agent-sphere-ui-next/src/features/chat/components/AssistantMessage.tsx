@@ -16,6 +16,7 @@ import { FEEDBACK_VALUE } from '@/constants/status';
 import { TIMING } from '@/constants/timing';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
+import { copyPlainText } from '@/utils/clipboard';
 
 interface AssistantMessageProps {
   row?: Record<string, any>;
@@ -55,7 +56,7 @@ export function AssistantMessage(props: AssistantMessageProps) {
   const copyReply = async () => {
     if (!props.reply) return;
     try {
-      await navigator.clipboard.writeText(props.reply);
+      await copyPlainText(props.reply);
       setCopied(true);
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {

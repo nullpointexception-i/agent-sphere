@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.SessionListScope;
 import com.buukle.agent.common.context.AuthContext;
@@ -14,6 +15,8 @@ import com.buukle.agent.instance.dtvo.enums.SessionType;
 import com.buukle.agent.instance.repository.InstanceMapper;
 import com.buukle.agent.instance.repository.SessionMapper;
 import com.buukle.agent.instance.service.converter.SessionConverter;
+import com.buukle.agent.common.util.PageResult;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +37,8 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -69,7 +73,7 @@ class SessionServiceImplListQueryTest {
         AuthContext.setPermissions(Set.of(PermissionCodes.INSTANCE_TENANT));
         TenantScopeHolder.start(
                 new TenantScope(1L, USERNAME, TENANT, Set.of(TENANT), false, Set.of(TENANT)));
-        given(sessionMapper.selectList(any())).willReturn(List.of());
+        lenient().when(sessionMapper.selectList(any())).thenReturn(List.of());
     }
 
     @AfterEach
@@ -118,6 +122,33 @@ class SessionServiceImplListQueryTest {
         service.listSessions(0, 20, null, SessionListScope.GROUP, null);
 
         assertFalse(capturedSql().contains("thread_id"));
+    }
+
+    @Test
+    void instancePageFiltersByInstanceAndOwnerForRegularUser() {
+        AuthContext.setPermissions(Set.of());
+        Page<AgentSession> pageResult = new Page<>(1, 20, 0);
+        pageResult.setRecords(List.of());
+        willReturn(pageResult).given(sessionMapper).selectPage(any(), any());
+
+        PageResult<SessionVO> result = service.pageSessionsByInstance(
+                42L, "title", 1, 20);
+
+        ArgumentCaptor<Wrapper<AgentSession>> captor =
+                ArgumentCaptor.forClass(Wrapper.class);
+        verify(sessionMapper).selectPage(any(Page.class), captor.capture());
+        Wrapper<AgentSession> wrapper = captor.getValue();
+        String sql = ((AbstractWrapper<?, ?, ?>) wrapper).getSqlSegment();
+        Collection<Object> params =
+                ((AbstractWrapper<?, ?, ?>) wrapper).getParamNameValuePairs().values();
+
+        assertTrue(sql.contains("agent_instance_id"));
+        assertTrue(sql.contains("created_by"));
+        assertTrue(flattenedParams(params).contains(42L));
+        assertTrue(flattenedParams(params).contains(USERNAME));
+        assertTrue(flattenedParams(params).contains("%title%"));
+        assertTrue(result.getRecords().isEmpty());
+        assertTrue(result.getTotal() == 0L);
     }
 
     private String capturedSql() {

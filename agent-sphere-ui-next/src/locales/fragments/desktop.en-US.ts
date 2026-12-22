@@ -246,6 +246,7 @@ export default {
   'desktop.browser.delete': 'Delete',
   'desktop.browser.closeTab': 'Close tab',
   'desktop.browser.tabStripLabel': 'Desktop tabs',
+  'desktop.browser.splitterLabel': 'Resize console and side panel',
   'desktop.browser.localFile.loading': 'Loading',
   'desktop.browser.localFile.unpreviewable': 'Cannot preview this file',
   'desktop.browser.localFile.binaryHint':

@@ -1,11 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PAGINATION } from '@/constants/pagination';
 import { PERMISSIONS } from '@/constants/permissions';
 
@@ -21,6 +15,7 @@ const mockSuperAgentApi = {
   detail: jest.fn(),
   instances: jest.fn(),
   workItemPage: jest.fn(),
+  workItemDetail: jest.fn(),
   workItemTimeline: jest.fn(),
   retryWorkItem: jest.fn(),
   cancelWorkItem: jest.fn(),
@@ -31,6 +26,14 @@ const mockImApi = {
 };
 const mockModelApi = {
   routes: jest.fn(),
+};
+const mockInstanceApi = {
+  get: jest.fn(),
+  capabilitiesFull: jest.fn(),
+};
+const mockSessionApi = {
+  pageByInstance: jest.fn(),
+  timeline: jest.fn(),
 };
 const mockIntl = {
   locale: 'en-US',
@@ -52,15 +55,25 @@ jest.mock('antd', () => {
     onClick,
     disabled,
     loading,
+    title,
+    'aria-label': ariaLabel,
   }: {
     children?: any;
     onClick?: () => void;
     disabled?: boolean;
     loading?: boolean;
+    title?: string;
+    'aria-label'?: string;
   }) =>
     React.createElement(
       'button',
-      { type: 'button', onClick, disabled },
+      {
+        type: 'button',
+        onClick,
+        disabled,
+        title,
+        'aria-label': ariaLabel,
+      },
       loading ? 'loading' : children,
     );
   const Select = ({
@@ -98,47 +111,34 @@ jest.mock('antd', () => {
       extra,
     );
   const Spin = () => React.createElement('span', { 'data-testid': 'spin' });
+  const Drawer = ({ open, children, title }: any) =>
+    open
+      ? React.createElement(
+          'div',
+          { 'data-testid': 'drawer' },
+          title ? React.createElement('div', null, title) : null,
+          children,
+        )
+      : null;
+  const Empty = ({ description }: any) =>
+    React.createElement('div', { 'data-testid': 'empty' }, description);
+  const Tabs = ({ items = [] }: { items?: any[] }) =>
+    React.createElement(
+      'div',
+      { 'data-testid': 'tabs' },
+      items.map((item: any) =>
+        React.createElement(
+          'section',
+          { key: item.key, 'data-tab': item.key },
+          React.createElement('div', null, item.label),
+          item.children,
+        ),
+      ),
+    );
   const App: any = ({ children }: any) =>
     React.createElement(React.Fragment, null, children);
   App.useApp = () => ({ message: mockMessage });
-  return { App, Button, Result, Select, Spin };
-});
-
-jest.mock('@/components/ui/DataTable', () => {
-  const React = require('react');
-  return {
-    DataTable: ({
-      dataSource = [],
-      columns = [],
-      locale,
-    }: {
-      dataSource?: any[];
-      columns?: any[];
-      locale?: { emptyText?: any };
-    }) =>
-      React.createElement(
-        'div',
-        { 'data-testid': 'data-table' },
-        dataSource.length
-          ? dataSource.map((record: any) =>
-              React.createElement(
-                'div',
-                { key: record.id, 'data-row-id': record.id },
-                columns.map((column: any, index: number) => {
-                  const value = column.dataIndex
-                    ? record[column.dataIndex]
-                    : undefined;
-                  return React.createElement(
-                    'span',
-                    { key: index },
-                    column.render ? column.render(value, record, index) : value,
-                  );
-                }),
-              ),
-            )
-          : React.createElement('span', null, locale?.emptyText),
-      ),
-  };
+  return { App, Button, Drawer, Empty, Result, Select, Spin, Tabs };
 });
 
 jest.mock('@/components/ui/BackendPagination', () => {
@@ -226,6 +226,14 @@ jest.mock('@/services/agentSphere/models', () => ({
   modelApi: mockModelApi,
 }));
 
+jest.mock('@/services/agentSphere/instances', () => ({
+  instanceApi: mockInstanceApi,
+}));
+
+jest.mock('@/services/agentSphere/sessions', () => ({
+  sessionApi: mockSessionApi,
+}));
+
 const { AvatarActivityPage } =
   require('@/features/collab/AvatarActivityPage') as typeof import('@/features/collab/AvatarActivityPage');
 
@@ -257,6 +265,25 @@ const INSTANCES = {
   },
 };
 
+const INSTANCE_DETAIL = {
+  id: 71,
+  name: 'Ops Router',
+  description: 'Built-in router',
+  instanceRole: 'ROUTER',
+  status: 'ACTIVE',
+  ownerScope: 'USER',
+  modelRouteId: 11,
+  businessType: 'SUPER_AGENT',
+  maxLoopCount: 6,
+  completionProtocol: 'IMPLICIT_TEXT',
+  activeInputMode: 'APPEND',
+  allowConsoleSession: false,
+  allowWidgetSession: false,
+  createdBy: 'owner',
+  createdAt: '2026-12-20 10:00:00',
+  updatedAt: '2026-12-21 10:00:00',
+};
+
 function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -281,18 +308,47 @@ describe('AvatarActivityPage', () => {
     for (const fn of Object.values(mockSuperAgentApi)) fn.mockReset();
     for (const fn of Object.values(mockImApi)) fn.mockReset();
     for (const fn of Object.values(mockModelApi)) fn.mockReset();
+    for (const fn of Object.values(mockInstanceApi)) fn.mockReset();
+    for (const fn of Object.values(mockSessionApi)) fn.mockReset();
     mockSuperAgentApi.detail.mockResolvedValue(CLOUD_AGENT);
     mockSuperAgentApi.instances.mockResolvedValue(INSTANCES);
+    mockSuperAgentApi.workItemDetail.mockResolvedValue({
+      id: 101,
+      superAgentId: 7,
+      title: 'Plan release',
+      goal: 'Plan the release',
+      status: 'FAILED',
+      attempt: 2,
+      workerSessionId: 501,
+      routerSessionId: 601,
+      summary: 'failed summary',
+      lastProgressAt: '2026-12-20 10:00:00',
+    });
     mockModelApi.routes.mockResolvedValue([
       { id: 11, providerName: 'Acme', modelName: 'model-a' },
     ]);
+    mockInstanceApi.get.mockResolvedValue(INSTANCE_DETAIL);
+    mockInstanceApi.capabilitiesFull.mockResolvedValue([
+      { capabilityType: 'mcp', capabilityId: 1, name: 'Example MCP' },
+    ]);
+    mockSessionApi.pageByInstance.mockResolvedValue({
+      records: [
+        {
+          id: 801,
+          title: 'Router session',
+          status: 'ACTIVE',
+          updatedAt: '2026-12-20 10:00:00',
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: PAGINATION.COMPACT_PAGE_SIZE,
+    });
+    mockSessionApi.timeline.mockResolvedValue({ rows: [], hasMore: false });
     mockSuperAgentApi.workItemTimeline.mockResolvedValue({
       rows: [],
       hasMore: false,
     });
-    mockSuperAgentApi.retryWorkItem.mockResolvedValue({ id: 101 });
-    mockSuperAgentApi.cancelWorkItem.mockResolvedValue({ id: 103 });
-    mockSuperAgentApi.confirmWorkItem.mockResolvedValue({ id: 104 });
     mockImApi.createAgentDm.mockResolvedValue({ id: 88 });
   });
 
@@ -321,7 +377,7 @@ describe('AvatarActivityPage', () => {
     expect(await screen.findByText('Ops Avatar')).toBeTruthy();
     expect(await screen.findByText('Ops Router')).toBeTruthy();
     expect(await screen.findByText('Ops Worker')).toBeTruthy();
-    expect(screen.getAllByText(/Acme · model-a/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/model-a/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('collab.builtin').length).toBeGreaterThan(0);
     expect(await screen.findByText('Plan release')).toBeTruthy();
     expect(mockSuperAgentApi.detail).toHaveBeenCalledWith(7);
@@ -331,12 +387,6 @@ describe('AvatarActivityPage', () => {
       page: PAGINATION.DEFAULT_PAGE,
       size: PAGINATION.COMPACT_PAGE_SIZE,
     });
-    const firstRow = document.querySelector(
-      '[data-row-id="101"]',
-    ) as HTMLElement;
-    expect(
-      within(firstRow).getByText('collab.activity.status.FAILED'),
-    ).toBeTruthy();
 
     fireEvent.click(screen.getByText('next-page'));
     await waitFor(() => {
@@ -359,7 +409,45 @@ describe('AvatarActivityPage', () => {
     });
   });
 
-  it('opens read-only worker and router viewers and triggers work item actions', async () => {
+  it('opens read-only built-in instance detail with capabilities and timeline', async () => {
+    mockSuperAgentApi.workItemPage.mockResolvedValue({
+      records: [],
+      total: 0,
+      page: 1,
+      pageSize: PAGINATION.COMPACT_PAGE_SIZE,
+    });
+
+    renderPage();
+    await screen.findByText('Ops Router');
+    const viewButtons = screen.getAllByText('collab.activity.viewDetail');
+    fireEvent.click(viewButtons[0]);
+
+    await waitFor(() => {
+      expect(mockInstanceApi.get).toHaveBeenCalledWith(71);
+      expect(mockInstanceApi.capabilitiesFull).toHaveBeenCalledWith(71);
+      expect(mockSessionApi.pageByInstance).toHaveBeenCalledWith({
+        instanceId: 71,
+        page: PAGINATION.DEFAULT_PAGE,
+        size: PAGINATION.COMPACT_PAGE_SIZE,
+      });
+    });
+
+    expect(await screen.findByText('Example MCP')).toBeTruthy();
+    expect(await screen.findByText('Router session')).toBeTruthy();
+    expect(
+      screen.getByText('collab.activity.instanceReadOnlyHint'),
+    ).toBeTruthy();
+    expect(screen.queryByText('collab.activity.retry')).toBeNull();
+    expect(screen.queryByText('collab.activity.cancel')).toBeNull();
+    expect(screen.queryByText('collab.activity.confirm')).toBeNull();
+
+    fireEvent.click(screen.getByText('Router session'));
+    const viewer = screen.getByTestId('session-drawer');
+    expect(viewer.getAttribute('data-session-id')).toBe('801');
+    expect(viewer.getAttribute('data-title')).toBe('Router session');
+  });
+
+  it('only exposes work item detail and opens read-only session viewers from it', async () => {
     mockSuperAgentApi.workItemPage.mockResolvedValue({
       records: [
         {
@@ -368,117 +456,6 @@ describe('AvatarActivityPage', () => {
           title: 'Failed task',
           status: 'FAILED',
           attempt: 2,
-          workerSessionId: 501,
-          routerSessionId: 601,
-        },
-        {
-          id: 103,
-          superAgentId: 7,
-          title: 'Running task',
-          status: 'RUNNING',
-          attempt: 1,
-          workerSessionId: 503,
-        },
-        {
-          id: 104,
-          superAgentId: 7,
-          title: 'Speculating task',
-          status: 'SPECULATING',
-          attempt: 1,
-          workerSessionId: 504,
-        },
-      ],
-      total: 3,
-      page: 1,
-      pageSize: PAGINATION.COMPACT_PAGE_SIZE,
-    });
-
-    renderPage();
-    await screen.findByText('Failed task');
-
-    fireEvent.click(screen.getByText('#501'));
-    const workerDrawer = screen.getByTestId('session-drawer');
-    expect(workerDrawer.getAttribute('data-title')).toBe(
-      'collab.activity.workerSessionTitle',
-    );
-    expect(workerDrawer.getAttribute('data-session-id')).toBe('501');
-    expect(workerDrawer.getAttribute('data-has-loader')).toBe('true');
-    fireEvent.click(screen.getByText('load-timeline'));
-    await waitFor(() => {
-      expect(mockSuperAgentApi.workItemTimeline).toHaveBeenCalledWith(
-        7,
-        101,
-        {
-          beforeSeq: 10,
-          limit: 50,
-        },
-        { signal: loadTimelineSignal },
-      );
-    });
-    fireEvent.click(screen.getByText('close-viewer'));
-
-    const failedRow = document.querySelector(
-      '[data-row-id="101"]',
-    ) as HTMLElement;
-    fireEvent.click(
-      within(failedRow).getByText('collab.activity.viewRouterSession'),
-    );
-    const routerDrawer = screen.getByTestId('session-drawer');
-    expect(routerDrawer.getAttribute('data-title')).toBe(
-      'collab.activity.routerSessionTitle',
-    );
-    expect(routerDrawer.getAttribute('data-session-id')).toBe('601');
-    expect(routerDrawer.getAttribute('data-has-loader')).toBe('false');
-    fireEvent.click(screen.getByText('close-viewer'));
-
-    const callsBeforeAction = mockSuperAgentApi.workItemPage.mock.calls.length;
-    fireEvent.click(within(failedRow).getByText('collab.activity.retry'));
-    await waitFor(() => {
-      expect(mockSuperAgentApi.retryWorkItem).toHaveBeenCalledWith(7, 101);
-    });
-    expect(mockMessage.success).toHaveBeenCalledWith(
-      'collab.activity.retrySuccess',
-    );
-    await waitFor(() => {
-      expect(mockSuperAgentApi.workItemPage.mock.calls.length).toBeGreaterThan(
-        callsBeforeAction,
-      );
-    });
-
-    const runningRow = document.querySelector(
-      '[data-row-id="103"]',
-    ) as HTMLElement;
-    fireEvent.click(within(runningRow).getByText('collab.activity.cancel'));
-    await waitFor(() => {
-      expect(mockSuperAgentApi.cancelWorkItem).toHaveBeenCalledWith(7, 103);
-    });
-    expect(mockMessage.success).toHaveBeenCalledWith(
-      'collab.activity.cancelSuccess',
-    );
-
-    const speculatingRow = document.querySelector(
-      '[data-row-id="104"]',
-    ) as HTMLElement;
-    fireEvent.click(
-      within(speculatingRow).getByText('collab.activity.confirm'),
-    );
-    await waitFor(() => {
-      expect(mockSuperAgentApi.confirmWorkItem).toHaveBeenCalledWith(7, 104);
-    });
-    expect(mockMessage.success).toHaveBeenCalledWith(
-      'collab.activity.confirmSuccess',
-    );
-  });
-
-  it('hides mutation actions without update permission', async () => {
-    mockPermissions = [PERMISSIONS.SUPER_AGENT_READ];
-    mockSuperAgentApi.workItemPage.mockResolvedValue({
-      records: [
-        {
-          id: 101,
-          superAgentId: 7,
-          title: 'Failed task',
-          status: 'FAILED',
           workerSessionId: 501,
           routerSessionId: 601,
         },
@@ -494,31 +471,37 @@ describe('AvatarActivityPage', () => {
     expect(screen.queryByText('collab.activity.retry')).toBeNull();
     expect(screen.queryByText('collab.activity.cancel')).toBeNull();
     expect(screen.queryByText('collab.activity.confirm')).toBeNull();
-    const timelineButton = screen.getByText('collab.activity.viewTimeline');
-    expect(timelineButton.closest('button')?.disabled).toBe(false);
-  });
+    expect(screen.queryByText('collab.activity.viewTimeline')).toBeNull();
+    expect(screen.queryByText('collab.activity.viewRouterSession')).toBeNull();
+    expect(screen.getAllByText('collab.activity.viewDetail')).toHaveLength(3);
 
-  it('disables the timeline action when a work item has no worker session', async () => {
-    mockSuperAgentApi.workItemPage.mockResolvedValue({
-      records: [
-        {
-          id: 102,
-          superAgentId: 7,
-          title: 'Queued task',
-          status: 'QUEUED',
-          workerSessionId: null,
-        },
-      ],
-      total: 1,
-      page: 1,
-      pageSize: PAGINATION.COMPACT_PAGE_SIZE,
+    const workItemCard = document.querySelector(
+      '[data-row-id="101"]',
+    ) as HTMLElement;
+    fireEvent.click(workItemCard.querySelector('button') as HTMLButtonElement);
+
+    await waitFor(() => {
+      expect(mockSuperAgentApi.workItemDetail).toHaveBeenCalledWith(7, 101);
     });
+    expect(await screen.findByText('Plan the release')).toBeTruthy();
 
-    renderPage();
-    await screen.findByText('Queued task');
+    fireEvent.click(screen.getByText('collab.activity.viewTimeline'));
+    const workerDrawer = screen.getByTestId('session-drawer');
+    expect(workerDrawer.getAttribute('data-session-id')).toBe('501');
+    fireEvent.click(screen.getByText('load-timeline'));
+    await waitFor(() => {
+      expect(mockSuperAgentApi.workItemTimeline).toHaveBeenCalledWith(
+        7,
+        101,
+        { beforeSeq: 10, limit: 50 },
+        { signal: loadTimelineSignal },
+      );
+    });
+    fireEvent.click(screen.getByText('close-viewer'));
 
-    const timelineButton = screen.getByText('collab.activity.viewTimeline');
-    expect(timelineButton.closest('button')?.disabled).toBe(true);
+    fireEvent.click(screen.getByText('collab.activity.viewRouterSession'));
+    const routerDrawer = screen.getByTestId('session-drawer');
+    expect(routerDrawer.getAttribute('data-session-id')).toBe('601');
   });
 
   it('offers the full work item status filter set', async () => {

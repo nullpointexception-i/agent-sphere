@@ -55,6 +55,9 @@ const bridge: DesktopBridge = {
       ipcRenderer.invoke(IPC.filesSearchDirectory, { directoryId, keyword }),
   },
   info: () => ipcRenderer.invoke(IPC.info),
+  clipboard: {
+    writeText: (text) => ipcRenderer.invoke(IPC.clipboardWriteText, text),
+  },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
     update: (patch: Partial<DesktopSettings>) =>

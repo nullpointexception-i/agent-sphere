@@ -63,6 +63,7 @@ export const API_PATHS = {
   INSTANCE_CAPABILITY_DETAIL: (id: number) =>
     withBase(`/instance/instance-capabilities/${id}`),
 
+  SESSION_PAGE_BY_INSTANCE: withBase('/instance/sessions/page'),
   SESSIONS: withBase('/instance/sessions'),
   SESSIONS_BATCH: withBase('/instance/sessions/batch'),
   SESSION_DETAIL: (id: number) => withBase(`/instance/sessions/${id}`),
@@ -327,7 +328,9 @@ export const API_PATHS = {
     withBase(`/super-agents/${agentId}/work-items/${itemId}/confirm`),
   SUPER_AGENT_APPROVALS_PENDING: withBase('/super-agents/approvals/pending'),
   SUPER_AGENT_APPROVAL_RESOLVE: (approvalId: string) =>
-    withBase(`/super-agents/approvals/${encodeURIComponent(approvalId)}/resolve`),
+    withBase(
+      `/super-agents/approvals/${encodeURIComponent(approvalId)}/resolve`,
+    ),
   SUPER_AGENT_INSTANCES: (id: number) =>
     withBase(`/super-agents/${id}/instances`),
   SUPER_AGENT_PUBLIC: withBase('/super-agents/public'),

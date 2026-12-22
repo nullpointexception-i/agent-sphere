@@ -265,6 +265,9 @@ export interface DesktopBridge {
     }): Promise<DesktopBridgeBookmark>;
     deleteBookmark(clientBookmarkId: string): Promise<void>;
   };
+  clipboard?: {
+    writeText(text: string): Promise<boolean>;
+  };
   files?: {
     url(fileId: string): Promise<string>;
     open?(fileId: string): Promise<void>;

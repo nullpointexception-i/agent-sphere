@@ -1041,6 +1041,7 @@ textarea.ant-input {
   font-size: 10.5px;
   color: #98a2b3;
   font-weight: 450;
+  white-space: nowrap;
 }
 .composer-switch-btn .switch-value {
   min-width: 0;

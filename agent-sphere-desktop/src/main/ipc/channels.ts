@@ -24,6 +24,7 @@ export const IPC = {
   taskCancel: 'task:cancel',
   approvalsList: 'approvals:list',
   approvalRespond: 'approvals:respond',
+  clipboardWriteText: 'clipboard:write-text',
   logsOpen: 'logs:open',
   logsExport: 'logs:export',
   eventTabs: 'event:tabs',

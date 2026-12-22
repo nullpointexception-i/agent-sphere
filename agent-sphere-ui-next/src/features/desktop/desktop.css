@@ -15,11 +15,43 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
-  background: var(--surface-3);
+  padding-left: 8px;
+  padding-right: max(
+    8px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+  );
+  background: var(--page-bg);
   border-bottom: 1px solid #e4e9f3;
   overflow-x: auto;
   -webkit-app-region: drag;
+}
+
+.desktop-platform-darwin .desktop-tab-strip {
+  padding-left: 82px;
+}
+
+.desktop-auth-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--page-bg);
+}
+
+.desktop-auth-dragbar {
+  height: 38px;
+  flex: none;
+  -webkit-app-region: drag;
+}
+
+.desktop-auth-shell > :not(.desktop-auth-dragbar) {
+  flex: 1;
+  min-height: 0;
+}
+
+.desktop-auth-shell .login-page {
+  min-height: 0;
+  height: auto;
 }
 
 .desktop-tab-strip-list {
@@ -112,6 +144,52 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.desktop-shell-body.is-split {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.desktop-aux-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.desktop-splitter {
+  width: 6px;
+  flex: none;
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: col-resize;
+  background: var(--page-bg);
+  position: relative;
+  touch-action: none;
+}
+
+.desktop-splitter::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 36px;
+  border-radius: 99px;
+  background: #d7deeb;
+  transform: translate(-50%, -50%);
+  transition: background 0.12s ease;
+}
+
+.desktop-splitter:hover::after,
+.desktop-splitter:active::after {
+  background: var(--brand);
 }
 
 .desktop-browser-toolbar {
@@ -262,9 +340,15 @@
 .desktop-console {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   flex-direction: column;
   overflow: hidden;
   contain: layout;
+}
+
+.desktop-shell-body.is-split .desktop-console {
+  flex: 0 0 auto;
+  height: 100%;
 }
 
 .desktop-console > * {

@@ -352,6 +352,9 @@ export interface DesktopBridge {
     searchDirectory(directoryId: string, keyword: string): Promise<DesktopDirectoryEntry[]>;
   };
   info(): Promise<DesktopInfo>;
+  clipboard: {
+    writeText(text: string): Promise<boolean>;
+  };
   settings: {
     get(): Promise<DesktopSettings>;
     update(patch: Partial<DesktopSettings>): Promise<DesktopSettings>;

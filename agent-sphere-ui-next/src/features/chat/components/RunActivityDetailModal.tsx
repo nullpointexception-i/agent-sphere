@@ -21,6 +21,7 @@ import {
   prettyActivityBody,
   toolStatusTone,
 } from '@/features/chat/runModel';
+import { copyPlainText } from '@/utils/clipboard';
 import { formatDateTime, formatTokens } from '@/utils/format';
 
 const JSON_TOKEN_PATTERN =
@@ -301,7 +302,7 @@ export function RunActivityDetailModal(props: RunActivityDetailModalProps) {
 
   const handleCopy = async (id: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyPlainText(text);
       setCopiedId(id);
       if (copyTimerRef.current) {
         window.clearTimeout(copyTimerRef.current);

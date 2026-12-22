@@ -1503,9 +1503,8 @@ textarea {
 }
 
 .chat-brand-emblem {
-  position: relative;
-  width: 96px;
-  height: 96px;
+  width: 72px;
+  height: 72px;
   margin-bottom: 18px;
   display: grid;
   place-items: center;
@@ -1513,72 +1512,18 @@ textarea {
   user-select: none;
 }
 
-.chat-brand-emblem::before {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  border: 1px solid rgba(85, 102, 245, 0.14);
-}
-
-.chat-brand-orbit {
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    rgba(85, 102, 245, 0) 0deg,
-    rgba(85, 102, 245, 0.04) 105deg,
-    rgba(85, 102, 245, 0.34) 235deg,
-    rgba(85, 102, 245, 0.92) 330deg,
-    #5566f5 360deg
-  );
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 1.5px)
-  );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 1.5px)
-  );
-  animation: chat-brand-orbit-spin var(--brand-orbit-duration) linear infinite;
-}
-
 .chat-brand-logo {
-  position: relative;
-  z-index: 1;
-  width: 54px;
-  height: 54px;
-  border-radius: 14px;
-  transform: translateY(-4px);
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
   box-shadow: 0 10px 24px rgba(85, 102, 245, 0.2);
+  animation: chat-brand-logo-spin var(--brand-logo-spin-duration) linear
+    infinite;
 }
 
-.chat-brand-prompt {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: 1px;
-  transform: translateX(-50%);
-  padding: 1px 7px 2px;
-  border-radius: 99px;
-  border: 1px solid var(--brand-line);
-  background: rgba(255, 255, 255, 0.96);
-  color: var(--brand);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.35;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  box-shadow: 0 3px 8px rgba(85, 102, 245, 0.12);
-  animation: chat-brand-prompt-blink var(--brand-prompt-blink-duration)
-    ease-in-out infinite;
-}
-
-@keyframes chat-brand-orbit-spin {
+@keyframes chat-brand-logo-spin {
   from {
     transform: rotate(0deg);
   }
@@ -1587,24 +1532,9 @@ textarea {
   }
 }
 
-@keyframes chat-brand-prompt-blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.28;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .chat-brand-orbit,
-  .chat-brand-prompt {
+  .chat-brand-logo {
     animation: none;
-  }
-
-  .chat-brand-prompt {
-    opacity: 0.9;
   }
 }
 
@@ -1779,8 +1709,16 @@ textarea {
 .composer-bottom {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 4px;
   margin-top: 6px;
+  min-width: 0;
+  min-height: 30px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.composer-bottom > * {
   min-width: 0;
 }
 
@@ -1827,6 +1765,7 @@ textarea {
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
+  overflow: hidden;
 }
 
 .composer-model-switch {
@@ -1834,11 +1773,13 @@ textarea {
 }
 
 .composer-reasoning-switch {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 190px;
 }
 
 .composer-reasoning-switch .composer-switch-btn {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .composer-switch {
@@ -1883,8 +1824,15 @@ textarea {
 .composer-run-inline {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 4px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.composer-run-inline > * {
   min-width: 0;
 }
 
@@ -1896,16 +1844,22 @@ textarea {
   background: var(--surface-3);
   width: 96px;
   flex: none;
+  overflow: hidden;
 }
 
 .run-seg button {
   flex: 1;
+  min-width: 0;
   height: 24px;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: #7a8599;
   font-size: 10px;
+  line-height: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   padding: 0;
 }
@@ -1931,10 +1885,45 @@ textarea {
 
 .run-policy {
   width: 126px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 126px;
 }
 
 .run-device {
   width: 112px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 112px;
+}
+
+.composer-bottom .ant-select,
+.composer-bottom .ant-select-selector,
+.composer-bottom .ant-select-content,
+.composer-bottom .ant-select-selection-item,
+.composer-bottom .ant-select-selection-placeholder {
+  white-space: nowrap;
+}
+
+.composer-bottom .ant-select {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.composer-bottom .ant-select-selector {
+  min-width: 0;
+}
+
+.composer-bottom .ant-select-content,
+.composer-bottom .ant-select-selection-item,
+.composer-bottom .ant-select-selection-placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-bottom .ant-select-arrow {
+  flex: none;
 }
 
 .composer-run-more {

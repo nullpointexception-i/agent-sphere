@@ -67,12 +67,7 @@ export const COLLAB_QUERY_KEYS = {
     tenantId: number | null | undefined,
     agentId?: number,
   ) =>
-    tenantQueryKey(
-      tenantId,
-      'collab-avatar-activity',
-      agentId,
-      'work-items',
-    ),
+    tenantQueryKey(tenantId, 'collab-avatar-activity', agentId, 'work-items'),
   avatarActivityWorkItems: (
     tenantId: number | null | undefined,
     agentId: number | undefined,
@@ -87,6 +82,37 @@ export const COLLAB_QUERY_KEYS = {
       status,
       page,
     ),
+  builtinInstanceDetail: (
+    tenantId: number | null | undefined,
+    instanceId?: number,
+  ) => tenantQueryKey(tenantId, 'collab-builtin-instance-detail', instanceId),
+  builtinInstanceCapabilities: (
+    tenantId: number | null | undefined,
+    instanceId?: number,
+  ) =>
+    tenantQueryKey(
+      tenantId,
+      'collab-builtin-instance-capabilities',
+      instanceId,
+    ),
+  builtinInstanceTimeline: (
+    tenantId: number | null | undefined,
+    instanceId: number | undefined,
+    page: number,
+    keyword: string,
+  ) =>
+    tenantQueryKey(
+      tenantId,
+      'collab-builtin-instance-timeline',
+      instanceId,
+      page,
+      keyword,
+    ),
+  workItemDetail: (
+    tenantId: number | null | undefined,
+    agentId: number | undefined,
+    itemId?: number,
+  ) => tenantQueryKey(tenantId, 'collab-work-item-detail', agentId, itemId),
 } as const;
 
 export const AVATAR_CREATE_LIMITS = {

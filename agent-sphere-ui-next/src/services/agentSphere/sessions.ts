@@ -1,3 +1,4 @@
+import type { PageResult } from './types';
 import { API_PATHS } from '@/constants/endpoints';
 import { request, type RequestOptions } from '../http';
 import type { OffsetPageParams } from './types';
@@ -15,6 +16,19 @@ export interface ChatPayload {
 export const sessionApi = {
   list: (params: OffsetPageParams = {}, options?: RequestOptions) =>
     request<any[]>(API_PATHS.SESSIONS, { ...options, params }),
+  pageByInstance: (
+    params: {
+      instanceId: number;
+      page: number;
+      size: number;
+      keyword?: string;
+    },
+    options?: RequestOptions,
+  ) =>
+    request<PageResult<any>>(API_PATHS.SESSION_PAGE_BY_INSTANCE, {
+      ...options,
+      params,
+    }),
   create: (data: {
     agentInstanceId: number;
     title: string;

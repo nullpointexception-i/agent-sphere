@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url';
  *   resources/logo.svg      copied canonical source
  *   resources/icon.png      1024x1024 desktop/window icon
  *   resources/tray.png      32x32 tray icon
- *   resources/icon.ico      Windows executable icon (16/32/48)
- *   ../agent-sphere-ui-next/public/favicon.ico  web favicon (16/32/48)
+ *   resources/icon.ico      Windows executable icon (16..256)
+ *   ../agent-sphere-ui-next/public/favicon.ico  web favicon (16..256)
  *
  * Rendering uses a locally installed Chromium browser in headless mode so no
  * extra npm dependency is required. Override discovery with BROWSER_PATH.
@@ -27,7 +27,7 @@ const webPublicDir = path.resolve(repoRoot, 'agent-sphere-ui-next', 'public');
 const tempRoot = path.join(os.tmpdir(), `agentsphere-icons-${process.pid}`);
 
 // electron-builder rejects Windows icons without a 256x256 entry.
-const ICO_SIZES = [16, 32, 48, 256];
+const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 
 function findBrowser() {
   const candidates = [
@@ -45,7 +45,15 @@ function findBrowser() {
   return candidates.find((candidate) => existsSync(candidate));
 }
 
-function renderPng(browser, sheetPath, size, outputPath) {
+function buildSheetHtml(svg, size) {
+  // Explicit pixel sizing avoids headless Chromium's minimum viewport width
+  // shifting/cropping small icons such as 256x256.
+  return `<!doctype html><html><head><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}svg{display:block;width:${size}px;height:${size}px}</style></head><body>${svg}</body></html>`;
+}
+
+function renderPng(browser, svg, size, outputPath) {
+  const sheetPath = path.join(tempRoot, `logo-${size}.html`);
+  writeFileSync(sheetPath, buildSheetHtml(svg, size));
   const args = [
     '--headless=new',
     '--disable-gpu',
@@ -65,7 +73,7 @@ function renderPng(browser, sheetPath, size, outputPath) {
   }
 }
 
-function buildIco(pngPaths) {
+function buildIco(pngPaths, sizes) {
   const images = pngPaths.map((file) => readFileSync(file));
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0);
@@ -75,7 +83,7 @@ function buildIco(pngPaths) {
   const entries = [];
   let offset = 6 + images.length * 16;
   images.forEach((png, index) => {
-    const size = ICO_SIZES[index];
+    const size = sizes[index];
     const entry = Buffer.alloc(16);
     entry.writeUInt8(size >= 256 ? 0 : size, 0);
     entry.writeUInt8(size >= 256 ? 0 : size, 1);
@@ -108,22 +116,16 @@ function main() {
   mkdirSync(tempRoot, { recursive: true });
 
   const svg = readFileSync(sourceSvg, 'utf8');
-  const sheetPath = path.join(tempRoot, 'logo.html');
-  writeFileSync(
-    sheetPath,
-    `<!doctype html><html><head><style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}svg{display:block;width:100vw;height:100vh}</style></head><body>${svg}</body></html>`,
-  );
-
   copyFileSync(sourceSvg, path.join(resourcesDir, 'logo.svg'));
-  renderPng(browser, sheetPath, 1024, path.join(resourcesDir, 'icon.png'));
-  renderPng(browser, sheetPath, 32, path.join(resourcesDir, 'tray.png'));
+  renderPng(browser, svg, 1024, path.join(resourcesDir, 'icon.png'));
+  renderPng(browser, svg, 32, path.join(resourcesDir, 'tray.png'));
 
   const icoPngs = ICO_SIZES.map((size) => {
     const target = path.join(tempRoot, `ico-${size}.png`);
-    renderPng(browser, sheetPath, size, target);
+    renderPng(browser, svg, size, target);
     return target;
   });
-  const ico = buildIco(icoPngs);
+  const ico = buildIco(icoPngs, ICO_SIZES);
   writeFileSync(path.join(resourcesDir, 'icon.ico'), ico);
   writeFileSync(path.join(webPublicDir, 'favicon.ico'), ico);
 

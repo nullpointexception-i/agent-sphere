@@ -18,6 +18,7 @@ import com.buukle.agent.instance.dtvo.dto.UpdateSessionInputModeDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSummaryDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionContextSummaryVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
+import com.buukle.agent.instance.service.InstanceService;
 import com.buukle.agent.instance.service.SessionService;
 import com.buukle.agent.instance.service.support.SessionAccessGuard;
 import com.buukle.agent.instance.spi.RunSpi;
@@ -34,6 +35,7 @@ import java.util.List;
 @WithTenant
 public class SessionController extends BaseController {
     private final SessionService sessionService;
+    private final InstanceService instanceService;
     private final RunSpi runSpi;
     private final SessionAccessGuard sessionAccessGuard;
 
@@ -61,6 +63,15 @@ public class SessionController extends BaseController {
                     "Conversation management scope requires administrator permission");
         }
         return ok(sessionService.listSessions(offset, limit, keyword, scope, role, threadId));
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<?> pageByInstance(@RequestParam Long instanceId,
+                                            @RequestParam(defaultValue = "1") int page,
+                                            @RequestParam(defaultValue = "20") int size,
+                                            @RequestParam(required = false) String keyword) {
+        instanceService.getInstance(instanceId);
+        return ok(sessionService.pageSessionsByInstance(instanceId, keyword, page, size));
     }
 
     @GetMapping("/{id}")

@@ -119,10 +119,32 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
   const [bookmarks, setBookmarks] = useState<DesktopBridgeBookmark[]>([]);
   const [bookmarkKeyword, setBookmarkKeyword] = useState('');
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const splitDraggingRef = useRef(false);
   const addressRef = useRef<InputRef>(null);
+  const [splitPercent, setSplitPercent] = useState<number>(() => {
+    if (typeof window === 'undefined') {
+      return DESKTOP_SHELL.SPLIT_DEFAULT_PERCENT;
+    }
+    const stored = Number(
+      window.localStorage.getItem(DESKTOP_SHELL.SPLIT_STORAGE_KEY),
+    );
+    if (!Number.isFinite(stored)) {
+      return DESKTOP_SHELL.SPLIT_DEFAULT_PERCENT;
+    }
+    return Math.min(
+      DESKTOP_SHELL.SPLIT_MAX_PERCENT,
+      Math.max(DESKTOP_SHELL.SPLIT_MIN_PERCENT, stored),
+    );
+  });
   const [pathname, setPathname] = useState(
     () => history.location?.pathname || '',
   );
+  const desktopPlatform =
+    typeof window === 'undefined' ? '' : window.__AS_RUNTIME__?.platform || '';
+  const shellClassName = `desktop-shell ${
+    desktopPlatform ? `desktop-platform-${desktopPlatform}` : ''
+  }`.trim();
 
   useEffect(() => {
     const unlisten = history.listen(({ location }) => {
@@ -130,6 +152,17 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     });
     return unlisten;
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        DESKTOP_SHELL.SPLIT_STORAGE_KEY,
+        String(splitPercent),
+      );
+    } catch {
+      // Storage may be unavailable in restricted environments.
+    }
+  }, [splitPercent]);
 
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeTabId) || tabs[0],
@@ -274,8 +307,20 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [enabled, tabsApi, activeTab, activeBrowser, message, intl]);
 
-  if (!enabled || !tabsApi || !browserApi || isAuthRoute(pathname)) {
+  if (!enabled || !tabsApi || !browserApi) {
     return <>{children}</>;
+  }
+  if (isAuthRoute(pathname)) {
+    return (
+      <div
+        className={`desktop-auth-shell ${
+          desktopPlatform ? `desktop-platform-${desktopPlatform}` : ''
+        }`.trim()}
+      >
+        <div className="desktop-auth-dragbar" aria-hidden="true" />
+        {children}
+      </div>
+    );
   }
 
   const refreshHistory = async (keyword = historyKeyword) => {
@@ -338,11 +383,48 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const consoleVisible = !activeTab || activeTab.kind === 'CONSOLE';
+  const updateSplitFromClientX = (clientX: number) => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const rect = body.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const next = ((clientX - rect.left) / rect.width) * 100;
+    setSplitPercent(
+      Math.min(
+        DESKTOP_SHELL.SPLIT_MAX_PERCENT,
+        Math.max(DESKTOP_SHELL.SPLIT_MIN_PERCENT, Math.round(next)),
+      ),
+    );
+  };
+
+  const startSplitDrag = (event: React.PointerEvent<HTMLElement>) => {
+    splitDraggingRef.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+  };
+
+  const moveSplitDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (!splitDraggingRef.current) return;
+    updateSplitFromClientX(event.clientX);
+  };
+
+  const endSplitDrag = (event: React.PointerEvent<HTMLElement>) => {
+    if (!splitDraggingRef.current) return;
+    splitDraggingRef.current = false;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    updateSplitFromClientX(event.clientX);
+  };
+
+  const splitActive = Boolean(activeTab && activeTab.kind !== 'CONSOLE');
 
   return (
     <div
-      className="desktop-shell"
+      className={shellClassName}
       style={
         {
           [DESKTOP_SHELL.CONTENT_HEIGHT_VAR]: `calc(100vh - ${DESKTOP_SHELL.TAB_BAR_HEIGHT}px)`,
@@ -471,367 +553,396 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
         )}
       </div>
 
-      <div className="desktop-shell-body">
-        {activeBrowser && (
-          <>
-            <div className="desktop-browser-toolbar">
-              <Button
-                size="small"
-                type="text"
-                title={translate(intl, 'desktop.browser.back')}
-                aria-label={translate(intl, 'desktop.browser.back')}
-                icon={<ArrowLeftOutlined />}
-                disabled={!activeBrowser.canGoBack}
-                onClick={() =>
-                  void browserApi
-                    .back(activeBrowser.id)
-                    .catch((error) => message.error(errorMessage(intl, error)))
-                }
-              />
-              <Button
-                size="small"
-                type="text"
-                title={translate(intl, 'desktop.browser.forward')}
-                aria-label={translate(intl, 'desktop.browser.forward')}
-                icon={<ArrowRightOutlined />}
-                disabled={!activeBrowser.canGoForward}
-                onClick={() =>
-                  void browserApi
-                    .forward(activeBrowser.id)
-                    .catch((error) => message.error(errorMessage(intl, error)))
-                }
-              />
-              <Button
-                size="small"
-                type="text"
-                title={
-                  activeBrowser.loading
-                    ? translate(intl, 'desktop.browser.stop')
-                    : translate(intl, 'desktop.browser.reload')
-                }
-                aria-label={
-                  activeBrowser.loading
-                    ? translate(intl, 'desktop.browser.stop')
-                    : translate(intl, 'desktop.browser.reload')
-                }
-                icon={
-                  activeBrowser.loading ? <StopOutlined /> : <ReloadOutlined />
-                }
-                onClick={() =>
-                  void (
-                    activeBrowser.loading
-                      ? browserApi.stop(activeBrowser.id)
-                      : browserApi.reload(activeBrowser.id)
-                  ).catch((error) => message.error(errorMessage(intl, error)))
-                }
-              />
-              <Input
-                ref={addressRef}
-                size="small"
-                className="desktop-browser-address"
-                value={address}
-                aria-label={translate(intl, 'desktop.browser.addressLabel')}
-                onFocus={() => setAddressFocused(true)}
-                onBlur={() => setAddressFocused(false)}
-                onChange={(event) => setAddress(event.target.value)}
-                onPressEnter={() => {
-                  const value = address.trim();
-                  if (value) {
-                    setAddressFocused(false);
-                    navigateTo(activeBrowser.id, value);
+      <div
+        ref={bodyRef}
+        className={`desktop-shell-body ${splitActive ? 'is-split' : ''}`.trim()}
+      >
+        <div
+          className="desktop-console"
+          style={{
+            display: 'flex',
+            width: splitActive ? `${splitPercent}%` : '100%',
+          }}
+        >
+          {children}
+        </div>
+        {splitActive ? (
+          <hr
+            className="desktop-splitter"
+            aria-orientation="vertical"
+            aria-label={translate(intl, 'desktop.browser.splitterLabel')}
+            onPointerDown={startSplitDrag}
+            onPointerMove={moveSplitDrag}
+            onPointerUp={endSplitDrag}
+            onPointerCancel={endSplitDrag}
+          />
+        ) : null}
+        <div
+          className="desktop-aux-pane"
+          style={{ display: splitActive ? 'flex' : 'none' }}
+        >
+          {activeBrowser && (
+            <>
+              <div className="desktop-browser-toolbar">
+                <Button
+                  size="small"
+                  type="text"
+                  title={translate(intl, 'desktop.browser.back')}
+                  aria-label={translate(intl, 'desktop.browser.back')}
+                  icon={<ArrowLeftOutlined />}
+                  disabled={!activeBrowser.canGoBack}
+                  onClick={() =>
+                    void browserApi
+                      .back(activeBrowser.id)
+                      .catch((error) =>
+                        message.error(errorMessage(intl, error)),
+                      )
                   }
-                }}
-                placeholder={translate(
-                  intl,
-                  'desktop.browser.addressPlaceholder',
-                )}
-              />
-              <Button
-                size="small"
-                type="text"
-                title={
-                  currentBookmark
-                    ? translate(intl, 'desktop.browser.bookmarkRemove')
-                    : translate(intl, 'desktop.browser.bookmarkAdd')
-                }
-                aria-label={
-                  currentBookmark
-                    ? translate(intl, 'desktop.browser.bookmarkRemove')
-                    : translate(intl, 'desktop.browser.bookmarkAdd')
-                }
-                icon={
-                  currentBookmark ? (
-                    <StarFilled className="desktop-star-active" />
-                  ) : (
-                    <StarOutlined />
-                  )
-                }
-                disabled={!activeUrl}
-                onClick={() => void toggleBookmark()}
-              />
-              <Button
-                size="small"
-                type={panel === 'history' ? 'primary' : 'text'}
-                icon={<HistoryOutlined />}
-                title={translate(intl, 'desktop.browser.history')}
-                aria-label={translate(intl, 'desktop.browser.history')}
-                onClick={() => openPanel('history')}
-              />
-              <Button
-                size="small"
-                type={panel === 'bookmarks' ? 'primary' : 'text'}
-                icon={<BookOutlined />}
-                title={translate(intl, 'desktop.browser.bookmarks')}
-                aria-label={translate(intl, 'desktop.browser.bookmarks')}
-                onClick={() => openPanel('bookmarks')}
-              />
-            </div>
-            <div className="desktop-browser-body">
-              <div ref={contentRef} className="desktop-browser-content">
-                {activeBrowser.blank && (
-                  <div className="desktop-browser-blank">
-                    <Typography.Title level={4}>
-                      {translate(intl, 'desktop.browser.newTab')}
-                    </Typography.Title>
-                    <div className="desktop-browser-search">
-                      <Input.Search
-                        size="large"
-                        placeholder={translate(
-                          intl,
-                          'desktop.browser.navigatePlaceholder',
-                        )}
-                        enterButton={translate(intl, 'desktop.browser.open')}
-                        onSearch={(value) =>
-                          navigateTo(activeBrowser.id, value)
-                        }
-                      />
-                    </div>
-                    {historyEntries.length > 0 && (
-                      <div className="desktop-browser-recent">
-                        <Typography.Text type="secondary">
-                          {translate(intl, 'desktop.browser.recent')}
-                        </Typography.Text>
-                        {historyEntries
-                          .slice()
-                          .sort((a, b) => b.visitedAt - a.visitedAt)
-                          .slice(0, DESKTOP_SHELL.RECENT_HISTORY_LIMIT)
-                          .map((entry) => (
-                            <button
-                              key={entry.clientEntryId}
-                              type="button"
-                              className="desktop-browser-recent-item"
-                              onClick={() =>
-                                navigateTo(activeBrowser.id, entry.url)
-                              }
-                            >
-                              {entry.title || entry.url}
-                            </button>
-                          ))}
+                />
+                <Button
+                  size="small"
+                  type="text"
+                  title={translate(intl, 'desktop.browser.forward')}
+                  aria-label={translate(intl, 'desktop.browser.forward')}
+                  icon={<ArrowRightOutlined />}
+                  disabled={!activeBrowser.canGoForward}
+                  onClick={() =>
+                    void browserApi
+                      .forward(activeBrowser.id)
+                      .catch((error) =>
+                        message.error(errorMessage(intl, error)),
+                      )
+                  }
+                />
+                <Button
+                  size="small"
+                  type="text"
+                  title={
+                    activeBrowser.loading
+                      ? translate(intl, 'desktop.browser.stop')
+                      : translate(intl, 'desktop.browser.reload')
+                  }
+                  aria-label={
+                    activeBrowser.loading
+                      ? translate(intl, 'desktop.browser.stop')
+                      : translate(intl, 'desktop.browser.reload')
+                  }
+                  icon={
+                    activeBrowser.loading ? (
+                      <StopOutlined />
+                    ) : (
+                      <ReloadOutlined />
+                    )
+                  }
+                  onClick={() =>
+                    void (
+                      activeBrowser.loading
+                        ? browserApi.stop(activeBrowser.id)
+                        : browserApi.reload(activeBrowser.id)
+                    ).catch((error) => message.error(errorMessage(intl, error)))
+                  }
+                />
+                <Input
+                  ref={addressRef}
+                  size="small"
+                  className="desktop-browser-address"
+                  value={address}
+                  aria-label={translate(intl, 'desktop.browser.addressLabel')}
+                  onFocus={() => setAddressFocused(true)}
+                  onBlur={() => setAddressFocused(false)}
+                  onChange={(event) => setAddress(event.target.value)}
+                  onPressEnter={() => {
+                    const value = address.trim();
+                    if (value) {
+                      setAddressFocused(false);
+                      navigateTo(activeBrowser.id, value);
+                    }
+                  }}
+                  placeholder={translate(
+                    intl,
+                    'desktop.browser.addressPlaceholder',
+                  )}
+                />
+                <Button
+                  size="small"
+                  type="text"
+                  title={
+                    currentBookmark
+                      ? translate(intl, 'desktop.browser.bookmarkRemove')
+                      : translate(intl, 'desktop.browser.bookmarkAdd')
+                  }
+                  aria-label={
+                    currentBookmark
+                      ? translate(intl, 'desktop.browser.bookmarkRemove')
+                      : translate(intl, 'desktop.browser.bookmarkAdd')
+                  }
+                  icon={
+                    currentBookmark ? (
+                      <StarFilled className="desktop-star-active" />
+                    ) : (
+                      <StarOutlined />
+                    )
+                  }
+                  disabled={!activeUrl}
+                  onClick={() => void toggleBookmark()}
+                />
+                <Button
+                  size="small"
+                  type={panel === 'history' ? 'primary' : 'text'}
+                  icon={<HistoryOutlined />}
+                  title={translate(intl, 'desktop.browser.history')}
+                  aria-label={translate(intl, 'desktop.browser.history')}
+                  onClick={() => openPanel('history')}
+                />
+                <Button
+                  size="small"
+                  type={panel === 'bookmarks' ? 'primary' : 'text'}
+                  icon={<BookOutlined />}
+                  title={translate(intl, 'desktop.browser.bookmarks')}
+                  aria-label={translate(intl, 'desktop.browser.bookmarks')}
+                  onClick={() => openPanel('bookmarks')}
+                />
+              </div>
+              <div className="desktop-browser-body">
+                <div ref={contentRef} className="desktop-browser-content">
+                  {activeBrowser.blank && (
+                    <div className="desktop-browser-blank">
+                      <Typography.Title level={4}>
+                        {translate(intl, 'desktop.browser.newTab')}
+                      </Typography.Title>
+                      <div className="desktop-browser-search">
+                        <Input.Search
+                          size="large"
+                          placeholder={translate(
+                            intl,
+                            'desktop.browser.navigatePlaceholder',
+                          )}
+                          enterButton={translate(intl, 'desktop.browser.open')}
+                          onSearch={(value) =>
+                            navigateTo(activeBrowser.id, value)
+                          }
+                        />
                       </div>
+                      {historyEntries.length > 0 && (
+                        <div className="desktop-browser-recent">
+                          <Typography.Text type="secondary">
+                            {translate(intl, 'desktop.browser.recent')}
+                          </Typography.Text>
+                          {historyEntries
+                            .slice()
+                            .sort((a, b) => b.visitedAt - a.visitedAt)
+                            .slice(0, DESKTOP_SHELL.RECENT_HISTORY_LIMIT)
+                            .map((entry) => (
+                              <button
+                                key={entry.clientEntryId}
+                                type="button"
+                                className="desktop-browser-recent-item"
+                                onClick={() =>
+                                  navigateTo(activeBrowser.id, entry.url)
+                                }
+                              >
+                                {entry.title || entry.url}
+                              </button>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {panel && (
+                  <div className="desktop-browser-panel">
+                    {panel === 'history' ? (
+                      <>
+                        <Typography.Text strong>
+                          {translate(intl, 'desktop.browser.history')}
+                        </Typography.Text>
+                        <Input.Search
+                          size="small"
+                          value={historyKeyword}
+                          onChange={(event) =>
+                            setHistoryKeyword(event.target.value)
+                          }
+                          onSearch={(value) => {
+                            void refreshHistory(value).catch((error) =>
+                              message.error(errorMessage(intl, error)),
+                            );
+                          }}
+                          placeholder={translate(
+                            intl,
+                            'desktop.browser.historySearch',
+                          )}
+                        />
+                        <Popconfirm
+                          title={translate(
+                            intl,
+                            'desktop.browser.historyClearConfirm',
+                          )}
+                          okText={translate(intl, 'desktop.browser.confirm')}
+                          cancelText={translate(intl, 'desktop.browser.cancel')}
+                          onConfirm={() => {
+                            void browserApi
+                              .clearHistory()
+                              .then(() => refreshHistory())
+                              .catch((error) =>
+                                message.error(errorMessage(intl, error)),
+                              );
+                          }}
+                        >
+                          <Button size="small" danger>
+                            {translate(intl, 'desktop.browser.historyClear')}
+                          </Button>
+                        </Popconfirm>
+                        <div className="desktop-browser-panel-list">
+                          {historyEntries.length === 0 ? (
+                            <Empty
+                              image={Empty.PRESENTED_IMAGE_SIMPLE}
+                              description={translate(
+                                intl,
+                                'desktop.browser.historyEmpty',
+                              )}
+                            />
+                          ) : (
+                            historyEntries.map((entry) => (
+                              <div
+                                key={entry.clientEntryId}
+                                className="desktop-browser-panel-row"
+                              >
+                                <button
+                                  type="button"
+                                  className="desktop-browser-panel-title"
+                                  onClick={() =>
+                                    navigateTo(activeBrowser.id, entry.url)
+                                  }
+                                >
+                                  {entry.title || entry.url}
+                                </button>
+                                <div className="desktop-browser-panel-meta">
+                                  <span
+                                    className="desktop-browser-panel-url"
+                                    title={entry.url}
+                                  >
+                                    {entry.url}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="desktop-browser-panel-action"
+                                    onClick={() => {
+                                      void browserApi
+                                        .deleteHistory(entry.clientEntryId)
+                                        .then(() => refreshHistory())
+                                        .catch((error) =>
+                                          message.error(
+                                            errorMessage(intl, error),
+                                          ),
+                                        );
+                                    }}
+                                  >
+                                    {translate(intl, 'desktop.browser.delete')}
+                                  </button>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <Typography.Text strong>
+                          {translate(intl, 'desktop.browser.bookmarks')}
+                        </Typography.Text>
+                        <Input.Search
+                          size="small"
+                          value={bookmarkKeyword}
+                          onChange={(event) =>
+                            setBookmarkKeyword(event.target.value)
+                          }
+                          onSearch={(value) => {
+                            void refreshBookmarks(value).catch((error) =>
+                              message.error(errorMessage(intl, error)),
+                            );
+                          }}
+                          placeholder={translate(
+                            intl,
+                            'desktop.browser.bookmarksSearch',
+                          )}
+                        />
+                        <div className="desktop-browser-panel-list">
+                          {bookmarks.length === 0 ? (
+                            <Empty
+                              image={Empty.PRESENTED_IMAGE_SIMPLE}
+                              description={translate(
+                                intl,
+                                'desktop.browser.bookmarksEmpty',
+                              )}
+                            />
+                          ) : (
+                            bookmarks.map((entry) => (
+                              <div
+                                key={entry.clientBookmarkId}
+                                className="desktop-browser-panel-row"
+                              >
+                                <button
+                                  type="button"
+                                  className="desktop-browser-panel-title"
+                                  onClick={() =>
+                                    navigateTo(activeBrowser.id, entry.url)
+                                  }
+                                >
+                                  {entry.title || entry.url}
+                                </button>
+                                <div className="desktop-browser-panel-meta">
+                                  <span
+                                    className="desktop-browser-panel-url"
+                                    title={entry.url}
+                                  >
+                                    {entry.url}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="desktop-browser-panel-action"
+                                    onClick={() => {
+                                      void browserApi
+                                        .deleteBookmark(entry.clientBookmarkId)
+                                        .then(() => refreshBookmarks())
+                                        .catch((error) =>
+                                          message.error(
+                                            errorMessage(intl, error),
+                                          ),
+                                        );
+                                    }}
+                                  >
+                                    {translate(intl, 'desktop.browser.delete')}
+                                  </button>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </>
                     )}
                   </div>
                 )}
               </div>
-              {panel && (
-                <div className="desktop-browser-panel">
-                  {panel === 'history' ? (
-                    <>
-                      <Typography.Text strong>
-                        {translate(intl, 'desktop.browser.history')}
-                      </Typography.Text>
-                      <Input.Search
-                        size="small"
-                        value={historyKeyword}
-                        onChange={(event) =>
-                          setHistoryKeyword(event.target.value)
-                        }
-                        onSearch={(value) => {
-                          void refreshHistory(value).catch((error) =>
-                            message.error(errorMessage(intl, error)),
-                          );
-                        }}
-                        placeholder={translate(
-                          intl,
-                          'desktop.browser.historySearch',
-                        )}
-                      />
-                      <Popconfirm
-                        title={translate(
-                          intl,
-                          'desktop.browser.historyClearConfirm',
-                        )}
-                        okText={translate(intl, 'desktop.browser.confirm')}
-                        cancelText={translate(intl, 'desktop.browser.cancel')}
-                        onConfirm={() => {
-                          void browserApi
-                            .clearHistory()
-                            .then(() => refreshHistory())
-                            .catch((error) =>
-                              message.error(errorMessage(intl, error)),
-                            );
-                        }}
-                      >
-                        <Button size="small" danger>
-                          {translate(intl, 'desktop.browser.historyClear')}
-                        </Button>
-                      </Popconfirm>
-                      <div className="desktop-browser-panel-list">
-                        {historyEntries.length === 0 ? (
-                          <Empty
-                            image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            description={translate(
-                              intl,
-                              'desktop.browser.historyEmpty',
-                            )}
-                          />
-                        ) : (
-                          historyEntries.map((entry) => (
-                            <div
-                              key={entry.clientEntryId}
-                              className="desktop-browser-panel-row"
-                            >
-                              <button
-                                type="button"
-                                className="desktop-browser-panel-title"
-                                onClick={() =>
-                                  navigateTo(activeBrowser.id, entry.url)
-                                }
-                              >
-                                {entry.title || entry.url}
-                              </button>
-                              <div className="desktop-browser-panel-meta">
-                                <span
-                                  className="desktop-browser-panel-url"
-                                  title={entry.url}
-                                >
-                                  {entry.url}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="desktop-browser-panel-action"
-                                  onClick={() => {
-                                    void browserApi
-                                      .deleteHistory(entry.clientEntryId)
-                                      .then(() => refreshHistory())
-                                      .catch((error) =>
-                                        message.error(
-                                          errorMessage(intl, error),
-                                        ),
-                                      );
-                                  }}
-                                >
-                                  {translate(intl, 'desktop.browser.delete')}
-                                </button>
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <Typography.Text strong>
-                        {translate(intl, 'desktop.browser.bookmarks')}
-                      </Typography.Text>
-                      <Input.Search
-                        size="small"
-                        value={bookmarkKeyword}
-                        onChange={(event) =>
-                          setBookmarkKeyword(event.target.value)
-                        }
-                        onSearch={(value) => {
-                          void refreshBookmarks(value).catch((error) =>
-                            message.error(errorMessage(intl, error)),
-                          );
-                        }}
-                        placeholder={translate(
-                          intl,
-                          'desktop.browser.bookmarksSearch',
-                        )}
-                      />
-                      <div className="desktop-browser-panel-list">
-                        {bookmarks.length === 0 ? (
-                          <Empty
-                            image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            description={translate(
-                              intl,
-                              'desktop.browser.bookmarksEmpty',
-                            )}
-                          />
-                        ) : (
-                          bookmarks.map((entry) => (
-                            <div
-                              key={entry.clientBookmarkId}
-                              className="desktop-browser-panel-row"
-                            >
-                              <button
-                                type="button"
-                                className="desktop-browser-panel-title"
-                                onClick={() =>
-                                  navigateTo(activeBrowser.id, entry.url)
-                                }
-                              >
-                                {entry.title || entry.url}
-                              </button>
-                              <div className="desktop-browser-panel-meta">
-                                <span
-                                  className="desktop-browser-panel-url"
-                                  title={entry.url}
-                                >
-                                  {entry.url}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="desktop-browser-panel-action"
-                                  onClick={() => {
-                                    void browserApi
-                                      .deleteBookmark(entry.clientBookmarkId)
-                                      .then(() => refreshBookmarks())
-                                      .catch((error) =>
-                                        message.error(
-                                          errorMessage(intl, error),
-                                        ),
-                                      );
-                                  }}
-                                >
-                                  {translate(intl, 'desktop.browser.delete')}
-                                </button>
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          </>
-        )}
+            </>
+          )}
 
-        {activeFile && (
-          <LocalFileViewer
-            key={activeFile.id}
-            tab={activeFile}
-            filesApi={filesApi}
-            onError={(error) => message.error(errorMessage(intl, error))}
-          />
-        )}
+          {activeFile && (
+            <LocalFileViewer
+              key={activeFile.id}
+              tab={activeFile}
+              filesApi={filesApi}
+              onError={(error) => message.error(errorMessage(intl, error))}
+            />
+          )}
 
-        {activeDirectory && (
-          <DirectoryExplorer
-            key={activeDirectory.id}
-            tab={activeDirectory}
-            filesApi={filesApi}
-            onError={(error) => message.error(errorMessage(intl, error))}
-          />
-        )}
-
-        <div
-          className="desktop-console"
-          style={{ display: consoleVisible ? 'flex' : 'none' }}
-        >
-          {children}
+          {activeDirectory && (
+            <DirectoryExplorer
+              key={activeDirectory.id}
+              tab={activeDirectory}
+              filesApi={filesApi}
+              onError={(error) => message.error(errorMessage(intl, error))}
+            />
+          )}
         </div>
       </div>
     </div>

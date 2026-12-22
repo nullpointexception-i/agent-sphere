@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { app, dialog, ipcMain, Menu, shell } from 'electron';
+import { app, clipboard, dialog, ipcMain, Menu, shell } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import type {
@@ -267,6 +267,12 @@ export function registerIpc(deps: IpcDependencies): void {
       minimaxApiKey: key && key.trim() ? key.trim() : undefined,
     });
     return secretStatus(deps.settings);
+  });
+
+  ipcMain.handle(IPC.clipboardWriteText, (_event, raw: unknown) => {
+    const text = z.string().max(5_000_000).parse(raw);
+    clipboard.writeText(text);
+    return true;
   });
 
   ipcMain.handle(IPC.logsOpen, () => deps.openLogs());

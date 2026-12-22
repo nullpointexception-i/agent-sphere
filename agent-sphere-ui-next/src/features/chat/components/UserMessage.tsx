@@ -10,6 +10,7 @@ import { TIMING } from '@/constants/timing';
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
 import { resolvePendingInputView } from '@/features/chat/pendingInputModel';
 import { rowImages, rowText, type TimelineRow } from '@/models/timeline';
+import { copyPlainText } from '@/utils/clipboard';
 
 interface UserMessageProps {
   row: TimelineRow;
@@ -36,7 +37,7 @@ export function UserMessage(props: UserMessageProps) {
   const copyText = async () => {
     if (!text) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await copyPlainText(text);
       setCopied(true);
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {

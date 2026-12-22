@@ -36,8 +36,7 @@
   --font-brand:
     "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow",
     "Helvetica Neue", sans-serif;
-  --brand-orbit-duration: 10s;
-  --brand-prompt-blink-duration: 2.6s;
+  --brand-logo-spin-duration: 18s;
   --topnav-height: 64px;
   --session-strip-height: 48px;
   --workspace-margin: 12px;

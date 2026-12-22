@@ -71,7 +71,7 @@ class AgentConversationWorkflowTest {
                 new RouteController(routeService),
                 new CapabilityMcpController(capabilityMcpService, mcpHubService),
                 new InstanceController(instanceService),
-                new SessionController(sessionService, runSpi, sessionAccessGuard),
+                new SessionController(sessionService, instanceService, runSpi, sessionAccessGuard),
                 new ChatRuntimeController(chatRuntimeService)
         ).build();
     }

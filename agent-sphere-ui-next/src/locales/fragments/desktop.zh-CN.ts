@@ -241,6 +241,7 @@ export default {
   'desktop.browser.delete': '删除',
   'desktop.browser.closeTab': '关闭标签页',
   'desktop.browser.tabStripLabel': '桌面标签栏',
+  'desktop.browser.splitterLabel': '调整控制台与辅助面板宽度',
   'desktop.browser.localFile.loading': '加载中',
   'desktop.browser.localFile.unpreviewable': '无法预览此文件',
   'desktop.browser.localFile.binaryHint':

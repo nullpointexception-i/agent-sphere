@@ -1,5 +1,6 @@
 package com.buukle.agent.instance.service.impl;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buukle.agent.common.constant.SessionListScope;
 import com.buukle.agent.common.error.CommonErrorCode;
@@ -12,6 +13,7 @@ import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.security.SessionAccessPolicy;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.domain.AgentSession;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
@@ -43,6 +45,7 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     private static final String ROLE_USER = "USER";
     private static final String ROLE_ROUTER = "ROUTER";
     private static final String ROLE_WORKER = "WORKER";
+    private static final int MAX_INSTANCE_SESSION_PAGE_SIZE = 100;
 
     private final SessionConverter sessionConverter;
     private final ApplicationEventPublisher eventPublisher;
@@ -201,6 +204,32 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     @Override
     public List<SessionVO> listSessions(int offset, int limit, String keyword, String scope, String role) {
         return listSessions(offset, limit, keyword, scope, role, null);
+    }
+
+    @Override
+    public PageResult<SessionVO> pageSessionsByInstance(Long instanceId, String keyword,
+                                                        int page, int pageSize) {
+        if (instanceId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "instanceId is required");
+        }
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(pageSize, MAX_INSTANCE_SESSION_PAGE_SIZE));
+        String username = AuthContext.getUsername();
+        var query = lambdaQuery()
+                .eq(AgentSession::getAgentInstanceId, instanceId)
+                .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
+                .like(keyword != null && !keyword.isBlank(), AgentSession::getTitle, keyword);
+        if (!SessionAccessPolicy.isTenantAdmin()) {
+            query.eq(AgentSession::getCreatedBy, username);
+        }
+        Page<AgentSession> result = query
+                .orderByDesc(AgentSession::getUpdatedAt)
+                .page(Page.of(safePage, safeSize));
+        List<SessionVO> records = result.getRecords().stream()
+                .map(this::toAccessVO)
+                .toList();
+        fillInstanceNames(records);
+        return PageResult.of(records, result.getTotal(), safePage, safeSize);
     }
 
     @Override
