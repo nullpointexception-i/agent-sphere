@@ -136,6 +136,7 @@ export interface BrowserHistoryUploadEntry {
   title?: string;
   faviconUrl?: string;
   visitedAt: number;
+  visitedBy?: 'USER' | 'AGENT';
 }
 
 export interface BrowserHistoryUploadResult {
@@ -152,6 +153,7 @@ export interface BrowserHistoryEntry {
   visitedAt: number;
   deviceId?: number;
   source?: string;
+  visitedBy?: 'USER' | 'AGENT';
 }
 
 export interface BrowserBookmark {

@@ -9,4 +9,5 @@ public class BrowserHistoryUploadEntryDTO {
     private String title;
     private String faviconUrl;
     private Long visitedAt;
+    private String visitedBy;
 }

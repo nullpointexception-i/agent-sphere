@@ -11,6 +11,7 @@ import { AvatarsTab } from './components/AvatarsTab';
 import { ContactsTab } from './components/ContactsTab';
 import { ConversationsTab } from './components/ConversationsTab';
 import { COLLAB_TAB, type CollabTab } from './constants';
+import { useCollabNarrow } from './hooks/useCollabNarrow';
 import { normalizeConversationId } from './model';
 import './collab.css';
 
@@ -45,6 +46,7 @@ export default function CollabPage() {
       ? COLLAB_TAB.AVATARS
       : COLLAB_TAB.CONVERSATIONS;
   const [activeTab, setActiveTab] = useState<CollabTab>(initialTab);
+  const { shellRef, narrow } = useCollabNarrow();
 
   useEffect(() => {
     if (routeConversationId !== undefined) {
@@ -71,7 +73,10 @@ export default function CollabPage() {
 
   return (
     <div className="page-surface collab-page collab-workspace">
-      <div className="collab-shell">
+      <div
+        ref={shellRef}
+        className={`collab-shell ${narrow ? 'is-narrow' : ''}`.trim()}
+      >
         <nav
           className="collab-rail"
           aria-label={intl.formatMessage({ id: 'collab.tabsAria' })}
@@ -93,6 +98,7 @@ export default function CollabPage() {
           {activeTab === COLLAB_TAB.CONVERSATIONS ? (
             <ConversationsTab
               activeConversationId={routeConversationId}
+              narrow={narrow}
               onSelect={openConversation}
               onCloseConversation={closeConversation}
             />
@@ -104,7 +110,10 @@ export default function CollabPage() {
             />
           ) : null}
           {activeTab === COLLAB_TAB.CONTACTS ? (
-            <ContactsTab onOpenConversation={openConversation} />
+            <ContactsTab
+              narrow={narrow}
+              onOpenConversation={openConversation}
+            />
           ) : null}
         </div>
       </div>

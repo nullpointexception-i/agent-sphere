@@ -37,8 +37,13 @@ import { CollabAvatar } from './CollabAvatar';
 import { CollabState } from './CollabState';
 
 interface ContactsTabProps {
+  narrow?: boolean;
   onOpenConversation: (id: number) => void;
 }
+
+type ContactCategory = 'agents' | 'groups' | 'users';
+
+const CONTACT_CATEGORIES: ContactCategory[] = ['agents', 'groups', 'users'];
 
 function ContactPanel({
   tone,
@@ -88,12 +93,17 @@ function ContactPanel({
   );
 }
 
-export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
+export function ContactsTab({
+  narrow = false,
+  onOpenConversation,
+}: ContactsTabProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const tenantId = useTenantId();
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
+  const [activeCategory, setActiveCategory] =
+    useState<ContactCategory>('agents');
   const [searchInput, setSearchInput] = useState('');
   const [keyword, setKeyword] = useState('');
   const [busyKey, setBusyKey] = useState<string>();
@@ -280,6 +290,175 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
     />
   );
 
+  const agentsPanel = (
+    <ContactPanel
+      tone="agents"
+      icon={<RobotOutlined />}
+      title={intl.formatMessage({ id: 'collab.contactsAgents' })}
+      count={filteredAgents.length}
+      loading={agentsQuery.isLoading}
+      error={agentsQuery.isError}
+      onRetry={() => void agentsQuery.refetch()}
+      empty={filteredAgents.length === 0 ? agentsEmpty : null}
+    >
+      {filteredAgents.map((agent) => {
+        const id = Number(agent.id);
+        const key = `agent-${id}`;
+        const name =
+          agent.name || intl.formatMessage({ id: 'collab.untitledAvatar' });
+        const status = agent.status || '';
+        const position = agentPosition(agent);
+        const subtitle =
+          [position, agent.description].filter(Boolean).join(' · ') ||
+          intl.formatMessage({ id: 'collab.noDescription' });
+        return (
+          <button
+            key={agent.id}
+            type="button"
+            className={`collab-contact-row ${status !== SUPER_AGENT_STATUS.ACTIVE ? 'is-inactive' : ''}`}
+            disabled={busyKey === key}
+            onClick={() => void openAgentDm(agent)}
+          >
+            <CollabAvatar name={name} shape="square" size="md" />
+            <span className="collab-contact-row-main">
+              <span className="collab-contact-row-title">
+                <span className="collab-contact-name">{name}</span>
+                <TagPill tone={AGENT_STATUS_TONES[status] || 'default'}>
+                  {intl.formatMessage({
+                    id:
+                      AGENT_STATUS_LABEL_KEYS[status] ||
+                      'collab.agentStatus.unknown',
+                  })}
+                </TagPill>
+              </span>
+              <span className="collab-contact-row-sub">{subtitle}</span>
+            </span>
+            {actionIcon(key)}
+          </button>
+        );
+      })}
+    </ContactPanel>
+  );
+
+  const groupsPanel = (
+    <ContactPanel
+      tone="groups"
+      icon={<TeamOutlined />}
+      title={intl.formatMessage({ id: 'collab.contactsGroups' })}
+      count={filteredGroups.length}
+      loading={groupsQuery.isLoading}
+      error={groupsQuery.isError}
+      onRetry={() => void groupsQuery.refetch()}
+      empty={filteredGroups.length === 0 ? groupsEmpty : null}
+    >
+      {filteredGroups.map((group) => {
+        const id = Number(group.id);
+        const name =
+          conversationTitle(group) ||
+          intl.formatMessage({ id: 'collab.untitledConversation' }, { id });
+        const preview = messageText(group?.lastMessage);
+        const memberCount = Number(
+          group?.participantCount ?? group?.participants?.length ?? 0,
+        );
+        const subtitle =
+          preview ||
+          intl.formatMessage(
+            { id: 'collab.groupConversationMeta' },
+            { count: memberCount },
+          );
+        return (
+          <button
+            key={id}
+            type="button"
+            className="collab-contact-row"
+            onClick={() => onOpenConversation(id)}
+          >
+            <CollabAvatar name={name} shape="square" size="md" />
+            <span className="collab-contact-row-main">
+              <span className="collab-contact-row-title">
+                <span className="collab-contact-name">{name}</span>
+              </span>
+              <span className="collab-contact-row-sub">{subtitle}</span>
+            </span>
+            {actionIcon(`group-${id}`)}
+          </button>
+        );
+      })}
+    </ContactPanel>
+  );
+
+  const usersPanel = (
+    <ContactPanel
+      tone="users"
+      icon={<UserOutlined />}
+      title={intl.formatMessage({ id: 'collab.contactsUsers' })}
+      count={pageData.total}
+      loading={contactsQuery.isLoading}
+      error={contactsQuery.isError}
+      onRetry={() => void contactsQuery.refetch()}
+      empty={records.length === 0 ? usersEmpty : null}
+      footer={
+        pageData.total > 0 ? (
+          <BackendPagination
+            page={page}
+            pageSize={pageSize}
+            total={pageData.total}
+            onChange={(next) => setPage(next)}
+          />
+        ) : null
+      }
+    >
+      {records.map((record) => {
+        const id = Number(record.id);
+        const key = `user-${id}`;
+        const name =
+          contactDisplayName(record) ||
+          intl.formatMessage({ id: 'collab.unnamedContact' });
+        return (
+          <button
+            key={record.id}
+            type="button"
+            className="collab-contact-row"
+            disabled={busyKey === key}
+            onClick={() => void openDm(record)}
+          >
+            <CollabAvatar name={name} src={record.avatar} size="md" />
+            <span className="collab-contact-row-main">
+              <span className="collab-contact-row-title">
+                <span className="collab-contact-name">{name}</span>
+              </span>
+              <span className="collab-contact-row-sub">
+                {contactSubtitle(record)}
+              </span>
+            </span>
+            {actionIcon(key)}
+          </button>
+        );
+      })}
+    </ContactPanel>
+  );
+
+  const categoryCounts: Record<ContactCategory, number> = {
+    agents: filteredAgents.length,
+    groups: filteredGroups.length,
+    users: pageData.total,
+  };
+  const categoryLabels: Record<ContactCategory, string> = {
+    agents: intl.formatMessage({ id: 'collab.contactsAgents' }),
+    groups: intl.formatMessage({ id: 'collab.contactsGroups' }),
+    users: intl.formatMessage({ id: 'collab.contactsUsers' }),
+  };
+  const categoryIcons: Record<ContactCategory, ReactNode> = {
+    agents: <RobotOutlined />,
+    groups: <TeamOutlined />,
+    users: <UserOutlined />,
+  };
+  const panelByCategory: Record<ContactCategory, ReactNode> = {
+    agents: agentsPanel,
+    groups: groupsPanel,
+    users: usersPanel,
+  };
+
   return (
     <div className="collab-view collab-contacts-view">
       <div className="collab-view-head">
@@ -297,7 +476,9 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
         <Input.Search
           allowClear
           value={searchInput}
-          placeholder={intl.formatMessage({ id: 'collab.searchContacts' })}
+          placeholder={intl.formatMessage({
+            id: 'collab.searchContacts',
+          })}
           onSearch={applySearch}
           onChange={(event) => {
             const value = event.target.value;
@@ -309,148 +490,48 @@ export function ContactsTab({ onOpenConversation }: ContactsTabProps) {
         />
       </div>
 
-      <div className="collab-contacts-grid">
-        <ContactPanel
-          tone="agents"
-          icon={<RobotOutlined />}
-          title={intl.formatMessage({ id: 'collab.contactsAgents' })}
-          count={filteredAgents.length}
-          loading={agentsQuery.isLoading}
-          error={agentsQuery.isError}
-          onRetry={() => void agentsQuery.refetch()}
-          empty={filteredAgents.length === 0 ? agentsEmpty : null}
-        >
-          {filteredAgents.map((agent) => {
-            const id = Number(agent.id);
-            const key = `agent-${id}`;
-            const name =
-              agent.name || intl.formatMessage({ id: 'collab.untitledAvatar' });
-            const status = agent.status || '';
-            const position = agentPosition(agent);
-            const subtitle =
-              [position, agent.description].filter(Boolean).join(' · ') ||
-              intl.formatMessage({ id: 'collab.noDescription' });
-            return (
-              <button
-                key={agent.id}
-                type="button"
-                className={`collab-contact-row ${status !== SUPER_AGENT_STATUS.ACTIVE ? 'is-inactive' : ''}`}
-                disabled={busyKey === key}
-                onClick={() => void openAgentDm(agent)}
-              >
-                <CollabAvatar name={name} shape="square" size="md" />
-                <span className="collab-contact-row-main">
-                  <span className="collab-contact-row-title">
-                    <span className="collab-contact-name">{name}</span>
-                    <TagPill tone={AGENT_STATUS_TONES[status] || 'default'}>
-                      {intl.formatMessage({
-                        id:
-                          AGENT_STATUS_LABEL_KEYS[status] ||
-                          'collab.agentStatus.unknown',
-                      })}
-                    </TagPill>
-                  </span>
-                  <span className="collab-contact-row-sub">{subtitle}</span>
-                </span>
-                {actionIcon(key)}
-              </button>
-            );
+      {narrow ? (
+        <div
+          className="collab-contact-category-tabs"
+          role="tablist"
+          aria-label={intl.formatMessage({
+            id: 'collab.contactsCategoriesAria',
           })}
-        </ContactPanel>
-
-        <ContactPanel
-          tone="groups"
-          icon={<TeamOutlined />}
-          title={intl.formatMessage({ id: 'collab.contactsGroups' })}
-          count={filteredGroups.length}
-          loading={groupsQuery.isLoading}
-          error={groupsQuery.isError}
-          onRetry={() => void groupsQuery.refetch()}
-          empty={filteredGroups.length === 0 ? groupsEmpty : null}
         >
-          {filteredGroups.map((group) => {
-            const id = Number(group.id);
-            const name =
-              conversationTitle(group) ||
-              intl.formatMessage({ id: 'collab.untitledConversation' }, { id });
-            const preview = messageText(group?.lastMessage);
-            const memberCount = Number(
-              group?.participantCount ?? group?.participants?.length ?? 0,
-            );
-            const subtitle =
-              preview ||
-              intl.formatMessage(
-                { id: 'collab.groupConversationMeta' },
-                { count: memberCount },
-              );
-            return (
-              <button
-                key={id}
-                type="button"
-                className="collab-contact-row"
-                onClick={() => onOpenConversation(id)}
-              >
-                <CollabAvatar name={name} shape="square" size="md" />
-                <span className="collab-contact-row-main">
-                  <span className="collab-contact-row-title">
-                    <span className="collab-contact-name">{name}</span>
-                  </span>
-                  <span className="collab-contact-row-sub">{subtitle}</span>
-                </span>
-                {actionIcon(`group-${id}`)}
-              </button>
-            );
-          })}
-        </ContactPanel>
-
-        <ContactPanel
-          tone="users"
-          icon={<UserOutlined />}
-          title={intl.formatMessage({ id: 'collab.contactsUsers' })}
-          count={pageData.total}
-          loading={contactsQuery.isLoading}
-          error={contactsQuery.isError}
-          onRetry={() => void contactsQuery.refetch()}
-          empty={records.length === 0 ? usersEmpty : null}
-          footer={
-            pageData.total > 0 ? (
-              <BackendPagination
-                page={page}
-                pageSize={pageSize}
-                total={pageData.total}
-                onChange={(next) => setPage(next)}
-              />
-            ) : null
-          }
-        >
-          {records.map((record) => {
-            const id = Number(record.id);
-            const key = `user-${id}`;
-            const name =
-              contactDisplayName(record) ||
-              intl.formatMessage({ id: 'collab.unnamedContact' });
-            return (
-              <button
-                key={record.id}
-                type="button"
-                className="collab-contact-row"
-                disabled={busyKey === key}
-                onClick={() => void openDm(record)}
-              >
-                <CollabAvatar name={name} src={record.avatar} size="md" />
-                <span className="collab-contact-row-main">
-                  <span className="collab-contact-row-title">
-                    <span className="collab-contact-name">{name}</span>
-                  </span>
-                  <span className="collab-contact-row-sub">
-                    {contactSubtitle(record)}
-                  </span>
-                </span>
-                {actionIcon(key)}
-              </button>
-            );
-          })}
-        </ContactPanel>
+          {CONTACT_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === category}
+              className={`collab-contact-category-tab tone-${category} ${
+                activeCategory === category ? 'active' : ''
+              }`.trim()}
+              onClick={() => setActiveCategory(category)}
+            >
+              {categoryIcons[category]}
+              <span>{categoryLabels[category]}</span>
+              <span className="collab-contact-category-count">
+                {categoryCounts[category]}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div
+        className={`collab-contacts-grid ${
+          narrow ? 'collab-contacts-grid-single' : ''
+        }`.trim()}
+      >
+        {narrow ? (
+          panelByCategory[activeCategory]
+        ) : (
+          <>
+            {agentsPanel}
+            {groupsPanel}
+            {usersPanel}
+          </>
+        )}
       </div>
     </div>
   );

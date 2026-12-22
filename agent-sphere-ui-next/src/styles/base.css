@@ -1584,7 +1584,7 @@ textarea {
 }
 
 .chat-welcome p {
-  margin: 0;
+  margin: 0 0 24px;
   color: #8b96a9;
   font-size: 12px;
   line-height: 1.65;

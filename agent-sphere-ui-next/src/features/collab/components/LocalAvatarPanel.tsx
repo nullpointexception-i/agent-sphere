@@ -380,22 +380,41 @@ export function LocalAvatarPanel({
           />
         ) : (
           <>
-            <div className="collab-field-hint">
-              {t('collab.deviceLabel')}: {boundDevice?.name ?? '-'} ·{' '}
-              {boundDevice?.online
-                ? t('collab.runtimeOnline')
-                : t('collab.runtimeOffline')}
-              {boundDevice?.lastSeenAt
-                ? ` · ${t('collab.lastHeartbeat')} ${new Date(boundDevice.lastSeenAt).toLocaleString()}`
-                : ''}
+            <div className="collab-runtime-device-card">
+              <div className="collab-runtime-device-head">
+                <span className="collab-runtime-device-name">
+                  {t('collab.deviceLabel')}: {boundDevice?.name ?? '-'}
+                </span>
+                <span
+                  className={`collab-runtime-status ${
+                    boundDevice?.online ? 'is-online' : ''
+                  }`.trim()}
+                >
+                  <span
+                    className="collab-runtime-dot"
+                    style={{
+                      background: boundDevice?.online ? '#2fa35c' : '#d9d9d9',
+                    }}
+                  />
+                  {boundDevice?.online
+                    ? t('collab.runtimeOnline')
+                    : t('collab.runtimeOffline')}
+                </span>
+              </div>
+              {boundDevice?.lastSeenAt ? (
+                <div className="collab-runtime-device-meta">
+                  {t('collab.lastHeartbeat')}{' '}
+                  {new Date(boundDevice.lastSeenAt).toLocaleString()}
+                </div>
+              ) : null}
             </div>
             <Radio.Group
+              className="collab-runtime-options"
               value={selectedKind}
               disabled={Boolean(connecting)}
               onChange={(event) =>
                 void connect(event.target.value as DesktopDriverKind)
               }
-              style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
             >
               {RUNTIME_KINDS.map((kind) => {
                 const driver = driverOf(kind);
@@ -411,68 +430,84 @@ export function LocalAvatarPanel({
                     }${record.runtimeVersion ? ` · v${record.runtimeVersion}` : ''}`
                   : t('collab.runtimeNotConnected');
                 return (
-                  <Radio key={kind} value={kind} disabled={!ready}>
-                    <Space size={8}>
-                      <span>{meta.label}</span>
-                      <Popover
-                        content={
-                          <div style={{ fontSize: 12, lineHeight: 1.7 }}>
-                            <div>
-                              {t('collab.runtimeVersion')}:{' '}
-                              {driver?.version ?? '-'}
-                            </div>
-                            <div>
-                              {t('collab.runtimePath')}: {driver?.path ?? '-'}
-                            </div>
-                            <div>
-                              {t('collab.runtimeState')}:{' '}
-                              {driver?.state === 'VERSION_MISMATCH'
-                                ? t('collab.runtimeVersionMismatch')
-                                : (driver?.state ?? '-')}
-                            </div>
-                            {driver?.state === 'VERSION_MISMATCH' &&
-                            driver.message ? (
-                              <div style={{ color: '#c27c0e' }}>
-                                {driver.message}
-                              </div>
-                            ) : null}
-                          </div>
-                        }
-                      >
-                        <InfoCircleOutlined style={{ color: '#8b96a9' }} />
-                      </Popover>
-                      <Tooltip title={dotTitle}>
-                        <span
-                          className="collab-runtime-dot"
-                          style={{ background: online ? '#2fa35c' : '#d9d9d9' }}
-                        />
-                      </Tooltip>
-                      {driver?.state === 'VERSION_MISMATCH' ? (
-                        <Tooltip title={driver.message}>
-                          <Tag color="warning">
-                            {t('collab.runtimeVersionMismatch')}
-                          </Tag>
+                  <Radio
+                    key={kind}
+                    value={kind}
+                    disabled={!ready}
+                    className="collab-runtime-option"
+                  >
+                    <div className="collab-runtime-option-content">
+                      <div className="collab-runtime-option-main">
+                        <span className="collab-runtime-option-name">
+                          {meta.label}
+                        </span>
+                        <Tooltip title={dotTitle}>
+                          <span
+                            className="collab-runtime-dot"
+                            style={{
+                              background: online ? '#2fa35c' : '#d9d9d9',
+                            }}
+                          />
                         </Tooltip>
-                      ) : !ready ? (
-                        <Tag>{t('collab.runtimeMissing')}</Tag>
-                      ) : null}
-                      {boundConnection?.connectionKind === kind &&
-                      !online &&
-                      !connecting ? (
-                        <Button
-                          type="link"
-                          size="small"
-                          style={{ padding: 0 }}
-                          onClick={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            void connect(kind);
-                          }}
+                        {driver?.state === 'VERSION_MISMATCH' ? (
+                          <Tooltip title={driver.message}>
+                            <Tag color="warning">
+                              {t('collab.runtimeVersionMismatch')}
+                            </Tag>
+                          </Tooltip>
+                        ) : !ready ? (
+                          <Tag>{t('collab.runtimeMissing')}</Tag>
+                        ) : null}
+                        {boundConnection?.connectionKind === kind &&
+                        !online &&
+                        !connecting ? (
+                          <Button
+                            type="link"
+                            size="small"
+                            className="collab-runtime-reconnect"
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              void connect(kind);
+                            }}
+                          >
+                            {t('collab.reconnect')}
+                          </Button>
+                        ) : null}
+                      </div>
+                      <div className="collab-runtime-option-detail">
+                        <Popover
+                          content={
+                            <div className="collab-runtime-popover">
+                              <div>
+                                {t('collab.runtimeVersion')}:{' '}
+                                {driver?.version ?? '-'}
+                              </div>
+                              <div>
+                                {t('collab.runtimePath')}: {driver?.path ?? '-'}
+                              </div>
+                              <div>
+                                {t('collab.runtimeState')}:{' '}
+                                {driver?.state === 'VERSION_MISMATCH'
+                                  ? t('collab.runtimeVersionMismatch')
+                                  : (driver?.state ?? '-')}
+                              </div>
+                              {driver?.state === 'VERSION_MISMATCH' &&
+                              driver.message ? (
+                                <div className="collab-runtime-popover-warn">
+                                  {driver.message}
+                                </div>
+                              ) : null}
+                            </div>
+                          }
                         >
-                          {t('collab.reconnect')}
-                        </Button>
-                      ) : null}
-                    </Space>
+                          <span className="collab-runtime-info">
+                            <InfoCircleOutlined />
+                            {t('collab.runtimeDetails')}
+                          </span>
+                        </Popover>
+                      </div>
+                    </div>
                   </Radio>
                 );
               })}
@@ -536,9 +571,9 @@ export function LocalAvatarPanel({
               <span className="collab-local-form-label">
                 {t('collab.driver')}
               </span>
-              <Tag color="blue">
+              <span className="collab-local-driver-value">
                 {boundConnection?.connectionKind ?? profile.driver}
-              </Tag>
+              </span>
 
               {effectiveKind === 'OPENCODE' ? (
                 <>
@@ -626,13 +661,20 @@ export function LocalAvatarPanel({
                 options={sandboxOptions}
               />
 
-              <span className="collab-local-form-label">
-                {t('collab.localEnabled')}
-              </span>
-              <Switch
-                checked={profile.enabled}
-                onChange={(checked) => patchProfile({ enabled: checked })}
-              />
+              <div className="collab-local-switch-row">
+                <div className="collab-local-switch-copy">
+                  <span className="collab-local-form-label">
+                    {t('collab.localEnabled')}
+                  </span>
+                  <span className="collab-field-hint">
+                    {t('collab.localEnabledHint')}
+                  </span>
+                </div>
+                <Switch
+                  checked={profile.enabled}
+                  onChange={(checked) => patchProfile({ enabled: checked })}
+                />
+              </div>
               {!profile.workspace.trim() ? (
                 <div className="collab-local-form-full">
                   <Typography.Text type="warning" style={{ fontSize: 12 }}>

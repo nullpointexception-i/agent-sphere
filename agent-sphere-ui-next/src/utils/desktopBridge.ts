@@ -207,6 +207,7 @@ export interface DesktopBridgeHistoryEntry {
   visitedAt: number;
   deviceId?: number;
   source?: string;
+  visitedBy?: 'USER' | 'AGENT';
 }
 
 export interface DesktopBridgeBookmarkQuery {
@@ -237,6 +238,7 @@ export interface DesktopBridge {
     activate(tabId: string): Promise<void>;
     close(tabId: string): Promise<void>;
     setBrowserBounds(bounds: DesktopBridgeBounds): Promise<void>;
+    reset?(): Promise<void>;
     onChanged(
       callback: (state: {
         tabs: DesktopBridgeTab[];
@@ -266,6 +268,9 @@ export interface DesktopBridge {
       clientBookmarkId?: string;
     }): Promise<DesktopBridgeBookmark>;
     deleteBookmark(clientBookmarkId: string): Promise<void>;
+    onDataChanged?(
+      callback: (kind: 'history' | 'bookmarks') => void,
+    ): () => void;
   };
   clipboard?: {
     writeText(text: string): Promise<boolean>;

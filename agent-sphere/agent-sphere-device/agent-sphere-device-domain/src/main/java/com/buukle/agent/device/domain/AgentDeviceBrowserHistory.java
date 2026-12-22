@@ -29,6 +29,7 @@ public class AgentDeviceBrowserHistory {
     private String faviconUrl;
     private LocalDateTime visitedAt;
     private String source;
+    private String visitedBy;
     private String status;
     private String remark;
     @TableLogic(value = "false", delval = "true")

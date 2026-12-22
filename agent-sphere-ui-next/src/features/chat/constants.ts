@@ -185,6 +185,13 @@ export const TODO_PRIORITY_ORDER: Record<string, number> = {
   [TODO_PRIORITY.MEDIUM]: 1,
   [TODO_PRIORITY.LOW]: 2,
 };
+export const MESSAGE_NAV_TICK_WIDTH = {
+  BASE: 10,
+  HIGHLIGHT: 22,
+  STEP: 4,
+  RANGE: 4,
+} as const;
+
 export const TODO_ITEM_STATUS_LABEL_KEYS: Record<string, string> = {
   [TODO_ITEM_STATUS.COMPLETED]: 'chat.todo.statusCompleted',
   [TODO_ITEM_STATUS.IN_PROGRESS]: 'chat.todo.statusInProgress',

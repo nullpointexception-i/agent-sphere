@@ -87,7 +87,14 @@ export function AvatarDetailDrawer({
   }, [open, agent?.id]);
 
   if (!agent) {
-    return <Drawer open={open} onClose={onClose} width={440} destroyOnHidden />;
+    return (
+      <Drawer
+        open={open}
+        onClose={onClose}
+        width="min(460px, 100vw)"
+        destroyOnHidden
+      />
+    );
   }
 
   const isLocal = agent.agentType === SUPER_AGENT_TYPE.LOCAL;
@@ -234,7 +241,7 @@ export function AvatarDetailDrawer({
   return (
     <Drawer
       open={open}
-      width={440}
+      width="min(460px, 100vw)"
       closable={false}
       destroyOnHidden
       onClose={onClose}

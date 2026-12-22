@@ -11,7 +11,9 @@ import {
   SettingOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { filesApi } from '@/services/agentSphere/files';
+import { iconFileKey } from '../model';
 
 const ICON_MAP: Record<string, ReactNode> = {
   FolderKanban: <ProjectOutlined />,
@@ -38,6 +40,31 @@ const ICON_MAP: Record<string, ReactNode> = {
 const IMAGE_URL_PATTERN = /^(https?:|data:image\/)/i;
 const MAX_GLYPH_LENGTH = 2;
 
+function useFileIconUrl(fileKey?: string): string | undefined {
+  const [url, setUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setUrl(undefined);
+    if (!fileKey) return undefined;
+    let alive = true;
+    let objectUrl: string | undefined;
+    void filesApi
+      .get(fileKey)
+      .then((blob) => {
+        if (!alive) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (alive) setUrl(undefined);
+      });
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [fileKey]);
+  return url;
+}
+
 export function AppIcon({
   icon,
   name,
@@ -48,6 +75,16 @@ export function AppIcon({
   className?: string;
 }) {
   const raw = (icon || '').trim();
+  const fileKey = iconFileKey(raw);
+  const fileUrl = useFileIconUrl(fileKey);
+
+  if (fileKey && fileUrl) {
+    return (
+      <span className={`${className} app-icon-image`}>
+        <img src={fileUrl} alt="" />
+      </span>
+    );
+  }
   const mapped = raw ? ICON_MAP[raw] : undefined;
   if (mapped) return <span className={className}>{mapped}</span>;
   if (raw && IMAGE_URL_PATTERN.test(raw)) {
@@ -57,7 +94,7 @@ export function AppIcon({
       </span>
     );
   }
-  if (raw && raw.length <= MAX_GLYPH_LENGTH) {
+  if (raw && !fileKey && raw.length <= MAX_GLYPH_LENGTH) {
     return <span className={className}>{raw}</span>;
   }
   const initial = (name || '').trim().slice(0, 1).toUpperCase() || 'A';

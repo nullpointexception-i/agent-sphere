@@ -257,6 +257,7 @@ export interface BrowserHistoryEntry {
   visitedAt: number;
   deviceId?: number;
   source?: string;
+  visitedBy?: 'USER' | 'AGENT';
 }
 
 export interface BrowserBookmark {
@@ -332,6 +333,7 @@ export interface DesktopBridge {
     activate(tabId: string): Promise<void>;
     close(tabId: string): Promise<void>;
     setBrowserBounds(bounds: BrowserBounds): Promise<void>;
+    reset(): Promise<void>;
     onChanged(callback: (state: { tabs: DesktopTab[]; activeTabId: string }) => void): () => void;
   };
   browser: {
@@ -346,6 +348,7 @@ export interface DesktopBridge {
     bookmarks(query?: { keyword?: string; folder?: string }): Promise<BrowserBookmark[]>;
     addBookmark(entry: { url: string; title?: string; faviconUrl?: string; folder?: string; clientBookmarkId?: string }): Promise<BrowserBookmark>;
     deleteBookmark(clientBookmarkId: string): Promise<void>;
+    onDataChanged(callback: (kind: 'history' | 'bookmarks') => void): () => void;
   };
   files: {
     url(fileId: string): Promise<string>;

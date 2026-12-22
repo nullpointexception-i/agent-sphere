@@ -19,6 +19,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Markdown } from '@/components/ui/Markdown';
 import { PROJECT_WORKSPACE_LIMITS } from '@/constants/project';
 import { filesApi } from '@/services/agentSphere/files';
 import {
@@ -175,233 +176,262 @@ export function RequirementDetailDrawer({
   return (
     <Drawer
       open={Boolean(requirement)}
-      width={860}
+      width="min(860px, 100vw)"
       destroyOnHidden
       rootClassName="project-requirement-drawer"
+      styles={{
+        body: {
+          padding: 0,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+        },
+      }}
       onClose={onClose}
       title={intl.formatMessage({ id: 'projects.requirementDetail' })}
     >
       {requirement ? (
         <div className="project-requirement-detail">
-          <div className="project-requirement-detail-head">
-            <div>
-              <h3>{requirement.title}</h3>
-              <div className="project-detail-meta">
-                <Tag>{requirement.requirementKey}</Tag>
-                <Tag>{requirementStatusLabel(intl, requirement.status)}</Tag>
-                <Tag>
-                  {requirement.projectName || `#${requirement.projectId}`}
-                </Tag>
-                {isRequirementOverdue(requirement) ? (
-                  <Tag color="red">
-                    {intl.formatMessage({ id: 'projects.overdue' })}
+          <div className="project-requirement-detail-fixed">
+            <div className="project-requirement-detail-head">
+              <div>
+                <h3>{requirement.title}</h3>
+                <div className="project-detail-meta">
+                  <Tag>{requirement.requirementKey}</Tag>
+                  <Tag>{requirementStatusLabel(intl, requirement.status)}</Tag>
+                  <Tag>
+                    {requirement.projectName || `#${requirement.projectId}`}
                   </Tag>
-                ) : null}
+                  {isRequirementOverdue(requirement) ? (
+                    <Tag color="red">
+                      {intl.formatMessage({ id: 'projects.overdue' })}
+                    </Tag>
+                  ) : null}
+                </div>
               </div>
+              <Button
+                icon={<EditOutlined />}
+                onClick={() => onEdit(requirement)}
+              >
+                {intl.formatMessage({ id: 'projects.editRequirement' })}
+              </Button>
             </div>
-            <Button icon={<EditOutlined />} onClick={() => onEdit(requirement)}>
-              {intl.formatMessage({ id: 'projects.editRequirement' })}
-            </Button>
-          </div>
 
-          <div className="project-requirement-fields">
-            <span>
-              {intl.formatMessage({ id: 'projects.assignee' })}:{' '}
-              {userLabel(requirement.assigneeUserId, requirement.assigneeName)}
-            </span>
-            {requirement.priority != null ? (
-              <span>P{requirement.priority}</span>
-            ) : null}
-            <span>
-              {intl.formatMessage({ id: 'projects.dateRange' })}:{' '}
-              {requirement.startDate || '-'} ~ {requirement.dueDate || '-'}
-            </span>
-            {requirement.ownerUserId || requirement.ownerName ? (
+            <div className="project-requirement-fields">
               <span>
-                {intl.formatMessage({ id: 'projects.creator' })}:{' '}
-                {requirement.ownerName || userLabel(requirement.ownerUserId)}
+                {intl.formatMessage({ id: 'projects.assignee' })}:{' '}
+                {userLabel(
+                  requirement.assigneeUserId,
+                  requirement.assigneeName,
+                )}
               </span>
-            ) : null}
-          </div>
-
-          <Divider>
-            {intl.formatMessage({ id: 'projects.description' })}
-          </Divider>
-          {requirement.description ? (
-            <RichTextContent value={requirement.description} expanded />
-          ) : (
-            <div className="faint">
-              {intl.formatMessage({ id: 'projects.noDescription' })}
+              {requirement.priority != null ? (
+                <span>P{requirement.priority}</span>
+              ) : null}
+              <span>
+                {intl.formatMessage({ id: 'projects.dateRange' })}:{' '}
+                {requirement.startDate || '-'} ~ {requirement.dueDate || '-'}
+              </span>
+              {requirement.ownerUserId || requirement.ownerName ? (
+                <span>
+                  {intl.formatMessage({ id: 'projects.creator' })}:{' '}
+                  {requirement.ownerName || userLabel(requirement.ownerUserId)}
+                </span>
+              ) : null}
             </div>
-          )}
-
-          <div className="project-comment-heading">
-            <Divider style={{ margin: 0, flex: 1 }}>
-              {intl.formatMessage({ id: 'projects.comments' })}
-            </Divider>
-            <Button
-              type="text"
-              size="small"
-              icon={<ReloadOutlined />}
-              onClick={() => void loadComments()}
-            >
-              {intl.formatMessage({ id: 'projects.refresh' })}
-            </Button>
           </div>
 
-          <div className="project-comment-list">
-            <Spin spinning={commentsLoading}>
-              {comments.length === 0 ? (
-                <Empty
-                  image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={intl.formatMessage({
-                    id: 'projects.noComments',
-                  })}
-                />
-              ) : (
-                comments.map((comment) => (
-                  <div
-                    className="project-comment-item"
-                    key={comment.id}
-                    style={
-                      comment.parentCommentId
-                        ? {
-                            marginLeft: 20,
-                            paddingLeft: 12,
-                            borderLeft: '2px solid #e9edfb',
-                          }
-                        : undefined
-                    }
-                  >
-                    <div className="project-comment-meta">
-                      <Space size={6} wrap>
-                        <strong>
-                          {comment.authorType === 'ASSISTANT'
-                            ? intl.formatMessage({
+          <div className="project-requirement-detail-scroll">
+            <Divider>
+              {intl.formatMessage({ id: 'projects.description' })}
+            </Divider>
+            {requirement.description ? (
+              <RichTextContent value={requirement.description} expanded />
+            ) : (
+              <div className="faint">
+                {intl.formatMessage({ id: 'projects.noDescription' })}
+              </div>
+            )}
+
+            <div className="project-comment-heading">
+              <Divider style={{ margin: 0, flex: 1 }}>
+                {intl.formatMessage({ id: 'projects.comments' })}
+              </Divider>
+              <Button
+                type="text"
+                size="small"
+                icon={<ReloadOutlined />}
+                onClick={() => void loadComments()}
+              >
+                {intl.formatMessage({ id: 'projects.refresh' })}
+              </Button>
+            </div>
+
+            <div className="project-comment-list">
+              <Spin spinning={commentsLoading}>
+                {comments.length === 0 ? (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={intl.formatMessage({
+                      id: 'projects.noComments',
+                    })}
+                  />
+                ) : (
+                  comments.map((comment) => (
+                    <div
+                      className="project-comment-item"
+                      key={comment.id}
+                      style={
+                        comment.parentCommentId
+                          ? {
+                              marginLeft: 20,
+                              paddingLeft: 12,
+                              borderLeft: '2px solid #e9edfb',
+                            }
+                          : undefined
+                      }
+                    >
+                      <div className="project-comment-meta">
+                        <Space size={6} wrap>
+                          <strong>
+                            {comment.authorType === 'ASSISTANT'
+                              ? intl.formatMessage({
+                                  id: 'projects.assistantBadge',
+                                })
+                              : comment.authorName ||
+                                comment.userName ||
+                                (comment.userId ? `#${comment.userId}` : '-')}
+                          </strong>
+                          {comment.authorType === 'ASSISTANT' ? (
+                            <Tag color="blue">
+                              {intl.formatMessage({
                                 id: 'projects.assistantBadge',
-                              })
-                            : comment.authorName ||
-                              comment.userName ||
-                              (comment.userId ? `#${comment.userId}` : '-')}
-                        </strong>
-                        {comment.authorType === 'ASSISTANT' ? (
-                          <Tag color="blue">
-                            {intl.formatMessage({
-                              id: 'projects.assistantBadge',
-                            })}
-                          </Tag>
-                        ) : null}
-                        {comment.authorType === 'AVATAR' ? (
-                          <Tag color="purple">
-                            {intl.formatMessage({ id: 'projects.avatarBadge' })}
-                          </Tag>
-                        ) : null}
-                      </Space>
-                      <span>
-                        {comment.createdAt
-                          ? dayjs(comment.createdAt).format('YYYY-MM-DD HH:mm')
-                          : ''}
-                      </span>
-                    </div>
-                    <div className="project-comment-content">
-                      {comment.content}
-                    </div>
-                    {comment.mentions?.length ? (
-                      <div className="project-comment-attachments">
-                        {comment.mentions.map((mention) => (
-                          <Tooltip
-                            key={mention.id}
-                            title={mention.errorMessage || undefined}
-                          >
-                            <Tag
-                              color={
-                                mention.status === 'FAILED' ? 'red' : 'geekblue'
+                              })}
+                            </Tag>
+                          ) : null}
+                          {comment.authorType === 'AVATAR' ? (
+                            <Tag color="purple">
+                              {intl.formatMessage({
+                                id: 'projects.avatarBadge',
+                              })}
+                            </Tag>
+                          ) : null}
+                        </Space>
+                        <span>
+                          {comment.createdAt
+                            ? dayjs(comment.createdAt).format(
+                                'YYYY-MM-DD HH:mm',
+                              )
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="project-comment-content">
+                        <Markdown
+                          text={comment.content}
+                          className="project-comment-markdown"
+                        />
+                      </div>
+                      {comment.mentions?.length ? (
+                        <div className="project-comment-attachments">
+                          {comment.mentions.map((mention) => (
+                            <Tooltip
+                              key={mention.id}
+                              title={mention.errorMessage || undefined}
+                            >
+                              <Tag
+                                color={
+                                  mention.status === 'FAILED'
+                                    ? 'red'
+                                    : 'geekblue'
+                                }
+                              >
+                                @
+                                {mention.targetAgentName ||
+                                  mention.targetUserName ||
+                                  mention.targetAgentId ||
+                                  mention.targetUserId}
+                                {mention.status === 'FAILED'
+                                  ? ` · ${intl.formatMessage({ id: 'projects.mentionFailed' })}`
+                                  : ''}
+                              </Tag>
+                            </Tooltip>
+                          ))}
+                        </div>
+                      ) : null}
+                      {comment.attachments?.length ? (
+                        <div className="project-comment-attachments">
+                          {comment.attachments.map((attachment) => (
+                            <Button
+                              key={attachment.fileKey}
+                              type="link"
+                              size="small"
+                              icon={<PaperClipOutlined />}
+                              onClick={() =>
+                                void downloadAttachment(attachment)
                               }
                             >
-                              @
-                              {mention.targetAgentName ||
-                                mention.targetUserName ||
-                                mention.targetAgentId ||
-                                mention.targetUserId}
-                              {mention.status === 'FAILED'
-                                ? ` · ${intl.formatMessage({ id: 'projects.mentionFailed' })}`
-                                : ''}
-                            </Tag>
-                          </Tooltip>
-                        ))}
-                      </div>
-                    ) : null}
-                    {comment.attachments?.length ? (
-                      <div className="project-comment-attachments">
-                        {comment.attachments.map((attachment) => (
-                          <Button
-                            key={attachment.fileKey}
-                            type="link"
-                            size="small"
-                            icon={<PaperClipOutlined />}
-                            onClick={() => void downloadAttachment(attachment)}
-                          >
-                            {attachment.fileName || attachment.fileKey}
-                          </Button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ))
-              )}
-            </Spin>
-          </div>
+                              {attachment.fileName || attachment.fileKey}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))
+                )}
+              </Spin>
+            </div>
 
-          <div className="project-comment-composer">
-            <Mentions
-              rows={3}
-              value={commentDraft}
-              placeholder={intl.formatMessage({
-                id: 'projects.commentPlaceholder',
-              })}
-              options={mentionOptions}
-              onChange={(value) => setCommentDraft(value)}
-            />
-            {attachments.length ? (
-              <div className="project-comment-attachments">
-                {attachments.map((attachment) => (
-                  <Tag
-                    key={attachment.fileKey}
-                    closable
-                    onClose={() =>
-                      setAttachments((previous) =>
-                        previous.filter(
-                          (item) => item.fileKey !== attachment.fileKey,
-                        ),
-                      )
-                    }
-                  >
-                    <PaperClipOutlined />{' '}
-                    {attachment.fileName || attachment.fileKey}
-                  </Tag>
-                ))}
-              </div>
-            ) : null}
-            <div className="project-comment-actions">
-              <Upload
-                showUploadList={false}
-                beforeUpload={(file) => {
-                  void uploadAttachment(file);
-                  return false;
-                }}
-              >
-                <Button icon={<PaperClipOutlined />} loading={uploading}>
-                  {intl.formatMessage({ id: 'projects.addAttachment' })}
+            <div className="project-comment-composer">
+              <Mentions
+                rows={3}
+                value={commentDraft}
+                placeholder={intl.formatMessage({
+                  id: 'projects.commentPlaceholder',
+                })}
+                options={mentionOptions}
+                onChange={(value) => setCommentDraft(value)}
+              />
+              {attachments.length ? (
+                <div className="project-comment-attachments">
+                  {attachments.map((attachment) => (
+                    <Tag
+                      key={attachment.fileKey}
+                      closable
+                      onClose={() =>
+                        setAttachments((previous) =>
+                          previous.filter(
+                            (item) => item.fileKey !== attachment.fileKey,
+                          ),
+                        )
+                      }
+                    >
+                      <PaperClipOutlined />{' '}
+                      {attachment.fileName || attachment.fileKey}
+                    </Tag>
+                  ))}
+                </div>
+              ) : null}
+              <div className="project-comment-actions">
+                <Upload
+                  showUploadList={false}
+                  beforeUpload={(file) => {
+                    void uploadAttachment(file);
+                    return false;
+                  }}
+                >
+                  <Button icon={<PaperClipOutlined />} loading={uploading}>
+                    {intl.formatMessage({ id: 'projects.addAttachment' })}
+                  </Button>
+                </Upload>
+                <Button
+                  type="primary"
+                  loading={submitting}
+                  disabled={!commentDraft.trim() && attachments.length === 0}
+                  onClick={() => void submitComment()}
+                >
+                  {intl.formatMessage({ id: 'projects.addComment' })}
                 </Button>
-              </Upload>
-              <Button
-                type="primary"
-                loading={submitting}
-                disabled={!commentDraft.trim() && attachments.length === 0}
-                onClick={() => void submitComment()}
-              >
-                {intl.formatMessage({ id: 'projects.addComment' })}
-              </Button>
+              </div>
             </div>
           </div>
         </div>

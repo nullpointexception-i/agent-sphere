@@ -452,3 +452,7 @@ export const WORK_ITEM_STATUS_TONES: Record<string, TagTone> = {
 };
 
 export const WORK_ITEM_FILTER_ALL_VALUE = '';
+
+export const COLLAB_LAYOUT = {
+  NARROW_BREAKPOINT: 900,
+} as const;

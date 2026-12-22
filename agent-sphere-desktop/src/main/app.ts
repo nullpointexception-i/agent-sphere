@@ -101,6 +101,7 @@ export class AppController {
       settings: this.settings,
       window: () => this.window,
       events: (state) => this.send(IPC.eventTabs, state),
+      dataChanged: (kind) => this.send(IPC.eventBrowserData, kind),
     });
 
     registerIpc({

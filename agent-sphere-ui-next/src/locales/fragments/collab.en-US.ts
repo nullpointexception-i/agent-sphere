@@ -65,6 +65,8 @@ export default {
   'collab.roles': 'Roles',
   'collab.selectedMembers': '{count} selected',
   'collab.tabsAria': 'Collaboration navigation',
+  'collab.backToList': 'Back to conversations',
+  'collab.contactsCategoriesAria': 'Contact categories',
   'collab.avatarsSubtitle':
     'Pick an avatar to start a chat, or pause and resume it.',
   'collab.contactsSubtitle': 'Find a colleague or avatar and start chatting.',
@@ -284,6 +286,8 @@ export default {
   'collab.approvalPolicy': 'Tool approvals',
   'collab.sandboxLabel': 'Sandbox',
   'collab.localEnabled': 'Enabled',
+  'collab.localEnabledHint': 'Disable to stop receiving local tasks.',
+  'collab.runtimeDetails': 'Runtime details',
   'collab.localConfigUnbound':
     'Choose a workspace and save; tasks will fail until then.',
   'collab.workspaceRequired': 'Choose a workspace',

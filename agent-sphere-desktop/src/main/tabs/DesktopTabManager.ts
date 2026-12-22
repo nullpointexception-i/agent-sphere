@@ -1,4 +1,4 @@
-import { app, BaseWindow, BrowserWindow, dialog, shell, WebContentsView, type Session, type WebContents } from 'electron';
+﻿import { app, BaseWindow, BrowserWindow, dialog, shell, WebContentsView, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
@@ -187,6 +187,8 @@ export class DesktopTabManager {
   private stopped = false;
   private tabSeq = 0;
   private flushTimer?: NodeJS.Timeout;
+  private dataChangedTimer?: NodeJS.Timeout;
+  private readonly pendingDataKinds = new Set<'history' | 'bookmarks'>();
   private flushing = false;
   private flushRequested = false;
   private viewRecycler: BaseWindow | null = null;
@@ -199,6 +201,7 @@ export class DesktopTabManager {
       settings: SettingsStore;
       window: () => BrowserWindow | null;
       events: (state: { tabs: DesktopTab[]; activeTabId: string }) => void;
+      dataChanged?: (kind: 'history' | 'bookmarks') => void;
     },
   ) {
     this.automation = new BrowserAutomation({
@@ -233,6 +236,11 @@ export class DesktopTabManager {
       clearTimeout(this.flushTimer);
       this.flushTimer = undefined;
     }
+    if (this.dataChangedTimer) {
+      clearTimeout(this.dataChangedTimer);
+      this.dataChangedTimer = undefined;
+    }
+    this.pendingDataKinds.clear();
     this.streamController?.abort();
     this.streamController = undefined;
     for (const timer of this.agentOperationTimers.values()) {
@@ -916,7 +924,7 @@ export class DesktopTabManager {
     const tab = this.findTab(tabId);
     if (!tab || tab.kind !== 'BROWSER') return;
     const normalized = normalizeUserUrl(rawUrl);
-    if (!normalized) throw new Error('仅支持 http/https 地址');
+    if (!normalized) throw new Error('DESKTOP_INVALID_URL');
     tab.url = normalized;
     tab.blank = false;
     tab.loading = true;
@@ -986,6 +994,7 @@ export class DesktopTabManager {
       faviconUrl,
       visitedAt: now,
       source: 'DESKTOP_EMBEDDED',
+      visitedBy: tab.owner === 'AGENT' ? 'AGENT' : 'USER',
     };
     tab.lastHistoryEntryId = entry.clientEntryId;
     tab.lastHistoryUrl = url;
@@ -993,19 +1002,33 @@ export class DesktopTabManager {
     void this.storePromise.then((store) => {
       store.addHistory(entry);
       this.scheduleFlush();
+      this.notifyDataChanged('history');
     }).catch(() => undefined);
   }
 
   private refreshHistoryMeta(tab: BrowserTabInternal, title?: string, faviconUrl?: string): void {
     if (!tab.lastHistoryEntryId || tab.lastHistoryUrl !== tab.url) return;
-    const patch: { title?: string; faviconUrl?: string } = {};
+    const patch: { title?: string; faviconUrl?: string; visitedBy?: 'USER' | 'AGENT' } = {};
     if (title !== undefined) patch.title = title;
     if (faviconUrl !== undefined) patch.faviconUrl = faviconUrl;
     if (!Object.keys(patch).length) return;
     void this.storePromise.then((store) => {
       store.updateHistoryEntry(tab.lastHistoryEntryId as string, patch);
       this.scheduleFlush();
+      this.notifyDataChanged('history');
     }).catch(() => undefined);
+  }
+
+  private notifyDataChanged(kind: 'history' | 'bookmarks'): void {
+    if (!this.deps.dataChanged) return;
+    this.pendingDataKinds.add(kind);
+    if (this.dataChangedTimer) return;
+    this.dataChangedTimer = setTimeout(() => {
+      this.dataChangedTimer = undefined;
+      const kinds = [...this.pendingDataKinds];
+      this.pendingDataKinds.clear();
+      for (const item of kinds) this.deps.dataChanged?.(item);
+    }, 120);
   }
 
   private scheduleFlush(delayMs = FLUSH_DEBOUNCE_MS): void {
@@ -1136,15 +1159,59 @@ export class DesktopTabManager {
     if (this.deps.settings.isConfigured() && this.deps.settings.getConnectionToken()) {
       try {
         const remote = await this.deps.api.listHistory(query);
+        const pendingIds = new Set(
+          store
+            .queueSnapshot()
+            .filter((item): item is Extract<BrowserSyncOp, { type: 'HISTORY_ADD' }> =>
+              item.type === 'HISTORY_ADD')
+            .map((item) => item.entry.clientEntryId),
+        );
+        const merged = this.mergeHistoryEntries(
+          remote,
+          store.historySnapshot(),
+          pendingIds,
+          query,
+        );
         if (!query.keyword && query.deviceId == null) {
-          store.setHistory(remote);
+          store.setHistory(merged);
         }
-        return remote;
+        return merged;
       } catch (error) {
         logger.debug(`list history fallback: ${String(error)}`);
       }
     }
     return this.filterLocalHistory(store.historySnapshot(), query);
+  }
+
+  private mergeHistoryEntries(
+    remote: BrowserHistoryEntry[],
+    local: BrowserHistoryEntry[],
+    pendingIds: Set<string>,
+    query: { keyword?: string; deviceId?: number; limit?: number },
+  ): BrowserHistoryEntry[] {
+    const keyword = query.keyword?.trim().toLowerCase();
+    const matches = (entry: BrowserHistoryEntry) => {
+      if (query.deviceId != null && entry.deviceId !== query.deviceId) return false;
+      if (!keyword) return true;
+      return entry.url.toLowerCase().includes(keyword)
+        || (entry.title || '').toLowerCase().includes(keyword);
+    };
+    const remoteIds = new Set(remote.map((entry) => entry.clientEntryId));
+    const newestRemote = remote.reduce(
+      (max, entry) => Math.max(max, entry.visitedAt || 0),
+      0,
+    );
+    const extras = local.filter(
+      (entry) =>
+        matches(entry)
+        && !remoteIds.has(entry.clientEntryId)
+        && (pendingIds.has(entry.clientEntryId) || (entry.visitedAt || 0) > newestRemote),
+    );
+    const merged = [...remote, ...extras].sort(
+      (a, b) => (b.visitedAt || 0) - (a.visitedAt || 0),
+    );
+    const limit = query.limit && query.limit > 0 ? query.limit : 100;
+    return merged.slice(0, limit);
   }
 
   private filterLocalHistory(
@@ -1163,12 +1230,14 @@ export class DesktopTabManager {
   async deleteHistory(clientEntryId: string): Promise<void> {
     const store = await this.storePromise;
     store.removeHistory(clientEntryId);
+    this.notifyDataChanged('history');
     void this.flushQueue();
   }
 
   async clearHistory(beforeVisitedAt?: number): Promise<void> {
     const store = await this.storePromise;
     store.clearHistory(beforeVisitedAt);
+    this.notifyDataChanged('history');
     void this.flushQueue();
   }
 
@@ -1210,7 +1279,7 @@ export class DesktopTabManager {
     clientBookmarkId?: string;
   }): Promise<BrowserBookmark> {
     const normalized = normalizeUserUrl(entry.url);
-    if (!normalized) throw new Error('仅支持收藏 http/https 地址');
+    if (!normalized) throw new Error('DESKTOP_INVALID_BOOKMARK_URL');
     const bookmark: BrowserBookmark = {
       clientBookmarkId: entry.clientBookmarkId || randomUUID(),
       url: normalized,
@@ -1227,6 +1296,7 @@ export class DesktopTabManager {
           store.removeBookmarkLocal(bookmark.clientBookmarkId);
         }
         store.upsertBookmark(saved);
+        this.notifyDataChanged('bookmarks');
         return saved;
       } catch (error) {
         if (!isRetryableSyncError(error)) {
@@ -1238,6 +1308,7 @@ export class DesktopTabManager {
     }
     store.enqueueBookmarkSave(bookmark);
     this.scheduleFlush();
+    this.notifyDataChanged('bookmarks');
     return bookmark;
   }
 
@@ -1247,13 +1318,30 @@ export class DesktopTabManager {
     if (this.deps.settings.isConfigured() && this.deps.settings.getConnectionToken()) {
       try {
         await this.ignoreNotFound(() => this.deps.api.deleteBookmark(clientBookmarkId));
+        this.notifyDataChanged('bookmarks');
         return;
       } catch (error) {
-        if (!isRetryableSyncError(error)) return;
+        if (!isRetryableSyncError(error)) {
+          this.notifyDataChanged('bookmarks');
+          return;
+        }
       }
     }
     store.enqueueBookmarkDelete(clientBookmarkId);
     this.scheduleFlush();
+    this.notifyDataChanged('bookmarks');
+  }
+
+  async reset(): Promise<void> {
+    const removable = this.tabs.filter((tab) => tab.id !== 'console');
+    for (const tab of removable) {
+      await this.closeTab(tab.id);
+    }
+    if (this.activeTabId !== 'console') {
+      this.activeTabId = 'console';
+      this.syncViewVisibility();
+      this.emit();
+    }
   }
 
   // ---------- desktop browser command stream / agent scheduling ----------
