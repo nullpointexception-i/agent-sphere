@@ -26,7 +26,8 @@ const resourcesDir = path.resolve(desktopDir, 'resources');
 const webPublicDir = path.resolve(repoRoot, 'agent-sphere-ui-next', 'public');
 const tempRoot = path.join(os.tmpdir(), `agentsphere-icons-${process.pid}`);
 
-const ICO_SIZES = [16, 32, 48];
+// electron-builder rejects Windows icons without a 256x256 entry.
+const ICO_SIZES = [16, 32, 48, 256];
 
 function findBrowser() {
   const candidates = [
