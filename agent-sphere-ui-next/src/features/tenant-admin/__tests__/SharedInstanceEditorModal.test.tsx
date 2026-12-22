@@ -91,6 +91,12 @@ function getRoleSelect() {
   return container.querySelector('select') as HTMLSelectElement;
 }
 
+function getFieldInput(labelId: string) {
+  const label = screen.getByText(labelId);
+  const container = label.parentElement as HTMLElement;
+  return container.querySelector('input') as HTMLInputElement;
+}
+
 describe('SharedInstanceEditorModal', () => {
   it('allows shared instance roles on create', () => {
     render(
@@ -131,6 +137,8 @@ describe('SharedInstanceEditorModal', () => {
 
     const roleSelect = getRoleSelect();
     expect(roleSelect.disabled).toBe(true);
+    expect(getFieldInput('common.name').disabled).toBe(true);
+    expect(getFieldInput('instances.businessType').disabled).toBe(true);
     expect(
       screen.getByText('tenantAdmin.shared.instances.roleLockedHint'),
     ).toBeTruthy();
@@ -140,5 +148,26 @@ describe('SharedInstanceEditorModal', () => {
     expect(
       screen.getByText('tenantAdmin.shared.instances.builtinHint'),
     ).toBeTruthy();
+  });
+
+  it('keeps editable identity fields for non-built-in shared instances', () => {
+    render(
+      <SharedInstanceEditorModal
+        open
+        editing={{
+          id: 3,
+          name: 'Shared Chat',
+          instanceRole: 'CHAT',
+          modelRouteId: 22,
+        }}
+        routeOptions={[{ value: 22, label: 'Shared / model' }]}
+        onCancel={jest.fn()}
+        onSubmit={jest.fn()}
+      />,
+    );
+
+    expect(getRoleSelect().disabled).toBe(true);
+    expect(getFieldInput('common.name').disabled).toBe(false);
+    expect(getFieldInput('instances.businessType').disabled).toBe(false);
   });
 });

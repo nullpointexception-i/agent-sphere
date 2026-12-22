@@ -61,6 +61,16 @@ export const COLLAB_QUERY_KEYS = {
   ) => tenantQueryKey(tenantId, 'collab-avatar-activity', agentId, 'instances'),
   avatarActivityRoutes: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'collab-avatar-activity', 'model-routes'),
+  avatarActivityWorkItemsRoot: (
+    tenantId: number | null | undefined,
+    agentId?: number,
+  ) =>
+    tenantQueryKey(
+      tenantId,
+      'collab-avatar-activity',
+      agentId,
+      'work-items',
+    ),
   avatarActivityWorkItems: (
     tenantId: number | null | undefined,
     agentId: number | undefined,

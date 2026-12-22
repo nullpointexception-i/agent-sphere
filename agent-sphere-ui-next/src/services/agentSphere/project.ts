@@ -1,5 +1,6 @@
 ﻿import { API_PATHS } from '@/constants/endpoints';
-import { request } from '../http';
+import type { TimelinePage } from '@/models/timeline';
+import { request, type RequestOptions } from '../http';
 import type { PageResult } from './types';
 
 export interface ProjectVO {
@@ -355,6 +356,22 @@ export const projectAssistantApi = {
     return request<ProjectBaselineVO>(
       API_PATHS.PROJECT_ASSISTANT_BASELINE(projectId),
       { method: 'GET' },
+    );
+  },
+  baselineSession(projectId: number, options?: RequestOptions) {
+    return request<ProjectAssistantSessionVO | null>(
+      API_PATHS.PROJECT_ASSISTANT_BASELINE_SESSION(projectId),
+      { ...options, method: 'GET' },
+    );
+  },
+  baselineSessionTimeline(
+    projectId: number,
+    params: { beforeSeq?: number; afterSeq?: number; limit?: number } = {},
+    options?: RequestOptions,
+  ) {
+    return request<TimelinePage>(
+      API_PATHS.PROJECT_ASSISTANT_BASELINE_SESSION_TIMELINE(projectId),
+      { ...options, params },
     );
   },
   analyzeBaseline(projectId: number, requirementId?: number) {

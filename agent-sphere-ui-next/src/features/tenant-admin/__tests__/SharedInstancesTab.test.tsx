@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PAGINATION } from '@/constants/pagination';
 import { PERMISSIONS } from '@/constants/permissions';
 import { RESOURCE_SCOPE } from '@/constants/status';
@@ -310,6 +310,7 @@ describe('SharedInstancesTab enterprise shared instance management', () => {
     expect(
       screen.getByText('tenantAdmin.shared.instances.create'),
     ).toBeTruthy();
+    expect(screen.queryByText('common.delete')).toBeNull();
   });
 
   it('creates a shared instance with fixed ENTERPRISE scope and selected role', async () => {
@@ -378,16 +379,26 @@ describe('SharedInstancesTab enterprise shared instance management', () => {
   });
 
   it('deletes a shared instance after confirmation and opens capability bindings', async () => {
+    mockInstanceApi.page.mockResolvedValue({
+      records: [
+        {
+          ...sharedInstance,
+          instanceRole: 'CHAT',
+          name: 'Shared Chat A',
+        },
+      ],
+      total: 1,
+    });
     mockConfirm.mockImplementation((config: { onOk?: () => void }) => {
       void config.onOk?.();
     });
     renderTab();
-    await screen.findByText('Shared A');
+    await screen.findByText('Shared Chat A');
 
     fireEvent.click(screen.getByText('common.delete'));
     expect(mockConfirm).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'tenantAdmin.shared.instances.builtinDeleteTitle',
+        title: 'tenantAdmin.shared.instances.deleteTitle',
         okButtonProps: { danger: true },
       }),
     );
@@ -400,6 +411,34 @@ describe('SharedInstancesTab enterprise shared instance management', () => {
     expect(bindingModal.getAttribute('data-target')).toBe('2');
     expect(bindingModal.getAttribute('data-bind')).toBe('true');
     expect(bindingModal.getAttribute('data-unbind')).toBe('true');
+  });
+
+  it('hides deletion for built-in shared instances', async () => {
+    mockInstanceApi.page.mockResolvedValue({
+      records: [
+        sharedInstance,
+        {
+          ...sharedInstance,
+          id: 4,
+          name: 'Project Router',
+          instanceRole: 'PROJECT_ROUTER',
+        },
+      ],
+      total: 2,
+    });
+    renderTab();
+    await screen.findByText('Shared A');
+
+    const groupRow = document.querySelector(
+      '[data-row-id="2"]',
+    ) as HTMLElement;
+    const projectRow = document.querySelector(
+      '[data-row-id="4"]',
+    ) as HTMLElement;
+    expect(within(groupRow).queryByText('common.delete')).toBeNull();
+    expect(within(projectRow).queryByText('common.delete')).toBeNull();
+    expect(within(groupRow).getByText('common.edit')).toBeTruthy();
+    expect(within(projectRow).getByText('common.edit')).toBeTruthy();
   });
 
   it('renders organization-context shared instances read-only without mutation actions', async () => {

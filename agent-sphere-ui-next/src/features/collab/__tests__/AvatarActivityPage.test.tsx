@@ -16,6 +16,7 @@ const mockMessage = {
   warning: jest.fn(),
 };
 const mockHistoryPush = jest.fn();
+const loadTimelineSignal = new AbortController().signal;
 const mockSuperAgentApi = {
   detail: jest.fn(),
   instances: jest.fn(),
@@ -194,7 +195,11 @@ jest.mock('@/features/chat/components/SessionViewerDrawer', () => {
                   {
                     type: 'button',
                     onClick: () =>
-                      void props.loadTimeline({ beforeSeq: 10, limit: 50 }),
+                      void props.loadTimeline({
+                        beforeSeq: 10,
+                        limit: 50,
+                        signal: loadTimelineSignal,
+                      }),
                   },
                   'load-timeline',
                 )
@@ -400,10 +405,15 @@ describe('AvatarActivityPage', () => {
     expect(workerDrawer.getAttribute('data-has-loader')).toBe('true');
     fireEvent.click(screen.getByText('load-timeline'));
     await waitFor(() => {
-      expect(mockSuperAgentApi.workItemTimeline).toHaveBeenCalledWith(7, 101, {
-        beforeSeq: 10,
-        limit: 50,
-      });
+      expect(mockSuperAgentApi.workItemTimeline).toHaveBeenCalledWith(
+        7,
+        101,
+        {
+          beforeSeq: 10,
+          limit: 50,
+        },
+        { signal: loadTimelineSignal },
+      );
     });
     fireEvent.click(screen.getByText('close-viewer'));
 
@@ -484,7 +494,55 @@ describe('AvatarActivityPage', () => {
     expect(screen.queryByText('collab.activity.retry')).toBeNull();
     expect(screen.queryByText('collab.activity.cancel')).toBeNull();
     expect(screen.queryByText('collab.activity.confirm')).toBeNull();
-    expect(screen.getByText('collab.activity.viewTimeline')).toBeTruthy();
+    const timelineButton = screen.getByText('collab.activity.viewTimeline');
+    expect(timelineButton.closest('button')?.disabled).toBe(false);
+  });
+
+  it('disables the timeline action when a work item has no worker session', async () => {
+    mockSuperAgentApi.workItemPage.mockResolvedValue({
+      records: [
+        {
+          id: 102,
+          superAgentId: 7,
+          title: 'Queued task',
+          status: 'QUEUED',
+          workerSessionId: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: PAGINATION.COMPACT_PAGE_SIZE,
+    });
+
+    renderPage();
+    await screen.findByText('Queued task');
+
+    const timelineButton = screen.getByText('collab.activity.viewTimeline');
+    expect(timelineButton.closest('button')?.disabled).toBe(true);
+  });
+
+  it('offers the full work item status filter set', async () => {
+    mockSuperAgentApi.workItemPage.mockResolvedValue({
+      records: [],
+      total: 0,
+      page: 1,
+      pageSize: PAGINATION.COMPACT_PAGE_SIZE,
+    });
+
+    renderPage();
+    const filter = (await screen.findByLabelText(
+      'collab.activity.filterLabel',
+    )) as HTMLSelectElement;
+    const values = Array.from(filter.options).map((option) => option.value);
+    expect(values).toEqual(
+      expect.arrayContaining([
+        'DISPATCHING',
+        'BLOCKED',
+        'DONE',
+        'RUNNING',
+        'FAILED',
+      ]),
+    );
   });
 
   it('shows an unsupported state for local digital employees', async () => {
@@ -499,6 +557,8 @@ describe('AvatarActivityPage', () => {
       await screen.findByText('collab.activity.localUnsupported'),
     ).toBeTruthy();
     expect(mockSuperAgentApi.workItemPage).not.toHaveBeenCalled();
+    expect(mockSuperAgentApi.instances).not.toHaveBeenCalled();
+    expect(mockModelApi.routes).not.toHaveBeenCalled();
   });
 
   it('shows a permission state when the user cannot read super agents', () => {

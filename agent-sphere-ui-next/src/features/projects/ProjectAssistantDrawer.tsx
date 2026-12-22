@@ -21,9 +21,10 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ASSISTANT_TAB, PROJECT_WORKSPACE_LIMITS } from '@/constants/project';
 import { useAuth } from '@/contexts/AuthContext';
+import type { ReadOnlyTimelineLoader } from '@/features/chat/components/ReadOnlySessionViewer';
 import { SessionViewerDrawer } from '@/features/chat/components/SessionViewerDrawer';
 import { SessionChat } from '@/features/chat/SessionChat';
 import {
@@ -133,13 +134,15 @@ export function ProjectAssistantDrawer({
     }
     setBaselineOpening(true);
     try {
-      const session = await projectAssistantApi.session(projectId);
-      setSessionId(session.sessionId);
-      setCanonicalSessionId(session.canonicalSessionId ?? null);
-      if (session.canonicalSessionId) {
+      const session = await projectAssistantApi.baselineSession(projectId);
+      const canonicalId = session?.canonicalSessionId ?? null;
+      setCanonicalSessionId(canonicalId);
+      if (canonicalId) {
         setBaselineViewerOpen(true);
       } else {
-        message.error(t('projects.assistant.baseline.sessionFailed'));
+        message.warning(
+          t('projects.assistant.baseline.sessionUnavailable'),
+        );
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
@@ -153,6 +156,22 @@ export function ProjectAssistantDrawer({
       setBaselineOpening(false);
     }
   };
+
+  const baselineTimelineLoader = useMemo<ReadOnlyTimelineLoader | undefined>(
+    () => {
+      if (!projectId || canonicalSessionId == null) return undefined;
+      return (request) =>
+        projectAssistantApi.baselineSessionTimeline(
+          projectId,
+          {
+            beforeSeq: request.beforeSeq,
+            limit: request.limit,
+          },
+          { signal: request.signal },
+        );
+    },
+    [projectId, canonicalSessionId],
+  );
 
   const loadBaseline = useCallback(async () => {
     if (!projectId) return;
@@ -204,6 +223,17 @@ export function ProjectAssistantDrawer({
   }, [projectId]);
 
   useEffect(() => {
+    if (!open) {
+      setBaselineViewerOpen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !projectId) return;
+    void loadMembers();
+  }, [open, projectId, loadMembers]);
+
+  useEffect(() => {
     if (!open || !projectId) return;
     setSessionId(null);
     setCanonicalSessionId(null);
@@ -212,7 +242,6 @@ export function ProjectAssistantDrawer({
     void loadInbox();
     void loadAvatars();
     void loadSettings();
-    void loadMembers();
     if (activeTab === ASSISTANT_TAB.CHAT) {
       void loadSession();
     }
@@ -221,7 +250,6 @@ export function ProjectAssistantDrawer({
     projectId,
     activeTab,
     loadSession,
-    loadMembers,
     loadBaseline,
     loadInbox,
     loadAvatars,
@@ -615,12 +643,13 @@ export function ProjectAssistantDrawer({
         </div>
       </Drawer>
       <SessionViewerDrawer
-        open={baselineViewerOpen}
+        open={open && baselineViewerOpen}
         onClose={() => setBaselineViewerOpen(false)}
         title={t('projects.assistant.baseline.sessionTitle')}
         roleLabel={t('projects.assistant.baseline.role')}
         instanceName={projectName}
         sessionId={canonicalSessionId}
+        loadTimeline={baselineTimelineLoader}
         cacheKey={
           canonicalSessionId
             ? ['project-baseline-session', projectId, canonicalSessionId]

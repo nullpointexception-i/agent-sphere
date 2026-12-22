@@ -25,6 +25,7 @@ interface AssistantMessageProps {
   thinking: string;
   reply: string;
   streaming?: boolean;
+  readOnly?: boolean;
 }
 
 export function AssistantMessage(props: AssistantMessageProps) {
@@ -82,6 +83,7 @@ export function AssistantMessage(props: AssistantMessageProps) {
       : null;
   const interactionId = props.row?.refInteractionId;
   const canFeedback =
+    !props.readOnly &&
     Boolean(props.sessionId) &&
     interactionId != null &&
     (hasReply || hasThinking);

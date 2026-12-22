@@ -3,6 +3,7 @@ package com.buukle.agent.project.controller;
 import com.buukle.agent.common.constant.ApiPrefix;
 import com.buukle.agent.common.context.WithTenant;
 import com.buukle.agent.common.util.BaseController;
+import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
 import com.buukle.agent.project.dtvo.ProjectAssistantAnswerDTO;
 import com.buukle.agent.project.dtvo.ProjectAssistantAvatarVO;
 import com.buukle.agent.project.dtvo.ProjectAssistantInboxVO;
@@ -40,6 +41,20 @@ public class ProjectAssistantController extends BaseController {
     @PostMapping("/projects/{projectId}/assistant/session")
     public ResponseEntity<ProjectAssistantSessionVO> session(@PathVariable Long projectId) {
         return ok(assistantService.ensureSession(projectId));
+    }
+
+    @GetMapping("/projects/{projectId}/assistant/baseline-session")
+    public ResponseEntity<?> baselineSession(@PathVariable Long projectId) {
+        return ok(assistantService.baselineSession(projectId));
+    }
+
+    @GetMapping("/projects/{projectId}/assistant/baseline-session/timeline")
+    public ResponseEntity<?> baselineSessionTimeline(
+            @PathVariable Long projectId,
+            @RequestParam(required = false) Long beforeSeq,
+            @RequestParam(required = false) Long afterSeq,
+            @RequestParam(defaultValue = "50") int limit) {
+        return ok(assistantService.baselineTimeline(projectId, beforeSeq, afterSeq, limit));
     }
 
     @GetMapping("/assistant/inbox")

@@ -1,24 +1,22 @@
 import { useIntl } from '@umijs/max';
 import { Button } from 'antd';
-import { useState } from 'react';
-import { PAGINATION } from '@/constants/pagination';
-import { SESSION_LIST_SCOPE } from '@/constants/status';
+import { useEffect, useMemo, useState } from 'react';
 import { SessionViewerDrawer } from '@/features/chat/components/SessionViewerDrawer';
-import { sessionApi } from '@/services/agentSphere/sessions';
+import type { ReadOnlyTimelineLoader } from '@/features/chat/components/ReadOnlySessionViewer';
+import { imApi } from '@/services/agentSphere/im';
 import { ApiError, toErrorMessage } from '@/services/http';
-import { findGroupRouterSession } from '../model';
 
 type LookupState = 'idle' | 'loading' | 'empty' | 'unavailable' | 'error';
 
 interface GroupRouterHistorySectionProps {
   canManage: boolean;
-  threadId?: number;
+  conversationId?: number;
   groupTitle?: string;
 }
 
 export function GroupRouterHistorySection({
   canManage,
-  threadId,
+  conversationId,
   groupTitle,
 }: GroupRouterHistorySectionProps) {
   const intl = useIntl();
@@ -31,23 +29,39 @@ export function GroupRouterHistorySection({
     string | undefined
   >(undefined);
 
+  const timelineLoader = useMemo<ReadOnlyTimelineLoader | undefined>(() => {
+    if (conversationId == null || routerSessionId == null) return undefined;
+    return (request) =>
+      imApi.groupRouterTimeline(
+        conversationId,
+        {
+          beforeSeq: request.beforeSeq,
+          limit: request.limit,
+        },
+        { signal: request.signal },
+      );
+  }, [conversationId, routerSessionId]);
+
+  useEffect(() => {
+    setLookupState('idle');
+    setErrorMessage(null);
+    setViewerOpen(false);
+    setRouterSessionId(null);
+    setRouterInstanceName(undefined);
+  }, [conversationId]);
+
   if (!canManage) return null;
 
   const openGroupRouterHistory = async () => {
     if (lookupState === 'loading') return;
     setErrorMessage(null);
-    if (threadId == null) {
+    if (conversationId == null) {
       setLookupState('unavailable');
       return;
     }
     setLookupState('loading');
     try {
-      const rows = await sessionApi.list({
-        scope: SESSION_LIST_SCOPE.GROUP,
-        threadId,
-        limit: PAGINATION.COMPACT_PAGE_SIZE,
-      });
-      const session = findGroupRouterSession(rows);
+      const session = await imApi.groupRouterSession(conversationId);
       if (!session || session.id == null) {
         setLookupState('empty');
         return;
@@ -110,9 +124,10 @@ export function GroupRouterHistorySection({
         roleLabel={t('collab.groupRouterRole')}
         instanceName={routerInstanceName || groupTitle || undefined}
         sessionId={routerSessionId}
+        loadTimeline={timelineLoader}
         cacheKey={
           routerSessionId != null
-            ? ['group-router-session', routerSessionId]
+            ? ['group-router-session', conversationId, routerSessionId]
             : undefined
         }
         emptyTextId="collab.groupRouterEmpty"

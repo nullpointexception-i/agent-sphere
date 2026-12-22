@@ -1,6 +1,6 @@
 import { API_PATHS } from '@/constants/endpoints';
 import type { TimelinePage } from '@/models/timeline';
-import { request } from '../http';
+import { request, type RequestOptions } from '../http';
 import type { PageParams, PageResult } from './types';
 
 export interface ConversationPage {
@@ -169,6 +169,20 @@ export const imApi = {
     request<void>(API_PATHS.IM_CONVERSATION_DETAIL(conversationId), {
       method: 'DELETE',
     }),
+  groupRouterSession: (conversationId: number, options?: RequestOptions) =>
+    request<any>(
+      API_PATHS.IM_CONVERSATION_GROUP_ROUTER_SESSION(conversationId),
+      options,
+    ),
+  groupRouterTimeline: (
+    conversationId: number,
+    params: WorkItemTimelineParams = {},
+    options?: RequestOptions,
+  ) =>
+    request<TimelinePage>(
+      API_PATHS.IM_CONVERSATION_GROUP_ROUTER_TIMELINE(conversationId),
+      { ...options, params },
+    ),
   runState: (conversationId: number) => request<any>(API_PATHS.IM_CONVERSATION_RUN(conversationId)),
   stopRun: (conversationId: number) =>
     request<void>(API_PATHS.IM_CONVERSATION_RUN_STOP(conversationId), { method: 'POST' }),
@@ -338,10 +352,11 @@ export const superAgentApi = {
     agentId: number,
     itemId: number,
     params: WorkItemTimelineParams = {},
+    options?: RequestOptions,
   ) =>
     request<TimelinePage>(
       API_PATHS.SUPER_AGENT_WORK_ITEM_TIMELINE(agentId, itemId),
-      { params },
+      { ...options, params },
     ),
   retryWorkItem: (agentId: number, itemId: number) =>
     request<WorkItem>(API_PATHS.SUPER_AGENT_WORK_ITEM_RETRY(agentId, itemId), {

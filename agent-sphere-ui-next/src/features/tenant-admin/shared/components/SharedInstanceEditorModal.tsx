@@ -159,13 +159,19 @@ export function SharedInstanceEditorModal({
                 },
               ]}
             >
-              <Input maxLength={INSTANCE_NAME_MAX_LENGTH} />
+              <Input
+                maxLength={INSTANCE_NAME_MAX_LENGTH}
+                disabled={editingBuiltin}
+              />
             </Form.Item>
             <Form.Item
               name="businessType"
               label={intl.formatMessage({ id: 'instances.businessType' })}
             >
-              <Input maxLength={BUSINESS_TYPE_MAX_LENGTH} />
+              <Input
+                maxLength={BUSINESS_TYPE_MAX_LENGTH}
+                disabled={editingBuiltin}
+              />
             </Form.Item>
             <Form.Item
               name="description"

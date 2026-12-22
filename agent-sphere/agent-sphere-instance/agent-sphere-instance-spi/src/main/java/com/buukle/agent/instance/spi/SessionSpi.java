@@ -3,6 +3,7 @@ package com.buukle.agent.instance.spi;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface SessionSpi {
@@ -26,6 +27,12 @@ public interface SessionSpi {
 
     /** The agent's own ROUTER session for a thread, or null. */
     SessionVO findRouterSession(Long threadId, Long superAgentId);
+
+    /** Latest ROUTER session per thread for one super agent (newest first). */
+    List<SessionVO> findRouterSessions(Collection<Long> threadIds, Long superAgentId);
+
+    /** The tenant's GROUP_ROUTER session bound to a thread, or null. */
+    SessionVO findGroupRouterSession(Long threadId, Long tenantId);
 
     /** All sessions bound to an agent thread (router, group router, forks, project sessions). */
     List<Long> listSessionIdsByThread(Long threadId);

@@ -261,6 +261,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     public void deleteInstance(Long id) {
         AgentInstance existing = requireInstance(id);
         assertWritable(existing);
+        assertNotBuiltin(existing);
         if (baseMapper.countAsCurrent(id) > 0) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "The current tenant instance cannot be deleted");
@@ -278,6 +279,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         for (Long id : ids) {
             AgentInstance existing = requireInstance(id);
             assertWritable(existing);
+            assertNotBuiltin(existing);
             if (baseMapper.countAsCurrent(id) > 0) {
                 throw new BizException(CommonErrorCode.PARAM_INVALID,
                         "The current tenant instance cannot be deleted");
@@ -286,6 +288,15 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         removeByIds(ids);
         for (Long id : ids) {
             eventPublisher.publishEvent(new InstanceDeletedEvent(id));
+        }
+    }
+
+    private static void assertNotBuiltin(AgentInstance instance) {
+        String role = instance == null ? null : instance.getInstanceRole();
+        if (InstanceRole.GROUP_ROUTER.value().equals(role)
+                || InstanceRole.PROJECT_ROUTER.value().equals(role)) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "System built-in instances cannot be deleted");
         }
     }
 
