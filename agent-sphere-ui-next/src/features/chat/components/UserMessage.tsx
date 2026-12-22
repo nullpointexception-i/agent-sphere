@@ -14,6 +14,7 @@ import { rowImages, rowText, type TimelineRow } from '@/models/timeline';
 interface UserMessageProps {
   row: TimelineRow;
   onWithdrawPendingInput?: (messageId: string) => Promise<void> | void;
+  readOnly?: boolean;
 }
 
 export function UserMessage(props: UserMessageProps) {
@@ -71,7 +72,9 @@ export function UserMessage(props: UserMessageProps) {
             <span className={`tag-pill ${pending.statusTone}`.trim()}>
               {intl.formatMessage({ id: pending.statusLabelKey })}
             </span>
-            {pending.withdrawable ? (
+            {pending.withdrawable &&
+            !props.readOnly &&
+            props.onWithdrawPendingInput ? (
               <button
                 type="button"
                 className="user-bubble-withdraw"

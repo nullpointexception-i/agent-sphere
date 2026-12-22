@@ -6,7 +6,10 @@ import com.buukle.agent.common.constant.ApiPrefix;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.annotation.RequirePermission;
 import com.buukle.agent.common.context.WithTenant;
+import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.BaseController;
+import com.buukle.agent.superagent.dtvo.vo.WorkItemVO;
 import com.buukle.agent.superagent.service.WorkItemService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +19,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Objects;
 
 @RestController
 @RequestMapping(ApiPrefix.V1 + "/super-agents/{superAgentId}/work-items")
@@ -44,7 +49,11 @@ public class WorkItemController extends BaseController {
     @RequirePermission(PermissionCodes.SUPER_AGENT_READ)
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable Long superAgentId, @PathVariable Long id) {
-        return ok(workItemService.get(id));
+        WorkItemVO item = workItemService.get(id);
+        if (!Objects.equals(superAgentId, item.getSuperAgentId())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "work item not found");
+        }
+        return ok(item);
     }
 
     @RequirePermission(PermissionCodes.SUPER_AGENT_UPDATE)

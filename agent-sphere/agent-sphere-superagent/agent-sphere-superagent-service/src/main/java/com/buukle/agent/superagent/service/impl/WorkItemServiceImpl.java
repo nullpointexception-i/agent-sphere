@@ -35,8 +35,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -64,7 +66,7 @@ public class WorkItemServiceImpl implements WorkItemService {
     public List<WorkItemVO> list(Long superAgentId, String status) {
         assertOwned(superAgentId);
         LambdaQueryWrapper<AgentWorkItem> query = buildQuery(superAgentId, status);
-        return systemRead(() -> toVOs(workItemMapper.selectList(query)));
+        return systemRead(() -> toVOs(superAgentId, workItemMapper.selectList(query)));
     }
 
     @Override
@@ -76,7 +78,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         return systemRead(() -> {
             Page<AgentWorkItem> result = workItemMapper.selectPage(
                     new Page<>(normalizedPage, normalizedSize), query);
-            return new PageResult<>(toVOs(result.getRecords()), result.getTotal(),
+            return new PageResult<>(toVOs(superAgentId, result.getRecords()), result.getTotal(),
                     normalizedPage, normalizedSize);
         });
     }
@@ -225,18 +227,29 @@ public class WorkItemServiceImpl implements WorkItemService {
      * Maps items while the caller is already inside {@link #systemRead(Supplier)} so router sessions
      * created by schedulers are resolvable regardless of created_by ownership.
      */
-    private List<WorkItemVO> toVOs(List<AgentWorkItem> items) {
+    private List<WorkItemVO> toVOs(Long superAgentId, List<AgentWorkItem> items) {
+        if (items.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Set<Long> threadIds = items.stream()
+                .map(AgentWorkItem::getThreadId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<SessionVO> routerSessions = threadIds.isEmpty()
+                ? List.of()
+                : sessionSpi.findRouterSessions(threadIds, superAgentId);
         Map<Long, Long> routerSessionIds = new HashMap<>();
+        for (SessionVO routerSession : routerSessions) {
+            if (routerSession != null && routerSession.getThreadId() != null
+                    && routerSession.getId() != null) {
+                routerSessionIds.putIfAbsent(
+                        routerSession.getThreadId(), routerSession.getId());
+            }
+        }
         List<WorkItemVO> result = new ArrayList<>(items.size());
         for (AgentWorkItem item : items) {
-            Long routerSessionId = null;
-            if (item.getThreadId() != null) {
-                if (!routerSessionIds.containsKey(item.getThreadId())) {
-                    routerSessionIds.put(item.getThreadId(),
-                            lookupRouterSessionId(item.getThreadId(), item.getSuperAgentId()));
-                }
-                routerSessionId = routerSessionIds.get(item.getThreadId());
-            }
+            Long routerSessionId = item.getThreadId() == null
+                    ? null : routerSessionIds.get(item.getThreadId());
             result.add(toVO(item, routerSessionId));
         }
         return result;

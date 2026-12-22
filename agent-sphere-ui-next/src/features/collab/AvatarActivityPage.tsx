@@ -5,7 +5,6 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import {
-  keepPreviousData,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -18,7 +17,7 @@ import {
   Spin,
   type TableProps,
 } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
@@ -111,27 +110,35 @@ export function AvatarActivityPage() {
   );
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [viewer, setViewer] = useState<ViewerState | null>(null);
-  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [busyActions, setBusyActions] = useState<Record<string, boolean>>({});
   const [startingChat, setStartingChat] = useState(false);
+
+  useEffect(() => {
+    setStatusFilter(WORK_ITEM_FILTER_ALL_VALUE);
+    setPage(PAGINATION.DEFAULT_PAGE);
+    setViewer(null);
+    setBusyActions({});
+    setStartingChat(false);
+  }, [agentId]);
 
   const detailQuery = useQuery({
     queryKey: COLLAB_QUERY_KEYS.avatarActivityDetail(tenantId, agentId),
     queryFn: () => superAgentApi.detail(agentId as number),
     enabled: Boolean(agentId) && canRead,
   });
+  const agent = detailQuery.data ?? null;
+  const isLocal = agent?.agentType === SUPER_AGENT_TYPE.LOCAL;
   const instancesQuery = useQuery<SuperAgentInstances>({
     queryKey: COLLAB_QUERY_KEYS.avatarActivityInstances(tenantId, agentId),
     queryFn: () => superAgentApi.instances(agentId as number),
-    enabled: Boolean(agentId) && canRead,
+    enabled: Boolean(agentId) && canRead && Boolean(agent) && !isLocal,
   });
   const routesQuery = useQuery({
     queryKey: COLLAB_QUERY_KEYS.avatarActivityRoutes(tenantId),
     queryFn: () => modelApi.routes(),
-    enabled: Boolean(agentId) && canRead,
+    enabled: Boolean(agentId) && canRead && Boolean(agent) && !isLocal,
   });
 
-  const agent = detailQuery.data ?? null;
-  const isLocal = agent?.agentType === SUPER_AGENT_TYPE.LOCAL;
   const workItemsQuery = useQuery({
     queryKey: COLLAB_QUERY_KEYS.avatarActivityWorkItems(
       tenantId,
@@ -146,7 +153,11 @@ export function AvatarActivityPage() {
         size: PAGINATION.COMPACT_PAGE_SIZE,
       }),
     enabled: Boolean(agentId) && canRead && Boolean(agent) && !isLocal,
-    placeholderData: keepPreviousData,
+    placeholderData: (previousData, previousQuery) => {
+      const previousKey = previousQuery?.queryKey as unknown[] | undefined;
+      if (!previousKey || !previousKey.includes(agentId)) return undefined;
+      return previousData;
+    },
   });
 
   const routeById = useMemo(() => {
@@ -170,10 +181,15 @@ export function AvatarActivityPage() {
   >(() => {
     if (!agentId || !workerItem) return undefined;
     return (request: ReadOnlyTimelineRequest) =>
-      superAgentApi.workItemTimeline(agentId, workerItem.id, {
-        beforeSeq: request.beforeSeq,
-        limit: request.limit,
-      });
+      superAgentApi.workItemTimeline(
+        agentId,
+        workerItem.id,
+        {
+          beforeSeq: request.beforeSeq,
+          limit: request.limit,
+        },
+        { signal: request.signal },
+      );
   }, [agentId, workerItem]);
 
   const refreshAll = useCallback(() => {
@@ -181,6 +197,15 @@ export function AvatarActivityPage() {
       queryKey: COLLAB_QUERY_KEYS.avatarActivityAll(tenantId),
     });
   }, [queryClient, tenantId]);
+
+  const refreshWorkItems = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: COLLAB_QUERY_KEYS.avatarActivityWorkItemsRoot(
+        tenantId,
+        agentId,
+      ),
+    });
+  }, [agentId, queryClient, tenantId]);
 
   const backToCollab = () => {
     history.push(agentId ? ROUTES.COLLAB_AVATAR(agentId) : ROUTES.COLLAB);
@@ -214,8 +239,8 @@ export function AvatarActivityPage() {
   ) => {
     if (!agentId) return;
     const busyKey = `${item.id}:${action}`;
-    if (busyAction) return;
-    setBusyAction(busyKey);
+    if (busyActions[busyKey]) return;
+    setBusyActions((previous) => ({ ...previous, [busyKey]: true }));
     try {
       if (action === 'retry') {
         await superAgentApi.retryWorkItem(agentId, item.id);
@@ -233,13 +258,17 @@ export function AvatarActivityPage() {
               : 'collab.activity.confirmSuccess',
         ),
       );
-      refreshAll();
+      refreshWorkItems();
     } catch (error) {
       message.error(
         resolveActivityError(intl, error, 'collab.activity.actionFailed'),
       );
     } finally {
-      setBusyAction(null);
+      setBusyActions((previous) => {
+        const next = { ...previous };
+        delete next[busyKey];
+        return next;
+      });
     }
   };
 
@@ -350,11 +379,14 @@ export function AvatarActivityPage() {
   ];
   const modelLabel = (instance?: SuperAgentInstanceLite | null) => {
     if (!instance) return null;
-    const route =
-      instance.modelRouteId != null
-        ? routeById.get(Number(instance.modelRouteId))
-        : undefined;
-    return routeLabel(route) || t('collab.activity.modelUnset');
+    const routeId = instance.modelRouteId;
+    const route = routeId != null ? routeById.get(Number(routeId)) : undefined;
+    return (
+      routeLabel(route) ||
+      (routeId != null
+        ? `#${routeId}`
+        : t('collab.activity.modelUnset'))
+    );
   };
 
   const openWorkerTimeline = (item: WorkItem) => {
@@ -449,7 +481,11 @@ export function AvatarActivityPage() {
         const status = String(item.status || '').toUpperCase();
         return (
           <div className="table-actions">
-            <Button size="small" onClick={() => openWorkerTimeline(item)}>
+            <Button
+              size="small"
+              disabled={item.workerSessionId == null}
+              onClick={() => openWorkerTimeline(item)}
+            >
               {t('collab.activity.viewTimeline')}
             </Button>
             {item.routerSessionId != null ? (
@@ -460,7 +496,7 @@ export function AvatarActivityPage() {
             {canUpdate && WORK_ITEM_RETRYABLE_STATUSES.has(status) ? (
               <Button
                 size="small"
-                loading={busyAction === `${item.id}:retry`}
+                loading={Boolean(busyActions[`${item.id}:retry`])}
                 onClick={() => void runWorkItemAction(item, 'retry')}
               >
                 {t('collab.activity.retry')}
@@ -470,7 +506,7 @@ export function AvatarActivityPage() {
               <Button
                 size="small"
                 danger
-                loading={busyAction === `${item.id}:cancel`}
+                loading={Boolean(busyActions[`${item.id}:cancel`])}
                 onClick={() => void runWorkItemAction(item, 'cancel')}
               >
                 {t('collab.activity.cancel')}
@@ -479,7 +515,7 @@ export function AvatarActivityPage() {
             {canUpdate && WORK_ITEM_CONFIRMABLE_STATUSES.has(status) ? (
               <Button
                 size="small"
-                loading={busyAction === `${item.id}:confirm`}
+                loading={Boolean(busyActions[`${item.id}:confirm`])}
                 onClick={() => void runWorkItemAction(item, 'confirm')}
               >
                 {t('collab.activity.confirm')}

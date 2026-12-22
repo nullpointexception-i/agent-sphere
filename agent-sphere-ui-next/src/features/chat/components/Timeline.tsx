@@ -127,6 +127,7 @@ interface TimelineProps {
   onStopBackgroundJob?: (jobId: string) => Promise<void> | void;
   onWithdrawPendingInput?: (messageId: string) => Promise<void> | void;
   stoppingBackgroundJobIds?: Record<string, boolean>;
+  readOnly?: boolean;
 }
 
 export function Timeline(props: TimelineProps) {
@@ -395,6 +396,7 @@ export function Timeline(props: TimelineProps) {
               <UserMessage
                 row={row}
                 onWithdrawPendingInput={props.onWithdrawPendingInput}
+                readOnly={props.readOnly}
               />
               <UserAvatar
                 src={user?.avatar}
@@ -432,6 +434,7 @@ export function Timeline(props: TimelineProps) {
                   thinking={thinking}
                   reply={reply}
                   streaming={Boolean(streamEntry)}
+                  readOnly={props.readOnly}
                 />
               </div>
             </div>
@@ -500,6 +503,7 @@ export function Timeline(props: TimelineProps) {
                 thinking={thinking}
                 reply={reply}
                 streaming
+                readOnly={props.readOnly}
               />
             </div>
           </div>

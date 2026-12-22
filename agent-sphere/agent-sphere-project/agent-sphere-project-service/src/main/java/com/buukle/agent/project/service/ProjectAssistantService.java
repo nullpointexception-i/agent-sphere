@@ -3,18 +3,22 @@ package com.buukle.agent.project.service;
 import com.buukle.agent.common.value.KeyedList;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ProjectAssistantConstants;
 import com.buukle.agent.common.constant.RunMode;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.enums.SessionType;
 import com.buukle.agent.instance.dtvo.vo.ClarificationVO;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
+import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
+import com.buukle.agent.instance.spi.AgentTimelineSpi;
 import com.buukle.agent.instance.spi.ClarificationSpi;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
@@ -85,6 +89,7 @@ public class ProjectAssistantService {
     private final ProjectAssistantConfigService configService;
     private final InstanceSpi instanceSpi;
     private final SessionSpi sessionSpi;
+    private final AgentTimelineSpi agentTimelineSpi;
     private final ProjectThreadSpi projectThreadSpi;
     private final ClarificationSpi clarificationSpi;
     private final ProjectAssistantRunPort runPort;
@@ -122,6 +127,63 @@ public class ProjectAssistantService {
         Canonical canonical = initCanonical(project, tenantId);
         return sessionVO(project.getId(), canonical.session().getId(),
                 canonical.session().getId(), canonical.threadId(), canonical.instanceId());
+    }
+
+    /** Read-only lookup of the project's canonical baseline session (owner/manager/tenant admin). */
+    public ProjectAssistantSessionVO baselineSession(Long projectId) {
+        requireBaselineViewer(projectId);
+        SessionVO canonical = findCanonicalSession(projectId);
+        if (canonical == null) {
+            return null;
+        }
+        return sessionVO(projectId, canonical.getId(), canonical.getId(),
+                canonical.getThreadId(), canonical.getAgentInstanceId());
+    }
+
+    /** Read-only timeline of the project's canonical baseline session. */
+    public SessionTimelinePageVO baselineTimeline(Long projectId, Long beforeSeq,
+                                                  Long afterSeq, int limit) {
+        requireBaselineViewer(projectId);
+        SessionVO canonical = findCanonicalSession(projectId);
+        if (canonical == null || canonical.getId() == null) {
+            SessionTimelinePageVO empty = new SessionTimelinePageVO();
+            empty.setRows(List.of());
+            empty.setHasMore(false);
+            return empty;
+        }
+        return TenantScopeHolder.withoutTenantScope(() ->
+                agentTimelineSpi.page(canonical.getId(), beforeSeq, afterSeq, limit));
+    }
+
+    private SessionVO findCanonicalSession(Long projectId) {
+        PmProjectAssistantSession canonicalLink = sessionRegistry.findCanonical(projectId);
+        if (canonicalLink == null || canonicalLink.getSessionId() == null) {
+            return null;
+        }
+        return safeSharedSession(canonicalLink.getSessionId());
+    }
+
+    private PmProject requireBaselineViewer(Long projectId) {
+        PmProject project = projectMapper.selectById(projectId);
+        if (project == null || !Objects.equals(currentTenant(), project.getTenantId())) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "project not found");
+        }
+        if (AuthContext.isSuperAdmin()
+                || AuthContext.hasPermission(PermissionCodes.INSTANCE_TENANT)) {
+            return project;
+        }
+        Long userId = currentUser();
+        if (Objects.equals(project.getOwnerUserId(), userId)) {
+            return project;
+        }
+        PmProjectMember member = memberMapper.selectOne(new LambdaQueryWrapper<PmProjectMember>()
+                .eq(PmProjectMember::getProjectId, projectId)
+                .eq(PmProjectMember::getUserId, userId));
+        if (member == null
+                || ProjectMemberRole.rankOf(member.getMemberRole()) < ProjectMemberRole.rankOf(ROLE_MANAGER)) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "project baseline permission denied");
+        }
+        return project;
     }
 
     private Canonical initCanonical(PmProject project, Long tenantId) {

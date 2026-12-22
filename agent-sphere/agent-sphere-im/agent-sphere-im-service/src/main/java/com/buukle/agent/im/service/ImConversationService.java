@@ -12,6 +12,8 @@ import com.buukle.agent.im.dtvo.vo.ConversationSettingVO;
 import com.buukle.agent.im.dtvo.vo.ConversationVO;
 import com.buukle.agent.im.dtvo.vo.ImConversationRunStateVO;
 import com.buukle.agent.im.dtvo.vo.ParticipantVO;
+import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
 
 import java.util.List;
 
@@ -36,6 +38,12 @@ public interface ImConversationService {
 
     /** Internal lookup: conversation id bound to an IM thread (no membership check). */
     Long findConversationIdByThread(Long threadId);
+
+    /** Read-only Group Router session for a group conversation (owner/admin only). */
+    SessionVO groupRouterSession(Long conversationId);
+
+    /** Read-only Group Router timeline for a group conversation (owner/admin only). */
+    SessionTimelinePageVO groupRouterTimeline(Long conversationId, Long beforeSeq, Long afterSeq, int limit);
 
     /** Active run/task of this conversation's thread (member-scoped). */
     ImConversationRunStateVO runState(Long conversationId);

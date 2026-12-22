@@ -14,7 +14,6 @@ import {
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { ApiError, toErrorMessage } from '@/services/http';
 import { tenantQueryKey } from '@/utils/queryKeys';
-import { READ_ONLY_TIMELINE_FALLBACK_SESSION_ID } from '../constants';
 import { Timeline } from './Timeline';
 
 export interface ReadOnlyTimelineRequest {
@@ -89,18 +88,18 @@ export function ReadOnlySessionViewer({
       ) as Promise<TimelinePage>;
   }, [loadTimeline, sessionId]);
 
-  const resolvedCacheKey = useMemo(() => {
-    if (cacheKey?.length) return cacheKey;
-    if (sessionId != null) return ['session', sessionId];
-    return ['custom'];
-  }, [cacheKey, sessionId]);
+  const resolvedCacheKey = cacheKey?.length
+    ? JSON.stringify(cacheKey)
+    : sessionId != null
+      ? `session:${sessionId}`
+      : 'custom';
 
   const queryKey = useMemo(
     () =>
       tenantQueryKey(
         tenantId,
         'readonly-session-timeline',
-        ...resolvedCacheKey,
+        resolvedCacheKey,
       ),
     [resolvedCacheKey, tenantId],
   );
@@ -129,9 +128,7 @@ export function ReadOnlySessionViewer({
   );
   const visibleRows = useMemo(() => visibleTimelineRows(rows), [rows]);
   const effectiveSessionId =
-    sessionId != null && sessionId > 0
-      ? sessionId
-      : READ_ONLY_TIMELINE_FALLBACK_SESSION_ID;
+    sessionId != null && sessionId > 0 ? sessionId : undefined;
 
   let body: ReactNode;
   if (!loader) {
@@ -163,6 +160,15 @@ export function ReadOnlySessionViewer({
         {intl.formatMessage({
           id: emptyTextId || 'chat.readOnlyViewer.empty',
         })}
+        {query.hasNextPage ? (
+          <Button
+            size="small"
+            loading={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          >
+            {intl.formatMessage({ id: 'chat.loadEarlier' })}
+          </Button>
+        ) : null}
       </div>
     );
   } else {
@@ -176,6 +182,7 @@ export function ReadOnlySessionViewer({
         hasEarlier={Boolean(query.hasNextPage)}
         loadingEarlier={query.isFetchingNextPage}
         onLoadEarlier={() => void query.fetchNextPage()}
+        readOnly
       />
     );
   }

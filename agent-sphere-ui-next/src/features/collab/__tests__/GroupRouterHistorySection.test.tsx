@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const mockSessionList = jest.fn();
+const mockGroupRouterSession = jest.fn();
+const mockGroupRouterTimeline = jest.fn();
+const loadTimelineSignal = new AbortController().signal;
 const mockIntl = {
   locale: 'en-US',
   formatMessage: ({ id }: { id: string }) => id,
@@ -31,9 +33,12 @@ jest.mock('antd', () => {
   return { Button };
 });
 
-jest.mock('@/services/agentSphere/sessions', () => ({
-  sessionApi: {
-    list: (...args: unknown[]) => mockSessionList(...args),
+jest.mock('@/services/agentSphere/im', () => ({
+  imApi: {
+    groupRouterSession: (...args: unknown[]) =>
+      mockGroupRouterSession(...args),
+    groupRouterTimeline: (...args: unknown[]) =>
+      mockGroupRouterTimeline(...args),
   },
 }));
 
@@ -42,12 +47,30 @@ jest.mock('@/features/chat/components/SessionViewerDrawer', () => {
   return {
     SessionViewerDrawer: (props: any) =>
       props.open
-        ? React.createElement('div', {
-            'data-testid': 'group-router-viewer',
-            'data-session-id': String(props.sessionId ?? ''),
-            'data-title': props.title,
-            'data-empty-text': props.emptyTextId ?? '',
-          })
+        ? React.createElement(
+            'div',
+            {
+              'data-testid': 'group-router-viewer',
+              'data-session-id': String(props.sessionId ?? ''),
+              'data-title': props.title,
+              'data-empty-text': props.emptyTextId ?? '',
+            },
+            props.loadTimeline
+              ? React.createElement(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () =>
+                      void props.loadTimeline({
+                        beforeSeq: 10,
+                        limit: 50,
+                        signal: loadTimelineSignal,
+                      }),
+                  },
+                  'load-group-timeline',
+                )
+              : null,
+          )
         : null,
   };
 });
@@ -59,31 +82,33 @@ const { ApiError } =
 
 describe('GroupRouterHistorySection', () => {
   beforeEach(() => {
-    mockSessionList.mockReset();
+    mockGroupRouterSession.mockReset();
+    mockGroupRouterTimeline.mockReset();
   });
 
   it('is hidden for members without admin role', () => {
     const { container } = render(
-      <GroupRouterHistorySection canManage={false} threadId={44} />,
+      <GroupRouterHistorySection canManage={false} conversationId={44} />,
     );
     expect(container.firstChild).toBeNull();
-    expect(mockSessionList).not.toHaveBeenCalled();
+    expect(mockGroupRouterSession).not.toHaveBeenCalled();
   });
 
-  it('looks up the GROUP_ROUTER session and opens the read-only viewer', async () => {
-    mockSessionList.mockResolvedValue([
-      { id: 1, sessionType: 'CONSOLE' },
-      {
-        id: 99,
-        sessionType: 'GROUP_ROUTER',
-        agentInstanceName: 'Group Router',
-      },
-    ]);
+  it('looks up the GROUP_ROUTER session via the IM endpoint and opens the read-only viewer', async () => {
+    mockGroupRouterSession.mockResolvedValue({
+      id: 99,
+      sessionType: 'GROUP_ROUTER',
+      agentInstanceName: 'Group Router',
+    });
+    mockGroupRouterTimeline.mockResolvedValue({
+      rows: [],
+      hasMore: false,
+    });
 
     render(
       <GroupRouterHistorySection
         canManage
-        threadId={44}
+        conversationId={44}
         groupTitle="Team chat"
       />,
     );
@@ -91,11 +116,7 @@ describe('GroupRouterHistorySection', () => {
     fireEvent.click(screen.getByText('collab.groupRouterOpen'));
 
     await waitFor(() => {
-      expect(mockSessionList).toHaveBeenCalledWith({
-        scope: 'GROUP',
-        threadId: 44,
-        limit: 10,
-      });
+      expect(mockGroupRouterSession).toHaveBeenCalledWith(44);
     });
     const viewer = await screen.findByTestId('group-router-viewer');
     expect(viewer.getAttribute('data-session-id')).toBe('99');
@@ -105,31 +126,54 @@ describe('GroupRouterHistorySection', () => {
     expect(viewer.getAttribute('data-empty-text')).toBe(
       'collab.groupRouterEmpty',
     );
+
+    fireEvent.click(screen.getByText('load-group-timeline'));
+    await waitFor(() => {
+      expect(mockGroupRouterTimeline).toHaveBeenCalledWith(
+        44,
+        { beforeSeq: 10, limit: 50 },
+        { signal: loadTimelineSignal },
+      );
+    });
   });
 
   it('shows the group router empty state when no routing session exists', async () => {
-    mockSessionList.mockResolvedValue([{ id: 1, sessionType: 'CONSOLE' }]);
+    mockGroupRouterSession.mockResolvedValue(null);
 
-    render(<GroupRouterHistorySection canManage threadId={44} />);
+    render(<GroupRouterHistorySection canManage conversationId={44} />);
     fireEvent.click(screen.getByText('collab.groupRouterOpen'));
 
     expect(await screen.findByText('collab.groupRouterEmpty')).toBeTruthy();
     expect(screen.queryByTestId('group-router-viewer')).toBeNull();
   });
 
-  it('handles missing thread and permission errors gracefully', async () => {
+  it('handles missing conversation and permission errors gracefully', async () => {
     const { rerender } = render(
-      <GroupRouterHistorySection canManage threadId={undefined} />,
+      <GroupRouterHistorySection canManage conversationId={undefined} />,
     );
     fireEvent.click(screen.getByText('collab.groupRouterOpen'));
     expect(screen.getByText('collab.groupRouterUnavailable')).toBeTruthy();
-    expect(mockSessionList).not.toHaveBeenCalled();
+    expect(mockGroupRouterSession).not.toHaveBeenCalled();
 
-    mockSessionList.mockRejectedValue(new ApiError(403, 'Forbidden', null));
-    rerender(<GroupRouterHistorySection canManage threadId={44} />);
+    mockGroupRouterSession.mockRejectedValue(
+      new ApiError(403, 'Forbidden', null),
+    );
+    rerender(<GroupRouterHistorySection canManage conversationId={44} />);
     fireEvent.click(screen.getByText('collab.groupRouterOpen'));
     expect(
       await screen.findByText('collab.groupRouterNoPermission'),
     ).toBeTruthy();
+  });
+
+  it('resets stale state when the conversation changes', async () => {
+    mockGroupRouterSession.mockResolvedValue({ id: 99 });
+    const { rerender } = render(
+      <GroupRouterHistorySection canManage conversationId={44} />,
+    );
+    fireEvent.click(screen.getByText('collab.groupRouterOpen'));
+    expect(await screen.findByTestId('group-router-viewer')).toBeTruthy();
+
+    rerender(<GroupRouterHistorySection canManage conversationId={45} />);
+    expect(screen.queryByTestId('group-router-viewer')).toBeNull();
   });
 });

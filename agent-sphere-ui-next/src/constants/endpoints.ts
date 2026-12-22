@@ -294,6 +294,10 @@ export const API_PATHS = {
   IM_CONVERSATION_RUN: (id: number) => withBase(`/im/conversations/${id}/run`),
   IM_CONVERSATION_RUN_STOP: (id: number) =>
     withBase(`/im/conversations/${id}/run/stop`),
+  IM_CONVERSATION_GROUP_ROUTER_SESSION: (id: number) =>
+    withBase(`/im/conversations/${id}/group-router-session`),
+  IM_CONVERSATION_GROUP_ROUTER_TIMELINE: (id: number) =>
+    withBase(`/im/conversations/${id}/group-router-session/timeline`),
   IM_ATTACHMENTS: (id: number) =>
     withBase(`/im/conversations/${id}/attachments`),
   IM_STREAM: withBase('/im/stream'),
@@ -368,6 +372,12 @@ export const API_PATHS = {
     withBase(`/project/projects/${projectId}/assistant/analyze`),
   PROJECT_ASSISTANT_BASELINE: (projectId: number) =>
     withBase(`/project/projects/${projectId}/assistant/baseline`),
+  PROJECT_ASSISTANT_BASELINE_SESSION: (projectId: number) =>
+    withBase(`/project/projects/${projectId}/assistant/baseline-session`),
+  PROJECT_ASSISTANT_BASELINE_SESSION_TIMELINE: (projectId: number) =>
+    withBase(
+      `/project/projects/${projectId}/assistant/baseline-session/timeline`,
+    ),
   PROJECT_ASSISTANT_BASELINE_ANALYZE: (projectId: number) =>
     withBase(`/project/projects/${projectId}/assistant/baseline/analyze`),
   PROJECT_ASSISTANT_CONTEXT: (projectId: number) =>

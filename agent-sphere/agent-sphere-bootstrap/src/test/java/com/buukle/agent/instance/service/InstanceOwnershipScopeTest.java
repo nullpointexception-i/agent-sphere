@@ -408,6 +408,55 @@ class InstanceOwnershipScopeTest {
     }
 
     @Test
+    void deletingBuiltinGroupRouterInstanceIsRejected() {
+        AgentInstance builtin = instance(71L, ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ENTERPRISE_ADMIN);
+        builtin.setInstanceRole(InstanceRole.GROUP_ROUTER.value());
+        given(instanceMapper.selectById(71L)).willReturn(builtin);
+        login(ENTERPRISE_ADMIN);
+        AuthContext.setPermissions(Set.of(PermissionCodes.INSTANCE_TENANT));
+        startEnterpriseScope(ENTERPRISE_ADMIN);
+
+        assertThrows(BizException.class, () -> service.deleteInstance(71L));
+
+        verify(instanceMapper, never()).deleteById(any(Long.class));
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void deletingBuiltinProjectRouterInstanceIsRejected() {
+        AgentInstance builtin = instance(72L, ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ENTERPRISE_ADMIN);
+        builtin.setInstanceRole(InstanceRole.PROJECT_ROUTER.value());
+        given(instanceMapper.selectById(72L)).willReturn(builtin);
+        login(ENTERPRISE_ADMIN);
+        AuthContext.setPermissions(Set.of(PermissionCodes.INSTANCE_TENANT));
+        startEnterpriseScope(ENTERPRISE_ADMIN);
+
+        assertThrows(BizException.class, () -> service.deleteInstance(72L));
+
+        verify(instanceMapper, never()).deleteById(any(Long.class));
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void batchDeletingBuiltinRouterInstanceIsRejected() {
+        AgentInstance builtin = instance(73L, ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ENTERPRISE_ADMIN);
+        builtin.setInstanceRole(InstanceRole.PROJECT_ROUTER.value());
+        given(instanceMapper.selectById(73L)).willReturn(builtin);
+        login(ENTERPRISE_ADMIN);
+        AuthContext.setPermissions(Set.of(PermissionCodes.INSTANCE_TENANT));
+        startEnterpriseScope(ENTERPRISE_ADMIN);
+
+        assertThrows(BizException.class,
+                () -> service.batchDeleteInstances(List.of(73L)));
+
+        verify(instanceMapper, never()).deleteBatchIds(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
     void enterpriseAdminCanDeleteSharedInstance() {
         AgentInstance enterpriseInstance = instance(70L, ResourceScope.ENTERPRISE,
                 ENTERPRISE_ID, ENTERPRISE_ADMIN);

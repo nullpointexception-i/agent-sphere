@@ -45,7 +45,11 @@ import com.buukle.agent.im.repository.ImParticipantMapper;
 import com.buukle.agent.im.repository.ImReadCursorMapper;
 import com.buukle.agent.im.service.ImConversationService;
 import com.buukle.agent.im.service.ImStreamService;
+import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
+import com.buukle.agent.instance.spi.AgentTimelineSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.sso.spi.SsoIdentitySpi;
 import com.buukle.agent.sso.spi.SsoUserLabelVO;
@@ -107,6 +111,8 @@ public class ImConversationServiceImpl implements ImConversationService {
     private final UserSpi userSpi;
     private final SsoIdentitySpi ssoIdentitySpi;
     private final ImStreamService streamService;
+    private final SessionSpi sessionSpi;
+    private final AgentTimelineSpi agentTimelineSpi;
     private final ObjectProvider<SuperAgentDirectorySpi> directoryPortProvider;
     private final ObjectProvider<GroupChatBootstrapSpi> groupChatBootstrapProvider;
     private final ObjectProvider<EntityAccessGuard> entityAccessGuardProvider;
@@ -363,6 +369,55 @@ public class ImConversationServiceImpl implements ImConversationService {
                         .eq(ImConversation::getThreadId, threadId)
                         .last("LIMIT 1")));
         return conversation == null ? null : conversation.getId();
+    }
+
+    @Override
+    public SessionVO groupRouterSession(Long conversationId) {
+        ImConversation conversation = requireGroupAdminConversation(conversationId);
+        if (conversation.getThreadId() == null) {
+            return null;
+        }
+        return sessionSpi.findGroupRouterSession(
+                conversation.getThreadId(), effectiveTenantId(conversation));
+    }
+
+    @Override
+    public SessionTimelinePageVO groupRouterTimeline(Long conversationId, Long beforeSeq,
+                                                     Long afterSeq, int limit) {
+        ImConversation conversation = requireGroupAdminConversation(conversationId);
+        SessionVO routerSession = conversation.getThreadId() == null
+                ? null
+                : sessionSpi.findGroupRouterSession(
+                        conversation.getThreadId(), effectiveTenantId(conversation));
+        if (routerSession == null || routerSession.getId() == null) {
+            SessionTimelinePageVO empty = new SessionTimelinePageVO();
+            empty.setRows(List.of());
+            empty.setHasMore(false);
+            return empty;
+        }
+        return TenantScopeHolder.withoutTenantScope(() ->
+                agentTimelineSpi.page(routerSession.getId(), beforeSeq, afterSeq, limit));
+    }
+
+    private ImConversation requireGroupAdminConversation(Long conversationId) {
+        ImConversation conversation = requireConversation(conversationId);
+        Long currentTenant = TenantContext.get();
+        if (currentTenant != null && conversation.getTenantId() != null
+                && !currentTenant.equals(conversation.getTenantId())) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND,
+                    "conversation not found");
+        }
+        if (!ImConversationType.GROUP.equalsIgnoreCase(conversation.getType())) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "group conversation required");
+        }
+        assertAdmin(conversationId, currentUserId());
+        return conversation;
+    }
+
+    private static Long effectiveTenantId(ImConversation conversation) {
+        return conversation.getTenantId() != null
+                ? conversation.getTenantId() : TenantContext.get();
     }
 
     @Override

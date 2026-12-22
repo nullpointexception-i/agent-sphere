@@ -15,6 +15,8 @@ import com.buukle.agent.im.repository.ImParticipantMapper;
 import com.buukle.agent.im.repository.ImReadCursorMapper;
 import com.buukle.agent.im.service.ImStreamService;
 import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
+import com.buukle.agent.instance.spi.AgentTimelineSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.sso.spi.SsoIdentitySpi;
 import com.buukle.agent.sso.spi.SsoUserLabelVO;
@@ -61,6 +63,10 @@ class ConversationSummaryDisplayTest {
     @Mock
     ImStreamService streamService;
     @Mock
+    SessionSpi sessionSpi;
+    @Mock
+    AgentTimelineSpi agentTimelineSpi;
+    @Mock
     ObjectProvider<SuperAgentDirectorySpi> directoryPortProvider;
     @Mock
     ObjectProvider<com.buukle.agent.superagent.spi.GroupChatBootstrapSpi> groupChatBootstrapProvider;
@@ -77,7 +83,8 @@ class ConversationSummaryDisplayTest {
     void setUp() {
         service = new ImConversationServiceImpl(conversationMapper, participantMapper,
                 messageMapper, readCursorMapper, settingMapper, userSpi, ssoIdentitySpi,
-                streamService, directoryPortProvider, groupChatBootstrapProvider,
+                streamService, sessionSpi, agentTimelineSpi,
+                directoryPortProvider, groupChatBootstrapProvider,
                 entityAccessGuardProvider, entityAgentDirectoryProvider, runPortProvider);
         AuthContext.setUserId(SELF_ID);
         AuthContext.setUsername("bole_7");

@@ -96,6 +96,22 @@ public class ImConversationController extends BaseController {
         return ok(conversationService.runState(id));
     }
 
+    @RequirePermission(PermissionCodes.IM_CONVERSATION_READ)
+    @GetMapping("/{id}/group-router-session")
+    public ResponseEntity<?> groupRouterSession(@PathVariable Long id) {
+        return ok(conversationService.groupRouterSession(id));
+    }
+
+    @RequirePermission(PermissionCodes.IM_CONVERSATION_READ)
+    @GetMapping("/{id}/group-router-session/timeline")
+    public ResponseEntity<?> groupRouterTimeline(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long beforeSeq,
+            @RequestParam(required = false) Long afterSeq,
+            @RequestParam(defaultValue = "50") int limit) {
+        return ok(conversationService.groupRouterTimeline(id, beforeSeq, afterSeq, limit));
+    }
+
     @AuditLog(action = "STOP_RUN", resourceType = "ImConversation", resourceId = "#id")
     @RequirePermission(PermissionCodes.IM_MESSAGE_SEND)
     @PostMapping("/{id}/run/stop")

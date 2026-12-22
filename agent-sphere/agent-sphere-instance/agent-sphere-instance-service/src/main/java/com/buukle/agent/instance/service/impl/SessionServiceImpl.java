@@ -32,7 +32,6 @@ import java.util.Collection;
 import java.util.List;
 import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.common.value.KeyedValue;
-import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -389,6 +388,65 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
                 .last("LIMIT 1")
                 .one();
         return session == null ? null : sessionConverter.toVO(session);
+    }
+
+    @Override
+    public List<SessionVO> findRouterSessions(Collection<Long> threadIds, Long superAgentId) {
+        if (threadIds == null || threadIds.isEmpty() || superAgentId == null) {
+            return List.of();
+        }
+        List<AgentSession> sessions = lambdaQuery()
+                .in(AgentSession::getThreadId, threadIds)
+                .eq(AgentSession::getSuperAgentId, superAgentId)
+                .eq(AgentSession::getSessionType, SessionType.ROUTER)
+                .isNull(AgentSession::getParentSessionId)
+                .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
+                .select(AgentSession::getId, AgentSession::getThreadId)
+                .orderByDesc(AgentSession::getId)
+                .list();
+        List<SessionVO> result = new java.util.ArrayList<>(sessions.size());
+        for (AgentSession session : sessions) {
+            if (session.getThreadId() == null || session.getId() == null) {
+                continue;
+            }
+            SessionVO vo = new SessionVO();
+            vo.setId(session.getId());
+            vo.setThreadId(session.getThreadId());
+            result.add(vo);
+        }
+        return result;
+    }
+
+    @Override
+    public SessionVO findGroupRouterSession(Long threadId, Long tenantId) {
+        if (threadId == null || tenantId == null) {
+            return null;
+        }
+        TenantScope previous = TenantScopeHolder.get();
+        TenantScopeHolder.clear();
+        try {
+            AgentSession session = lambdaQuery()
+                    .eq(AgentSession::getThreadId, threadId)
+                    .eq(AgentSession::getTenantId, tenantId)
+                    .eq(AgentSession::getSessionType, SessionType.GROUP_ROUTER)
+                    .isNull(AgentSession::getParentSessionId)
+                    .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
+                    .orderByDesc(AgentSession::getId)
+                    .last("LIMIT 1")
+                    .one();
+            if (session == null) {
+                return null;
+            }
+            SessionVO vo = sessionConverter.toVO(session);
+            fillInstanceNames(List.of(vo));
+            return vo;
+        } finally {
+            if (previous == null) {
+                TenantScopeHolder.clear();
+            } else {
+                TenantScopeHolder.start(previous);
+            }
+        }
     }
 
     @Override

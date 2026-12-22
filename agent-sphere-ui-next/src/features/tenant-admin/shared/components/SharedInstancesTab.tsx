@@ -349,7 +349,8 @@ export function SharedInstancesTab() {
                     {intl.formatMessage({ id: 'common.edit' })}
                   </Button>
                 ) : null}
-                {perms.canDelete ? (
+                {perms.canDelete &&
+                !isBuiltinSharedInstanceRole(record.instanceRole) ? (
                   <Button
                     size="small"
                     danger

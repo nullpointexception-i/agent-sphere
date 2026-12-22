@@ -29,6 +29,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -120,9 +122,8 @@ class WorkItemServiceImplTest {
         page.setRecords(List.of(item));
         page.setTotal(12);
         when(workItemMapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(page);
-        SessionVO router = new SessionVO();
-        router.setId(55L);
-        when(sessionSpi.findRouterSession(11L, 3L)).thenReturn(router);
+        when(sessionSpi.findRouterSessions(Collections.singleton(11L), 3L))
+                .thenReturn(List.of(router(55L, 11L)));
 
         PageResult<WorkItemVO> result = service.page(3L, "running", 2, 5);
 
@@ -188,16 +189,43 @@ class WorkItemServiceImplTest {
         second.setId(8L);
         second.setThreadId(11L);
         when(workItemMapper.selectList(any(Wrapper.class))).thenReturn(List.of(first, second));
-        SessionVO router = new SessionVO();
-        router.setId(55L);
-        when(sessionSpi.findRouterSession(11L, 3L)).thenReturn(router);
+        when(sessionSpi.findRouterSessions(Collections.singleton(11L), 3L))
+                .thenReturn(List.of(router(55L, 11L)));
 
         List<WorkItemVO> result = service.list(3L, null);
 
         assertEquals(2, result.size());
         assertTrue(result.stream()
                 .allMatch(vo -> Long.valueOf(55L).equals(vo.getRouterSessionId())));
-        verify(sessionSpi, times(1)).findRouterSession(11L, 3L);
+        verify(sessionSpi, times(1)).findRouterSessions(Collections.singleton(11L), 3L);
+    }
+
+    @Test
+    void list_resolvesMultipleThreadsInOneBatchLookup() {
+        when(superAgentMapper.selectById(3L)).thenReturn(agent());
+        AgentWorkItem first = item("RUNNING", 1);
+        first.setThreadId(11L);
+        AgentWorkItem second = item("QUEUED", 1);
+        second.setId(8L);
+        second.setThreadId(12L);
+        when(workItemMapper.selectList(any(Wrapper.class))).thenReturn(List.of(first, second));
+        when(sessionSpi.findRouterSessions(
+                new HashSet<>(List.of(11L, 12L)), 3L))
+                .thenReturn(List.of(router(56L, 12L), router(55L, 11L)));
+
+        List<WorkItemVO> result = service.list(3L, null);
+
+        assertEquals(55L, result.get(0).getRouterSessionId());
+        assertEquals(56L, result.get(1).getRouterSessionId());
+        verify(sessionSpi, times(1)).findRouterSessions(
+                new HashSet<>(List.of(11L, 12L)), 3L);
+    }
+
+    private static SessionVO router(Long id, Long threadId) {
+        SessionVO session = new SessionVO();
+        session.setId(id);
+        session.setThreadId(threadId);
+        return session;
     }
 
     private static AgentWorkItem item(String status, int attempt) {

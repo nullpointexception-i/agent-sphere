@@ -7,13 +7,13 @@ import {
 interface SessionViewerDrawerProps extends ReadOnlySessionViewerProps {
   open: boolean;
   onClose: () => void;
-  width?: number;
+  width?: number | string;
 }
 
 export function SessionViewerDrawer({
   open,
   onClose,
-  width = 860,
+  width = 'min(860px, 100vw)',
   ...viewerProps
 }: SessionViewerDrawerProps) {
   return (

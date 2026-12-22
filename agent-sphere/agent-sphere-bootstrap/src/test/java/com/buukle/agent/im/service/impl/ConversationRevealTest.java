@@ -21,6 +21,8 @@ import com.buukle.agent.im.repository.ImMessageMapper;
 import com.buukle.agent.im.repository.ImParticipantMapper;
 import com.buukle.agent.im.repository.ImReadCursorMapper;
 import com.buukle.agent.im.service.ImStreamService;
+import com.buukle.agent.instance.spi.AgentTimelineSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.sso.spi.SsoIdentitySpi;
 import com.buukle.agent.superagent.dtvo.enums.SuperAgentStatus;
@@ -83,6 +85,10 @@ class ConversationRevealTest {
     @Mock
     ImStreamService streamService;
     @Mock
+    SessionSpi sessionSpi;
+    @Mock
+    AgentTimelineSpi agentTimelineSpi;
+    @Mock
     ObjectProvider<SuperAgentDirectorySpi> directoryProvider;
     @Mock
     ObjectProvider<GroupChatBootstrapSpi> bootstrapProvider;
@@ -114,6 +120,7 @@ class ConversationRevealTest {
         service = new ImConversationServiceImpl(
                 conversationMapper, participantMapper, messageMapper, readCursorMapper,
                 settingMapper, userSpi, ssoIdentitySpi, streamService,
+                sessionSpi, agentTimelineSpi,
                 directoryProvider, bootstrapProvider, entityAccessGuardProvider,
                 entityAgentDirectoryProvider, runPortProvider);
         AuthContext.setUserId(USER_ID);

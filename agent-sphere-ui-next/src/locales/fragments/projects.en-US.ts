@@ -173,6 +173,8 @@ export default {
   'projects.assistant.baseline.role': 'Project Baseline',
   'projects.assistant.baseline.sessionFailed':
     'Failed to open the project baseline session',
+  'projects.assistant.baseline.sessionUnavailable':
+    'The project baseline session is not initialized yet.',
   'projects.assistant.baseline.noPermission':
     'You do not have permission to view the project baseline session.',
   'projects.assistant.baseline.empty': 'No runs recorded',

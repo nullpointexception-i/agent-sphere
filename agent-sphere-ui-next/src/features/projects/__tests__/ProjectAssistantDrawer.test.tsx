@@ -8,6 +8,8 @@ const mockMessage = {
 };
 const mockAssistantApi = {
   session: jest.fn(),
+  baselineSession: jest.fn(),
+  baselineSessionTimeline: jest.fn(),
   inbox: jest.fn(),
   answer: jest.fn(),
   settings: jest.fn(),
@@ -186,6 +188,17 @@ describe('ProjectAssistantDrawer baseline session', () => {
       instanceId: 2,
       projectId: 3,
     });
+    mockAssistantApi.baselineSession.mockResolvedValue({
+      sessionId: 9,
+      canonicalSessionId: 9,
+      threadId: 4,
+      instanceId: 2,
+      projectId: 3,
+    });
+    mockAssistantApi.baselineSessionTimeline.mockResolvedValue({
+      rows: [],
+      hasMore: false,
+    });
     mockProjectApi.members.mockResolvedValue([
       { id: 1, projectId: 3, userId: 1, memberRole: 'OWNER' },
     ]);
@@ -200,7 +213,8 @@ describe('ProjectAssistantDrawer baseline session', () => {
     fireEvent.click(button);
 
     const viewer = await screen.findByTestId('baseline-viewer');
-    expect(mockAssistantApi.session).toHaveBeenCalledWith(3);
+    expect(mockAssistantApi.baselineSession).toHaveBeenCalledWith(3);
+    expect(mockAssistantApi.session).not.toHaveBeenCalled();
     expect(viewer.getAttribute('data-session-id')).toBe('9');
     expect(viewer.getAttribute('data-title')).toBe(
       'projects.assistant.baseline.sessionTitle',
@@ -227,5 +241,48 @@ describe('ProjectAssistantDrawer baseline session', () => {
     expect(
       screen.queryByText('projects.assistant.baseline.session'),
     ).toBeNull();
+  });
+
+  it('closes the nested baseline viewer when the parent drawer closes', async () => {
+    const { rerender } = render(
+      <ProjectAssistantDrawer
+        open
+        projectId={3}
+        projectName="Alpha"
+        ownerUserId={1}
+        initialTab="baseline"
+        onClose={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByText('projects.assistant.baseline.session'),
+    );
+    expect(await screen.findByTestId('baseline-viewer')).toBeTruthy();
+
+    rerender(
+      <ProjectAssistantDrawer
+        open={false}
+        projectId={3}
+        projectName="Alpha"
+        ownerUserId={1}
+        initialTab="baseline"
+        onClose={jest.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('baseline-viewer')).toBeNull();
+  });
+
+  it('loads project members once when switching tabs', async () => {
+    renderDrawer(1);
+    await waitFor(() => {
+      expect(mockProjectApi.members).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByText('projects.assistant.chat'));
+    await waitFor(() => {
+      expect(mockAssistantApi.session).toHaveBeenCalledWith(3);
+    });
+    expect(mockProjectApi.members).toHaveBeenCalledTimes(1);
   });
 });

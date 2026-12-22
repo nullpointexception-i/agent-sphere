@@ -54,6 +54,7 @@ jest.mock('@/features/chat/components/Timeline', () => {
           'data-testid': 'timeline',
           'data-session-id': String(props.sessionId),
           'data-rows': String(props.rows.length),
+          'data-readonly': String(Boolean(props.readOnly)),
         },
         props.hasEarlier
           ? React.createElement(
@@ -111,6 +112,9 @@ describe('ReadOnlySessionViewer', () => {
     await waitFor(() => {
       expect(screen.getByTestId('timeline')).toBeTruthy();
     });
+    expect(screen.getByTestId('timeline').getAttribute('data-readonly')).toBe(
+      'true',
+    );
     expect(mockTimeline).toHaveBeenCalledWith(
       12,
       { limit: PAGINATION.TIMELINE_PAGE_SIZE, beforeSeq: undefined },
@@ -142,6 +146,44 @@ describe('ReadOnlySessionViewer', () => {
 
     expect(await screen.findByText('collab.groupRouterEmpty')).toBeTruthy();
     expect(screen.queryByTestId('timeline')).toBeNull();
+  });
+
+  it('offers load earlier when the first page has no visible rows but more history exists', async () => {
+    const loadTimeline = jest
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [],
+        hasMore: true,
+        oldestSeq: 12,
+      })
+      .mockResolvedValueOnce({
+        rows: [{ seq: 11, kind: 'assistant', content: { text: 'older' } }],
+        hasMore: false,
+        oldestSeq: 11,
+      });
+
+    renderViewer(
+      <ReadOnlySessionViewer
+        sessionId={15}
+        loadTimeline={loadTimeline}
+        cacheKey={['group-router-timeline', 44, 15]}
+        title="Group Router Session"
+        roleLabel="Group Router"
+        emptyTextId="collab.groupRouterEmpty"
+      />,
+    );
+
+    expect(await screen.findByText('collab.groupRouterEmpty')).toBeTruthy();
+    fireEvent.click(screen.getByText('chat.loadEarlier'));
+
+    await waitFor(() => {
+      expect(loadTimeline).toHaveBeenLastCalledWith({
+        beforeSeq: 12,
+        limit: PAGINATION.TIMELINE_PAGE_SIZE,
+        signal: expect.anything(),
+      });
+    });
+    expect(await screen.findByTestId('timeline')).toBeTruthy();
   });
 
   it('uses a custom timeline loader and loads earlier pages', async () => {

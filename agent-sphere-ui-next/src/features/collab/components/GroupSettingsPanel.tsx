@@ -789,7 +789,7 @@ export function GroupSettingsPanel({
 
           <GroupRouterHistorySection
             canManage={isAdmin}
-            threadId={conversation?.threadId}
+            conversationId={conversationId}
             groupTitle={conversationTitle(conversation)}
           />
 

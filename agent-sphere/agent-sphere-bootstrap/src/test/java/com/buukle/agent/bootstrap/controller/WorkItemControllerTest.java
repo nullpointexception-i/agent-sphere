@@ -1,6 +1,7 @@
 package com.buukle.agent.bootstrap.controller;
 
 import com.buukle.agent.common.util.PageResult;
+import com.buukle.agent.common.exception.GlobalExceptionHandler;
 import com.buukle.agent.superagent.controller.WorkItemController;
 import com.buukle.agent.superagent.dtvo.vo.WorkItemVO;
 import com.buukle.agent.superagent.service.WorkItemService;
@@ -34,7 +35,9 @@ class WorkItemControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(workItemController).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(workItemController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
     }
 
     @Test
@@ -71,5 +74,31 @@ class WorkItemControllerTest {
                 .andExpect(jsonPath("$.pageSize").value(25L));
 
         verify(workItemService).page(3L, null, 2, 25);
+    }
+
+    @Test
+    void get_rejectsWorkItemOwnedByAnotherSuperAgent() throws Exception {
+        WorkItemVO vo = new WorkItemVO();
+        vo.setId(7L);
+        vo.setSuperAgentId(4L);
+        given(workItemService.get(7L)).willReturn(vo);
+
+        mockMvc.perform(get("/api/v1/super-agents/3/work-items/7"))
+                .andExpect(status().isBadRequest());
+
+        verify(workItemService).get(7L);
+    }
+
+    @Test
+    void get_returnsWorkItemWhenSuperAgentMatches() throws Exception {
+        WorkItemVO vo = new WorkItemVO();
+        vo.setId(7L);
+        vo.setSuperAgentId(3L);
+        given(workItemService.get(7L)).willReturn(vo);
+
+        mockMvc.perform(get("/api/v1/super-agents/3/work-items/7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(7L))
+                .andExpect(jsonPath("$.superAgentId").value(3L));
     }
 }
