@@ -1,23 +1,13 @@
-﻿import { useQuery } from '@tanstack/react-query';
-import { useIntl } from '@umijs/max';
-import { Form, Input, Modal, Select } from 'antd';
-import { useEffect, useMemo } from 'react';
-import { PAGINATION } from '@/constants/pagination';
-import { useAuth } from '@/contexts/AuthContext';
-import { useTenantId } from '@/hooks/useTenantId';
-import { superAgentApi, workspaceApi } from '@/services/agentSphere/im';
-import {
-  COLLAB_QUERY_KEYS,
-  COLLAB_UI,
-  GROUP_TITLE_MAX_LENGTH,
-} from '../constants';
+﻿import { useIntl } from '@umijs/max';
+import { Form, Input, Modal } from 'antd';
+import { useEffect, useState } from 'react';
+import { COLLAB_UI, GROUP_TITLE_MAX_LENGTH } from '../constants';
+import { buildAutoGroupTitle, type WorkspaceContact } from '../model';
 import { ContactMultiPicker } from './ContactMultiPicker';
 
 export interface GroupCreateValues {
   title: string;
   participantUserIds: number[];
-  avatarIds: number[];
-  avatarNames: Record<number, string>;
 }
 
 interface GroupCreateModalProps {
@@ -36,106 +26,42 @@ export function GroupCreateModal({
   onCreate,
 }: GroupCreateModalProps) {
   const intl = useIntl();
-  const { user } = useAuth();
-  const tenantId = useTenantId();
   const [form] = Form.useForm();
-
-  const avatarsQuery = useQuery({
-    queryKey: COLLAB_QUERY_KEYS.groupCreateAvatars(tenantId, user?.id),
-    enabled: open,
-    queryFn: async () => {
-      const [mine, contactsPage] = await Promise.all([
-        superAgentApi.list(PAGINATION.SELECTOR_LIMIT).catch(() => []),
-        workspaceApi
-          .contacts({ page: 1, size: PAGINATION.SELECTOR_LIMIT })
-          .catch(() => ({ records: [] })),
-      ]);
-      const ownerIds = new Set<number>();
-      if (user?.id) ownerIds.add(Number(user.id));
-      for (const contact of contactsPage?.records ?? []) {
-        if (contact?.id) ownerIds.add(Number(contact.id));
-      }
-      const publicRows = await superAgentApi
-        .publicAvatars(Array.from(ownerIds))
-        .catch(() => []);
-      const map = new Map<
-        number,
-        {
-          id: number;
-          name: string;
-          ownerUserId?: number;
-          publicVisible?: boolean;
-          positionNameCn?: string;
-          positionNameEn?: string;
-          agentType?: string;
-        }
-      >();
-      for (const row of mine ?? []) {
-        map.set(Number(row.id), {
-          id: Number(row.id),
-          name: row.name || `#${row.id}`,
-          ownerUserId: row.ownerUserId,
-          publicVisible: row.publicVisible,
-          positionNameCn: row.positionNameCn,
-          positionNameEn: row.positionNameEn,
-          agentType: row.agentType,
-        });
-      }
-      for (const row of publicRows ?? []) {
-        if (map.has(Number(row.id))) continue;
-        map.set(Number(row.id), {
-          id: Number(row.id),
-          name: row.name || `#${row.id}`,
-          ownerUserId: row.ownerUserId,
-          publicVisible: true,
-          positionNameCn: row.positionNameCn,
-          positionNameEn: row.positionNameEn,
-          agentType: row.agentType,
-        });
-      }
-      return Array.from(map.values());
-    },
-  });
-
-  const avatars = useMemo(() => avatarsQuery.data ?? [], [avatarsQuery.data]);
+  const [selectedContacts, setSelectedContacts] = useState<WorkspaceContact[]>(
+    [],
+  );
 
   useEffect(() => {
-    if (open) form.resetFields();
+    if (!open) return;
+    form.resetFields();
+    setSelectedContacts([]);
   }, [open, form]);
 
   const handleCreate = async () => {
     let values: {
       title?: string;
       participantUserIds?: number[];
-      avatarIds?: number[];
     };
     try {
       values = await form.validateFields();
     } catch {
       return;
     }
-    const title = (values.title || '').trim();
-    if (!title) return;
-    const avatarIds = values.avatarIds || [];
-    const avatarNames: Record<number, string> = {};
-    for (const id of avatarIds) {
-      const avatar = avatars.find((item) => item.id === id);
-      if (avatar) avatarNames[id] = avatar.name;
-    }
+    const title =
+      (values.title || '').trim() ||
+      buildAutoGroupTitle(selectedContacts) ||
+      intl.formatMessage({ id: 'collab.groupDefaultName' });
     await onCreate({
       title,
       participantUserIds: values.participantUserIds || [],
-      avatarIds,
-      avatarNames,
     });
   };
 
   const handleCancel = () => {
     form.resetFields();
+    setSelectedContacts([]);
     onCancel();
   };
-
-  const english = intl.locale === 'en-US';
 
   return (
     <Modal
@@ -156,14 +82,7 @@ export function GroupCreateModal({
       <Form form={form} layout="vertical" className="collab-group-form">
         <Form.Item
           name="title"
-          label={intl.formatMessage({ id: 'collab.groupTitle' })}
-          rules={[
-            {
-              required: true,
-              whitespace: true,
-              message: intl.formatMessage({ id: 'collab.fieldRequired' }),
-            },
-          ]}
+          label={intl.formatMessage({ id: 'collab.groupTitleOptional' })}
         >
           <Input
             maxLength={GROUP_TITLE_MAX_LENGTH}
@@ -190,39 +109,9 @@ export function GroupCreateModal({
             },
           ]}
         >
-          <ContactMultiPicker excludeUserId={excludeUserId} />
-        </Form.Item>
-        <Form.Item
-          name="avatarIds"
-          label={intl.formatMessage({ id: 'collab.groupAvatars' })}
-          extra={intl.formatMessage({ id: 'collab.groupAvatarsHint' })}
-        >
-          <Select
-            mode="multiple"
-            allowClear
-            loading={avatarsQuery.isLoading}
-            optionFilterProp="label"
-            placeholder={intl.formatMessage({
-              id: 'collab.groupAvatarsPlaceholder',
-            })}
-            options={avatars.map((avatar) => ({
-              value: avatar.id,
-              label: `${avatar.name}${
-                english
-                  ? avatar.positionNameEn
-                    ? ` · ${avatar.positionNameEn}`
-                    : ''
-                  : avatar.positionNameCn
-                    ? ` · ${avatar.positionNameCn}`
-                    : ''
-              }${
-                avatar.ownerUserId != null &&
-                user?.id != null &&
-                avatar.ownerUserId !== Number(user.id)
-                  ? ` · ${intl.formatMessage({ id: 'collab.publicAvatar' })}`
-                  : ''
-              }`,
-            }))}
+          <ContactMultiPicker
+            excludeUserId={excludeUserId}
+            onSelectedRecordsChange={setSelectedContacts}
           />
         </Form.Item>
       </Form>

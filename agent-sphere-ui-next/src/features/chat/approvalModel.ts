@@ -10,6 +10,10 @@ export interface ApprovalResultRow {
   toolFields: LocalizedToolFields;
   decision: string | null;
   pending: boolean;
+  arguments?: unknown;
+  approvalScope?: string;
+  securityLevel?: string;
+  toolRef?: string;
 }
 
 function parseRecordList(raw: unknown): Array<Record<string, any>> {
@@ -80,6 +84,14 @@ export function buildApprovalResultRows(
       },
       decision,
       pending: !decision && pending,
+      arguments: call.arguments,
+      approvalScope:
+        typeof call.approvalScope === 'string'
+          ? call.approvalScope
+          : undefined,
+      securityLevel:
+        typeof call.securityLevel === 'string' ? call.securityLevel : undefined,
+      toolRef: typeof call.toolRef === 'string' ? call.toolRef : undefined,
     });
   }
 
@@ -104,4 +116,24 @@ export function approvalDecisionTone(
   return decision.toUpperCase() === TOOL_APPROVAL_DECISION.DENY
     ? 'red'
     : 'green';
+}
+
+export function formatApprovalArguments(raw: unknown): string {
+  if (raw === null || raw === undefined) return '';
+  let value: unknown = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    try {
+      value = JSON.parse(trimmed);
+    } catch {
+      return trimmed;
+    }
+  }
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
 }

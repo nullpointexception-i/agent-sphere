@@ -26,7 +26,6 @@ import {
   IM_CONVERSATION_TYPE,
   IM_MESSAGE_RESET_EVENTS,
   IM_MESSAGE_TYPE,
-  IM_PARTICIPANT_ROLE,
   IM_SENDER_TYPE,
   IM_STREAM_EVENT,
   IM_STREAM_REFRESH_EVENTS,
@@ -37,6 +36,7 @@ import {
   buildAttachmentContent,
   conversationTitle,
   createClientMsgId,
+  type ImConversationAgent,
   type ImConversationPage,
   type ImConversationSummary,
   type ImMessage,
@@ -44,6 +44,10 @@ import {
   maxSeqOfMessages,
   mergeConversationPages,
 } from '../model';
+import {
+  buildMentionCandidates,
+  mentionsFromText,
+} from '../mention/mentionModel';
 import { ConversationListPane } from './ConversationListPane';
 import { ConversationPane } from './ConversationPane';
 import { GroupCreateModal, type GroupCreateValues } from './GroupCreateModal';
@@ -130,6 +134,11 @@ export function ConversationsTab({
     queryFn: () => imApi.conversation(activeId as number),
     enabled: Boolean(activeId),
   });
+  const conversationAgentsQuery = useQuery<ImConversationAgent[]>({
+    queryKey: COLLAB_QUERY_KEYS.conversationAgents(tenantId, activeId),
+    queryFn: () => imApi.agents(activeId as number),
+    enabled: Boolean(activeId),
+  });
 
   const {
     messagesQuery,
@@ -170,6 +179,12 @@ export function ConversationsTab({
     });
     const currentActiveId = activeIdRef.current;
     if (currentActiveId === undefined) return;
+    void queryClient.invalidateQueries({
+      queryKey: COLLAB_QUERY_KEYS.conversationAgents(
+        tenantId,
+        currentActiveId,
+      ),
+    });
     let needCatchUp = false;
     let needReset = false;
     const recalledIds: number[] = [];
@@ -250,6 +265,19 @@ export function ConversationsTab({
   const detail = (conversationDetailQuery.data || activeConversation) as
     | ImConversationSummary
     | undefined;
+  const mentionCandidates = useMemo(() => {
+    const avatarRows = (conversationAgentsQuery.data ?? []).map((agent) => ({
+      participantType: 'AGENT',
+      participantId: agent.participantId,
+      displayName: agent.displayName,
+      ownerUserId: agent.ownerUserId,
+      status: agent.status,
+    }));
+    return buildMentionCandidates(
+      [...(detail?.participants ?? []), ...avatarRows],
+      user?.id,
+    );
+  }, [conversationAgentsQuery.data, detail?.participants, user?.id]);
   const activeHasAgent = Boolean(
     detail?.participants?.some(
       (participant) => participant.participantType === IM_SENDER_TYPE.AGENT,
@@ -375,10 +403,12 @@ export function ConversationsTab({
     setSending(true);
     if (activeHasAgent) beginAgentStream(conversationId);
     try {
+      const mentions = mentionsFromText(text, mentionCandidates);
       const sent = await imApi.sendMessage(conversationId, {
         clientMsgId,
         type: IM_MESSAGE_TYPE.TEXT,
         content: { text },
+        mentions: mentions.length ? mentions : undefined,
       });
       setPendingMessages((previous) =>
         previous.filter((item) => item.clientMsgId !== clientMsgId),
@@ -438,21 +468,6 @@ export function ConversationsTab({
         title: values.title,
         participantUserIds: values.participantUserIds,
       });
-      let failedAvatars = 0;
-      if (created?.id && values.avatarIds.length > 0) {
-        for (const avatarId of values.avatarIds) {
-          try {
-            await imApi.addParticipant(created.id, {
-              participantType: IM_SENDER_TYPE.AGENT,
-              participantId: avatarId,
-              role: IM_PARTICIPANT_ROLE.BOT,
-              displayName: values.avatarNames[avatarId],
-            });
-          } catch {
-            failedAvatars += 1;
-          }
-        }
-      }
       setGroupModalOpen(false);
       refreshConversations();
       if (created?.id) {
@@ -460,16 +475,7 @@ export function ConversationsTab({
         setSelectedId(nextId);
         onSelect(nextId);
       }
-      if (failedAvatars > 0) {
-        message.warning(
-          intl.formatMessage(
-            { id: 'collab.avatarAddFailed' },
-            { count: failedAvatars },
-          ),
-        );
-      } else {
-        message.success(intl.formatMessage({ id: 'collab.groupCreated' }));
-      }
+      message.success(intl.formatMessage({ id: 'collab.groupCreated' }));
     } catch (error) {
       message.error(
         toErrorMessage(
@@ -628,6 +634,7 @@ export function ConversationsTab({
           activeId={activeId}
           conversation={detail}
           currentUser={user}
+          mentionCandidates={mentionCandidates}
           messages={messages}
           pendingMessages={pendingMessages}
           messagesLoading={messagesQuery.isLoading}

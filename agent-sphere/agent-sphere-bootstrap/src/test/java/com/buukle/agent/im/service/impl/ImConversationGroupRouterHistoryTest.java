@@ -201,6 +201,19 @@ class ImConversationGroupRouterHistoryTest {
     }
 
     @Test
+    void groupOwnerCannotSetTitleLongerThanDatabaseLimit() {
+        stubGroupConversation(TENANT_ID);
+        stubParticipant(ImParticipantRole.OWNER);
+        String tooLong = "x".repeat(1025);
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.updateMeta(CONVERSATION_ID, tooLong, null));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(conversationMapper, never()).updateById(any(ImConversation.class));
+    }
+
+    @Test
     void missingGroupRouterSessionReturnsEmptyTimeline() {
         stubGroupConversation(TENANT_ID);
         stubParticipant(ImParticipantRole.OWNER);

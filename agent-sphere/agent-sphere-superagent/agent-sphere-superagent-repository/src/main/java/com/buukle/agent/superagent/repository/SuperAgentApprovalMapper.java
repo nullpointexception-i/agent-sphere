@@ -18,7 +18,7 @@ public interface SuperAgentApprovalMapper {
 
     @Select("""
             SELECT a.id, a.approval_id, a.session_id, a.run_id, a.status,
-                   a.created_at,
+                   a.source, a.connection_id, a.created_at,
                    s.session_type, s.super_agent_id, s.work_item_id, s.title AS session_title,
                    g.name AS agent_name, g.owner_user_id
             FROM agent_tool_approval a
@@ -35,7 +35,7 @@ public interface SuperAgentApprovalMapper {
 
     @Select("""
             SELECT a.id, a.approval_id, a.session_id, a.run_id, a.status,
-                   a.created_at,
+                   a.source, a.connection_id, a.created_at,
                    s.session_type, s.super_agent_id, s.work_item_id, s.title AS session_title,
                    g.name AS agent_name, g.owner_user_id
             FROM agent_tool_approval a
@@ -49,7 +49,7 @@ public interface SuperAgentApprovalMapper {
 
     @Select("""
             SELECT a.id, a.approval_id, a.session_id, a.run_id, a.status,
-                   a.created_at,
+                   a.source, a.connection_id, a.created_at,
                    s.session_type, s.super_agent_id, s.work_item_id, s.title AS session_title,
                    g.name AS agent_name, g.owner_user_id
             FROM agent_tool_approval a

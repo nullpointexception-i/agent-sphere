@@ -32,7 +32,13 @@ export function MessageNavigationLadder(props: MessageNavigationLadderProps) {
   const replyTextFor = (turn: MessageNavTurn) =>
     markdownToPreviewText(turn.replyText) ||
     intl.formatMessage({ id: 'chat.navReplyPending' });
+  const primaryTextFor = (turn: MessageNavTurn) =>
+    Boolean(turn.userText) || turn.hasImages
+      ? userTextFor(turn)
+      : replyTextFor(turn);
 
+  const hasPrimaryText =
+    Boolean(previewTurn?.userText) || Boolean(previewTurn?.hasImages);
   return (
     <div
       className="chat-nav-wrap"
@@ -50,7 +56,7 @@ export function MessageNavigationLadder(props: MessageNavigationLadderProps) {
               type="button"
               className={`chat-nav-tick ${active ? 'active' : ''}`}
               aria-label={
-                userTextFor(turn) ||
+                primaryTextFor(turn) ||
                 intl.formatMessage({ id: 'chat.navJumpToMessage' })
               }
               aria-current={
@@ -77,8 +83,16 @@ export function MessageNavigationLadder(props: MessageNavigationLadderProps) {
       </nav>
       {previewTurn ? (
         <div className="chat-nav-card" role="tooltip">
-          <div className="chat-nav-card-user">{userTextFor(previewTurn)}</div>
-          <div className="chat-nav-card-reply">{replyTextFor(previewTurn)}</div>
+          <div className="chat-nav-card-user">
+            {hasPrimaryText
+              ? userTextFor(previewTurn)
+              : primaryTextFor(previewTurn)}
+          </div>
+          {hasPrimaryText ? (
+            <div className="chat-nav-card-reply">
+              {replyTextFor(previewTurn)}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

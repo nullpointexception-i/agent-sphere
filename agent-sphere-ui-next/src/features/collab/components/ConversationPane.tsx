@@ -35,6 +35,9 @@ import {
   type ImConversationSummary,
   type ImMessage,
 } from '../model';
+import type { MentionCandidate } from '../mention/mentionModel';
+import { MentionSuggest } from '../mention/MentionSuggest';
+import { useMentionSuggest } from '../mention/useMentionSuggest';
 import { AgentStreamBubble } from './AgentStreamBubble';
 import { CollabAvatar } from './CollabAvatar';
 import { CollabState } from './CollabState';
@@ -45,6 +48,7 @@ interface ConversationPaneProps {
   activeId?: number;
   conversation?: ImConversationSummary | null;
   currentUser?: StoredUser | null;
+  mentionCandidates: MentionCandidate[];
   messages: ImMessage[];
   pendingMessages: ImMessage[];
   messagesLoading: boolean;
@@ -68,6 +72,7 @@ export function ConversationPane({
   activeId,
   conversation,
   currentUser,
+  mentionCandidates,
   messages,
   pendingMessages,
   messagesLoading,
@@ -91,6 +96,25 @@ export function ConversationPane({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const agentStream = useAgentStream(activeId);
+  const mention = useMentionSuggest({
+    textareaRef,
+    value: draft,
+    candidates: mentionCandidates,
+    onChange: (nextText, caret) => {
+      onDraftChange(nextText);
+      window.requestAnimationFrame(() => {
+        const element = textareaRef.current;
+        if (!element) return;
+        element.focus();
+        element.setSelectionRange(caret, caret);
+        element.style.height = 'auto';
+        element.style.height = `${Math.min(
+          element.scrollHeight,
+          COLLAB_UI.COMPOSER_MAX_HEIGHT,
+        )}px`;
+      });
+    },
+  });
 
   useEffect(() => {
     if (!activeId) return;
@@ -195,7 +219,27 @@ export function ConversationPane({
 
   useEffect(() => {
     setSettingsOpen(false);
-  }, [activeId]);
+    mention.close();
+  }, [activeId, mention.close]);
+
+  const insertMentionTrigger = () => {
+    const element = textareaRef.current;
+    if (!element) return;
+    const start = element.selectionStart ?? draft.length;
+    const end = element.selectionEnd ?? start;
+    const before = draft.slice(0, start);
+    const after = draft.slice(end);
+    const needsSpace = before.length > 0 && !/\s$/.test(before);
+    const insertion = `${needsSpace ? ' ' : ''}@`;
+    const next = `${before}${insertion}${after}`;
+    const caret = before.length + insertion.length;
+    onDraftChange(next);
+    window.requestAnimationFrame(() => {
+      element.focus();
+      element.setSelectionRange(caret, caret);
+      mention.refresh(next, caret);
+    });
+  };
 
   if (!activeId) {
     return (
@@ -383,6 +427,17 @@ export function ConversationPane({
           >
             {uploading ? <LoadingOutlined spin /> : <PaperClipOutlined />}
           </button>
+          <button
+            type="button"
+            className="collab-composer-icon collab-composer-mention"
+            title={intl.formatMessage({ id: 'collab.mentionButton' })}
+            aria-label={intl.formatMessage({ id: 'collab.mentionButton' })}
+            onClick={insertMentionTrigger}
+          >
+            <span className="collab-composer-at" aria-hidden="true">
+              @
+            </span>
+          </button>
           <textarea
             ref={textareaRef}
             className="collab-composer-input"
@@ -391,8 +446,19 @@ export function ConversationPane({
             placeholder={intl.formatMessage({
               id: 'collab.messagePlaceholder',
             })}
-            onChange={(event) => onDraftChange(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              onDraftChange(next);
+              mention.refresh(next, event.target.selectionStart);
+            }}
+            onSelect={(event) =>
+              mention.refresh(
+                event.currentTarget.value,
+                event.currentTarget.selectionStart,
+              )
+            }
             onKeyDown={(event) => {
+              if (mention.handleKeyDown(event)) return;
               if (
                 event.key === 'Enter' &&
                 !event.shiftKey &&
@@ -413,6 +479,14 @@ export function ConversationPane({
             <span>{intl.formatMessage({ id: 'collab.send' })}</span>
           </button>
         </div>
+        <MentionSuggest
+          open={mention.open}
+          items={mention.items}
+          activeIndex={mention.activeIndex}
+          position={mention.position}
+          onHover={mention.setActiveIndex}
+          onSelect={mention.applyCandidate}
+        />
       </div>
 
       {settingsOpen && isGroup ? (

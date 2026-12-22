@@ -31,7 +31,12 @@ jest.mock('antd', () => {
       children,
     );
   const Spin = () => React.createElement('span', { 'data-testid': 'spin' });
-  return { Button, Spin };
+  const App = ({ children }: { children?: any }) =>
+    React.createElement(React.Fragment, null, children);
+  App.useApp = () => ({
+    message: { success: jest.fn(), error: jest.fn() },
+  });
+  return { App, Button, Spin };
 });
 
 jest.mock('@/hooks/useTenantId', () => ({
@@ -41,6 +46,16 @@ jest.mock('@/hooks/useTenantId', () => ({
 jest.mock('@/services/agentSphere/sessions', () => ({
   sessionApi: {
     timeline: (...args: unknown[]) => mockTimeline(...args),
+  },
+}));
+
+const mockPendingApprovals = jest.fn();
+const mockResolveApproval = jest.fn();
+
+jest.mock('@/services/agentSphere/im', () => ({
+  superAgentApi: {
+    pendingApprovals: (...args: unknown[]) => mockPendingApprovals(...args),
+    resolveApproval: (...args: unknown[]) => mockResolveApproval(...args),
   },
 }));
 
@@ -61,6 +76,19 @@ jest.mock('@/features/chat/components/Timeline', () => {
               'button',
               { type: 'button', onClick: props.onLoadEarlier },
               'load-earlier',
+            )
+          : null,
+        props.onResolveApproval
+          ? React.createElement(
+              'button',
+              {
+                type: 'button',
+                onClick: () =>
+                  void props.onResolveApproval(props.rows[0], [
+                    { callId: 'c1', decision: 'ALLOW_ONCE' },
+                  ]),
+              },
+              'resolve-approval',
             )
           : null,
       ),
@@ -84,6 +112,10 @@ function renderViewer(element: React.ReactElement) {
 describe('ReadOnlySessionViewer', () => {
   beforeEach(() => {
     mockTimeline.mockReset();
+    mockPendingApprovals.mockReset();
+    mockResolveApproval.mockReset();
+    mockPendingApprovals.mockResolvedValue([]);
+    mockResolveApproval.mockResolvedValue(undefined);
   });
 
   it('renders a read-only header and requests the session timeline with no composer', async () => {
@@ -232,5 +264,47 @@ describe('ReadOnlySessionViewer', () => {
       await screen.findByText('chat.readOnlyViewer.forbidden'),
     ).toBeTruthy();
     expect(screen.getByText('common.retry')).toBeTruthy();
+  });
+
+  it('forwards the approval context to pending approvals and timeline resolution', async () => {
+    const loadTimeline = jest.fn().mockResolvedValue({
+      rows: [
+        {
+          seq: 1,
+          kind: 'tool_approval',
+          content: { approvalId: 'ap-1', state: 'PENDING' },
+        },
+      ],
+      hasMore: false,
+      oldestSeq: 1,
+    });
+    mockPendingApprovals.mockResolvedValue([{ approvalId: 'ap-1' }]);
+    renderViewer(
+      <ReadOnlySessionViewer
+        sessionId={22}
+        loadTimeline={loadTimeline}
+        cacheKey={['work-item-timeline', 7, 9]}
+        approvalContext={{ superAgentId: 7, workItemId: 9 }}
+        title="Worker Session"
+        roleLabel="Worker"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(mockPendingApprovals).toHaveBeenCalledWith(
+        { sessionId: 22, superAgentId: 7, workItemId: 9 },
+        { signal: expect.anything() },
+      );
+    });
+    fireEvent.click(await screen.findByText('resolve-approval'));
+
+    await waitFor(() => {
+      expect(mockResolveApproval).toHaveBeenCalledWith('ap-1', [
+        { callId: 'c1', decision: 'ALLOW_ONCE' },
+      ]);
+    });
+    await waitFor(() => {
+      expect(loadTimeline.mock.calls.length).toBeGreaterThan(1);
+    });
   });
 });

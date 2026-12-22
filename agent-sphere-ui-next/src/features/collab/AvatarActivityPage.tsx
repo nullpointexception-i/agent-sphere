@@ -15,11 +15,9 @@ import {
   Result,
   Select,
   Spin,
-  type TableProps,
 } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackendPagination } from '@/components/ui/BackendPagination';
-import { DataTable } from '@/components/ui/DataTable';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
@@ -51,8 +49,6 @@ import { ApiError, toErrorMessage } from '@/services/http';
 import { parsePositiveInt } from '@/utils/number';
 import { CollabAvatar } from './components/CollabAvatar';
 import {
-  ACTIVITY_TABLE_COLUMN_WIDTHS,
-  ACTIVITY_TABLE_SCROLL_X,
   AGENT_STATUS_LABEL_KEYS,
   AGENT_STATUS_TONES,
   AGENT_TYPE_LABEL_KEYS,
@@ -407,125 +403,110 @@ export function AvatarActivityPage() {
     })),
   ];
 
-  const columns: TableProps<WorkItem>['columns'] = [
-    {
-      title: t('collab.activity.col.title'),
-      dataIndex: 'title',
-      width: ACTIVITY_TABLE_COLUMN_WIDTHS.title,
-      render: (_: unknown, item: WorkItem) => (
-        <div>
-          <div className="collab-activity-item-title">
-            {item.title || item.goal || `#${item.id}`}
+  const renderWorkItemCard = (item: WorkItem) => {
+    const status = String(item.status || '').toUpperCase();
+    const titleText = item.title || item.goal || `#${item.id}`;
+    const summaryText =
+      item.summary || (item.goal && item.goal !== item.title ? item.goal : '');
+    return (
+      <article
+        key={item.id}
+        className="collab-work-item-card"
+        data-row-id={item.id}
+      >
+        <div className="collab-work-item-main">
+          <div className="collab-work-item-head">
+            <TagPill tone={workItemStatusTone(item.status)}>
+              {t(workItemStatusLabelKey(item.status))}
+            </TagPill>
+            <div className="collab-work-item-title" title={titleText}>
+              {titleText}
+            </div>
+            <span className="collab-work-item-id">#{item.id}</span>
           </div>
-          {item.goal && item.goal !== item.title ? (
-            <div className="faint cell-sub">{item.goal}</div>
-          ) : null}
+          <div
+            className={`collab-work-item-summary ${summaryText ? '' : 'faint'}`}
+            title={summaryText || undefined}
+          >
+            {summaryText || '-'}
+          </div>
+          <div className="collab-work-item-meta">
+            <span>
+              <span className="faint">
+                {t('collab.activity.col.attempt')}
+              </span>{' '}
+              {item.attempt ?? '-'}
+            </span>
+            <span>
+              <span className="faint">
+                {t('collab.activity.col.workerSession')}
+              </span>{' '}
+              {item.workerSessionId != null ? (
+                <Button
+                  type="link"
+                  size="small"
+                  title={t('collab.activity.viewTimeline')}
+                  onClick={() => openWorkerTimeline(item)}
+                >
+                  #{item.workerSessionId}
+                </Button>
+              ) : (
+                '-'
+              )}
+            </span>
+            <span>
+              <span className="faint">
+                {t('collab.activity.col.lastProgress')}
+              </span>{' '}
+              {formatActivityTime(item.lastProgressAt)}
+            </span>
+          </div>
         </div>
-      ),
-    },
-    {
-      title: t('collab.activity.col.status'),
-      dataIndex: 'status',
-      width: ACTIVITY_TABLE_COLUMN_WIDTHS.status,
-      render: (value: string | null | undefined) => (
-        <TagPill tone={workItemStatusTone(value)}>
-          {t(workItemStatusLabelKey(value))}
-        </TagPill>
-      ),
-    },
-    {
-      title: t('collab.activity.col.attempt'),
-      dataIndex: 'attempt',
-      width: ACTIVITY_TABLE_COLUMN_WIDTHS.attempt,
-      render: (value: number | null | undefined) => value ?? '-',
-    },
-    {
-      title: t('collab.activity.col.workerSession'),
-      dataIndex: 'workerSessionId',
-      width: ACTIVITY_TABLE_COLUMN_WIDTHS.workerSession,
-      render: (value: number | null | undefined, item: WorkItem) =>
-        value != null ? (
+        <div className="collab-work-item-actions">
           <Button
-            type="link"
             size="small"
-            title={t('collab.activity.viewTimeline')}
+            disabled={item.workerSessionId == null}
             onClick={() => openWorkerTimeline(item)}
           >
-            #{value}
+            {t('collab.activity.viewTimeline')}
           </Button>
-        ) : (
-          <span className="faint">-</span>
-        ),
-    },
-    {
-      title: t('collab.activity.col.lastProgress'),
-      dataIndex: 'lastProgressAt',
-      width: ACTIVITY_TABLE_COLUMN_WIDTHS.lastProgress,
-      render: (value?: string | null) => (
-        <span className="faint">{formatActivityTime(value)}</span>
-      ),
-    },
-    {
-      title: t('collab.activity.col.summary'),
-      dataIndex: 'summary',
-      width: ACTIVITY_TABLE_COLUMN_WIDTHS.summary,
-      render: (value?: string | null) => (
-        <span className="collab-activity-summary">{value || '-'}</span>
-      ),
-    },
-    {
-      title: t('collab.activity.col.actions'),
-      width: ACTIVITY_TABLE_COLUMN_WIDTHS.actions,
-      fixed: 'right' as const,
-      render: (_: unknown, item: WorkItem) => {
-        const status = String(item.status || '').toUpperCase();
-        return (
-          <div className="table-actions">
+          {item.routerSessionId != null ? (
+            <Button size="small" onClick={() => openRouterSession(item)}>
+              {t('collab.activity.viewRouterSession')}
+            </Button>
+          ) : null}
+          {canUpdate && WORK_ITEM_RETRYABLE_STATUSES.has(status) ? (
             <Button
               size="small"
-              disabled={item.workerSessionId == null}
-              onClick={() => openWorkerTimeline(item)}
+              loading={Boolean(busyActions[`${item.id}:retry`])}
+              onClick={() => void runWorkItemAction(item, 'retry')}
             >
-              {t('collab.activity.viewTimeline')}
+              {t('collab.activity.retry')}
             </Button>
-            {item.routerSessionId != null ? (
-              <Button size="small" onClick={() => openRouterSession(item)}>
-                {t('collab.activity.viewRouterSession')}
-              </Button>
-            ) : null}
-            {canUpdate && WORK_ITEM_RETRYABLE_STATUSES.has(status) ? (
-              <Button
-                size="small"
-                loading={Boolean(busyActions[`${item.id}:retry`])}
-                onClick={() => void runWorkItemAction(item, 'retry')}
-              >
-                {t('collab.activity.retry')}
-              </Button>
-            ) : null}
-            {canUpdate && WORK_ITEM_CANCELLABLE_STATUSES.has(status) ? (
-              <Button
-                size="small"
-                danger
-                loading={Boolean(busyActions[`${item.id}:cancel`])}
-                onClick={() => void runWorkItemAction(item, 'cancel')}
-              >
-                {t('collab.activity.cancel')}
-              </Button>
-            ) : null}
-            {canUpdate && WORK_ITEM_CONFIRMABLE_STATUSES.has(status) ? (
-              <Button
-                size="small"
-                loading={Boolean(busyActions[`${item.id}:confirm`])}
-                onClick={() => void runWorkItemAction(item, 'confirm')}
-              >
-                {t('collab.activity.confirm')}
-              </Button>
-            ) : null}
-          </div>
-        );
-      },
-    },
-  ];
+          ) : null}
+          {canUpdate && WORK_ITEM_CANCELLABLE_STATUSES.has(status) ? (
+            <Button
+              size="small"
+              danger
+              loading={Boolean(busyActions[`${item.id}:cancel`])}
+              onClick={() => void runWorkItemAction(item, 'cancel')}
+            >
+              {t('collab.activity.cancel')}
+            </Button>
+          ) : null}
+          {canUpdate && WORK_ITEM_CONFIRMABLE_STATUSES.has(status) ? (
+            <Button
+              size="small"
+              loading={Boolean(busyActions[`${item.id}:confirm`])}
+              onClick={() => void runWorkItemAction(item, 'confirm')}
+            >
+              {t('collab.activity.confirm')}
+            </Button>
+          ) : null}
+        </div>
+      </article>
+    );
+  };
 
   const workItemsError = workItemsQuery.isError
     ? resolveActivityError(
@@ -699,22 +680,23 @@ export function AvatarActivityPage() {
                 </div>
               ) : (
                 <>
-                  <DataTable
-                    rowKey="id"
-                    dataSource={workItems}
-                    columns={columns}
-                    loading={
-                      workItemsQuery.isFetching && !workItemsQuery.isLoading
-                    }
-                    scroll={{ x: ACTIVITY_TABLE_SCROLL_X }}
-                    locale={{
-                      emptyText: t(
+                  {workItems.length ? (
+                    <div
+                      className={`collab-work-item-list ${
+                        workItemsQuery.isFetching ? 'is-fetching' : ''
+                      }`}
+                    >
+                      {workItems.map(renderWorkItemCard)}
+                    </div>
+                  ) : (
+                    <div className="collab-activity-empty">
+                      {t(
                         statusFilter
                           ? 'collab.activity.emptyFiltered'
                           : 'collab.activity.empty',
-                      ),
-                    }}
-                  />
+                      )}
+                    </div>
+                  )}
                   <BackendPagination
                     page={page}
                     pageSize={PAGINATION.COMPACT_PAGE_SIZE}
@@ -741,6 +723,11 @@ export function AvatarActivityPage() {
             : undefined
         }
         loadTimeline={workerTimelineLoader}
+        approvalContext={
+          agentId && workerItem
+            ? { superAgentId: agentId, workItemId: workerItem.id }
+            : undefined
+        }
         emptyTextId="chat.readOnlyViewer.empty"
       />
       <SessionViewerDrawer
@@ -758,6 +745,11 @@ export function AvatarActivityPage() {
                 routerItem.id,
                 routerItem.routerSessionId,
               ]
+            : undefined
+        }
+        approvalContext={
+          agentId && routerItem
+            ? { superAgentId: agentId, workItemId: routerItem.id }
             : undefined
         }
         emptyTextId="chat.readOnlyViewer.empty"

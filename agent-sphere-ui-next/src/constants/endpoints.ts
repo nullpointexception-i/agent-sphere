@@ -325,6 +325,9 @@ export const API_PATHS = {
     withBase(`/super-agents/${agentId}/work-items/${itemId}/cancel`),
   SUPER_AGENT_WORK_ITEM_CONFIRM: (agentId: number, itemId: number) =>
     withBase(`/super-agents/${agentId}/work-items/${itemId}/confirm`),
+  SUPER_AGENT_APPROVALS_PENDING: withBase('/super-agents/approvals/pending'),
+  SUPER_AGENT_APPROVAL_RESOLVE: (approvalId: string) =>
+    withBase(`/super-agents/approvals/${encodeURIComponent(approvalId)}/resolve`),
   SUPER_AGENT_INSTANCES: (id: number) =>
     withBase(`/super-agents/${id}/instances`),
   SUPER_AGENT_PUBLIC: withBase('/super-agents/public'),

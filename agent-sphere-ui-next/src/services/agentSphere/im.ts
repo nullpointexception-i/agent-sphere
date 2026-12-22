@@ -280,6 +280,18 @@ export interface WorkItemTimelineParams {
   limit?: number;
 }
 
+export interface PendingSuperAgentApproval {
+  approvalId: string;
+  sessionId?: number;
+  runId?: number;
+  sessionType?: string;
+  superAgentId?: number;
+  agentName?: string;
+  workItemId?: number;
+  sessionTitle?: string;
+  createdAt?: string;
+}
+
 export const superAgentApi = {
   list: (limit: number) =>
     request<SuperAgentRecord[]>(API_PATHS.SUPER_AGENTS, {
@@ -371,6 +383,26 @@ export const superAgentApi = {
       API_PATHS.SUPER_AGENT_WORK_ITEM_CONFIRM(agentId, itemId),
       { method: 'POST' },
     ),
+  pendingApprovals: (
+    params: {
+      sessionId?: number;
+      superAgentId?: number;
+      workItemId?: number;
+    } = {},
+    options?: RequestOptions,
+  ) =>
+    request<PendingSuperAgentApproval[]>(
+      API_PATHS.SUPER_AGENT_APPROVALS_PENDING,
+      { ...options, params },
+    ),
+  resolveApproval: (
+    approvalId: string,
+    decisions: Array<{ callId: string; decision: string }>,
+  ) =>
+    request<void>(API_PATHS.SUPER_AGENT_APPROVAL_RESOLVE(approvalId), {
+      method: 'POST',
+      data: { decisions },
+    }),
   publicAvatars: (ownerUserIds?: number[]) =>
     request<SuperAgentPublicRecord[]>(API_PATHS.SUPER_AGENT_PUBLIC, {
       params:

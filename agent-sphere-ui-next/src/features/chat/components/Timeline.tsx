@@ -14,7 +14,10 @@ import { AiAvatar } from '@/components/ui/AiAvatar';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { TIMELINE_KIND } from '@/constants/timeline';
 import { useAuth } from '@/contexts/AuthContext';
-import { ApprovalCard } from '@/features/chat/components/ApprovalCard';
+import {
+  ApprovalCard,
+  type ApprovalDecisionInput,
+} from '@/features/chat/components/ApprovalCard';
 import { AssistantMessage } from '@/features/chat/components/AssistantMessage';
 import { BackgroundJobCard } from '@/features/chat/components/BackgroundJobCard';
 import { ClarificationCard } from '@/features/chat/components/ClarificationCard';
@@ -127,6 +130,10 @@ interface TimelineProps {
   onStopBackgroundJob?: (jobId: string) => Promise<void> | void;
   onWithdrawPendingInput?: (messageId: string) => Promise<void> | void;
   stoppingBackgroundJobIds?: Record<string, boolean>;
+  onResolveApproval?: (
+    row: TimelineRow,
+    decisions: ApprovalDecisionInput[],
+  ) => Promise<void> | void;
   readOnly?: boolean;
 }
 
@@ -443,37 +450,50 @@ export function Timeline(props: TimelineProps) {
         const title = rowTitle(intl, row, kind);
         const stateText = state ? stateLabel(intl, state) : '';
         const body = rowBody(row, kind);
+        const withNav = (node: ReactNode) => (
+          <div
+            key={key}
+            className="timeline-nav-row"
+            data-nav-turn-key={navKey}
+            data-nav-turn-kind={kind || 'row'}
+          >
+            {node}
+          </div>
+        );
         if (kind === TIMELINE_KIND.COMPACTION) {
-          return (
-            <CompactionCard
-              key={key}
-              row={row}
-              title={title}
-              stateText={stateText}
-            />
+          return withNav(
+            <CompactionCard row={row} title={title} stateText={stateText} />,
           );
         }
         if (kind === TIMELINE_KIND.TOOL_APPROVAL) {
-          return <ApprovalCard key={key} row={row} title={title} />;
+          return withNav(
+            <ApprovalCard
+              row={row}
+              title={title}
+              onResolve={
+                props.onResolveApproval
+                  ? (decisions) => props.onResolveApproval?.(row, decisions)
+                  : undefined
+              }
+            />,
+          );
         }
         if (kind === TIMELINE_KIND.BACKGROUND_JOB) {
           const jobId = String(content.jobId ?? row?.refJobId ?? '');
-          return (
+          return withNav(
             <BackgroundJobCard
-              key={key}
               row={row}
               title={title}
               stopping={Boolean(props.stoppingBackgroundJobIds?.[jobId])}
               onStop={props.onStopBackgroundJob}
-            />
+            />,
           );
         }
         if (kind === TIMELINE_KIND.CLARIFICATION) {
-          return <ClarificationCard key={key} row={row} title={title} />;
+          return withNav(<ClarificationCard row={row} title={title} />);
         }
-        return (
+        return withNav(
           <ToolCard
-            key={key}
             row={row}
             kind={kind}
             title={title}
@@ -481,7 +501,7 @@ export function Timeline(props: TimelineProps) {
             body={body}
             images={images}
             onBackgroundTool={props.onBackgroundTool}
-          />
+          />,
         );
       })}
       {standaloneStreaming.map(([key, entry]) => {

@@ -17,6 +17,8 @@ export const COLLAB_QUERY_KEYS = {
     tenantQueryKey(tenantId, 'im-conversation-detail', id),
   conversationDetails: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'im-conversation-detail'),
+  conversationAgents: (tenantId: number | null | undefined, id?: number) =>
+    tenantQueryKey(tenantId, 'im-conversation-agents', id),
   messages: (tenantId: number | null | undefined, id?: number) =>
     tenantQueryKey(tenantId, 'im-messages', id),
   contacts: (
@@ -346,7 +348,10 @@ export const AGENT_STREAM_PHASE_LABEL_KEYS: Record<string, string> = {
 export const ATTACHMENT_IMAGE_CONTENT_TYPE_PREFIX = 'image/';
 export const ATTACHMENT_DOWNLOAD_FALLBACK_NAME = 'attachment';
 
-export const GROUP_TITLE_MAX_LENGTH = 256;
+export const GROUP_TITLE_MAX_LENGTH = 1024;
+export const GROUP_AUTO_TITLE_MEMBER_LIMIT = 10;
+export const GROUP_AUTO_TITLE_SEPARATOR = '、';
+export const GROUP_AUTO_TITLE_ELLIPSIS = '…';
 export const GROUP_PURPOSE_MAX_LENGTH = 500;
 export const GROUP_REMARK_MAX_LENGTH = 64;
 
@@ -421,17 +426,3 @@ export const WORK_ITEM_STATUS_TONES: Record<string, TagTone> = {
 };
 
 export const WORK_ITEM_FILTER_ALL_VALUE = '';
-
-export const ACTIVITY_TABLE_COLUMN_WIDTHS = {
-  title: 230,
-  status: 120,
-  attempt: 90,
-  workerSession: 150,
-  lastProgress: 170,
-  summary: 220,
-  actions: 300,
-} as const;
-
-export const ACTIVITY_TABLE_SCROLL_X = Object.values(
-  ACTIVITY_TABLE_COLUMN_WIDTHS,
-).reduce((total, width) => total + width, 0);
