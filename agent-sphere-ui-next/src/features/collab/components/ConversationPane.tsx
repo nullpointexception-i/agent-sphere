@@ -1,4 +1,5 @@
 import {
+  ArrowLeftOutlined,
   LoadingOutlined,
   MessageOutlined,
   PaperClipOutlined,
@@ -46,6 +47,8 @@ import { MessageItem } from './MessageItem';
 
 interface ConversationPaneProps {
   activeId?: number;
+  narrow?: boolean;
+  onBack?: () => void;
   conversation?: ImConversationSummary | null;
   currentUser?: StoredUser | null;
   mentionCandidates: MentionCandidate[];
@@ -70,6 +73,8 @@ interface ConversationPaneProps {
 
 export function ConversationPane({
   activeId,
+  narrow = false,
+  onBack,
   conversation,
   currentUser,
   mentionCandidates,
@@ -282,8 +287,19 @@ export function ConversationPane({
   const emptyMessages = messages.length === 0 && pendingMessages.length === 0;
 
   return (
-    <section className="collab-chat-pane">
+    <section className={`collab-chat-pane ${narrow ? 'is-narrow' : ''}`.trim()}>
       <div className="collab-chat-head">
+        {narrow && onBack ? (
+          <button
+            type="button"
+            className="collab-chat-back"
+            title={intl.formatMessage({ id: 'collab.backToList' })}
+            aria-label={intl.formatMessage({ id: 'collab.backToList' })}
+            onClick={onBack}
+          >
+            <ArrowLeftOutlined />
+          </button>
+        ) : null}
         <CollabAvatar
           name={title}
           src={avatarSrc || undefined}

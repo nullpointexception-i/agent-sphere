@@ -337,6 +337,54 @@
   display: block;
 }
 
+.app-icon-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.app-icon-upload-preview {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 20px;
+  overflow: hidden;
+}
+
+.app-icon-upload-preview .app-icon-upload-glyph {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: inherit;
+}
+
+.app-icon-upload-preview .app-icon-upload-glyph img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.app-icon-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-icon-upload-hint {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
 .app-card-title {
   overflow: hidden;
   text-overflow: ellipsis;

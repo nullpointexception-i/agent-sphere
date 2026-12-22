@@ -15,6 +15,7 @@ import com.buukle.agent.device.dtvo.dto.BrowserHistoryBatchUploadDTO;
 import com.buukle.agent.device.dtvo.dto.BrowserHistoryUploadEntryDTO;
 import com.buukle.agent.device.dtvo.enums.BrowserDataStatus;
 import com.buukle.agent.device.dtvo.enums.BrowserHistorySource;
+import com.buukle.agent.device.dtvo.enums.BrowserHistoryVisitor;
 import com.buukle.agent.device.dtvo.vo.BrowserBookmarkVO;
 import com.buukle.agent.device.dtvo.vo.BrowserHistoryBatchResultVO;
 import com.buukle.agent.device.dtvo.vo.BrowserHistoryEntryVO;
@@ -101,6 +102,9 @@ public class DeviceBrowserDataServiceImpl implements DeviceBrowserDataService {
                     : LocalDateTime.ofInstant(Instant.ofEpochMilli(visitedMs), ZoneId.systemDefault());
             String title = cap(entry.getTitle(), HISTORY_TITLE_MAX);
             String favicon = normalizeFavicon(entry.getFaviconUrl());
+            String visitor = entry.getVisitedBy() == null || entry.getVisitedBy().isBlank()
+                    ? null
+                    : BrowserHistoryVisitor.from(entry.getVisitedBy()).name();
             String hash = TokenHasher.sha256(url);
             AgentDeviceBrowserHistory existing = historyMapper.selectOne(
                     new LambdaQueryWrapper<AgentDeviceBrowserHistory>()
@@ -115,6 +119,9 @@ public class DeviceBrowserDataServiceImpl implements DeviceBrowserDataService {
                 existing.setFaviconUrl(favicon);
                 existing.setVisitedAt(visitedAt);
                 existing.setDeviceId(deviceId);
+                if (visitor != null) {
+                    existing.setVisitedBy(visitor);
+                }
                 historyMapper.updateById(existing);
             } else {
                 AgentDeviceBrowserHistory row = new AgentDeviceBrowserHistory();
@@ -129,6 +136,7 @@ public class DeviceBrowserDataServiceImpl implements DeviceBrowserDataService {
                 row.setFaviconUrl(favicon);
                 row.setVisitedAt(visitedAt);
                 row.setSource(BrowserHistorySource.DESKTOP_EMBEDDED.name());
+                row.setVisitedBy(visitor == null ? BrowserHistoryVisitor.USER.name() : visitor);
                 row.setStatus(BrowserDataStatus.ACTIVE.name());
                 historyMapper.insert(row);
             }
@@ -414,6 +422,8 @@ public class DeviceBrowserDataServiceImpl implements DeviceBrowserDataService {
         }
         vo.setDeviceId(row.getDeviceId());
         vo.setSource(row.getSource());
+        vo.setVisitedBy(row.getVisitedBy() == null
+                ? BrowserHistoryVisitor.USER.name() : row.getVisitedBy());
         return vo;
     }
 

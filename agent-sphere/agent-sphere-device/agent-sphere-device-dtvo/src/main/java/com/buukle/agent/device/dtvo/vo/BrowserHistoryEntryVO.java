@@ -12,4 +12,5 @@ public class BrowserHistoryEntryVO {
     private Long visitedAt;
     private Long deviceId;
     private String source;
+    private String visitedBy;
 }

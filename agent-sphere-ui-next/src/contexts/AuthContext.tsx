@@ -21,6 +21,7 @@ import {
 } from '@/services/auth';
 import { onUnauthorized } from '@/services/http';
 import { tenantSafeFallbackRoute } from '@/utils/tenantRoutes';
+import { getDesktopBridge } from '@/utils/desktopBridge';
 import { clearTenantScopedStorage } from '@/utils/tenantSession';
 
 interface AuthContextValue {
@@ -78,6 +79,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const off = onUnauthorized(() => {
+      void (async () => {
+        try {
+          await getDesktopBridge()?.tabs?.reset?.();
+        } catch {
+          // Best-effort cleanup before redirecting to login.
+        }
+      })();
       clearStoredUser();
       setUser(null);
       redirectToLogin();
@@ -143,6 +151,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authApi.logout();
     } catch {
       // Clear local state even if server logout fails.
+    }
+    try {
+      await getDesktopBridge()?.tabs?.reset?.();
+    } catch {
+      // Closing embedded browser views is best-effort during logout.
     }
     clearStoredUser();
     setUser(null);

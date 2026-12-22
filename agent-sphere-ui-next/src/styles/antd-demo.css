@@ -893,7 +893,7 @@ textarea.ant-input {
   letter-spacing: -0.02em;
 }
 .chat-empty-inner > p {
-  margin: 0;
+  margin: 0 0 28px;
   color: #8b96a9;
   font-size: 12px;
   line-height: 1.65;

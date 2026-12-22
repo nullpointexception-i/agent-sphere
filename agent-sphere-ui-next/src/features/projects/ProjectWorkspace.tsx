@@ -102,6 +102,7 @@ export function ProjectWorkspace({
   const [requirementLanesLoading, setRequirementLanesLoading] = useState(false);
   const [requirementProjectFilter, setRequirementProjectFilter] =
     useState<number>();
+  const [requirementTotal, setRequirementTotal] = useState<number | null>(null);
 
   const [contacts, setContacts] = useState<ContactLite[]>([]);
   const [formMembers, setFormMembers] = useState<ProjectMemberVO[]>([]);
@@ -253,9 +254,22 @@ export function ProjectWorkspace({
     [requirementLanes, requirementProjectFilter],
   );
 
+  const loadRequirementTotal = useCallback(async () => {
+    try {
+      const result = await projectApi.requirementPage({
+        page: 1,
+        pageSize: 1,
+      });
+      setRequirementTotal(result.total || 0);
+    } catch {
+      setRequirementTotal((current) => current ?? 0);
+    }
+  }, []);
+
   useEffect(() => {
     void loadProjects(1, '');
     loadProjectOptions();
+    void loadRequirementTotal();
     workspaceApi
       .contacts({
         page: 1,
@@ -263,7 +277,7 @@ export function ProjectWorkspace({
       })
       .then((page) => setContacts(page?.records || []))
       .catch(() => setContacts([]));
-  }, [loadProjects, loadProjectOptions]);
+  }, [loadProjects, loadProjectOptions, loadRequirementTotal]);
 
   const userLabel = useCallback(
     (userId?: number, displayName?: string) => {
@@ -342,6 +356,7 @@ export function ProjectWorkspace({
       }
       await loadProjects(projectPage, projectKeyword);
       loadProjectOptions();
+      void loadRequirementTotal();
     } catch {
       message.error(t('projects.deleteFailed'));
     }
@@ -470,6 +485,7 @@ export function ProjectWorkspace({
       setRequirementFormOpen(false);
       setEditingRequirement(null);
       await loadRequirementLanes(requirementProjectFilter);
+      void loadRequirementTotal();
       if (detailProject) openProjectDetail(detailProject);
     } catch {
       message.error(
@@ -580,11 +596,6 @@ export function ProjectWorkspace({
       void loadRequirementLanes(requirementProjectFilter);
     }
   };
-
-  const requirementTotal = Object.values(requirementLanes).reduce(
-    (sum, lane) => sum + lane.total,
-    0,
-  );
 
   const projectsPanel = (
     <div className="project-tab-panel project-projects-panel">
@@ -791,7 +802,7 @@ export function ProjectWorkspace({
         <span className="project-section-label">
           {intl.formatMessage(
             { id: 'projects.totalRequirements' },
-            { total: requirementTotal },
+            { total: requirementTotal ?? 0 },
           )}
         </span>
       </div>
@@ -935,7 +946,7 @@ export function ProjectWorkspace({
             onClick={() => changeTab(PROJECT_TAB.REQUIREMENTS)}
           >
             {t('projects.tabRequirements')}
-            <span className="project-tab-count">{requirementTotal}</span>
+            <span className="project-tab-count">{requirementTotal ?? '—'}</span>
           </button>
         </div>
       </div>

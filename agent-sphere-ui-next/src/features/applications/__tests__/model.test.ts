@@ -15,6 +15,7 @@ import {
   defaultSharedAppScope,
   entryModeLabelKey,
   findMemberRole,
+  iconFileKey,
   instanceStatusLabelKey,
   isReadOnlyInheritedApplication,
   isSystemApplication,
@@ -446,5 +447,12 @@ describe('application model helpers', () => {
       enabled: false,
       runMode: 'READ_ONLY',
     });
+  });
+
+  it('extracts uploaded icon file keys', () => {
+    expect(iconFileKey('file:abc-123')).toBe('abc-123');
+    expect(iconFileKey('file:  ')).toBeUndefined();
+    expect(iconFileKey('FolderKanban')).toBeUndefined();
+    expect(iconFileKey(undefined)).toBeUndefined();
   });
 });

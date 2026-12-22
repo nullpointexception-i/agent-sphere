@@ -12,6 +12,7 @@ import {
 } from '@/constants/status';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
+import { AppIconUpload } from './components/AppIconUpload';
 import {
   ACTIVE_RULE_PATTERN,
   APP_KEY_PATTERN,
@@ -324,7 +325,7 @@ export function ApplicationFormModal({
             name="icon"
             label={intl.formatMessage({ id: 'apps.icon' })}
           >
-            <Input maxLength={FIELD_LIMITS.icon} />
+            <AppIconUpload />
           </Form.Item>
           {!app ? (
             <Form.Item

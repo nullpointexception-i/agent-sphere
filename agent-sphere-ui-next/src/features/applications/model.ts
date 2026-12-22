@@ -111,6 +111,22 @@ export const APP_KEY_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
 export const SCENE_KEY_PATTERN = APP_KEY_PATTERN;
 export const ACTIVE_RULE_PATTERN = /^\/apps\/[a-z0-9-]+$/;
 
+export const FILE_ICON_PREFIX = 'file:';
+
+export const APP_ICON_LIMITS = {
+  TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const,
+  MAX_BYTES: 5 * 1024 * 1024,
+};
+
+export const APP_ICON_ACCEPT = APP_ICON_LIMITS.TYPES.join(',');
+
+export function iconFileKey(icon?: string | null): string | undefined {
+  const raw = (icon || '').trim();
+  if (!raw.startsWith(FILE_ICON_PREFIX)) return undefined;
+  const key = raw.slice(FILE_ICON_PREFIX.length).trim();
+  return key || undefined;
+}
+
 export const FIELD_LIMITS = {
   appKey: 64,
   name: 128,

@@ -33,6 +33,10 @@ import {
 import { useImMessages } from '../hooks/useImMessages';
 import { useImStream } from '../hooks/useImStream';
 import {
+  buildMentionCandidates,
+  mentionsFromText,
+} from '../mention/mentionModel';
+import {
   buildAttachmentContent,
   conversationTitle,
   createClientMsgId,
@@ -44,22 +48,20 @@ import {
   maxSeqOfMessages,
   mergeConversationPages,
 } from '../model';
-import {
-  buildMentionCandidates,
-  mentionsFromText,
-} from '../mention/mentionModel';
 import { ConversationListPane } from './ConversationListPane';
 import { ConversationPane } from './ConversationPane';
 import { GroupCreateModal, type GroupCreateValues } from './GroupCreateModal';
 
 interface ConversationsTabProps {
   activeConversationId?: number;
+  narrow?: boolean;
   onSelect: (id: number) => void;
   onCloseConversation: () => void;
 }
 
 export function ConversationsTab({
   activeConversationId,
+  narrow = false,
   onSelect,
   onCloseConversation,
 }: ConversationsTabProps) {
@@ -118,15 +120,18 @@ export function ConversationsTab({
 
   useEffect(() => {
     if (
+      !narrow &&
       activeConversationId === undefined &&
       selectedId === undefined &&
       conversations[0]?.id !== undefined
     ) {
       setSelectedId(conversations[0].id);
     }
-  }, [activeConversationId, selectedId, conversations]);
+  }, [activeConversationId, narrow, selectedId, conversations]);
 
-  const activeId = activeConversationId ?? selectedId ?? conversations[0]?.id;
+  const activeId = narrow
+    ? activeConversationId
+    : (activeConversationId ?? selectedId ?? conversations[0]?.id);
   const activeConversation = conversations.find((item) => item.id === activeId);
 
   const conversationDetailQuery = useQuery({
@@ -180,10 +185,7 @@ export function ConversationsTab({
     const currentActiveId = activeIdRef.current;
     if (currentActiveId === undefined) return;
     void queryClient.invalidateQueries({
-      queryKey: COLLAB_QUERY_KEYS.conversationAgents(
-        tenantId,
-        currentActiveId,
-      ),
+      queryKey: COLLAB_QUERY_KEYS.conversationAgents(tenantId, currentActiveId),
     });
     let needCatchUp = false;
     let needReset = false;
@@ -493,6 +495,11 @@ export function ConversationsTab({
     onSelect(id);
   };
 
+  const closeDetail = () => {
+    setSelectedId(undefined);
+    onCloseConversation();
+  };
+
   const handleConversationAction = (
     conversation: ImConversationSummary,
     action: CollabConversationAction,
@@ -613,46 +620,61 @@ export function ConversationsTab({
 
   return (
     <>
-      <div className="collab-chat">
-        <ConversationListPane
-          conversations={conversations}
-          activeId={activeId}
-          keyword={searchKeyword}
-          currentUserAvatar={user?.avatar}
-          loading={conversationsQuery.isLoading}
-          error={conversationsQuery.isError}
-          hasNextPage={Boolean(conversationsQuery.hasNextPage)}
-          fetchingNextPage={conversationsQuery.isFetchingNextPage}
-          onKeywordChange={setSearchKeyword}
-          onRetry={() => void conversationsQuery.refetch()}
-          onLoadMore={() => void conversationsQuery.fetchNextPage()}
-          onSelect={selectConversation}
-          onCreateGroup={() => setGroupModalOpen(true)}
-          onConversationAction={handleConversationAction}
-        />
-        <ConversationPane
-          activeId={activeId}
-          conversation={detail}
-          currentUser={user}
-          mentionCandidates={mentionCandidates}
-          messages={messages}
-          pendingMessages={pendingMessages}
-          messagesLoading={messagesQuery.isLoading}
-          messagesError={messagesQuery.isError}
-          hasEarlier={Boolean(messagesQuery.hasNextPage)}
-          loadingEarlier={messagesQuery.isFetchingNextPage}
-          onLoadEarlier={() => void messagesQuery.fetchNextPage()}
-          onRetryMessages={() => void messagesQuery.refetch()}
-          draft={draft}
-          onDraftChange={setDraft}
-          sending={sending}
-          uploading={uploading}
-          onSend={() => void sendMessage()}
-          onUpload={(file) => void uploadAttachment(file)}
-          scrollRef={messageScrollRef}
-          onCreateGroup={() => setGroupModalOpen(true)}
-          onRefreshConversation={() => refreshActiveConversation(activeId)}
-        />
+      <div
+        className={`collab-chat ${narrow ? 'is-narrow' : ''} ${
+          narrow && activeConversationId !== undefined ? 'is-detail' : ''
+        }`.trim()}
+      >
+        {!narrow || activeConversationId === undefined ? (
+          <ConversationListPane
+            conversations={conversations}
+            activeId={activeId}
+            keyword={searchKeyword}
+            currentUserAvatar={user?.avatar}
+            loading={conversationsQuery.isLoading}
+            error={conversationsQuery.isError}
+            hasNextPage={Boolean(conversationsQuery.hasNextPage)}
+            fetchingNextPage={conversationsQuery.isFetchingNextPage}
+            onKeywordChange={setSearchKeyword}
+            onRetry={() => void conversationsQuery.refetch()}
+            onLoadMore={() => void conversationsQuery.fetchNextPage()}
+            onSelect={selectConversation}
+            onCreateGroup={() => setGroupModalOpen(true)}
+            onConversationAction={handleConversationAction}
+          />
+        ) : null}
+        {!narrow || activeConversationId !== undefined ? (
+          <ConversationPane
+            activeId={activeId}
+            narrow={narrow}
+            onBack={narrow ? closeDetail : undefined}
+            conversation={detail}
+            currentUser={user}
+            mentionCandidates={mentionCandidates}
+            messages={messages}
+            pendingMessages={pendingMessages}
+            messagesLoading={messagesQuery.isLoading}
+            messagesError={messagesQuery.isError}
+            hasEarlier={Boolean(messagesQuery.hasNextPage)}
+            loadingEarlier={messagesQuery.isFetchingNextPage}
+            onLoadEarlier={() => void messagesQuery.fetchNextPage()}
+            onRetryMessages={() => void messagesQuery.refetch()}
+            draft={draft}
+            onDraftChange={setDraft}
+            sending={sending}
+            uploading={uploading}
+            onSend={() => void sendMessage()}
+            onUpload={(file) => void uploadAttachment(file)}
+            scrollRef={messageScrollRef}
+            onCreateGroup={() => setGroupModalOpen(true)}
+            onRefreshConversation={() => {
+              if (activeId !== undefined) {
+                return refreshActiveConversation(activeId);
+              }
+              return undefined;
+            }}
+          />
+        ) : null}
       </div>
       <GroupCreateModal
         open={groupModalOpen}

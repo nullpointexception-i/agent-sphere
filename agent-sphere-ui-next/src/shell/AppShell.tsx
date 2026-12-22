@@ -255,10 +255,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         tenantName(currentMembership?.tenantName ?? user?.currentTenantName),
       ].filter(Boolean);
   const currentPathLabel = currentPathNames.join(' / ');
-  const ancestorPathLabel =
-    currentPathNames.length > 1
-      ? currentPathNames.slice(0, -1).join(' / ')
-      : '';
 
   const tenantOptions = memberships.map((tenant) => ({
     value: tenant.tenantId,
@@ -317,9 +313,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="tenant-context"
             title={currentPathLabel || intl.formatMessage({ id: 'nav.tenant' })}
           >
-            {ancestorPathLabel ? (
-              <span className="tenant-path">{ancestorPathLabel}</span>
-            ) : null}
             <Select
               size="small"
               variant="borderless"

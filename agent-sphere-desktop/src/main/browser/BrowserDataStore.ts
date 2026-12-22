@@ -136,17 +136,19 @@ export class BrowserDataStore {
           title: entry.title,
           faviconUrl: entry.faviconUrl,
           visitedAt: entry.visitedAt,
+          visitedBy: entry.visitedBy,
         },
       }),
     );
     void this.persistHistory();
   }
 
-  updateHistoryEntry(clientEntryId: string, patch: Partial<Pick<BrowserHistoryEntry, 'title' | 'faviconUrl'>>): void {
+  updateHistoryEntry(clientEntryId: string, patch: Partial<Pick<BrowserHistoryEntry, 'title' | 'faviconUrl' | 'visitedBy'>>): void {
     const entry = this.history.find((item) => item.clientEntryId === clientEntryId);
     if (!entry) return;
     if (patch.title !== undefined) entry.title = patch.title;
     if (patch.faviconUrl !== undefined) entry.faviconUrl = patch.faviconUrl;
+    if (patch.visitedBy !== undefined) entry.visitedBy = patch.visitedBy;
     this.enqueue(
       op('HISTORY_ADD', {
         entry: {
@@ -155,6 +157,7 @@ export class BrowserDataStore {
           title: entry.title,
           faviconUrl: entry.faviconUrl,
           visitedAt: entry.visitedAt,
+          visitedBy: entry.visitedBy,
         },
       }),
     );

@@ -1,6 +1,7 @@
 import {
   buildMessageNavTurns,
   markdownToPreviewText,
+  messageNavTickWidth,
   resolveMessageNavActiveKey,
 } from '@/features/chat/messageNav';
 
@@ -159,6 +160,15 @@ describe('message navigation model', () => {
         300,
       ),
     ).toBeUndefined();
+  });
+
+  it('tapers tick widths around the highlighted turn', () => {
+    expect(messageNavTickWidth(0, -1)).toBe(10);
+    expect(messageNavTickWidth(3, 3)).toBe(22);
+    expect(messageNavTickWidth(4, 3)).toBe(18);
+    expect(messageNavTickWidth(5, 3)).toBe(14);
+    expect(messageNavTickWidth(7, 3)).toBe(10);
+    expect(messageNavTickWidth(0, 3)).toBe(10);
   });
 
   it('converts markdown replies into clean preview text', () => {

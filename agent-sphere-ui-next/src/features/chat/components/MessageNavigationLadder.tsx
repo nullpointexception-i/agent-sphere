@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   type MessageNavTurn,
   markdownToPreviewText,
+  messageNavTickWidth,
 } from '@/features/chat/messageNav';
 
 interface MessageNavigationLadderProps {
@@ -23,6 +24,9 @@ export function MessageNavigationLadder(props: MessageNavigationLadderProps) {
     ? props.turns.find((turn) => turn.key === previewKey)
     : undefined;
   const highlightedKey = previewKey ?? props.activeKey;
+  const highlightedIndex = props.turns.findIndex(
+    (turn) => turn.key === highlightedKey,
+  );
 
   const userTextFor = (turn: MessageNavTurn) =>
     markdownToPreviewText(turn.userText) ||
@@ -33,9 +37,7 @@ export function MessageNavigationLadder(props: MessageNavigationLadderProps) {
     markdownToPreviewText(turn.replyText) ||
     intl.formatMessage({ id: 'chat.navReplyPending' });
   const primaryTextFor = (turn: MessageNavTurn) =>
-    Boolean(turn.userText) || turn.hasImages
-      ? userTextFor(turn)
-      : replyTextFor(turn);
+    turn.userText || turn.hasImages ? userTextFor(turn) : replyTextFor(turn);
 
   const hasPrimaryText =
     Boolean(previewTurn?.userText) || Boolean(previewTurn?.hasImages);
@@ -48,7 +50,7 @@ export function MessageNavigationLadder(props: MessageNavigationLadderProps) {
         className="chat-nav-rail"
         aria-label={intl.formatMessage({ id: 'chat.messageNav' })}
       >
-        {props.turns.map((turn) => {
+        {props.turns.map((turn, index) => {
           const active = turn.key === highlightedKey;
           return (
             <button
@@ -76,7 +78,11 @@ export function MessageNavigationLadder(props: MessageNavigationLadderProps) {
                 event.currentTarget.blur();
               }}
             >
-              <span />
+              <span
+                style={{
+                  width: messageNavTickWidth(index, highlightedIndex),
+                }}
+              />
             </button>
           );
         })}

@@ -8,6 +8,23 @@ import {
   rowText,
   type TimelineRow,
 } from '@/models/timeline';
+import { MESSAGE_NAV_TICK_WIDTH } from './constants';
+
+export function messageNavTickWidth(
+  index: number,
+  highlightIndex: number,
+): number {
+  if (highlightIndex < 0) return MESSAGE_NAV_TICK_WIDTH.BASE;
+  const distance = Math.abs(index - highlightIndex);
+  if (!Number.isFinite(distance)) return MESSAGE_NAV_TICK_WIDTH.BASE;
+  const reduction =
+    Math.min(distance, MESSAGE_NAV_TICK_WIDTH.RANGE) *
+    MESSAGE_NAV_TICK_WIDTH.STEP;
+  return Math.max(
+    MESSAGE_NAV_TICK_WIDTH.BASE,
+    MESSAGE_NAV_TICK_WIDTH.HIGHLIGHT - reduction,
+  );
+}
 
 function toolCallPreview(row: TimelineRow): string {
   const toolCalls = row?.content?.toolCalls;
@@ -109,10 +126,7 @@ export function buildMessageNavTurns(rows: TimelineRow[]): MessageNavTurn[] {
   const turns: MessageNavTurn[] = [];
   const turnByKey = new Map<string, MessageNavTurn>();
 
-  const ensureTurn = (
-    key: string,
-    row: TimelineRow,
-  ): MessageNavTurn => {
+  const ensureTurn = (key: string, row: TimelineRow): MessageNavTurn => {
     const existing = turnByKey.get(key);
     if (existing) return existing;
     const turn: MessageNavTurn = {

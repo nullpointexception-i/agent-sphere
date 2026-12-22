@@ -101,7 +101,27 @@ class DeviceBrowserDataServiceImplTest {
         assertNull(row.getFaviconUrl());
         assertEquals(7L, row.getOwnerUserId());
         assertEquals(2L, row.getTenantId());
+        assertEquals("USER", row.getVisitedBy());
         assertEquals(BrowserDataStatus.ACTIVE.name(), row.getStatus());
+    }
+
+    @Test
+    void uploadHistory_preservesAgentVisitor() {
+        long now = System.currentTimeMillis();
+        BrowserHistoryUploadEntryDTO valid = entry("c-agent", "https://example.com/agent",
+                "Agent page", null, now);
+        valid.setVisitedBy("AGENT");
+        BrowserHistoryBatchUploadDTO dto = new BrowserHistoryBatchUploadDTO();
+        dto.setEntries(new ArrayList<>(java.util.List.of(valid)));
+        when(historyMapper.selectOne(any())).thenReturn(null);
+        when(historyMapper.insert(any(AgentDeviceBrowserHistory.class))).thenReturn(1);
+
+        service.uploadHistory(null, dto);
+
+        ArgumentCaptor<AgentDeviceBrowserHistory> captor =
+                ArgumentCaptor.forClass(AgentDeviceBrowserHistory.class);
+        verify(historyMapper).insert(captor.capture());
+        assertEquals("AGENT", captor.getValue().getVisitedBy());
     }
 
     @Test

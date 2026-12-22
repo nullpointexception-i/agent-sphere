@@ -31,6 +31,7 @@ const bridge: DesktopBridge = {
     activate: (tabId) => ipcRenderer.invoke(IPC.tabsActivate, tabId),
     close: (tabId) => ipcRenderer.invoke(IPC.tabsClose, tabId),
     setBrowserBounds: (bounds) => ipcRenderer.invoke(IPC.tabsSetBrowserBounds, bounds),
+    reset: () => ipcRenderer.invoke(IPC.tabsReset),
     onChanged: (callback) => subscribe(IPC.eventTabs, callback),
   },
   browser: {
@@ -45,6 +46,7 @@ const bridge: DesktopBridge = {
     bookmarks: (query) => ipcRenderer.invoke(IPC.browserBookmarks, query),
     addBookmark: (entry) => ipcRenderer.invoke(IPC.browserAddBookmark, entry),
     deleteBookmark: (clientBookmarkId) => ipcRenderer.invoke(IPC.browserDeleteBookmark, clientBookmarkId),
+    onDataChanged: (callback) => subscribe(IPC.eventBrowserData, callback),
   },
   files: {
     url: (fileId) => ipcRenderer.invoke(IPC.filesUrl, fileId),

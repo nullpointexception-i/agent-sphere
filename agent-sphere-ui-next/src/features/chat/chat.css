@@ -1663,11 +1663,11 @@
   border-radius: 999px;
   background: #cbd3e1;
   transition:
-    width 0.14s ease,
-    background 0.14s ease;
+    width 0.16s ease,
+    background 0.14s ease,
+    height 0.14s ease;
 }
 .chat-nav-tick:hover span {
-  width: 14px;
   background: #667085;
 }
 .chat-nav-tick:focus-visible {
@@ -1675,7 +1675,6 @@
   outline-offset: 1px;
 }
 .chat-nav-tick.active span {
-  width: 15px;
   height: 2px;
   background: #1f2937;
 }
