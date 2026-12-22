@@ -13,6 +13,8 @@ export const ROUTES = {
   APP_DETAIL: (appKey: string | number) => `/apps/${appKey}`,
   AVATAR_TRAINING: (agentId: string | number) =>
     `/collab/avatars/${agentId}/training`,
+  AVATAR_ACTIVITY: (agentId: string | number) =>
+    `/collab/avatars/${agentId}/activity`,
   COLLAB_AVATAR: (agentId: string | number) =>
     `/collab?tab=avatars&agentId=${agentId}`,
   TENANT_ADMIN: '/tenant-admin',

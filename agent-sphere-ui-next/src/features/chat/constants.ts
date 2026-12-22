@@ -22,6 +22,7 @@ export const CHAT_TIMELINE_STICK_THRESHOLD = 80;
 export const CHAT_COMPACTION_PREVIEW_MAX_HEIGHT = 240;
 export const TOOL_CALL_REASON_KEY = '_reason';
 export const CHAT_NAV_JUMP_OFFSET = 16;
+export const READ_ONLY_TIMELINE_FALLBACK_SESSION_ID = 1;
 
 export const CLARIFICATION_TYPE_CONFIRM = 'confirm';
 export const CLARIFICATION_CONFIRMED = 'confirmed';

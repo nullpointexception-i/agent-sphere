@@ -13,9 +13,9 @@ import {
   LEGACY_TENANT_ADMIN_SECTION,
   SHARED_RESOURCE_TAB,
   SHARED_RESOURCE_TAB_OPTIONS,
+  type SharedResourceTab,
   TENANT_ADMIN_QUERY_PARAMS,
   TENANT_ADMIN_SECTION,
-  type SharedResourceTab,
   type TenantAdminSection,
 } from '../tenantAdmin.constants';
 
@@ -298,6 +298,18 @@ export const SHARED_INSTANCE_ROLES = [
   INSTANCE_ROLE.GROUP_ROUTER,
   INSTANCE_ROLE.PROJECT_ROUTER,
 ] as const;
+
+export const SHARED_INSTANCE_BUILTIN_ROLES = [
+  INSTANCE_ROLE.GROUP_ROUTER,
+  INSTANCE_ROLE.PROJECT_ROUTER,
+] as const;
+
+export function isBuiltinSharedInstanceRole(role?: string | null): boolean {
+  const normalized = String(role || '').toUpperCase();
+  return (SHARED_INSTANCE_BUILTIN_ROLES as readonly string[]).includes(
+    normalized,
+  );
+}
 
 export function normalizeSharedInstanceRole(role?: string | null): string {
   const normalized = String(role || INSTANCE_ROLE.CHAT).toUpperCase();

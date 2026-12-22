@@ -1,4 +1,6 @@
 ﻿import dayjs from 'dayjs';
+import type { TagTone } from '@/components/ui/TagPill';
+import { SESSION_TYPE } from '@/constants/status';
 import {
   AVATAR_TONE_COUNT,
   FILE_SIZE_UNIT,
@@ -8,6 +10,9 @@ import {
   IM_SENDER_TYPE,
   SUPER_AGENT_ACTION,
   SUPER_AGENT_STATUS,
+  WORK_ITEM_STATUS_FALLBACK_LABEL_KEY,
+  WORK_ITEM_STATUS_LABEL_KEYS,
+  WORK_ITEM_STATUS_TONES,
 } from './constants';
 
 export interface ImMessage {
@@ -455,10 +460,13 @@ export function avatarToneOf(name?: string | null): number {
   return hash % AVATAR_TONE_COUNT;
 }
 
-export function agentPositionLabel(
-  agent?: SuperAgentSummary | null,
-  english = false,
-): string {
+export function agentPositionLabel<
+  T extends {
+    positionCode?: string | null;
+    positionNameCn?: string | null;
+    positionNameEn?: string | null;
+  },
+>(agent?: T | null, english = false): string {
   if (!agent) return '';
   const primary = english ? agent.positionNameEn : agent.positionNameCn;
   return (
@@ -519,6 +527,39 @@ export function formatMessageTime(value?: string): string {
   if (!value) return '';
   const time = dayjs(value);
   return time.isValid() ? time.format('HH:mm') : '';
+}
+
+export function findGroupRouterSession(
+  rows: unknown,
+): Record<string, unknown> | undefined {
+  if (!Array.isArray(rows)) return undefined;
+  return rows.find(
+    (row) =>
+      row &&
+      typeof row === 'object' &&
+      String(
+        (row as { sessionType?: unknown }).sessionType || '',
+      ).toUpperCase() === SESSION_TYPE.GROUP_ROUTER,
+  ) as Record<string, unknown> | undefined;
+}
+
+export function workItemStatusLabelKey(status?: string | null): string {
+  const normalized = String(status || '').toUpperCase();
+  return (
+    WORK_ITEM_STATUS_LABEL_KEYS[normalized] ||
+    WORK_ITEM_STATUS_FALLBACK_LABEL_KEY
+  );
+}
+
+export function workItemStatusTone(status?: string | null): TagTone {
+  const normalized = String(status || '').toUpperCase();
+  return WORK_ITEM_STATUS_TONES[normalized] || 'default';
+}
+
+export function formatActivityTime(value?: string | null): string {
+  if (!value) return '-';
+  const time = dayjs(value);
+  return time.isValid() ? time.format('YYYY-MM-DD HH:mm') : value;
 }
 
 export function formatFileSize(sizeBytes?: number): string {

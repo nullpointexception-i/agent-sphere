@@ -250,4 +250,13 @@ export default {
   'chat.closeSessionTitle': '关闭会话',
   'chat.liteTitle': '智能体对话',
   'chat.liteConsole': '控制台',
+  'chat.readOnlyViewer.title': '只读会话',
+  'chat.readOnlyViewer.readOnly': '只读',
+  'chat.readOnlyViewer.sessionId': '会话 ID',
+  'chat.readOnlyViewer.instance': '实例',
+  'chat.readOnlyViewer.empty': '暂无运行记录',
+  'chat.readOnlyViewer.loadFailed': '加载会话时间线失败',
+  'chat.readOnlyViewer.forbidden': '当前账号无权查看该会话。',
+  'chat.readOnlyViewer.notFound': '会话不存在。',
+  'chat.readOnlyViewer.invalid': '未选择会话',
 } as const;

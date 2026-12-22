@@ -7,7 +7,11 @@ import { RESOURCE_SCOPE } from '@/constants/status';
 let mockPermissions: string[] = [];
 let mockOrgContext: any = {};
 let mockEditorValues: Record<string, any> = {};
-const mockMessage = { success: jest.fn(), error: jest.fn(), warning: jest.fn() };
+const mockMessage = {
+  success: jest.fn(),
+  error: jest.fn(),
+  warning: jest.fn(),
+};
 const mockConfirm = jest.fn();
 const mockInstanceApi = {
   page: jest.fn(),
@@ -31,9 +35,7 @@ jest.mock('@umijs/max', () => ({
   useIntl: () => mockIntl,
 }));
 
-jest.mock('@ant-design/icons', () =>
-  new Proxy({}, { get: () => () => null }),
-);
+jest.mock('@ant-design/icons', () => new Proxy({}, { get: () => () => null }));
 
 jest.mock('antd', () => {
   const React = require('react');
@@ -60,7 +62,10 @@ jest.mock('antd', () => {
   const Spin = () => React.createElement('span', { 'data-testid': 'spin' });
   const App: any = ({ children }: any) =>
     React.createElement(React.Fragment, null, children);
-  App.useApp = () => ({ message: mockMessage, modal: { confirm: mockConfirm } });
+  App.useApp = () => ({
+    message: mockMessage,
+    modal: { confirm: mockConfirm },
+  });
   return { App, Button, Input, Spin };
 });
 
@@ -91,9 +96,7 @@ jest.mock('@/components/ui/DataTable', () => {
                   return React.createElement(
                     'span',
                     { key: index },
-                    column.render
-                      ? column.render(value, record, index)
-                      : value,
+                    column.render ? column.render(value, record, index) : value,
                   );
                 }),
               ),
@@ -192,9 +195,8 @@ jest.mock('@/features/instances/components/InstanceBindingModal', () => {
   };
 });
 
-const { SharedInstancesTab } = require(
-  '@/features/tenant-admin/shared/components/SharedInstancesTab',
-) as typeof import('@/features/tenant-admin/shared/components/SharedInstancesTab');
+const { SharedInstancesTab } =
+  require('@/features/tenant-admin/shared/components/SharedInstancesTab') as typeof import('@/features/tenant-admin/shared/components/SharedInstancesTab');
 
 const ENTERPRISE_CONTEXT = {
   tenantId: 1,
@@ -296,6 +298,12 @@ describe('SharedInstancesTab enterprise shared instance management', () => {
       expect.objectContaining({ signal: expect.anything() }),
     );
     expect(screen.getByText('instances.role.GROUP_ROUTER')).toBeTruthy();
+    expect(
+      screen.getByText('tenantAdmin.shared.instances.builtin'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('tenantAdmin.shared.instances.builtinHint'),
+    ).toBeTruthy();
     expect(screen.getByText('shared-model')).toBeTruthy();
     expect(screen.getByText('Shared Provider')).toBeTruthy();
     expect(screen.getByText('resources.scope.ENTERPRISE')).toBeTruthy();
@@ -349,9 +357,7 @@ describe('SharedInstancesTab enterprise shared instance management', () => {
     };
     fireEvent.click(screen.getByText('common.edit'));
     expect(
-      screen
-        .getByTestId('shared-instance-editor')
-        .getAttribute('data-editing'),
+      screen.getByTestId('shared-instance-editor').getAttribute('data-editing'),
     ).toBe('2');
     fireEvent.click(screen.getByTestId('editor-submit'));
 
@@ -379,6 +385,12 @@ describe('SharedInstancesTab enterprise shared instance management', () => {
     await screen.findByText('Shared A');
 
     fireEvent.click(screen.getByText('common.delete'));
+    expect(mockConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'tenantAdmin.shared.instances.builtinDeleteTitle',
+        okButtonProps: { danger: true },
+      }),
+    );
     await waitFor(() => {
       expect(mockInstanceApi.delete).toHaveBeenCalledWith(2);
     });

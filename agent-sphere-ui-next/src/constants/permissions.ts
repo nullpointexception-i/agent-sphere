@@ -101,6 +101,7 @@ export const PERMISSIONS = {
   APPLICATION_SCENE_VALIDATE: 'application:scene:validate',
   IM_CONVERSATION_READ: 'im:conversation:read',
   SUPER_AGENT_READ: 'super-agent:read',
+  SUPER_AGENT_UPDATE: 'super-agent:update',
   USER_PROFILE_UPDATE: 'user:profile:update',
   USER_PASSWORD_UPDATE: 'user:password:update',
 } as const;

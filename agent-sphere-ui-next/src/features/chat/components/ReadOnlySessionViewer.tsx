@@ -1,0 +1,222 @@
+import { CloseOutlined } from '@ant-design/icons';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useIntl } from '@umijs/max';
+import { Button, Spin } from 'antd';
+import { type ReactNode, useMemo } from 'react';
+import { TagPill } from '@/components/ui/TagPill';
+import { PAGINATION } from '@/constants/pagination';
+import { useTenantId } from '@/hooks/useTenantId';
+import {
+  flattenTimelinePages,
+  type TimelinePage,
+  visibleTimelineRows,
+} from '@/models/timeline';
+import { sessionApi } from '@/services/agentSphere/sessions';
+import { ApiError, toErrorMessage } from '@/services/http';
+import { tenantQueryKey } from '@/utils/queryKeys';
+import { READ_ONLY_TIMELINE_FALLBACK_SESSION_ID } from '../constants';
+import { Timeline } from './Timeline';
+
+export interface ReadOnlyTimelineRequest {
+  beforeSeq?: number;
+  limit: number;
+  signal?: AbortSignal;
+}
+
+export type ReadOnlyTimelineLoader = (
+  params: ReadOnlyTimelineRequest,
+) => Promise<TimelinePage>;
+
+export interface ReadOnlySessionViewerProps {
+  sessionId?: number | null;
+  loadTimeline?: ReadOnlyTimelineLoader;
+  cacheKey?: readonly unknown[];
+  title?: string;
+  roleLabel?: string;
+  instanceName?: string;
+  emptyTextId?: string;
+  onClose?: () => void;
+  className?: string;
+}
+
+const EMPTY_STREAMING = {};
+
+function resolveViewerError(
+  intl: ReturnType<typeof useIntl>,
+  error: unknown,
+): string {
+  if (error instanceof ApiError) {
+    if (error.status === 403) {
+      return intl.formatMessage({ id: 'chat.readOnlyViewer.forbidden' });
+    }
+    if (error.status === 404) {
+      return intl.formatMessage({ id: 'chat.readOnlyViewer.notFound' });
+    }
+  }
+  return toErrorMessage(
+    error,
+    intl.formatMessage({ id: 'chat.readOnlyViewer.loadFailed' }),
+  );
+}
+
+export function ReadOnlySessionViewer({
+  sessionId,
+  loadTimeline,
+  cacheKey,
+  title,
+  roleLabel,
+  instanceName,
+  emptyTextId,
+  onClose,
+  className,
+}: ReadOnlySessionViewerProps) {
+  const intl = useIntl();
+  const tenantId = useTenantId();
+  const resolvedTitle =
+    title || intl.formatMessage({ id: 'chat.readOnlyViewer.title' });
+  const readOnlyLabel = intl.formatMessage({
+    id: 'chat.readOnlyViewer.readOnly',
+  });
+
+  const loader = useMemo<ReadOnlyTimelineLoader | undefined>(() => {
+    if (loadTimeline) return loadTimeline;
+    if (sessionId == null) return undefined;
+    return (params) =>
+      sessionApi.timeline(
+        sessionId,
+        { limit: params.limit, beforeSeq: params.beforeSeq },
+        { signal: params.signal },
+      ) as Promise<TimelinePage>;
+  }, [loadTimeline, sessionId]);
+
+  const resolvedCacheKey = useMemo(() => {
+    if (cacheKey?.length) return cacheKey;
+    if (sessionId != null) return ['session', sessionId];
+    return ['custom'];
+  }, [cacheKey, sessionId]);
+
+  const queryKey = useMemo(
+    () =>
+      tenantQueryKey(
+        tenantId,
+        'readonly-session-timeline',
+        ...resolvedCacheKey,
+      ),
+    [resolvedCacheKey, tenantId],
+  );
+
+  const query = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam, signal }) =>
+      loader!({
+        beforeSeq: pageParam,
+        limit: PAGINATION.TIMELINE_PAGE_SIZE,
+        signal,
+      }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage?.hasMore && lastPage?.oldestSeq != null
+        ? Number(lastPage.oldestSeq)
+        : undefined,
+    enabled: Boolean(loader),
+    retry: false,
+    staleTime: 0,
+  });
+
+  const rows = useMemo(
+    () => flattenTimelinePages((query.data?.pages ?? []) as TimelinePage[]),
+    [query.data?.pages],
+  );
+  const visibleRows = useMemo(() => visibleTimelineRows(rows), [rows]);
+  const effectiveSessionId =
+    sessionId != null && sessionId > 0
+      ? sessionId
+      : READ_ONLY_TIMELINE_FALLBACK_SESSION_ID;
+
+  let body: ReactNode;
+  if (!loader) {
+    body = (
+      <div className="readonly-session-state">
+        {intl.formatMessage({ id: 'chat.readOnlyViewer.invalid' })}
+      </div>
+    );
+  } else if (query.isLoading) {
+    body = (
+      <div className="readonly-session-state">
+        <Spin />
+      </div>
+    );
+  } else if (query.isError) {
+    body = (
+      <div className="readonly-session-state error">
+        <div className="readonly-session-error">
+          {resolveViewerError(intl, query.error)}
+        </div>
+        <Button size="small" onClick={() => void query.refetch()}>
+          {intl.formatMessage({ id: 'common.retry' })}
+        </Button>
+      </div>
+    );
+  } else if (!visibleRows.length) {
+    body = (
+      <div className="readonly-session-state readonly-session-empty">
+        {intl.formatMessage({
+          id: emptyTextId || 'chat.readOnlyViewer.empty',
+        })}
+      </div>
+    );
+  } else {
+    body = (
+      <Timeline
+        sessionId={effectiveSessionId}
+        rows={rows}
+        streaming={EMPTY_STREAMING}
+        instanceName={instanceName}
+        loading={false}
+        hasEarlier={Boolean(query.hasNextPage)}
+        loadingEarlier={query.isFetchingNextPage}
+        onLoadEarlier={() => void query.fetchNextPage()}
+      />
+    );
+  }
+
+  return (
+    <section className={`readonly-session-viewer ${className || ''}`.trim()}>
+      <header className="readonly-session-header">
+        <div className="readonly-session-heading">
+          <div className="readonly-session-title-row">
+            <span className="readonly-session-title">{resolvedTitle}</span>
+            {roleLabel ? <TagPill tone="purple">{roleLabel}</TagPill> : null}
+            <TagPill tone="default">{readOnlyLabel}</TagPill>
+          </div>
+          <div className="readonly-session-meta">
+            {instanceName ? (
+              <span className="readonly-session-meta-item">
+                {intl.formatMessage({ id: 'chat.readOnlyViewer.instance' })}:{' '}
+                {instanceName}
+              </span>
+            ) : null}
+            {sessionId != null ? (
+              <span className="readonly-session-meta-item">
+                {intl.formatMessage({ id: 'chat.readOnlyViewer.sessionId' })}: #
+                {sessionId}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        {onClose ? (
+          <button
+            type="button"
+            className="readonly-session-close"
+            aria-label={intl.formatMessage({ id: 'common.close' })}
+            title={intl.formatMessage({ id: 'common.close' })}
+            onClick={onClose}
+          >
+            <CloseOutlined />
+          </button>
+        ) : null}
+      </header>
+      <div className="readonly-session-body">{body}</div>
+    </section>
+  );
+}

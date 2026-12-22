@@ -1,5 +1,7 @@
 import dayjs from 'dayjs';
+import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import {
+  PROJECT_MEMBER_ROLE,
   PROJECT_WORKSPACE_LIMITS,
   REQUIREMENT_STATUS,
 } from '@/constants/project';
@@ -143,3 +145,27 @@ export function fileKeyToDownloadName(fileKey: string): string {
 
 export const MENTION_REFRESH_DELAY_MS =
   PROJECT_WORKSPACE_LIMITS.MENTION_REFRESH_DELAY_MS;
+
+export function canViewProjectBaseline(params: {
+  userId?: number | null;
+  ownerUserId?: number | null;
+  memberRole?: string | null;
+  superAdmin?: boolean;
+  permissions?: string[];
+}): boolean {
+  if (params.superAdmin) return true;
+  if (hasPermission(params.permissions, PERMISSIONS.INSTANCE_TENANT)) {
+    return true;
+  }
+  if (
+    params.userId != null &&
+    params.ownerUserId != null &&
+    Number(params.userId) === Number(params.ownerUserId)
+  ) {
+    return true;
+  }
+  const role = String(params.memberRole || '').toUpperCase();
+  return (
+    role === PROJECT_MEMBER_ROLE.OWNER || role === PROJECT_MEMBER_ROLE.MANAGER
+  );
+}

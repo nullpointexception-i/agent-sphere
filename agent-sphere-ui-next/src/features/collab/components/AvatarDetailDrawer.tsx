@@ -3,6 +3,7 @@
   DeleteOutlined,
   EditOutlined,
   ExperimentOutlined,
+  HistoryOutlined,
   MessageOutlined,
   OrderedListOutlined,
   PauseCircleOutlined,
@@ -20,6 +21,8 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
+import { hasPermission, PERMISSIONS } from '@/constants/permissions';
+import { useAuth } from '@/contexts/AuthContext';
 import type { SystemDicEntry } from '@/services/agentSphere/dict';
 import {
   imApi,
@@ -49,6 +52,7 @@ interface AvatarDetailDrawerProps {
   onOpenChat: (conversationId: number) => void;
   onStartTraining: (agent: SuperAgentRecord) => void;
   onOpenTasks: (agent: SuperAgentRecord) => void;
+  onOpenActivity: (agent: SuperAgentRecord) => void;
 }
 
 export function AvatarDetailDrawer({
@@ -61,10 +65,16 @@ export function AvatarDetailDrawer({
   onOpenChat,
   onStartTraining,
   onOpenTasks,
+  onOpenActivity,
 }: AvatarDetailDrawerProps) {
   const intl = useIntl();
   const t = (id: string) => intl.formatMessage({ id });
   const { message, modal } = AntApp.useApp();
+  const { permissions } = useAuth();
+  const canViewActivity = hasPermission(
+    permissions,
+    PERMISSIONS.SUPER_AGENT_READ,
+  );
   const [mode, setMode] = useState<'view' | 'edit'>('view');
   const [editForm] = Form.useForm();
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -361,6 +371,19 @@ export function AvatarDetailDrawer({
                   {t('collab.tasks.title')}
                 </Button>
               )}
+              {!isLocal && canViewActivity ? (
+                <Button
+                  block
+                  icon={<HistoryOutlined />}
+                  className="collab-detail-secondary"
+                  onClick={() => {
+                    onClose();
+                    onOpenActivity(agent);
+                  }}
+                >
+                  {t('collab.activity.entry')}
+                </Button>
+              ) : null}
               <div className="collab-detail-secondary-actions">
                 <Button
                   icon={<EditOutlined />}

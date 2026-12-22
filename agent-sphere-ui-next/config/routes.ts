@@ -52,6 +52,11 @@ export default [
     wrappers: [APP_WRAPPER],
   },
   {
+    path: '/collab/avatars/:agentId/activity',
+    component: './collab/activity',
+    wrappers: [APP_WRAPPER],
+  },
+  {
     path: '/collab/:conversationId',
     component: './collab/index',
     wrappers: [APP_WRAPPER],

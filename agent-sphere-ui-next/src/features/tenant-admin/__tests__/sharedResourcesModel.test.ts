@@ -8,12 +8,14 @@ import {
   canManageHubKind,
   canTakedownHubEntry,
   canWithdrawCliHubEntry,
+  isBuiltinSharedInstanceRole,
   isInheritedEnterpriseScope,
   isSharedResourceReadOnly,
   normalizeSharedInstanceRole,
   parseTenantAdminQuery,
   resolveSharedInstancePermissions,
   resolveSharedResourceTabs,
+  SHARED_INSTANCE_ROLES,
 } from '@/features/tenant-admin/shared/sharedResourcesModel';
 import {
   DEFAULT_SHARED_RESOURCE_TAB,
@@ -51,9 +53,7 @@ const ALL_SHARED_PERMISSIONS = [
 describe('shared resources model', () => {
   it('parses shared resource deep links and redirects legacy sections', () => {
     expect(
-      parseTenantAdminQuery(
-        '?section=sharedResources&tab=instances',
-      ),
+      parseTenantAdminQuery('?section=sharedResources&tab=instances'),
     ).toEqual({
       section: TENANT_ADMIN_SECTION.SHARED_RESOURCES,
       tab: SHARED_RESOURCE_TAB.INSTANCES,
@@ -70,7 +70,9 @@ describe('shared resources model', () => {
       section: TENANT_ADMIN_SECTION.SHARED_RESOURCES,
       tab: SHARED_RESOURCE_TAB.MODELS,
     });
-    expect(parseTenantAdminQuery('?section=sharedResources&tab=bad').tab).toBeUndefined();
+    expect(
+      parseTenantAdminQuery('?section=sharedResources&tab=bad').tab,
+    ).toBeUndefined();
     expect(parseTenantAdminQuery('?section=unknown')).toEqual({});
     expect(parseTenantAdminQuery('')).toEqual({});
   });
@@ -130,7 +132,10 @@ describe('shared resources model', () => {
       }),
     ).toEqual([]);
     expect(
-      canAccessSharedResources([PERMISSIONS.ADMIN_COMPLETIONS_READ], ENTERPRISE_CONTEXT),
+      canAccessSharedResources(
+        [PERMISSIONS.ADMIN_COMPLETIONS_READ],
+        ENTERPRISE_CONTEXT,
+      ),
     ).toBe(true);
     expect(canAccessSharedResources([], ENTERPRISE_CONTEXT)).toBe(false);
   });
@@ -257,6 +262,17 @@ describe('shared resources model', () => {
         completionProtocol: 'STRICT_FINISH',
       }),
     );
+    expect(SHARED_INSTANCE_ROLES).toEqual([
+      'CHAT',
+      'GROUP_ROUTER',
+      'PROJECT_ROUTER',
+    ]);
+    expect(isBuiltinSharedInstanceRole('GROUP_ROUTER')).toBe(true);
+    expect(isBuiltinSharedInstanceRole('PROJECT_ROUTER')).toBe(true);
+    expect(isBuiltinSharedInstanceRole('CHAT')).toBe(false);
+    expect(isBuiltinSharedInstanceRole('ROUTER')).toBe(false);
+    expect(isBuiltinSharedInstanceRole('WORKER')).toBe(false);
+    expect(isBuiltinSharedInstanceRole('WATCHDOG')).toBe(false);
   });
 
   it('keeps shared resource locale keys in sync across zh-CN and en-US', () => {

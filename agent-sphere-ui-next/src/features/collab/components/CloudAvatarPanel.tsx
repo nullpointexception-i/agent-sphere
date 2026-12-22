@@ -140,6 +140,9 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
               <span className="collab-instance-name">
                 {row.instance?.name || `#${row.instance?.id ?? '-'}`}
               </span>
+              <TagPill tone="blue">
+                {intl.formatMessage({ id: 'collab.builtin' })}
+              </TagPill>
             </div>
             <TagPill
               tone={row.instance?.status === 'ACTIVE' ? 'green' : 'default'}
@@ -152,6 +155,9 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
         {!instances && !loading ? (
           <Tag>{intl.formatMessage({ id: 'collab.instancesEmpty' })}</Tag>
         ) : null}
+      </div>
+      <div className="collab-field-hint">
+        {intl.formatMessage({ id: 'collab.builtinHint' })}
       </div>
     </div>
   );

@@ -29,6 +29,12 @@ export default {
   'tenantAdmin.shared.instances.roleHint':
     '共享实例可选择对话、群聊路由或项目路由角色。',
   'tenantAdmin.shared.instances.roleLockedHint': '实例角色创建后不可修改。',
+  'tenantAdmin.shared.instances.builtin': '系统内置',
+  'tenantAdmin.shared.instances.builtinHint':
+    '系统内置实例由系统自动创建，供路由相关能力使用。',
+  'tenantAdmin.shared.instances.builtinDeleteTitle': '删除系统内置实例',
+  'tenantAdmin.shared.instances.builtinDeleteConfirm':
+    '确定删除系统内置实例“{name}”吗？依赖它的路由或项目助手能力可能无法正常工作。',
   'tenantAdmin.capabilities.takedown': '下架',
   'tenantAdmin.capabilities.takedownTitle': '下架 Hub 条目',
   'tenantAdmin.capabilities.takedownConfirm':

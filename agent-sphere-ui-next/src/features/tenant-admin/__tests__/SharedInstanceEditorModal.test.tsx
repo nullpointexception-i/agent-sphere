@@ -8,9 +8,7 @@ const mockIntl = {
 jest.mock('@umijs/max', () => ({
   useIntl: () => mockIntl,
 }));
-jest.mock('@ant-design/icons', () =>
-  new Proxy({}, { get: () => () => null }),
-);
+jest.mock('@ant-design/icons', () => new Proxy({}, { get: () => () => null }));
 jest.mock('antd', () => {
   const React = require('react');
   const Modal = ({
@@ -84,9 +82,8 @@ jest.mock('antd', () => {
   return { Form, Input, InputNumber, Modal, Select, Switch };
 });
 
-const { SharedInstanceEditorModal } = require(
-  '@/features/tenant-admin/shared/components/SharedInstanceEditorModal',
-) as typeof import('@/features/tenant-admin/shared/components/SharedInstanceEditorModal');
+const { SharedInstanceEditorModal } =
+  require('@/features/tenant-admin/shared/components/SharedInstanceEditorModal') as typeof import('@/features/tenant-admin/shared/components/SharedInstanceEditorModal');
 
 function getRoleSelect() {
   const label = screen.getByText('instances.role');
@@ -136,6 +133,12 @@ describe('SharedInstanceEditorModal', () => {
     expect(roleSelect.disabled).toBe(true);
     expect(
       screen.getByText('tenantAdmin.shared.instances.roleLockedHint'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('tenantAdmin.shared.instances.builtin'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('tenantAdmin.shared.instances.builtinHint'),
     ).toBeTruthy();
   });
 });

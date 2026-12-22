@@ -14,11 +14,12 @@ export interface PageParams {
 }
 
 export interface OffsetPageParams {
-  offset: number;
-  limit: number;
+  offset?: number;
+  limit?: number;
   keyword?: string;
   scope?: string;
   role?: string;
+  threadId?: number;
 }
 
 export function emptyPage<T>(): PageResult<T> {

@@ -164,4 +164,10 @@ export default {
   'projects.assistant.settingsFailed': '设置保存失败',
   'projects.assistant.inboxCount': '{count} 个待回答',
   'projects.assistant.refresh': '刷新',
+  'projects.assistant.baseline.session': '项目基线会话',
+  'projects.assistant.baseline.sessionTitle': '项目基线',
+  'projects.assistant.baseline.role': '项目基线',
+  'projects.assistant.baseline.sessionFailed': '打开项目基线会话失败',
+  'projects.assistant.baseline.noPermission': '当前账号无权查看项目基线会话。',
+  'projects.assistant.baseline.empty': '暂无运行记录',
 } as const;

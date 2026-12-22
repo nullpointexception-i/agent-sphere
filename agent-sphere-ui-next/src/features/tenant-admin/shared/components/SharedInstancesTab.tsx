@@ -29,6 +29,7 @@ import { QueryFeedback } from '../../components/QueryFeedback';
 import {
   buildSharedInstancePayload,
   canViewSharedInstances,
+  isBuiltinSharedInstanceRole,
   isInheritedEnterpriseScope,
   isSharedResourceReadOnly,
   resolveSharedInstancePermissions,
@@ -188,25 +189,27 @@ export function SharedInstancesTab() {
   };
 
   const removeInstance = (record: any) => {
+    const builtin = isBuiltinSharedInstanceRole(record.instanceRole);
     modal.confirm({
       title: intl.formatMessage({
-        id: 'tenantAdmin.shared.instances.deleteTitle',
+        id: builtin
+          ? 'tenantAdmin.shared.instances.builtinDeleteTitle'
+          : 'tenantAdmin.shared.instances.deleteTitle',
       }),
       content: intl.formatMessage(
-        { id: 'tenantAdmin.shared.instances.deleteConfirm' },
+        {
+          id: builtin
+            ? 'tenantAdmin.shared.instances.builtinDeleteConfirm'
+            : 'tenantAdmin.shared.instances.deleteConfirm',
+        },
         { name: record.name || `#${record.id}` },
       ),
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
           await instanceApi.delete(record.id);
-          message.success(
-            intl.formatMessage({ id: 'settings.deleted' }),
-          );
-          if (
-            records.length === 1 &&
-            page > PAGINATION.DEFAULT_PAGE
-          ) {
+          message.success(intl.formatMessage({ id: 'settings.deleted' }));
+          if (records.length === 1 && page > PAGINATION.DEFAULT_PAGE) {
             setPage(page - 1);
           }
           invalidate();
@@ -242,28 +245,45 @@ export function SharedInstancesTab() {
       title: intl.formatMessage({ id: 'common.name' }),
       dataIndex: 'name',
       width: SHARED_INSTANCE_TABLE_COLUMN_WIDTHS.name,
-      render: (value: string, record: any) => (
-        <div>
-          <div className="inline-actions">
-            <strong>{value || `#${record.id}`}</strong>
-            <TagPill
-              tone={
-                String(record.instanceRole || '').toUpperCase() ===
-                INSTANCE_ROLE.CHAT
-                  ? 'blue'
-                  : 'purple'
-              }
-            >
-              {intl.formatMessage({
-                id: sharedInstanceRoleLabelKey(record.instanceRole),
-              })}
-            </TagPill>
+      render: (value: string, record: any) => {
+        const builtin = isBuiltinSharedInstanceRole(record.instanceRole);
+        return (
+          <div>
+            <div className="inline-actions">
+              <strong>{value || `#${record.id}`}</strong>
+              <TagPill
+                tone={
+                  String(record.instanceRole || '').toUpperCase() ===
+                  INSTANCE_ROLE.CHAT
+                    ? 'blue'
+                    : 'purple'
+                }
+              >
+                {intl.formatMessage({
+                  id: sharedInstanceRoleLabelKey(record.instanceRole),
+                })}
+              </TagPill>
+              {builtin ? (
+                <TagPill tone="blue">
+                  {intl.formatMessage({
+                    id: 'tenantAdmin.shared.instances.builtin',
+                  })}
+                </TagPill>
+              ) : null}
+            </div>
+            <div className="faint cell-sub">
+              {record.description || record.businessType || '-'}
+            </div>
+            {builtin ? (
+              <div className="faint cell-sub">
+                {intl.formatMessage({
+                  id: 'tenantAdmin.shared.instances.builtinHint',
+                })}
+              </div>
+            ) : null}
           </div>
-          <div className="faint cell-sub">
-            {record.description || record.businessType || '-'}
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       title: intl.formatMessage({ id: 'resources.scope.label' }),
@@ -274,10 +294,7 @@ export function SharedInstancesTab() {
           <div>
             <ResourceScopeBadge
               scope={scope}
-              readOnlyInherited={isInheritedEnterpriseScope(
-                scope,
-                orgContext,
-              )}
+              readOnlyInherited={isInheritedEnterpriseScope(scope, orgContext)}
             />
             {ownerName ? (
               <div className="faint cell-sub">{ownerName}</div>
@@ -323,10 +340,7 @@ export function SharedInstancesTab() {
             render: (_: unknown, record: any) => (
               <div className="table-actions">
                 {perms.canBindCapabilities || perms.canUnbindCapabilities ? (
-                  <Button
-                    size="small"
-                    onClick={() => setBindingTarget(record)}
-                  >
+                  <Button size="small" onClick={() => setBindingTarget(record)}>
                     {intl.formatMessage({ id: 'instances.capabilities' })}
                   </Button>
                 ) : null}

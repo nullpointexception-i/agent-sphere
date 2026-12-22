@@ -1,6 +1,8 @@
 import dayjs from 'dayjs';
+import { PERMISSIONS } from '@/constants/permissions';
 import { REQUIREMENT_STATUS } from '@/constants/project';
 import {
+  canViewProjectBaseline,
   collectCommentMentions,
   fileKeyToDownloadName,
   formatProjectPeriod,
@@ -53,6 +55,28 @@ describe('project model helpers', () => {
         status: REQUIREMENT_STATUS.IN_PROGRESS,
       }),
     ).toBe(false);
+  });
+
+  it('allows project baseline access for owners, managers, and admins', () => {
+    expect(canViewProjectBaseline({ userId: 1, ownerUserId: 1 })).toBe(true);
+    expect(canViewProjectBaseline({ userId: 2, memberRole: 'MANAGER' })).toBe(
+      true,
+    );
+    expect(canViewProjectBaseline({ userId: 2, memberRole: 'MEMBER' })).toBe(
+      false,
+    );
+    expect(
+      canViewProjectBaseline({
+        userId: 2,
+        superAdmin: true,
+      }),
+    ).toBe(true);
+    expect(
+      canViewProjectBaseline({
+        userId: 2,
+        permissions: [PERMISSIONS.INSTANCE_TENANT],
+      }),
+    ).toBe(true);
   });
 
   it('formats project periods with a fallback', () => {
