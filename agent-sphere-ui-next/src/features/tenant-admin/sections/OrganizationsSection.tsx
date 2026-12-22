@@ -234,6 +234,11 @@ export function OrganizationsSection() {
 
   return (
     <>
+      <div className="section-title">
+        <span>
+          {intl.formatMessage({ id: 'tenantAdmin.nav.organizations' })}
+        </span>
+      </div>
       <p className="tenant-admin-section-desc">
         {intl.formatMessage({ id: 'tenantAdmin.organizations.desc' })}
       </p>

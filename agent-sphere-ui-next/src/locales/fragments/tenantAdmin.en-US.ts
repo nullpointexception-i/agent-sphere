@@ -9,6 +9,8 @@ export default {
   'tenantAdmin.nav.sharedResources': 'Shared resources',
   'tenantAdmin.nav.capabilities': 'Capabilities & Hub',
   'tenantAdmin.nav.identityProviders': 'Identity providers',
+  'tenantAdmin.identityProviders.description':
+    'Manage identity providers for the current enterprise and test connectivity.',
   'tenantAdmin.nav.apps': 'Applications',
   'tenantAdmin.nav.audit': 'Audit',
 

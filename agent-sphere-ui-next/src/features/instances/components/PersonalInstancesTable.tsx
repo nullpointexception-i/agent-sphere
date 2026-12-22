@@ -14,6 +14,16 @@ import { COMMON_STATUS } from '@/constants/status';
 import { INSTANCE_ROLE, PERSONAL_INSTANCE_SCOPE } from '../constants';
 import { instanceRoleLabelKey, resolveRouteById } from '../model';
 
+const PERSONAL_INSTANCE_TABLE_COLUMN_WIDTHS = {
+  name: 240,
+  model: 220,
+  status: 190,
+  actions: 280,
+} as const;
+const PERSONAL_INSTANCE_TABLE_SCROLL_X = Object.values(
+  PERSONAL_INSTANCE_TABLE_COLUMN_WIDTHS,
+).reduce((total, width) => total + width, 0);
+
 interface PersonalInstancesTableProps {
   loading: boolean;
   records: any[];
@@ -49,11 +59,13 @@ export function PersonalInstancesTable({
         rowKey="id"
         loading={loading}
         dataSource={records}
+        scroll={{ x: PERSONAL_INSTANCE_TABLE_SCROLL_X }}
         locale={{ emptyText: intl.formatMessage({ id: 'instances.empty' }) }}
         columns={[
           {
             title: intl.formatMessage({ id: 'common.name' }),
             dataIndex: 'name',
+            width: PERSONAL_INSTANCE_TABLE_COLUMN_WIDTHS.name,
             render: (value: string, record: any) => (
               <div>
                 <div className="inline-actions">
@@ -79,7 +91,7 @@ export function PersonalInstancesTable({
           },
           {
             title: intl.formatMessage({ id: 'models.model' }),
-            width: 220,
+            width: PERSONAL_INSTANCE_TABLE_COLUMN_WIDTHS.model,
             render: (_: unknown, record: any) => {
               const route = resolveRouteById(routes, record.modelRouteId);
               if (!route) return <span className="faint">-</span>;
@@ -95,7 +107,7 @@ export function PersonalInstancesTable({
           },
           {
             title: intl.formatMessage({ id: 'common.status' }),
-            width: 190,
+            width: PERSONAL_INSTANCE_TABLE_COLUMN_WIDTHS.status,
             render: (_: unknown, record: any) => (
               <div className="inline-actions">
                 <TagPill
@@ -115,7 +127,7 @@ export function PersonalInstancesTable({
           },
           {
             title: intl.formatMessage({ id: 'common.actions' }),
-            width: 280,
+            width: PERSONAL_INSTANCE_TABLE_COLUMN_WIDTHS.actions,
             render: (_: unknown, record: any) => (
               <div className="table-actions">
                 <Button

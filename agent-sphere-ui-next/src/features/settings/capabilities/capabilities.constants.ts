@@ -84,6 +84,16 @@ export const CAPABILITY_FORM_DEFAULTS = {
 
 export const DEFAULT_TOOL_ARGS = '{}';
 
+export const CAPABILITY_TABLE_COLUMN_WIDTHS = {
+  name: 240,
+  accessMode: 96,
+  securityLevel: 136,
+  approvalScope: 136,
+  status: 210,
+  autoUpdate: 116,
+  actions: 380,
+} as const;
+
 export const PUBLISH_STATE_QUERY_ROOT = 'capability-publish-state';
 
 export const ENGLISH_LOCALE = 'en-US';

@@ -3465,6 +3465,13 @@ textarea {
   background: var(--surface-3);
 }
 
+.ui-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+
 .ui-table-wrap .ant-table-wrapper .ant-table {
   background: transparent;
   font-size: 12px;
@@ -4253,6 +4260,11 @@ textarea {
     flex-direction: row;
     overflow-x: auto;
     position: static;
+  }
+
+  .admin-content,
+  .collab-content {
+    width: 100%;
   }
 
   .collab-side button,

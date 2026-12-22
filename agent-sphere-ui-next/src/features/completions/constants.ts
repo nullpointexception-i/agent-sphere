@@ -12,6 +12,22 @@ export const COMPLETIONS_MAX_LENGTH = {
   businessType: 64,
   remark: 500,
 } as const;
+export const COMPLETIONS_TABLE_COLUMN_WIDTHS = {
+  id: 64,
+  name: 240,
+  businessType: 150,
+  tenant: 150,
+  modelRoute: 180,
+  activePrompt: 120,
+  status: 100,
+  createdBy: 120,
+  remark: 140,
+  createdAt: 160,
+  actions: 150,
+} as const;
+export const COMPLETIONS_TABLE_SCROLL_X = Object.values(
+  COMPLETIONS_TABLE_COLUMN_WIDTHS,
+).reduce((total, width) => total + width, 0);
 export const COMPLETIONS_STATUS = {
   ACTIVE: 'ACTIVE',
 } as const;

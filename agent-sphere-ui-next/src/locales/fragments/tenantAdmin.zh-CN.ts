@@ -9,6 +9,8 @@ export default {
   'tenantAdmin.nav.sharedResources': '共享资源',
   'tenantAdmin.nav.capabilities': '能力与 Hub',
   'tenantAdmin.nav.identityProviders': '身份供应商',
+  'tenantAdmin.identityProviders.description':
+    '管理当前企业下的身份供应商并测试连通性。',
   'tenantAdmin.nav.apps': '应用',
   'tenantAdmin.nav.audit': '审计',
 
