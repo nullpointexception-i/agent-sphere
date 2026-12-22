@@ -176,6 +176,42 @@ button:focus-visible,
 }
 
 /* Inputs and selects: underline-only surfaces */
+.ant-picker,
+.ant-picker.ant-picker-outlined {
+  border: none;
+  border-bottom: 1px solid #dce3ef;
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 2px;
+  box-shadow: none;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+.ant-picker:hover:not(.ant-picker-disabled) {
+  border-bottom-color: #b7c3d8;
+}
+.ant-picker.ant-picker-focused,
+.ant-picker:focus-within {
+  border-bottom-color: #5566f5;
+  box-shadow: inset 0 -1px 0 0 #5566f5;
+  background: rgba(85, 102, 245, 0.035);
+}
+.ant-picker .ant-picker-input > input {
+  color: #1f2937;
+  font-size: 12px;
+}
+.ant-picker .ant-picker-input > input::placeholder {
+  color: #9aa5b7;
+}
+.ant-picker .ant-picker-separator,
+.ant-picker .ant-picker-suffix,
+.ant-picker .ant-picker-range-separator {
+  color: #9aa5b7;
+}
+.ant-picker .ant-picker-active-bar {
+  display: none;
+}
 .ant-input,
 .ant-input.ant-input-outlined,
 .ant-input-affix-wrapper,
@@ -452,6 +488,11 @@ textarea.ant-input {
 }
 .ant-table-wrapper .ant-table-placeholder .ant-table-cell {
   border-top: none;
+}
+.ui-table-wrap .ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-fix,
+.ui-table-wrap .ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-fix-start,
+.ui-table-wrap .ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-fix-end {
+  background: var(--surface);
 }
 
 /* Dropdowns and popovers */

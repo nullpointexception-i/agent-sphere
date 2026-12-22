@@ -45,6 +45,8 @@ import {
   COMPLETIONS_PAGE_SIZE,
   COMPLETIONS_QUERY_KEYS,
   COMPLETIONS_STATUS,
+  COMPLETIONS_TABLE_COLUMN_WIDTHS,
+  COMPLETIONS_TABLE_SCROLL_X,
   completionsModelRoutesQueryKey,
   completionsQueryPrefix,
 } from './constants';
@@ -229,11 +231,12 @@ export function CompletionsSection({
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.id' }),
       dataIndex: 'id',
-      width: 64,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.id,
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.name' }),
       dataIndex: 'name',
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.name,
       render: (value: string | undefined, record) => (
         <div>
           <div className="inline-actions">
@@ -252,20 +255,20 @@ export function CompletionsSection({
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.businessType' }),
       dataIndex: 'businessType',
-      width: 150,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.businessType,
       render: (value?: string | null) => value || '-',
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.tenant' }),
       dataIndex: 'tenantName',
-      width: 150,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.tenant,
       render: (value?: string | null) =>
         value || resolveEnterpriseDisplayName(orgContext),
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.modelRoute' }),
       dataIndex: 'modelRouteId',
-      width: 180,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.modelRoute,
       render: (value?: number | null) => {
         if (!value) {
           return (
@@ -283,7 +286,7 @@ export function CompletionsSection({
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.activePrompt' }),
       dataIndex: 'activePromptVersion',
-      width: 120,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.activePrompt,
       render: (value: number | null | undefined, record) =>
         value != null
           ? promptVersionLabel(value)
@@ -294,7 +297,7 @@ export function CompletionsSection({
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.status' }),
       dataIndex: 'status',
-      width: 100,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.status,
       render: (value?: string | null) => (
         <TagPill
           tone={value === COMPLETIONS_STATUS.ACTIVE ? 'green' : 'default'}
@@ -308,29 +311,29 @@ export function CompletionsSection({
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.createdBy' }),
       dataIndex: 'createdBy',
-      width: 120,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.createdBy,
       render: (value?: string | null) => value || '-',
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.remark' }),
       dataIndex: 'remark',
-      width: 140,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.remark,
       ellipsis: true,
       render: (value?: string | null) => value || '-',
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.createdAt' }),
       dataIndex: 'createdAt',
-      width: 160,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.createdAt,
       render: (value?: string | null) => formatDateTime(value),
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.completions.actions' }),
       key: 'actions',
-      width: 150,
+      width: COMPLETIONS_TABLE_COLUMN_WIDTHS.actions,
       fixed: 'right',
       render: (_: unknown, record) => (
-        <Space size={0}>
+        <Space size={4}>
           <Button
             type="link"
             size="small"
@@ -474,7 +477,7 @@ export function CompletionsSection({
             rowKey="id"
             dataSource={records}
             columns={columns}
-            scroll={{ x: 1250 }}
+            scroll={{ x: COMPLETIONS_TABLE_SCROLL_X }}
             locale={{
               emptyText: intl.formatMessage({
                 id: 'tenantAdmin.completions.empty',

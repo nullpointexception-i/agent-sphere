@@ -358,6 +358,16 @@ export function CapabilitiesSettings() {
     onDelete: removeItem,
   });
 
+  const tableScrollX = useMemo(
+    () =>
+      (columns || []).reduce(
+        (total, column) =>
+          total + (typeof column.width === 'number' ? column.width : 0),
+        0,
+      ),
+    [columns],
+  );
+
   const switchCategory = (next: CapabilityType) => {
     setCategory(next);
     setPage(PAGINATION.DEFAULT_PAGE);
@@ -427,6 +437,7 @@ export function CapabilitiesSettings() {
         loading={loading}
         dataSource={rows}
         columns={columns}
+        scroll={{ x: tableScrollX }}
         locale={{
           emptyText: intl.formatMessage({ id: CAPABILITY_EMPTY_KEYS[category] }),
         }}

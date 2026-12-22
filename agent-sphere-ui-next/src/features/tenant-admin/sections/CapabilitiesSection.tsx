@@ -59,6 +59,18 @@ interface HubDetailTarget {
   name?: string;
 }
 
+const CAPABILITIES_TABLE_COLUMN_WIDTHS = {
+  name: 240,
+  scope: 200,
+  publisher: 140,
+  version: 90,
+  metrics: 200,
+  actions: 180,
+} as const;
+const CAPABILITIES_TABLE_SCROLL_X = Object.values(
+  CAPABILITIES_TABLE_COLUMN_WIDTHS,
+).reduce((total, width) => total + width, 0);
+
 export function CapabilitiesSection() {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
@@ -208,6 +220,7 @@ export function CapabilitiesSection() {
     {
       title: intl.formatMessage({ id: 'tenantAdmin.roles.columnName' }),
       dataIndex: 'name',
+      width: CAPABILITIES_TABLE_COLUMN_WIDTHS.name,
       render: (value: string, record: AdminHubEntry) => (
         <div>
           <div className="inline-actions">
@@ -227,7 +240,7 @@ export function CapabilitiesSection() {
     {
       title: intl.formatMessage({ id: 'resources.scope.label' }),
       dataIndex: 'scopeKind',
-      width: 200,
+      width: CAPABILITIES_TABLE_COLUMN_WIDTHS.scope,
       render: (value: string | null | undefined, record: AdminHubEntry) => (
         <ResourceScopeBadge
           scope={value || record.scopeKind}
@@ -241,18 +254,18 @@ export function CapabilitiesSection() {
     {
       title: intl.formatMessage({ id: 'tenantAdmin.capabilities.publisher' }),
       dataIndex: 'publisherName',
-      width: 140,
+      width: CAPABILITIES_TABLE_COLUMN_WIDTHS.publisher,
       render: (value: string) => value || EMPTY_VALUE,
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.capabilities.version' }),
       dataIndex: 'version',
-      width: 90,
+      width: CAPABILITIES_TABLE_COLUMN_WIDTHS.version,
       render: (value: number) => (value == null ? EMPTY_VALUE : `v${value}`),
     },
     {
       title: intl.formatMessage({ id: 'tenantAdmin.capabilities.metrics' }),
-      width: 200,
+      width: CAPABILITIES_TABLE_COLUMN_WIDTHS.metrics,
       render: (_: unknown, record: AdminHubEntry) => (
         <span className="faint">
           {intl.formatMessage(
@@ -267,7 +280,7 @@ export function CapabilitiesSection() {
     },
     {
       title: intl.formatMessage({ id: 'common.actions' }),
-      width: 180,
+      width: CAPABILITIES_TABLE_COLUMN_WIDTHS.actions,
       fixed: 'right',
       render: (_: unknown, record: AdminHubEntry) => (
         <Space size={4}>
@@ -394,6 +407,7 @@ export function CapabilitiesSection() {
               rowKey="id"
               dataSource={rows}
               columns={columns}
+              scroll={{ x: CAPABILITIES_TABLE_SCROLL_X }}
               locale={{
                 emptyText: intl.formatMessage({
                   id: keyword

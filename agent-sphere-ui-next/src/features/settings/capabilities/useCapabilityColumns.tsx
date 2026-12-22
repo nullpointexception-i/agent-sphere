@@ -14,7 +14,10 @@ import {
   SECURITY_LEVEL_LABEL_KEYS,
 } from '@/constants/status';
 import { CapabilityPublishBadges } from './CapabilityPublishBadges';
-import { ENGLISH_LOCALE } from './capabilities.constants';
+import {
+  CAPABILITY_TABLE_COLUMN_WIDTHS,
+  ENGLISH_LOCALE,
+} from './capabilities.constants';
 import {
   type CapabilityRecord,
   getCapabilityPublishMeta,
@@ -78,6 +81,7 @@ export function useCapabilityColumns({
         {
           title: intl.formatMessage({ id: 'common.name' }),
           dataIndex: 'name',
+          width: CAPABILITY_TABLE_COLUMN_WIDTHS.name,
           render: (_: string, record: CapabilityRecord) => {
             const primaryName =
               intl.locale === ENGLISH_LOCALE
@@ -101,7 +105,7 @@ export function useCapabilityColumns({
         {
           title: intl.formatMessage({ id: 'capabilities.accessMode' }),
           dataIndex: 'accessMode',
-          width: 96,
+          width: CAPABILITY_TABLE_COLUMN_WIDTHS.accessMode,
           render: (value: string) => (
             <TagPill tone="blue">
               {intl.formatMessage({
@@ -115,7 +119,7 @@ export function useCapabilityColumns({
         {
           title: intl.formatMessage({ id: 'capabilities.securityLevel' }),
           dataIndex: 'securityLevel',
-          width: 136,
+          width: CAPABILITY_TABLE_COLUMN_WIDTHS.securityLevel,
           render: (value: string) => (
             <TagPill tone={value === SECURITY_LEVEL.L2 ? 'amber' : 'default'}>
               {intl.formatMessage({
@@ -128,7 +132,7 @@ export function useCapabilityColumns({
         {
           title: intl.formatMessage({ id: 'capabilities.approvalScope' }),
           dataIndex: 'approvalScope',
-          width: 136,
+          width: CAPABILITY_TABLE_COLUMN_WIDTHS.approvalScope,
           render: (value: string) => (
             <TagPill>
               {intl.formatMessage({
@@ -146,6 +150,7 @@ export function useCapabilityColumns({
       {
         title: intl.formatMessage({ id: 'common.name' }),
         dataIndex: 'name',
+        width: CAPABILITY_TABLE_COLUMN_WIDTHS.name,
         render: (value: string, record: CapabilityRecord) => {
           const hasDescription = Boolean(record.description);
           const secondary = hasDescription
@@ -174,7 +179,7 @@ export function useCapabilityColumns({
       {
         title: intl.formatMessage({ id: 'common.status' }),
         dataIndex: 'status',
-        width: 210,
+        width: CAPABILITY_TABLE_COLUMN_WIDTHS.status,
         render: (value: string, record: CapabilityRecord) => (
           <div className="inline-actions capability-status-cell">
             <TagPill tone={statusTone(value)}>
@@ -189,7 +194,7 @@ export function useCapabilityColumns({
       {
         title: intl.formatMessage({ id: 'common.autoUpdate' }),
         dataIndex: 'autoUpdate',
-        width: 116,
+        width: CAPABILITY_TABLE_COLUMN_WIDTHS.autoUpdate,
         render: (_: unknown, record: CapabilityRecord) => {
           const meta = getCapabilityPublishMeta(type, record);
           if (!meta.isInstalledCopy) {
@@ -222,7 +227,7 @@ export function useCapabilityColumns({
             {
               title: intl.formatMessage({ id: 'capabilities.accessMode' }),
               dataIndex: 'accessMode',
-              width: 96,
+              width: CAPABILITY_TABLE_COLUMN_WIDTHS.accessMode,
               render: (value: string) => (
                 <TagPill tone="blue">
                   {intl.formatMessage({
@@ -237,7 +242,7 @@ export function useCapabilityColumns({
         : []),
       {
         title: intl.formatMessage({ id: 'common.actions' }),
-        width: 380,
+        width: CAPABILITY_TABLE_COLUMN_WIDTHS.actions,
         render: (_: unknown, record: CapabilityRecord) => {
           const meta = getCapabilityPublishMeta(type, record);
           return (

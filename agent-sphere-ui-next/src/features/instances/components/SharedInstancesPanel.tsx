@@ -9,6 +9,16 @@ import { COMMON_STATUS } from '@/constants/status';
 import { INSTANCE_ROLE, SHARED_INSTANCE_SCOPE } from '../constants';
 import { instanceRoleLabelKey, resolveRouteById } from '../model';
 
+const SHARED_INSTANCE_PANEL_COLUMN_WIDTHS = {
+  name: 240,
+  owner: 220,
+  model: 220,
+  status: 180,
+} as const;
+const SHARED_INSTANCE_PANEL_SCROLL_X = Object.values(
+  SHARED_INSTANCE_PANEL_COLUMN_WIDTHS,
+).reduce((total, width) => total + width, 0);
+
 interface SharedInstancesPanelProps {
   loading: boolean;
   error?: boolean;
@@ -70,6 +80,7 @@ export function SharedInstancesPanel({
         rowKey="id"
         loading={loading}
         dataSource={records}
+        scroll={{ x: SHARED_INSTANCE_PANEL_SCROLL_X }}
         locale={{
           emptyText: intl.formatMessage({ id: 'instances.sharedEmpty' }),
         }}
@@ -77,6 +88,7 @@ export function SharedInstancesPanel({
           {
             title: intl.formatMessage({ id: 'common.name' }),
             dataIndex: 'name',
+            width: SHARED_INSTANCE_PANEL_COLUMN_WIDTHS.name,
             render: (value: string, record: any) => (
               <div>
                 <div className="inline-actions">
@@ -102,7 +114,7 @@ export function SharedInstancesPanel({
           },
           {
             title: intl.formatMessage({ id: 'instances.sharedOwner' }),
-            width: 220,
+            width: SHARED_INSTANCE_PANEL_COLUMN_WIDTHS.owner,
             render: (_: unknown, record: any) => (
               <div>
                 <ResourceScopeBadge
@@ -117,7 +129,7 @@ export function SharedInstancesPanel({
           },
           {
             title: intl.formatMessage({ id: 'models.model' }),
-            width: 220,
+            width: SHARED_INSTANCE_PANEL_COLUMN_WIDTHS.model,
             render: (_: unknown, record: any) => {
               const route = resolveRouteById(routes, record.modelRouteId);
               if (!route) return <span className="faint">-</span>;
@@ -133,7 +145,7 @@ export function SharedInstancesPanel({
           },
           {
             title: intl.formatMessage({ id: 'common.status' }),
-            width: 180,
+            width: SHARED_INSTANCE_PANEL_COLUMN_WIDTHS.status,
             render: (_: unknown, record: any) => (
               <div className="inline-actions">
                 <TagPill

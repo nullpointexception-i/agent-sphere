@@ -36,6 +36,17 @@ import {
 } from '../sharedResourcesModel';
 import { SharedInstanceEditorModal } from './SharedInstanceEditorModal';
 
+const SHARED_INSTANCE_TABLE_COLUMN_WIDTHS = {
+  name: 240,
+  scope: 210,
+  modelRoute: 220,
+  status: 110,
+  actions: 240,
+} as const;
+const SHARED_INSTANCE_TABLE_SCROLL_X = Object.values(
+  SHARED_INSTANCE_TABLE_COLUMN_WIDTHS,
+).reduce((total, width) => total + width, 0);
+
 export function SharedInstancesTab() {
   const intl = useIntl();
   const { message, modal } = AntApp.useApp();
@@ -230,6 +241,7 @@ export function SharedInstancesTab() {
     {
       title: intl.formatMessage({ id: 'common.name' }),
       dataIndex: 'name',
+      width: SHARED_INSTANCE_TABLE_COLUMN_WIDTHS.name,
       render: (value: string, record: any) => (
         <div>
           <div className="inline-actions">
@@ -255,7 +267,7 @@ export function SharedInstancesTab() {
     },
     {
       title: intl.formatMessage({ id: 'resources.scope.label' }),
-      width: 210,
+      width: SHARED_INSTANCE_TABLE_COLUMN_WIDTHS.scope,
       render: (_: unknown, record: any) => {
         const scope = record.ownerScope || SHARED_INSTANCE_SCOPE;
         return (
@@ -276,7 +288,7 @@ export function SharedInstancesTab() {
     },
     {
       title: intl.formatMessage({ id: 'instances.modelRoute' }),
-      width: 220,
+      width: SHARED_INSTANCE_TABLE_COLUMN_WIDTHS.modelRoute,
       render: (_: unknown, record: any) => {
         const route = resolveRouteById(routes, record.modelRouteId);
         if (!route) return <span className="faint">-</span>;
@@ -293,7 +305,7 @@ export function SharedInstancesTab() {
     {
       title: intl.formatMessage({ id: 'common.status' }),
       dataIndex: 'status',
-      width: 110,
+      width: SHARED_INSTANCE_TABLE_COLUMN_WIDTHS.status,
       render: (value?: string | null) => (
         <TagPill tone={value === COMMON_STATUS.ACTIVE ? 'green' : 'default'}>
           {intl.formatMessage({
@@ -306,7 +318,7 @@ export function SharedInstancesTab() {
       ? [
           {
             title: intl.formatMessage({ id: 'common.actions' }),
-            width: 360,
+            width: SHARED_INSTANCE_TABLE_COLUMN_WIDTHS.actions,
             fixed: 'right' as const,
             render: (_: unknown, record: any) => (
               <div className="table-actions">
@@ -387,6 +399,7 @@ export function SharedInstancesTab() {
             rowKey="id"
             dataSource={records}
             columns={columns}
+            scroll={{ x: SHARED_INSTANCE_TABLE_SCROLL_X }}
             locale={{
               emptyText: intl.formatMessage({
                 id: 'tenantAdmin.shared.instances.empty',
