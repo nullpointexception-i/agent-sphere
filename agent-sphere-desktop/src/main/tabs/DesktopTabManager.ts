@@ -87,6 +87,7 @@ const CONSOLE_TAB: ConsoleTabInternal = {
 };
 
 const BROWSER_PAGE_BACKGROUND = '#f1f4f9';
+const AGENT_OPERATION_LINGER_MS = 900;
 const COMMAND_LEASE_MS = 60_000;
 const SYNC_RETRY_MS = 15_000;
 const FLUSH_DEBOUNCE_MS = 1_500;
@@ -178,6 +179,7 @@ export class DesktopTabManager {
   private readonly riskLocks = new Map<string, PageGate>();
   private readonly hardenedSessions = new WeakSet<Session>();
   private readonly pendingFollow = new Map<string, PendingFollowTab>();
+  private readonly agentOperationTimers = new Map<string, NodeJS.Timeout>();
   private storeScope = '';
   private storePromise: Promise<BrowserDataStore>;
   private streamController?: AbortController;
@@ -233,6 +235,10 @@ export class DesktopTabManager {
     }
     this.streamController?.abort();
     this.streamController = undefined;
+    for (const timer of this.agentOperationTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.agentOperationTimers.clear();
     for (const tab of this.tabs) {
       if (tab.kind !== 'BROWSER') continue;
       const view = tab.view;
@@ -282,6 +288,7 @@ export class DesktopTabManager {
         sessionId: tab.sessionId,
         owner: tab.owner,
         controlledByAgent: tab.controlledByAgent,
+        agentOperating: tab.agentOperating,
         groupKey: tab.groupKey,
       };
       return base;
@@ -315,6 +322,48 @@ export class DesktopTabManager {
 
   private emit(): void {
     this.deps.events({ tabs: this.listTabs(), activeTabId: this.activeTabId });
+  }
+
+  private beginAgentOperation(tab: BrowserTabInternal): void {
+    const pendingEnd = this.agentOperationTimers.get(tab.id);
+    if (pendingEnd) {
+      clearTimeout(pendingEnd);
+      this.agentOperationTimers.delete(tab.id);
+    }
+    if (!tab.agentOperating) {
+      tab.agentOperating = true;
+      this.emit();
+    }
+  }
+
+  private scheduleEndAgentOperation(tab: BrowserTabInternal): void {
+    if (this.findTab(tab.id) !== tab) return;
+    const pendingEnd = this.agentOperationTimers.get(tab.id);
+    if (pendingEnd) clearTimeout(pendingEnd);
+    const timer = setTimeout(() => {
+      this.agentOperationTimers.delete(tab.id);
+      if (tab.agentOperating) {
+        tab.agentOperating = false;
+        this.emit();
+      }
+      const wc = tab.view?.webContents;
+      if (wc && !wc.isDestroyed()) {
+        void this.automation.hideCursor(wc).catch(() => undefined);
+      }
+    }, AGENT_OPERATION_LINGER_MS);
+    timer.unref?.();
+    this.agentOperationTimers.set(tab.id, timer);
+  }
+
+  private clearAgentOperation(tab: AnyTab): void {
+    const pendingEnd = this.agentOperationTimers.get(tab.id);
+    if (pendingEnd) {
+      clearTimeout(pendingEnd);
+      this.agentOperationTimers.delete(tab.id);
+    }
+    if (tab.kind === 'BROWSER' && tab.agentOperating) {
+      tab.agentOperating = false;
+    }
   }
 
   private findTab(id: string): AnyTab | undefined {
@@ -590,6 +639,7 @@ export class DesktopTabManager {
     if (index < 0) return;
     const tab = this.tabs[index];
     this.clearRiskLocksForTab(tab);
+    this.clearAgentOperation(tab);
     const view = tab.kind === 'BROWSER' ? tab.view : undefined;
     if (tab.kind === 'BROWSER') {
       tab.view = undefined;
@@ -773,6 +823,11 @@ export class DesktopTabManager {
       tab.loading = true;
       updateNav();
       this.emit();
+    });
+    wc.on('dom-ready', () => {
+      if (tab.owner === 'AGENT' && tab.agentOperating) {
+        void this.automation.restoreCursor(wc).catch(() => undefined);
+      }
     });
     wc.on('did-stop-loading', () => {
       tab.loading = false;
@@ -1347,18 +1402,24 @@ export class DesktopTabManager {
       this.syncViewVisibility();
       this.pendingFollow.delete(key);
       const activeTab = tab;
-      const result = await this.automation.execute(wc, command, {
-        targetOrigin: activeTab.targetOrigin,
-        onOrigin: (origin) => {
-          activeTab.targetOrigin = origin;
-          if (activeTab.sessionId != null) {
-            const sessionId = activeTab.sessionId;
-            void this.storePromise
-              .then((store) => store.patchSessionState(sessionId, { targetOrigin: origin }))
-              .catch(() => undefined);
-          }
-        },
-      });
+      this.beginAgentOperation(activeTab);
+      let result: BrowserResult;
+      try {
+        result = await this.automation.execute(wc, command, {
+          targetOrigin: activeTab.targetOrigin,
+          onOrigin: (origin) => {
+            activeTab.targetOrigin = origin;
+            if (activeTab.sessionId != null) {
+              const sessionId = activeTab.sessionId;
+              void this.storePromise
+                .then((store) => store.patchSessionState(sessionId, { targetOrigin: origin }))
+                .catch(() => undefined);
+            }
+          },
+        });
+      } finally {
+        this.scheduleEndAgentOperation(activeTab);
+      }
       if (!wc.isDestroyed()) {
         const currentUrl = wc.getURL();
         if (currentUrl) {

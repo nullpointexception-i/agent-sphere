@@ -537,13 +537,19 @@ public class AgentRouterScheduler {
         SessionSurface previous = SessionSurfaceHolder.get();
         SessionSurfaceHolder.set(SessionSurface.INTERNAL);
         try {
+            String ownerUsername = agentOwnerUsername(agent);
+            if (ownerUsername == null || ownerUsername.isBlank()) {
+                log.warn("Router session create skipped: owner username missing, agent={}, thread={}",
+                        agent.getId(), threadId);
+                return null;
+            }
             CreateSessionDTO dto = new CreateSessionDTO();
             dto.setAgentInstanceId(agent.getRouterInstanceId());
             dto.setTitle(routerSessionTitle(agent, thread));
             dto.setSessionType(SessionType.ROUTER);
             dto.setSuperAgentId(agent.getId());
             dto.setThreadId(threadId);
-            dto.setCreatedBy(agentOwnerUsername(agent, thread));
+            dto.setCreatedBy(ownerUsername);
             SessionVO session = sessionSpi.createSession(dto);
             if (session == null || session.getId() == null) {
                 return null;
@@ -571,21 +577,32 @@ public class AgentRouterScheduler {
      * A Router session belongs to the avatar's owner, not to the person who sent the group
      * message, otherwise the sender's Router tab would expose someone else's avatar session.
      */
-    private String agentOwnerUsername(AgentSuperAgent agent, AgentThread thread) {
+    private String agentOwnerUsername(AgentSuperAgent agent) {
         if (agent.getOwnerUserId() != null) {
             UserSpi userSpi = userSpiProvider.getIfAvailable();
             if (userSpi != null) {
-                UserVO owner = userSpi.getByUserId(agent.getOwnerUserId());
-                if (owner != null && owner.getUsername() != null
-                        && !owner.getUsername().isBlank()) {
-                    return owner.getUsername();
+                try {
+                    UserIdentityVO owner = userSpi.identity(agent.getOwnerUserId());
+                    if (owner != null && owner.getUsername() != null
+                            && !owner.getUsername().isBlank()) {
+                        return owner.getUsername().trim();
+                    }
+                    UserVO full = userSpi.getByUserId(agent.getOwnerUserId());
+                    if (full != null && full.getUsername() != null
+                            && !full.getUsername().isBlank()) {
+                        return full.getUsername().trim();
+                    }
+                } catch (Exception e) {
+                    log.warn("Router session owner lookup failed: agent={}, userId={}, error={}",
+                            agent.getId(), agent.getOwnerUserId(), e.getMessage());
                 }
             }
+            return null;
         }
         if (agent.getCreatedBy() != null && !agent.getCreatedBy().isBlank()) {
-            return agent.getCreatedBy();
+            return agent.getCreatedBy().trim();
         }
-        return thread == null ? null : thread.getCreatedBy();
+        return null;
     }
 
     private static String routerSessionTitle(AgentSuperAgent agent, AgentThread thread) {        String suffix = thread == null || thread.getTitle() == null || thread.getTitle().isBlank()

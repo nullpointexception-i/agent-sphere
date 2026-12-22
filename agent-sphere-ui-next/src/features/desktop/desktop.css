@@ -1,6 +1,7 @@
 /* Desktop shell and desktop-only settings surfaces. */
 
 .desktop-shell {
+  --desktop-agent-ring-size: 3px;
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -106,6 +107,12 @@
 .desktop-tab-favicon {
   flex: none;
   border-radius: 3px;
+}
+
+.desktop-tab-ai-mark {
+  flex: none;
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgba(36, 46, 90, 0.18);
 }
 
 .desktop-tab-label {
@@ -224,7 +231,54 @@
 .desktop-browser-body {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: flex;
+}
+
+.desktop-browser-viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  padding: var(--desktop-agent-ring-size);
+}
+
+.desktop-browser-viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--brand) 46%, transparent),
+    0 0 18px 2px color-mix(in srgb, var(--brand) 34%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--brand) 16%, transparent);
+  transition: opacity 0.18s ease;
+}
+
+.desktop-browser-viewport.is-agent-operating::after {
+  opacity: 1;
+  animation: desktop-agent-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes desktop-agent-glow {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-browser-viewport.is-agent-operating::after {
+    animation: none;
+    opacity: 1;
+  }
 }
 
 .desktop-browser-content {

@@ -288,6 +288,8 @@ export interface DesktopTab {
   sessionId?: number;
   owner?: 'USER' | 'AGENT';
   controlledByAgent?: boolean;
+  /** True while the agent is actively issuing browser commands for this tab. */
+  agentOperating?: boolean;
   groupKey?: string;
   fileId?: string;
   fileName?: string;

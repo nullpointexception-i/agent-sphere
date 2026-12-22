@@ -8,6 +8,7 @@ import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.common.constant.RunMode;
 import com.buukle.agent.common.metrics.AgentMetrics;
+import com.buukle.agent.instance.dtvo.vo.UserIdentityVO;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
 import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.superagent.domain.AgentSuperAgent;
@@ -221,6 +222,8 @@ public class WorkerScheduler {
             fail(item, "worker instance is not configured");
             return;
         }
+        Long ownerUserId = item.getOwnerUserId() != null
+                ? item.getOwnerUserId() : agent.getOwnerUserId();
         DispatchResult result = port.dispatch(new WorkerDispatchCommand(
                 item.getId(),
                 agent.getId(),
@@ -229,9 +232,9 @@ public class WorkerScheduler {
                 item.getGoal(),
                 item.getRunMode() == null ? RunMode.WRITE.name() : item.getRunMode(),
                 item.getPriority() == null ? 100 : item.getPriority(),
-                item.getOwnerUserId(),
+                ownerUserId,
                 agent.getTenantId(),
-                ownerUsername(agent.getOwnerUserId())));
+                ownerUsername(ownerUserId)));
         if (result == null || !result.accepted()) {
             fail(item, result == null ? "dispatch returned null" : result.message());
             return;
@@ -279,12 +282,23 @@ public class WorkerScheduler {
             return null;
         }
         try {
+            UserIdentityVO identity = userSpi.identity(ownerUserId);
+            if (identity != null && identity.getUsername() != null
+                    && !identity.getUsername().isBlank()) {
+                return identity.getUsername().trim();
+            }
+        } catch (Exception e) {
+            log.debug("Owner identity lookup failed: userId={}", ownerUserId);
+        }
+        try {
             UserVO owner = userSpi.getByUserId(ownerUserId);
-            return owner == null ? null : owner.getUsername();
+            if (owner != null && owner.getUsername() != null && !owner.getUsername().isBlank()) {
+                return owner.getUsername().trim();
+            }
         } catch (Exception e) {
             log.debug("Owner lookup failed: userId={}", ownerUserId);
-            return null;
         }
+        return null;
     }
 
     private static String truncate(String text) {

@@ -28,6 +28,7 @@ import {
   Typography,
 } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BrandMark } from '@/components/ui/BrandMark';
 import type {
   DesktopBridge,
   DesktopBridgeBookmark,
@@ -471,10 +472,13 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                     className="desktop-tab-favicon"
                   />
                 )}
-                <span className="desktop-tab-label">
-                  {tab.kind === 'BROWSER' && tab.controlledByAgent ? '🤖 ' : ''}
-                  {label}
-                </span>
+                {tab.kind === 'BROWSER' && tab.controlledByAgent && (
+                  <BrandMark
+                    size={DESKTOP_SHELL.TAB_AGENT_MARK_SIZE}
+                    className="desktop-tab-ai-mark"
+                  />
+                )}
+                <span className="desktop-tab-label">{label}</span>
                 {tab.controlledByAgent && (
                   <Tag color="blue" className="desktop-tab-agent-tag">
                     {translate(intl, 'desktop.browser.agentBadge')}
@@ -704,50 +708,59 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                 />
               </div>
               <div className="desktop-browser-body">
-                <div ref={contentRef} className="desktop-browser-content">
-                  {activeBrowser.blank && (
-                    <div className="desktop-browser-blank">
-                      <Typography.Title level={4}>
-                        {translate(intl, 'desktop.browser.newTab')}
-                      </Typography.Title>
-                      <div className="desktop-browser-search">
-                        <Input.Search
-                          size="large"
-                          placeholder={translate(
-                            intl,
-                            'desktop.browser.navigatePlaceholder',
-                          )}
-                          enterButton={translate(intl, 'desktop.browser.open')}
-                          onSearch={(value) =>
-                            navigateTo(activeBrowser.id, value)
-                          }
-                        />
-                      </div>
-                      {historyEntries.length > 0 && (
-                        <div className="desktop-browser-recent">
-                          <Typography.Text type="secondary">
-                            {translate(intl, 'desktop.browser.recent')}
-                          </Typography.Text>
-                          {historyEntries
-                            .slice()
-                            .sort((a, b) => b.visitedAt - a.visitedAt)
-                            .slice(0, DESKTOP_SHELL.RECENT_HISTORY_LIMIT)
-                            .map((entry) => (
-                              <button
-                                key={entry.clientEntryId}
-                                type="button"
-                                className="desktop-browser-recent-item"
-                                onClick={() =>
-                                  navigateTo(activeBrowser.id, entry.url)
-                                }
-                              >
-                                {entry.title || entry.url}
-                              </button>
-                            ))}
+                <div
+                  className={`desktop-browser-viewport ${
+                    activeBrowser.agentOperating ? 'is-agent-operating' : ''
+                  }`.trim()}
+                >
+                  <div ref={contentRef} className="desktop-browser-content">
+                    {activeBrowser.blank && (
+                      <div className="desktop-browser-blank">
+                        <Typography.Title level={4}>
+                          {translate(intl, 'desktop.browser.newTab')}
+                        </Typography.Title>
+                        <div className="desktop-browser-search">
+                          <Input.Search
+                            size="large"
+                            placeholder={translate(
+                              intl,
+                              'desktop.browser.navigatePlaceholder',
+                            )}
+                            enterButton={translate(
+                              intl,
+                              'desktop.browser.open',
+                            )}
+                            onSearch={(value) =>
+                              navigateTo(activeBrowser.id, value)
+                            }
+                          />
                         </div>
-                      )}
-                    </div>
-                  )}
+                        {historyEntries.length > 0 && (
+                          <div className="desktop-browser-recent">
+                            <Typography.Text type="secondary">
+                              {translate(intl, 'desktop.browser.recent')}
+                            </Typography.Text>
+                            {historyEntries
+                              .slice()
+                              .sort((a, b) => b.visitedAt - a.visitedAt)
+                              .slice(0, DESKTOP_SHELL.RECENT_HISTORY_LIMIT)
+                              .map((entry) => (
+                                <button
+                                  key={entry.clientEntryId}
+                                  type="button"
+                                  className="desktop-browser-recent-item"
+                                  onClick={() =>
+                                    navigateTo(activeBrowser.id, entry.url)
+                                  }
+                                >
+                                  {entry.title || entry.url}
+                                </button>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 {panel && (
                   <div className="desktop-browser-panel">

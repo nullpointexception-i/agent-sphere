@@ -347,6 +347,94 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
     };
   };
   const AS = {};
+  let cursorOverlay = null;
+  let cursorHidden = false;
+  let cursorHideTimer = null;
+  const CURSOR_IDLE_HIDE_MS = 2800;
+  const ensureCursorOverlay = () => {
+    if (cursorOverlay && cursorOverlay.host && cursorOverlay.host.isConnected) return cursorOverlay;
+    if (!document.documentElement) return null;
+    const host = document.createElement('div');
+    host.setAttribute('aria-hidden', 'true');
+    host.style.cssText = 'all: initial; position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 2147483647; pointer-events: none;';
+    const shadow = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = [
+      ':host { all: initial; }',
+      '.as-cursor { position: fixed; left: 0; top: 0; width: 22px; height: 22px; pointer-events: none; opacity: 0; transform: translate3d(-100px, -100px, 0); transition: transform 0.22s cubic-bezier(0.22, 0.72, 0.24, 1), opacity 0.16s ease; filter: drop-shadow(0 2px 4px rgba(20, 30, 80, 0.35)); will-change: transform, opacity; }',
+      '.as-cursor.is-visible { opacity: 1; }',
+      '.as-cursor svg { display: block; width: 22px; height: 22px; }',
+      '.as-ripple { position: fixed; left: 0; top: 0; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 999px; border: 2px solid rgba(69, 83, 238, 0.72); box-shadow: 0 0 12px rgba(69, 83, 238, 0.45); pointer-events: none; opacity: 0; }',
+      '.as-ripple.is-wheel { border-color: rgba(101, 117, 255, 0.55); }',
+    ].join('\n');
+    const cursor = document.createElement('div');
+    cursor.className = 'as-cursor';
+    cursor.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 2.8 19 12.1l-6.1.7 3.3 6.1-2.6 1.4-3.4-6.2-4.2 4.2z" fill="#ffffff" stroke="#3f4ce0" stroke-width="1.7" stroke-linejoin="round"/></svg>';
+    const ripple = document.createElement('div');
+    ripple.className = 'as-ripple';
+    shadow.appendChild(style);
+    shadow.appendChild(ripple);
+    shadow.appendChild(cursor);
+    document.documentElement.appendChild(host);
+    cursorOverlay = { host, cursor, ripple };
+    return cursorOverlay;
+  };
+  const pulseCursor = (x, y, kind) => {
+    const overlay = ensureCursorOverlay();
+    if (!overlay || !overlay.ripple) return;
+    const ripple = overlay.ripple;
+    ripple.className = kind === 'wheel' ? 'as-ripple is-wheel' : 'as-ripple';
+    ripple.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+    if (typeof ripple.animate === 'function') {
+      try {
+        ripple.getAnimations().forEach((animation) => animation.cancel());
+      } catch (e) {}
+      ripple.animate([
+        { opacity: 0.9, transform: 'translate3d(' + x + 'px, ' + y + 'px, 0) scale(0.55)' },
+        { opacity: 0, transform: 'translate3d(' + x + 'px, ' + y + 'px, 0) scale(1.45)' },
+      ], { duration: 420, easing: 'ease-out' });
+    }
+  };
+  const showCursor = (p) => {
+    p = p || {};
+    const overlay = ensureCursorOverlay();
+    if (!overlay) return { ok: false };
+    const x = Number.isFinite(Number(p.x)) ? Number(p.x) : 0;
+    const y = Number.isFinite(Number(p.y)) ? Number(p.y) : 0;
+    overlay.host.style.visibility = cursorHidden ? 'hidden' : 'visible';
+    overlay.cursor.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+    overlay.cursor.classList.add('is-visible');
+    if (cursorHideTimer) clearTimeout(cursorHideTimer);
+    cursorHideTimer = setTimeout(() => {
+      if (cursorOverlay && cursorOverlay.cursor) cursorOverlay.cursor.classList.remove('is-visible');
+    }, CURSOR_IDLE_HIDE_MS);
+    if (p.pulse) pulseCursor(x, y, p.kind);
+    return { ok: true, x, y };
+  };
+  AS.cursorShow = (p) => ({ success: true, data: showCursor(p) });
+  AS.cursorPulse = (p) => {
+    p = p || {};
+    pulseCursor(Number(p.x) || 0, Number(p.y) || 0, p.kind || 'click');
+    return { success: true, data: { ok: true } };
+  };
+  AS.cursorSuppress = (p) => {
+    p = p || {};
+    cursorHidden = Boolean(p.suppress);
+    if (cursorOverlay && cursorOverlay.host) {
+      cursorOverlay.host.style.visibility = cursorHidden ? 'hidden' : 'visible';
+    }
+    return { success: true, data: { hidden: cursorHidden } };
+  };
+  AS.cursorHide = () => {
+    if (cursorHideTimer) {
+      clearTimeout(cursorHideTimer);
+      cursorHideTimer = null;
+    }
+    if (cursorOverlay && cursorOverlay.cursor) {
+      cursorOverlay.cursor.classList.remove('is-visible');
+    }
+    return { success: true, data: { ok: true } };
+  };
   AS.locate = async (p) => {
     p = p || {};
     const waitMs = Math.max(0, Math.min(Number(p.waitMs) || 0, 15000));
@@ -638,6 +726,10 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
       if (action === 'upload') return AS.upload(params);
       if (action === 'closeDialogs') return AS.closeDialogs();
       if (action === 'scroll') return AS.scrollTo(params);
+      if (action === 'cursorShow') return AS.cursorShow(params);
+      if (action === 'cursorPulse') return AS.cursorPulse(params);
+      if (action === 'cursorSuppress') return AS.cursorSuppress(params);
+      if (action === 'cursorHide') return AS.cursorHide();
       if (action === 'verify') return { success: true, data: AS.verify() };
       return { success: false, error: 'unsupported page action: ' + action, errorCategory: 'unknown' };
     } catch (e) {
@@ -645,7 +737,7 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
     }
   };
   AS.frameLabel = __frameLabel;
-  return { version: 3, AS };
+  return { version: 4, AS };
 })`;
 
 const PAGE_AGENT_WORLD_ID = 1001;
@@ -841,7 +933,7 @@ export class BrowserAutomation {
   private async ensurePageAgent(wc: WebContents): Promise<void> {
     const installed = await this.evalPage<boolean>(
       wc,
-      'Boolean(window.__asDesktopAgent && window.__asDesktopAgent.version === 3)',
+      'Boolean(window.__asDesktopAgent && window.__asDesktopAgent.version === 4)',
       5_000,
     ).catch(() => false);
     if (!installed) {
@@ -1298,6 +1390,7 @@ export class BrowserAutomation {
         )),
       ]);
       await this.waitIdle(wc, Math.min(10_000, timeoutMs));
+      await this.restoreCursor(wc);
       const actual = (await this.currentUrl(wc)) || url;
       try {
         context.onOrigin?.(new URL(actual).origin);
@@ -1309,6 +1402,7 @@ export class BrowserAutomation {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (/ERR_ABORTED/i.test(message)) {
+        await this.restoreCursor(wc);
         const actual = (await this.currentUrl(wc)) || url;
         try { context.onOrigin?.(new URL(actual).origin); } catch { /* ignore */ }
         return ok({ url: actual, redirected: actual !== url }, 'navigate');
@@ -1491,7 +1585,19 @@ export class BrowserAutomation {
       params.captureBeyondViewport = true;
       params.clip = { x: 0, y: 0, width: clipWidth, height: clipHeight, scale: 1 };
     }
-    const shot = await this.send(wc, 'Page.captureScreenshot', params, undefined, 20_000) as { data?: string };
+    let shot: { data?: string };
+    let cursorSuppressed = false;
+    try {
+      const suppressed = await this.pageAction(wc, 'cursorSuppress', { suppress: true }, 3_000)
+        .catch(() => null);
+      cursorSuppressed = Boolean(suppressed?.success);
+      shot = await this.send(wc, 'Page.captureScreenshot', params, undefined, 20_000) as { data?: string };
+    } finally {
+      if (cursorSuppressed) {
+        await this.pageAction(wc, 'cursorSuppress', { suppress: false }, 3_000)
+          .catch(() => undefined);
+      }
+    }
     if (!shot?.data) return fail('No screenshot data returned', ERROR_UNKNOWN);
     const metrics = await this.evalPage<{ w: number; h: number; dpr: number }>(
       wc,
@@ -1601,6 +1707,59 @@ export class BrowserAutomation {
     return sleep(this.randomInt(minMs, maxMs));
   }
 
+  private async showCursor(wc: WebContents, x: number, y: number, pulse?: string): Promise<void> {
+    if (wc.isDestroyed()) return;
+    try {
+      await this.pageAction(wc, 'cursorShow', {
+        x: Math.max(0, Math.round(x)),
+        y: Math.max(0, Math.round(y)),
+        pulse: pulse || undefined,
+        kind: pulse,
+      }, 3_000);
+    } catch {
+      // The virtual cursor is visual feedback only; never block page automation.
+    }
+  }
+
+  private async pulseCursor(wc: WebContents, x: number, y: number, kind: string): Promise<void> {
+    if (wc.isDestroyed()) return;
+    try {
+      await this.pageAction(wc, 'cursorPulse', {
+        x: Math.max(0, Math.round(x)),
+        y: Math.max(0, Math.round(y)),
+        kind,
+      }, 3_000);
+    } catch {
+      // Visual feedback only.
+    }
+  }
+
+  /** Hides the overlay cursor without affecting page content. */
+  async hideCursor(wc: WebContents): Promise<void> {
+    if (wc.isDestroyed()) return;
+    try {
+      await this.pageAction(wc, 'cursorHide', {}, 3_000);
+    } catch {
+      // Visual feedback only.
+    }
+  }
+
+  /** Re-shows the overlay cursor after navigation or when an agent tab becomes visible again. */
+  async restoreCursor(wc: WebContents): Promise<void> {
+    if (wc.isDestroyed()) return;
+    const last = this.pointerPositions.get(wc);
+    if (last) {
+      await this.showCursor(wc, last.x, last.y);
+      return;
+    }
+    const size = await this.evalPage<{ w: number; h: number }>(
+      wc,
+      '({ w: window.innerWidth, h: window.innerHeight })',
+      3_000,
+    ).catch(() => ({ w: 800, h: 600 }));
+    await this.showCursor(wc, Math.round((size.w || 800) / 2), Math.round((size.h || 600) / 2));
+  }
+
   private async movePointer(wc: WebContents, x: number, y: number): Promise<void> {
     const targetX = Math.max(0, Math.round(x));
     const targetY = Math.max(0, Math.round(y));
@@ -1608,6 +1767,7 @@ export class BrowserAutomation {
       x: Math.max(0, targetX + this.randomInt(-140, 140)),
       y: Math.max(0, targetY + this.randomInt(-90, 90)),
     };
+    await this.showCursor(wc, targetX, targetY);
     const steps = this.randomInt(4, 8);
     for (let step = 1; step <= steps; step++) {
       const progress = step / steps;
@@ -1638,6 +1798,7 @@ export class BrowserAutomation {
     const ty = Math.max(0, Math.round(y));
     await this.movePointer(wc, tx, ty);
     await this.humanPause(45, 120);
+    await this.pulseCursor(wc, tx, ty, 'click');
     await this.send(wc, 'Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x: tx,
@@ -1825,6 +1986,7 @@ export class BrowserAutomation {
   }
 
   private async keyAction(wc: WebContents, command: BrowserCommand): Promise<BrowserResult> {
+    await this.restoreCursor(wc);
     if (command.selector || command.text || command.ref != null) {
       const location = await this.locate(wc, command);
       if (location.ok === true && isRecord(location.point)) {
@@ -1865,6 +2027,7 @@ export class BrowserAutomation {
       : Math.max(Math.round((size.h || 600) * 0.8), 200);
     const segments = Math.max(2, Math.min(6, Math.round(total / 220)));
     const per = Math.round(total / segments);
+    await this.showCursor(wc, cx, cy, 'wheel');
     for (let i = 0; i < segments; i++) {
       await this.send(wc, 'Input.dispatchMouseEvent', {
         type: 'mouseWheel',
