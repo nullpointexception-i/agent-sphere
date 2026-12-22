@@ -103,6 +103,7 @@ describe('ConversationPane mention picker', () => {
     const onSend = jest.fn();
     render(<Harness onSend={onSend} />);
 
+    expect(screen.queryByLabelText('collab.mentionButton')).toBeNull();
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: '@Ali' } });
 
@@ -117,15 +118,13 @@ describe('ConversationPane mention picker', () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it('uses the @ button to insert a mention trigger at the caret', async () => {
+  it('opens suggestions when typing @ directly in the composer', async () => {
     render(<Harness onSend={jest.fn()} />);
 
-    fireEvent.click(screen.getByLabelText('collab.mentionButton'));
-
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-    await waitFor(() => {
-      expect(textarea.value).toBe('@');
-    });
+    fireEvent.change(textarea, { target: { value: '@' } });
+
     expect(await screen.findByText('Alice')).toBeTruthy();
+    expect(textarea.value).toBe('@');
   });
 });

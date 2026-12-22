@@ -1391,9 +1391,18 @@ textarea {
 
 .readonly-session-heading {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.readonly-session-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .readonly-session-title-row {
@@ -1436,11 +1445,41 @@ textarea {
   color: var(--ink);
 }
 
+.readonly-session-content {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+
 .readonly-session-body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.readonly-session-dock {
+  flex: none;
+  width: clamp(280px, 42%, 390px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 1px solid #e9eef6;
+  background: var(--surface);
+}
+
+.readonly-session-dock .obs-dock.obs-dock-fill {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .readonly-session-state {

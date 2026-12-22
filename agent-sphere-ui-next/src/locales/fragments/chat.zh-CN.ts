@@ -5,7 +5,7 @@ export default {
   'chat.sessions': '历史会话',
   'chat.noSessions': '暂无会话',
   'chat.instanceManagement': '智能体管理',
-  'chat.placeholder': '随便问点什么，支持 @ 添加上下文…',
+  'chat.placeholder': '随心写入',
   'chat.placeholderReadOnly': '当前会话为只读，无法发送消息',
   'chat.placeholderBlockedPending': '请先处理待确认的澄清或工具审批',
   'chat.send': '发送',

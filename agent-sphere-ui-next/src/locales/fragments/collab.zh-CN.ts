@@ -18,7 +18,6 @@ export default {
   'collab.send': '发送',
   'collab.sendFailed': '消息发送失败',
   'collab.uploadAttachment': '上传附件',
-  'collab.mentionButton': '@ 成员或数字分身',
   'collab.mentionCandidateAgent': '数字分身',
   'collab.mentionCandidateUser': '成员',
   'collab.mentionCandidateSelf': '我',

@@ -5,8 +5,12 @@ import { App as AntApp, Button, Spin } from 'antd';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
-import { useTenantId } from '@/hooks/useTenantId';
+import { DOCK_LAYOUT } from '@/constants/ui';
 import type { ApprovalDecisionInput } from '@/features/chat/components/ApprovalCard';
+import { ObservabilityDock } from '@/features/chat/components/ObservabilityDock';
+import { ObservabilityToolbar } from '@/features/chat/components/ObservabilityToolbar';
+import { useObservabilityDock } from '@/features/chat/hooks/useObservabilityDock';
+import { useTenantId } from '@/hooks/useTenantId';
 import {
   flattenTimelinePages,
   type TimelinePage,
@@ -14,8 +18,11 @@ import {
   visibleTimelineRows,
 } from '@/models/timeline';
 import { superAgentApi } from '@/services/agentSphere/im';
+import { instanceApi } from '@/services/agentSphere/instances';
+import { modelApi } from '@/services/agentSphere/models';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { ApiError, toErrorMessage } from '@/services/http';
+import { contextPercent, formatTokens } from '@/utils/format';
 import { tenantQueryKey } from '@/utils/queryKeys';
 import { Timeline } from './Timeline';
 
@@ -107,11 +114,7 @@ export function ReadOnlySessionViewer({
 
   const queryKey = useMemo(
     () =>
-      tenantQueryKey(
-        tenantId,
-        'readonly-session-timeline',
-        resolvedCacheKey,
-      ),
+      tenantQueryKey(tenantId, 'readonly-session-timeline', resolvedCacheKey),
     [resolvedCacheKey, tenantId],
   );
 
@@ -140,6 +143,58 @@ export function ReadOnlySessionViewer({
   const visibleRows = useMemo(() => visibleTimelineRows(rows), [rows]);
   const effectiveSessionId =
     sessionId != null && sessionId > 0 ? sessionId : undefined;
+  const observability = useObservabilityDock();
+
+  const usageQuery = useQuery({
+    queryKey: tenantQueryKey(tenantId, 'session-usage', effectiveSessionId),
+    queryFn: ({ signal }) =>
+      sessionApi.usage(effectiveSessionId as number, { signal }),
+    enabled: Boolean(effectiveSessionId),
+    retry: false,
+    staleTime: 0,
+  });
+  const sessionDetailQuery = useQuery({
+    queryKey: tenantQueryKey(
+      tenantId,
+      'readonly-session-detail',
+      effectiveSessionId,
+    ),
+    queryFn: ({ signal }) =>
+      sessionApi.get(effectiveSessionId as number, { signal }),
+    enabled: Boolean(effectiveSessionId),
+    retry: false,
+    staleTime: 0,
+  });
+  const instanceDetailQuery = useQuery({
+    queryKey: tenantQueryKey(
+      tenantId,
+      'readonly-session-instance',
+      sessionDetailQuery.data?.agentInstanceId,
+    ),
+    queryFn: () =>
+      instanceApi.get(Number(sessionDetailQuery.data?.agentInstanceId)),
+    enabled: Boolean(sessionDetailQuery.data?.agentInstanceId),
+    retry: false,
+    staleTime: 0,
+  });
+  const routesQuery = useQuery({
+    queryKey: tenantQueryKey(tenantId, 'readonly-session-routes'),
+    queryFn: ({ signal }) => modelApi.routes({}, { signal }),
+    enabled: Boolean(instanceDetailQuery.data?.modelRouteId),
+    retry: false,
+    staleTime: 0,
+  });
+  const maxInputTokens = useMemo(() => {
+    const routeId = instanceDetailQuery.data?.modelRouteId;
+    if (routeId == null) return undefined;
+    const route = (routesQuery.data ?? []).find(
+      (item: any) => Number(item.id) === Number(routeId),
+    );
+    return route?.maxInputTokens;
+  }, [instanceDetailQuery.data?.modelRouteId, routesQuery.data]);
+  const contextPercentValue =
+    contextPercent(usageQuery.data?.latestPromptTokens, maxInputTokens) || 0;
+  const hasDock = Boolean(effectiveSessionId) && observability.tabs.length > 0;
   const approvalsEnabled = Boolean(approvalContext) && sessionId != null;
   const pendingApprovalsQuery = useQuery({
     queryKey: tenantQueryKey(
@@ -205,10 +260,7 @@ export function ReadOnlySessionViewer({
       await Promise.all([query.refetch(), pendingApprovalsQuery.refetch()]);
     } catch (error) {
       message.error(
-        toErrorMessage(
-          error,
-          intl.formatMessage({ id: 'chat.actionFailed' }),
-        ),
+        toErrorMessage(error, intl.formatMessage({ id: 'chat.actionFailed' })),
       );
     }
   };
@@ -265,9 +317,7 @@ export function ReadOnlySessionViewer({
         hasEarlier={Boolean(query.hasNextPage)}
         loadingEarlier={query.isFetchingNextPage}
         onLoadEarlier={() => void query.fetchNextPage()}
-        onResolveApproval={
-          approvalsEnabled ? handleResolveApproval : undefined
-        }
+        onResolveApproval={approvalsEnabled ? handleResolveApproval : undefined}
         readOnly
       />
     );
@@ -297,19 +347,47 @@ export function ReadOnlySessionViewer({
             ) : null}
           </div>
         </div>
-        {onClose ? (
-          <button
-            type="button"
-            className="readonly-session-close"
-            aria-label={intl.formatMessage({ id: 'common.close' })}
-            title={intl.formatMessage({ id: 'common.close' })}
-            onClick={onClose}
-          >
-            <CloseOutlined />
-          </button>
-        ) : null}
+        <div className="readonly-session-actions">
+          {effectiveSessionId ? (
+            <ObservabilityToolbar
+              tabs={observability.tabs}
+              activeTab={observability.activeTab}
+              contextPercent={contextPercentValue}
+              tokenText={formatTokens(usageQuery.data?.latestPromptTokens)}
+              onToggle={observability.toggleTab}
+            />
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              className="readonly-session-close"
+              aria-label={intl.formatMessage({ id: 'common.close' })}
+              title={intl.formatMessage({ id: 'common.close' })}
+              onClick={onClose}
+            >
+              <CloseOutlined />
+            </button>
+          ) : null}
+        </div>
       </header>
-      <div className="readonly-session-body">{body}</div>
+      <div className="readonly-session-content">
+        <div className="readonly-session-body">{body}</div>
+        {hasDock && effectiveSessionId ? (
+          <aside className="readonly-session-dock">
+            <ObservabilityDock
+              sessionId={effectiveSessionId}
+              tabs={observability.tabs}
+              activeTab={observability.activeTab}
+              width={DOCK_LAYOUT.DEFAULT_WIDTH}
+              maxInputTokens={maxInputTokens}
+              fill
+              onTabChange={observability.setActiveTab}
+              onCloseTab={observability.closeTab}
+              onCloseAll={observability.closeAll}
+            />
+          </aside>
+        ) : null}
+      </div>
     </section>
   );
 }

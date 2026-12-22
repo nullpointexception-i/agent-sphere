@@ -19,7 +19,6 @@ export default {
   'collab.send': 'Send',
   'collab.sendFailed': 'Failed to send message',
   'collab.uploadAttachment': 'Attach file',
-  'collab.mentionButton': 'Mention a member or avatar',
   'collab.mentionCandidateAgent': 'Avatar',
   'collab.mentionCandidateUser': 'Member',
   'collab.mentionCandidateSelf': 'Me',

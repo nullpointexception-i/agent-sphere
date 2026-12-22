@@ -44,6 +44,7 @@ interface ObservabilityDockProps {
   activeTab: ObsTab;
   width: number;
   maxInputTokens?: number;
+  fill?: boolean;
   onTabChange: (tab: ObsTab) => void;
   onCloseTab: (tab: ObsTab) => void;
   onCloseAll: () => void;
@@ -256,7 +257,10 @@ export function ObservabilityDock(props: ObservabilityDockProps) {
   })();
 
   return (
-    <aside className="obs-dock" style={{ width: props.width }}>
+    <aside
+      className={`obs-dock ${props.fill ? 'obs-dock-fill' : ''}`.trim()}
+      style={props.fill ? undefined : { width: props.width }}
+    >
       <div className="obs-head">
         <div className="obs-tabs">
           {props.tabs.map((tab) => {

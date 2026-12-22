@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, shell, WebContentsView, type Session, type WebContents } from 'electron';
+import { app, BaseWindow, BrowserWindow, dialog, shell, WebContentsView, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
@@ -86,6 +86,7 @@ const CONSOLE_TAB: ConsoleTabInternal = {
   closable: false,
 };
 
+const BROWSER_PAGE_BACKGROUND = '#f1f4f9';
 const COMMAND_LEASE_MS = 60_000;
 const SYNC_RETRY_MS = 15_000;
 const FLUSH_DEBOUNCE_MS = 1_500;
@@ -98,8 +99,6 @@ const LOGIN_URL_PATH_PATTERNS = [
 const LOGIN_TITLE_PATTERNS = [
   /\u767b\u5f55|\u767b\u5165|\u6ce8\u518c|\u626b\u7801|\u9a8c\u8bc1\u7801|\u5b89\u5168\u9a8c\u8bc1|sign\s*in|log\s*in|login|verification|captcha|security\s+check/i,
 ];
-const MIN_AGENT_COMMAND_GAP_MS = 550;
-const MAX_AGENT_COMMAND_JITTER_MS = 450;
 const MAX_DIRECTORY_ENTRIES = 2_000;
 const MAX_SEARCH_DIRS = 500;
 const MAX_SEARCH_RESULTS = 200;
@@ -177,7 +176,6 @@ export class DesktopTabManager {
   private readonly files = new Map<string, string>();
   private readonly directories = new Map<string, DirectoryRecord>();
   private readonly riskLocks = new Map<string, PageGate>();
-  private readonly lastCommandAt = new Map<string, number>();
   private readonly hardenedSessions = new WeakSet<Session>();
   private readonly pendingFollow = new Map<string, PendingFollowTab>();
   private storeScope = '';
@@ -189,6 +187,7 @@ export class DesktopTabManager {
   private flushTimer?: NodeJS.Timeout;
   private flushing = false;
   private flushRequested = false;
+  private viewRecycler: BaseWindow | null = null;
   private commandLease: CommandLease | null = null;
   private leaseSeq = 0;
 
@@ -202,10 +201,6 @@ export class DesktopTabManager {
   ) {
     this.automation = new BrowserAutomation({
       uploadScreenshot: (base64, contentType) => deps.api.browserScreenshot(base64, contentType),
-      locale: () => {
-        const language = deps.settings.get().language;
-        return language === 'system' ? app.getLocale() : language;
-      },
     });
     this.storeScope = this.scopeKey();
     this.storePromise = this.createStore(this.storeScope);
@@ -238,18 +233,15 @@ export class DesktopTabManager {
     }
     this.streamController?.abort();
     this.streamController = undefined;
-    const win = this.deps.window();
     for (const tab of this.tabs) {
       if (tab.kind !== 'BROWSER') continue;
       const view = tab.view;
       if (!view) continue;
-      try {
-        if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
-        view.webContents.close();
-      } catch {
-        // Ignore teardown failures during shutdown.
-      }
+      tab.view = undefined;
+      this.detachViewFromMainWindow(view);
+      this.disposeDetachedView(view);
     }
+    this.releaseViewRecycler();
   }
 
   async restart(): Promise<void> {
@@ -598,17 +590,10 @@ export class DesktopTabManager {
     if (index < 0) return;
     const tab = this.tabs[index];
     this.clearRiskLocksForTab(tab);
+    const view = tab.kind === 'BROWSER' ? tab.view : undefined;
     if (tab.kind === 'BROWSER') {
-      const view = tab.view;
-      if (view) {
-        try {
-          const win = this.deps.window();
-          if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
-          view.webContents.close();
-        } catch {
-          // Ignore close races.
-        }
-      }
+      tab.view = undefined;
+      if (view) this.detachViewFromMainWindow(view);
     }
     if (tab.kind === 'LOCAL_FILE') {
       this.files.delete(tab.fileId);
@@ -626,6 +611,98 @@ export class DesktopTabManager {
     }
     this.syncViewVisibility();
     this.emit();
+    if (view) this.disposeDetachedView(view);
+  }
+
+  private detachViewFromMainWindow(view: WebContentsView): void {
+    try {
+      const win = this.deps.window();
+      if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+      view.setVisible(false);
+    } catch (error) {
+      logger.warn(`browser view detach failed: ${String(error)}`);
+    }
+  }
+
+  private ensureViewRecycler(): BaseWindow {
+    if (this.viewRecycler && !this.viewRecycler.isDestroyed()) {
+      return this.viewRecycler;
+    }
+    this.viewRecycler = new BaseWindow({
+      width: 1,
+      height: 1,
+      show: false,
+    });
+    return this.viewRecycler;
+  }
+
+  private releaseViewRecycler(): void {
+    const recycler = this.viewRecycler;
+    this.viewRecycler = null;
+    if (!recycler) return;
+    try {
+      if (!recycler.isDestroyed()) recycler.destroy();
+    } catch (error) {
+      logger.warn(`browser view recycler cleanup failed: ${String(error)}`);
+    }
+  }
+
+  private disposeDetachedView(view: WebContentsView): void {
+    const wc = view.webContents;
+    if (wc.isDestroyed()) return;
+    try {
+      if (wc.debugger.isAttached()) wc.debugger.detach();
+    } catch (error) {
+      logger.warn(`browser debugger detach failed: ${String(error)}`);
+    }
+    try {
+      wc.stop();
+    } catch {
+      // Ignore stop failures while tearing down.
+    }
+    for (const event of [
+      'did-start-loading',
+      'did-stop-loading',
+      'did-navigate',
+      'did-navigate-in-page',
+      'page-title-updated',
+      'page-favicon-updated',
+      'did-fail-load',
+      'will-navigate',
+      'will-redirect',
+    ] as const) {
+      try {
+        wc.removeAllListeners(event);
+      } catch {
+        // Ignore listener cleanup failures during teardown.
+      }
+    }
+    try {
+      wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    } catch {
+      // Ignore handler resets during teardown.
+    }
+    let hostedByRecycler = false;
+    try {
+      const recycler = this.ensureViewRecycler();
+      if (!recycler.isDestroyed()) {
+        view.setVisible(false);
+        recycler.contentView.addChildView(view);
+        hostedByRecycler = true;
+      }
+    } catch (error) {
+      logger.warn(`browser view recycler host failed: ${String(error)}`);
+    }
+    if (hostedByRecycler) {
+      try {
+        wc.close({ waitForBeforeUnload: false });
+      } catch (error) {
+        logger.warn(`browser view close failed: ${String(error)}`);
+      }
+    } else {
+      logger.warn('browser view detached without close to protect main window');
+    }
+    this.releaseViewRecycler();
   }
 
   async setBrowserBounds(bounds: BrowserBounds): Promise<void> {
@@ -656,6 +733,7 @@ export class DesktopTabManager {
     });
     tab.view = view;
     const wc = view.webContents;
+    view.setBackgroundColor(BROWSER_PAGE_BACKGROUND);
     const userAgent = browserUserAgent();
     const locale = settings.language === 'system' ? app.getLocale() : settings.language;
     wc.setUserAgent(userAgent);
@@ -786,19 +864,22 @@ export class DesktopTabManager {
     if (!normalized) throw new Error('仅支持 http/https 地址');
     tab.url = normalized;
     tab.blank = false;
+    tab.loading = true;
     const view = this.ensureView(tab);
     const wc = view.webContents;
     if (tab.id === this.activeTabId) {
       this.syncViewVisibility();
     }
+    this.emit();
     try {
-      await this.automation.prepare(wc).catch((error) => {
-        logger.warn(`browser identity prepare failed: ${String(error)}`);
-      });
       await wc.loadURL(normalized);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (!/ERR_ABORTED/i.test(message)) throw error;
+      if (!/ERR_ABORTED/i.test(message)) {
+        tab.loading = false;
+        this.emit();
+        throw error;
+      }
     }
     if (tab.id === this.activeTabId && tab.owner === 'USER' && !wc.isDestroyed()) {
       wc.focus();
@@ -1207,18 +1288,6 @@ export class DesktopTabManager {
     }
   }
 
-  /** Keeps automation cadence human-like and avoids rapid-fire command bursts. */
-  private async paceCommand(key: string): Promise<void> {
-    const previous = this.lastCommandAt.get(key) ?? 0;
-    const targetGap = MIN_AGENT_COMMAND_GAP_MS
-      + Math.floor(Math.random() * (MAX_AGENT_COMMAND_JITTER_MS + 1));
-    const elapsed = Date.now() - previous;
-    if (previous > 0 && elapsed < targetGap) {
-      await sleep(targetGap - elapsed);
-    }
-    this.lastCommandAt.set(key, Date.now());
-  }
-
   private async onBrowserStreamEvent(event: Record<string, unknown>): Promise<void> {
     const eventType = typeof event.eventType === 'string' ? event.eventType : undefined;
     if (eventType && eventType !== 'browser_operation') return;
@@ -1277,7 +1346,6 @@ export class DesktopTabManager {
       const wc = view.webContents;
       this.syncViewVisibility();
       this.pendingFollow.delete(key);
-      await this.paceCommand(key);
       const activeTab = tab;
       const result = await this.automation.execute(wc, command, {
         targetOrigin: activeTab.targetOrigin,
@@ -1335,6 +1403,15 @@ export class DesktopTabManager {
     }
   }
 
+  private activateAgentTab(tab: BrowserTabInternal): BrowserTabInternal {
+    if (tab.id !== this.activeTabId) {
+      this.activeTabId = tab.id;
+      this.syncViewVisibility();
+      this.emit();
+    }
+    return tab;
+  }
+
   private async resolveAgentTab(command: BrowserCommand): Promise<BrowserTabInternal | null> {
     const store = await this.storePromise;
     if (command.tabId != null) {
@@ -1346,7 +1423,7 @@ export class DesktopTabManager {
       if (command.sessionId != null && found.sessionId != null && found.sessionId !== command.sessionId) {
         return null;
       }
-      return found;
+      return this.activateAgentTab(found);
     }
     if (command.sessionId != null) {
       const state = store.getSessionState(command.sessionId);
@@ -1355,7 +1432,7 @@ export class DesktopTabManager {
         if (controlled?.kind === 'BROWSER' && controlled.owner === 'AGENT'
           && (controlled.sessionId == null || controlled.sessionId === command.sessionId)) {
           if (!controlled.targetOrigin && state.targetOrigin) controlled.targetOrigin = state.targetOrigin;
-          return controlled;
+          return this.activateAgentTab(controlled);
         }
       }
       const existing = [...this.tabs].reverse().find(
@@ -1365,7 +1442,7 @@ export class DesktopTabManager {
       if (existing) {
         if (!existing.targetOrigin && state.targetOrigin) existing.targetOrigin = state.targetOrigin;
         this.bindControlledTab(command.sessionId, existing);
-        return existing;
+        return this.activateAgentTab(existing);
       }
     }
     if (command.action === 'navigate') {
@@ -1374,7 +1451,7 @@ export class DesktopTabManager {
         owner: 'AGENT',
         sessionId: command.sessionId,
         title: 'Agent Browser',
-        activate: false,
+        activate: true,
         targetOrigin: state.targetOrigin,
       });
       if (command.sessionId != null) this.bindControlledTab(command.sessionId, tab);

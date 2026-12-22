@@ -30,6 +30,16 @@
   padding-left: 82px;
 }
 
+.desktop-overlay-drawer .ant-drawer-mask {
+  top: var(--desktop-titlebar-height);
+}
+
+.desktop-overlay-drawer .ant-drawer-content-wrapper {
+  top: var(--desktop-titlebar-height);
+  bottom: auto;
+  height: calc(100% - var(--desktop-titlebar-height));
+}
+
 .desktop-auth-shell {
   height: 100vh;
   display: flex;
@@ -343,7 +353,77 @@
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  contain: layout;
+  container-type: inline-size;
+  container-name: desktop-console;
+}
+
+@container desktop-console (max-width: 760px) {
+  .topnav {
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .main-nav {
+    gap: 2px;
+  }
+
+  .topnav-item {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .topnav-item-label {
+    display: none;
+  }
+
+  .top-right {
+    gap: 4px;
+  }
+
+  .tenant-context {
+    max-width: 132px;
+  }
+
+  .top-right .tenant-switcher.ant-select {
+    max-width: 132px;
+  }
+
+  .top-right .top-locale-select.ant-select {
+    width: 92px;
+  }
+}
+
+@container desktop-console (max-width: 560px) {
+  .topnav {
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  .tenant-path {
+    display: none;
+  }
+
+  .tenant-context {
+    max-width: 112px;
+  }
+
+  .top-right .tenant-switcher.ant-select {
+    max-width: 112px;
+  }
+
+  .top-right .top-locale-select.ant-select {
+    width: 82px;
+  }
+
+  .avatar-btn {
+    width: 32px;
+    height: 32px;
+  }
 }
 
 .desktop-shell-body.is-split .desktop-console {

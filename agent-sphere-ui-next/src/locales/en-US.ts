@@ -8,8 +8,8 @@ import platformAdminEn from './fragments/platformAdmin.en-US';
 import projectsEn from './fragments/projects.en-US';
 import resourcesEn from './fragments/resources.en-US';
 import settingsEn from './fragments/settings.en-US';
-import settingsModelsEn from './fragments/settings-models.en-US';
 import settingsCapabilitiesEn from './fragments/settings-capabilities.en-US';
+import settingsModelsEn from './fragments/settings-models.en-US';
 import settingsHubEn from './fragments/settingsHub.en-US';
 import sharedResourcesEn from './fragments/sharedResources.en-US';
 import tenantAdminEn from './fragments/tenantAdmin.en-US';
@@ -150,7 +150,7 @@ const base = {
   'chat.sessions': 'Sessions',
   'chat.noSessions': 'No sessions yet',
   'chat.instanceManagement': 'Agent management',
-  'chat.placeholder': 'Ask anything. Use @ to add context…',
+  'chat.placeholder': 'Write freely',
   'chat.send': 'Send',
   'chat.stop': 'Stop',
   'chat.welcomeTitle': 'What would you like to accomplish today?',

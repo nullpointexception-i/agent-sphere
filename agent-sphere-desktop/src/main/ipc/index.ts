@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { app, clipboard, dialog, ipcMain, Menu, shell } from 'electron';
+import { resolveDesktopLocale, getDesktopMessages } from '../i18n/desktopMessages';
 import type { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import type {
@@ -145,6 +146,7 @@ export interface IpcDependencies {
   info: () => DesktopInfo;
   window: () => BrowserWindow | null;
   reloadWindow: () => void;
+  refreshTray: () => void;
   openLogs: () => Promise<void>;
   exportLogs: () => Promise<string>;
 }
@@ -164,6 +166,9 @@ export function registerIpc(deps: IpcDependencies): void {
     const before = deps.settings.get();
     const next = await deps.settings.update(patch);
     applyLoginItem(next);
+    if (before.language !== next.language) {
+      deps.refreshTray();
+    }
     if (patch.localTools) {
       await deps.runtime.syncLocalTools();
     }
@@ -376,11 +381,9 @@ export function registerIpc(deps: IpcDependencies): void {
 }
 
 function browserMenuLabels(language: DesktopSettings['language']): { newTab: string; openDirectory: string } {
-  const isZh = language === 'zh-CN'
-    || (language === 'system' && app.getLocale().toLowerCase().startsWith('zh'));
-  return isZh
-    ? { newTab: '新建浏览器标签页', openDirectory: '打开本地目录...' }
-    : { newTab: 'New browser tab', openDirectory: 'Open local directory...' };
+  return getDesktopMessages(
+    resolveDesktopLocale(language, app.getLocale()),
+  ).browserMenu;
 }
 
 function applyLoginItem(settings: DesktopSettings): void {

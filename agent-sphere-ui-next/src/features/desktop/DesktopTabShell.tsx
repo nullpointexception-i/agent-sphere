@@ -810,9 +810,10 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                                 <button
                                   type="button"
                                   className="desktop-browser-panel-title"
-                                  onClick={() =>
-                                    navigateTo(activeBrowser.id, entry.url)
-                                  }
+                                  onClick={() => {
+                                    setPanel(null);
+                                    navigateTo(activeBrowser.id, entry.url);
+                                  }}
                                 >
                                   {entry.title || entry.url}
                                 </button>
@@ -884,9 +885,10 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                                 <button
                                   type="button"
                                   className="desktop-browser-panel-title"
-                                  onClick={() =>
-                                    navigateTo(activeBrowser.id, entry.url)
-                                  }
+                                  onClick={() => {
+                                    setPanel(null);
+                                    navigateTo(activeBrowser.id, entry.url);
+                                  }}
                                 >
                                   {entry.title || entry.url}
                                 </button>

@@ -114,6 +114,7 @@ export class AppController {
       info: () => this.info(),
       window: () => this.window,
       reloadWindow: () => this.loadHome(),
+      refreshTray: () => this.tray?.refresh(),
       openLogs: async () => {
         await shell.openPath(paths.logsDir());
       },
@@ -134,6 +135,7 @@ export class AppController {
     this.updater = createUpdater(() => this.window);
 
     this.tray = createTray({
+      getLanguage: () => this.settings.get().language,
       onOpen: () => this.show(),
       onTogglePause: () => this.togglePause(),
       onReconnect: () => void this.runtime.reconnect(),

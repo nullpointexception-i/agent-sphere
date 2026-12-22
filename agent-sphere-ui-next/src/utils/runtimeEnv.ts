@@ -19,6 +19,10 @@ export function isDesktop(): boolean {
   return Boolean(window.__AS_RUNTIME__?.desktop);
 }
 
+export function desktopOverlayClassName(base: string): string {
+  return isDesktop() ? `${base} desktop-overlay-drawer` : base;
+}
+
 export function getApiOrigin(): string {
   if (typeof window === 'undefined') return '';
   return (window.__AS_RUNTIME__?.apiOrigin ?? '').replace(/\/+$/, '');

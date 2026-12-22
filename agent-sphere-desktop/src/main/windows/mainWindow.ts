@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from 'electron';
+import { BrowserWindow, screen, shell } from 'electron';
 import { paths } from '../config/paths';
 import { APP_HOST, APP_SCHEME } from '../protocol/appProtocol';
 
@@ -6,6 +6,29 @@ const WINDOW_CHROME_COLOR = '#f1f4f9';
 const WINDOW_SYMBOL_COLOR = '#1d2a45';
 const WINDOW_TITLE_BAR_HEIGHT = 38;
 const MAC_TRAFFIC_LIGHT_POSITION = { x: 14, y: 12 };
+const DEFAULT_WINDOW_WIDTH = 1680;
+const DEFAULT_WINDOW_HEIGHT = 1000;
+const WINDOW_WORK_AREA_MARGIN = 48;
+const MIN_WINDOW_WIDTH = 1024;
+const MIN_WINDOW_HEIGHT = 700;
+
+export function resolveInitialWindowSize(workArea: {
+  width: number;
+  height: number;
+}): { width: number; height: number } {
+  const maxWidth = Math.max(1, workArea.width - WINDOW_WORK_AREA_MARGIN);
+  const maxHeight = Math.max(1, workArea.height - WINDOW_WORK_AREA_MARGIN);
+  return {
+    width: Math.max(
+      MIN_WINDOW_WIDTH,
+      Math.min(DEFAULT_WINDOW_WIDTH, maxWidth),
+    ),
+    height: Math.max(
+      MIN_WINDOW_HEIGHT,
+      Math.min(DEFAULT_WINDOW_HEIGHT, maxHeight),
+    ),
+  };
+}
 
 function platformTitleBarOptions(isMac: boolean): Electron.BrowserWindowConstructorOptions {
   if (isMac) {
@@ -27,11 +50,15 @@ function platformTitleBarOptions(isMac: boolean): Electron.BrowserWindowConstruc
 export function createMainWindow(initialPath = '/index.html'): BrowserWindow {
   const isMac = process.platform === 'darwin';
   const iconFile = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+  const initialSize = resolveInitialWindowSize(
+    screen.getPrimaryDisplay().workAreaSize,
+  );
   const window = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 700,
+    width: initialSize.width,
+    height: initialSize.height,
+    minWidth: MIN_WINDOW_WIDTH,
+    minHeight: MIN_WINDOW_HEIGHT,
+    center: true,
     show: false,
     icon: paths.resource(iconFile),
     autoHideMenuBar: true,
@@ -43,8 +70,10 @@ export function createMainWindow(initialPath = '/index.html'): BrowserWindow {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      backgroundThrottling: false,
     },
   });
+  window.webContents.setBackgroundThrottling(false);
 
   window.once('ready-to-show', () => window.show());
 

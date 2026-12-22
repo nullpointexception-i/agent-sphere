@@ -1636,16 +1636,6 @@
   background: linear-gradient(135deg, #6373ff, #897aff);
 }
 
-.collab-composer-mention {
-  font-size: 15px;
-}
-
-.collab-composer-at {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1;
-}
-
 .collab-mention-popup {
   position: fixed;
   z-index: 1200;

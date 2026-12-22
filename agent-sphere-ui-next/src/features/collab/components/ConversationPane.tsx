@@ -30,14 +30,14 @@ import {
   IM_SENDER_TYPE,
   TASK_STATUS,
 } from '../constants';
+import { MentionSuggest } from '../mention/MentionSuggest';
+import type { MentionCandidate } from '../mention/mentionModel';
+import { useMentionSuggest } from '../mention/useMentionSuggest';
 import {
   conversationTitle,
   type ImConversationSummary,
   type ImMessage,
 } from '../model';
-import type { MentionCandidate } from '../mention/mentionModel';
-import { MentionSuggest } from '../mention/MentionSuggest';
-import { useMentionSuggest } from '../mention/useMentionSuggest';
 import { AgentStreamBubble } from './AgentStreamBubble';
 import { CollabAvatar } from './CollabAvatar';
 import { CollabState } from './CollabState';
@@ -221,25 +221,6 @@ export function ConversationPane({
     setSettingsOpen(false);
     mention.close();
   }, [activeId, mention.close]);
-
-  const insertMentionTrigger = () => {
-    const element = textareaRef.current;
-    if (!element) return;
-    const start = element.selectionStart ?? draft.length;
-    const end = element.selectionEnd ?? start;
-    const before = draft.slice(0, start);
-    const after = draft.slice(end);
-    const needsSpace = before.length > 0 && !/\s$/.test(before);
-    const insertion = `${needsSpace ? ' ' : ''}@`;
-    const next = `${before}${insertion}${after}`;
-    const caret = before.length + insertion.length;
-    onDraftChange(next);
-    window.requestAnimationFrame(() => {
-      element.focus();
-      element.setSelectionRange(caret, caret);
-      mention.refresh(next, caret);
-    });
-  };
 
   if (!activeId) {
     return (
@@ -426,17 +407,6 @@ export function ConversationPane({
             onClick={() => fileInputRef.current?.click()}
           >
             {uploading ? <LoadingOutlined spin /> : <PaperClipOutlined />}
-          </button>
-          <button
-            type="button"
-            className="collab-composer-icon collab-composer-mention"
-            title={intl.formatMessage({ id: 'collab.mentionButton' })}
-            aria-label={intl.formatMessage({ id: 'collab.mentionButton' })}
-            onClick={insertMentionTrigger}
-          >
-            <span className="collab-composer-at" aria-hidden="true">
-              @
-            </span>
           </button>
           <textarea
             ref={textareaRef}

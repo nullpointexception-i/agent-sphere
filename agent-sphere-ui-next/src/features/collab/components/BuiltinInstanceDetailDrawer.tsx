@@ -14,6 +14,7 @@ import { instanceApi } from '@/services/agentSphere/instances';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { resolvePage } from '@/services/agentSphere/types';
 import { toErrorMessage } from '@/services/http';
+import { desktopOverlayClassName } from '@/utils/runtimeEnv';
 import { COLLAB_QUERY_KEYS } from '../constants';
 import { formatActivityTime } from '../model';
 
@@ -422,7 +423,7 @@ export function BuiltinInstanceDetailDrawer({
         width={700}
         onClose={onClose}
         destroyOnHidden
-        rootClassName="collab-instance-detail-drawer"
+        rootClassName={desktopOverlayClassName('collab-instance-detail-drawer')}
         title={`${roleLabel || 'Router/Worker'} · ${t(
           'collab.activity.instanceDetailTitle',
         )}`}

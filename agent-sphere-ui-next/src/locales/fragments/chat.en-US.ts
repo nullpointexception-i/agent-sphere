@@ -5,7 +5,7 @@ export default {
   'chat.sessions': 'Sessions',
   'chat.noSessions': 'No sessions yet',
   'chat.instanceManagement': 'Agent management',
-  'chat.placeholder': 'Ask anything. Use @ to add context…',
+  'chat.placeholder': 'Write freely',
   'chat.placeholderReadOnly':
     'This session is read-only and cannot send messages.',
   'chat.placeholderBlockedPending':

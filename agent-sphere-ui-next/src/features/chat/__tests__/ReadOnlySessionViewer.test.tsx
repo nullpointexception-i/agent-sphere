@@ -3,6 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PAGINATION } from '@/constants/pagination';
 
 const mockTimeline = jest.fn();
+const mockUsage = jest.fn();
+const mockSessionGet = jest.fn();
+const mockInstanceGet = jest.fn();
+const mockRoutes = jest.fn();
 const mockIntl = {
   locale: 'en-US',
   formatMessage: ({ id }: { id: string }) => id,
@@ -46,8 +50,34 @@ jest.mock('@/hooks/useTenantId', () => ({
 jest.mock('@/services/agentSphere/sessions', () => ({
   sessionApi: {
     timeline: (...args: unknown[]) => mockTimeline(...args),
+    usage: (...args: unknown[]) => mockUsage(...args),
+    get: (...args: unknown[]) => mockSessionGet(...args),
   },
 }));
+
+jest.mock('@/services/agentSphere/instances', () => ({
+  instanceApi: {
+    get: (...args: unknown[]) => mockInstanceGet(...args),
+  },
+}));
+
+jest.mock('@/services/agentSphere/models', () => ({
+  modelApi: {
+    routes: (...args: unknown[]) => mockRoutes(...args),
+  },
+}));
+
+jest.mock('@/features/chat/components/ObservabilityDock', () => {
+  const React = require('react');
+  return {
+    ObservabilityDock: (props: any) =>
+      React.createElement('div', {
+        'data-testid': 'obs-dock',
+        'data-tabs': props.tabs.join(','),
+        'data-active': props.activeTab,
+      }),
+  };
+});
 
 const mockPendingApprovals = jest.fn();
 const mockResolveApproval = jest.fn();
@@ -112,10 +142,18 @@ function renderViewer(element: React.ReactElement) {
 describe('ReadOnlySessionViewer', () => {
   beforeEach(() => {
     mockTimeline.mockReset();
+    mockUsage.mockReset();
+    mockSessionGet.mockReset();
+    mockInstanceGet.mockReset();
+    mockRoutes.mockReset();
     mockPendingApprovals.mockReset();
     mockResolveApproval.mockReset();
     mockPendingApprovals.mockResolvedValue([]);
     mockResolveApproval.mockResolvedValue(undefined);
+    mockUsage.mockResolvedValue({ latestPromptTokens: 120 });
+    mockSessionGet.mockResolvedValue({ id: 22, agentInstanceId: 7 });
+    mockInstanceGet.mockResolvedValue({ id: 7, modelRouteId: 3 });
+    mockRoutes.mockResolvedValue([{ id: 3, maxInputTokens: 1000 }]);
   });
 
   it('renders a read-only header and requests the session timeline with no composer', async () => {
@@ -264,6 +302,52 @@ describe('ReadOnlySessionViewer', () => {
       await screen.findByText('chat.readOnlyViewer.forbidden'),
     ).toBeTruthy();
     expect(screen.getByText('common.retry')).toBeTruthy();
+  });
+
+  it('opens read-only observability panels from the timeline toolbar', async () => {
+    mockTimeline.mockResolvedValue({
+      rows: [{ seq: 1, kind: 'assistant', content: { text: 'done' } }],
+      hasMore: false,
+      oldestSeq: 1,
+      newestSeq: 1,
+    });
+
+    renderViewer(
+      <ReadOnlySessionViewer
+        sessionId={22}
+        title="Router Session"
+        roleLabel="Router"
+      />,
+    );
+
+    await screen.findByTestId('timeline');
+    expect(screen.getByLabelText('chat.toolsTab')).toBeTruthy();
+    expect(screen.getByLabelText('chat.usageTab')).toBeTruthy();
+    expect(screen.getByLabelText('chat.authorizedTab')).toBeTruthy();
+    expect(screen.getByLabelText('chat.runsTab')).toBeTruthy();
+    expect(screen.getByLabelText('chat.contextTab')).toBeTruthy();
+    expect(screen.queryByTestId('obs-dock')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('chat.toolsTab'));
+    expect(await screen.findByTestId('obs-dock')).toBeTruthy();
+    expect(screen.getByTestId('obs-dock').getAttribute('data-active')).toBe(
+      'tools',
+    );
+    expect(screen.getByTestId('obs-dock').getAttribute('data-tabs')).toBe(
+      'tools',
+    );
+
+    fireEvent.click(screen.getByLabelText('chat.runsTab'));
+    expect(screen.getByTestId('obs-dock').getAttribute('data-active')).toBe(
+      'runs',
+    );
+
+    fireEvent.click(screen.getByLabelText('chat.runsTab'));
+    expect(screen.getByTestId('obs-dock').getAttribute('data-active')).toBe(
+      'tools',
+    );
+
+    expect(document.querySelector('textarea')).toBeNull();
   });
 
   it('forwards the approval context to pending approvals and timeline resolution', async () => {

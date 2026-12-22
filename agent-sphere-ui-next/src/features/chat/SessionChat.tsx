@@ -1,12 +1,8 @@
 ﻿import {
-  BarChartOutlined,
   DesktopOutlined,
   ExportOutlined,
-  HistoryOutlined,
-  KeyOutlined,
   LoadingOutlined,
   RobotOutlined,
-  ToolOutlined,
 } from '@ant-design/icons';
 import {
   type InfiniteData,
@@ -60,6 +56,7 @@ import {
   ObservabilityDock,
   type ObsTab,
 } from '@/features/chat/components/ObservabilityDock';
+import { ObservabilityToolbar } from '@/features/chat/components/ObservabilityToolbar';
 import { PendingActions } from '@/features/chat/components/PendingActions';
 import { SessionStrip } from '@/features/chat/components/SessionStrip';
 import { Timeline } from '@/features/chat/components/Timeline';
@@ -139,11 +136,8 @@ import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
 import { contextPercent, formatTokens } from '@/utils/format';
 import { tenantQueryKey } from '@/utils/queryKeys';
+import { desktopOverlayClassName } from '@/utils/runtimeEnv';
 import './chat.css';
-
-const CONTEXT_RING_RADIUS = 8;
-const CONTEXT_RING_VIEWBOX = 22;
-const CONTEXT_RING_CENTER = 11;
 
 function currentViewportWidth(): number {
   return typeof window === 'undefined'
@@ -178,32 +172,6 @@ function readStoredDockWidth(): number {
     // Ignore unavailable storage.
   }
   return clampDockWidth(DOCK_LAYOUT.DEFAULT_WIDTH, viewportWidth);
-}
-
-function contextRing(percent: number) {
-  const circumference = 2 * Math.PI * CONTEXT_RING_RADIUS;
-  const clamped = Math.max(0, Math.min(100, percent));
-  const offset = circumference * (1 - clamped / 100);
-  return (
-    <span className="ctx-ring" aria-hidden="true">
-      <svg viewBox={`0 0 ${CONTEXT_RING_VIEWBOX} ${CONTEXT_RING_VIEWBOX}`}>
-        <circle
-          className="ctx-ring-track"
-          cx={CONTEXT_RING_CENTER}
-          cy={CONTEXT_RING_CENTER}
-          r={CONTEXT_RING_RADIUS}
-        />
-        <circle
-          className="ctx-ring-fill"
-          cx={CONTEXT_RING_CENTER}
-          cy={CONTEXT_RING_CENTER}
-          r={CONTEXT_RING_RADIUS}
-          strokeDasharray={circumference.toFixed(2)}
-          strokeDashoffset={offset.toFixed(2)}
-        />
-      </svg>
-    </span>
-  );
 }
 
 function releaseAttachmentPreview(
@@ -1856,83 +1824,15 @@ export function SessionChat({
                     </span>
                   ) : null}
                   {!minimal ? (
-                    <>
-                      <button
-                        type="button"
-                        className={`head-icon-btn ${
-                          obsActiveTab === 'tools' && obsTabs.includes('tools')
-                            ? 'active'
-                            : ''
-                        }`}
-                        onClick={() => toggleObsTab('tools')}
-                        title={intl.formatMessage({ id: 'chat.toolsTab' })}
-                        aria-label={intl.formatMessage({ id: 'chat.toolsTab' })}
-                      >
-                        <ToolOutlined />
-                      </button>
-                      <button
-                        type="button"
-                        className={`head-icon-btn ${
-                          obsActiveTab === 'usage' && obsTabs.includes('usage')
-                            ? 'active'
-                            : ''
-                        }`}
-                        onClick={() => toggleObsTab('usage')}
-                        title={intl.formatMessage({ id: 'chat.usageTab' })}
-                        aria-label={intl.formatMessage({ id: 'chat.usageTab' })}
-                      >
-                        <BarChartOutlined />
-                      </button>
-                      <button
-                        type="button"
-                        className={`head-icon-btn ${
-                          obsActiveTab === 'auth' && obsTabs.includes('auth')
-                            ? 'active'
-                            : ''
-                        }`}
-                        onClick={() => toggleObsTab('auth')}
-                        title={intl.formatMessage({ id: 'chat.authorizedTab' })}
-                        aria-label={intl.formatMessage({
-                          id: 'chat.authorizedTab',
-                        })}
-                      >
-                        <KeyOutlined />
-                      </button>
-                      <button
-                        type="button"
-                        className={`head-icon-btn ${
-                          obsActiveTab === 'runs' && obsTabs.includes('runs')
-                            ? 'active'
-                            : ''
-                        }`}
-                        onClick={() => toggleObsTab('runs')}
-                        title={intl.formatMessage({ id: 'chat.runsTab' })}
-                        aria-label={intl.formatMessage({ id: 'chat.runsTab' })}
-                      >
-                        <HistoryOutlined />
-                      </button>
-                      <button
-                        type="button"
-                        className={`ctx-meter-btn ${
-                          obsActiveTab === 'context' &&
-                          obsTabs.includes('context')
-                            ? 'active'
-                            : ''
-                        }`}
-                        onClick={() => toggleObsTab('context')}
-                        title={intl.formatMessage({ id: 'chat.contextTab' })}
-                        aria-label={intl.formatMessage({
-                          id: 'chat.contextTab',
-                        })}
-                      >
-                        {contextRing(contextPercentValue)}
-                        <span>
-                          {formatTokens(
-                            usageForRingQuery.data?.latestPromptTokens,
-                          )}
-                        </span>
-                      </button>
-                    </>
+                    <ObservabilityToolbar
+                      tabs={obsTabs}
+                      activeTab={obsActiveTab}
+                      contextPercent={contextPercentValue}
+                      tokenText={formatTokens(
+                        usageForRingQuery.data?.latestPromptTokens,
+                      )}
+                      onToggle={toggleObsTab}
+                    />
                   ) : null}
                 </div>
               ) : null}
@@ -2024,7 +1924,7 @@ export function SessionChat({
           placement="right"
           closable={false}
           width={DOCK_LAYOUT.COMPACT_DRAWER_WIDTH}
-          rootClassName="chat-dock-drawer"
+          rootClassName={desktopOverlayClassName('chat-dock-drawer')}
           onClose={() => setObsTabs([])}
           styles={{ body: { padding: 0, overflow: 'hidden', height: '100%' } }}
           destroyOnHidden

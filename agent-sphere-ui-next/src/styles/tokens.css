@@ -37,6 +37,7 @@
     "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow",
     "Helvetica Neue", sans-serif;
   --brand-logo-spin-duration: 18s;
+  --desktop-titlebar-height: 38px;
   --topnav-height: 64px;
   --session-strip-height: 48px;
   --workspace-margin: 12px;

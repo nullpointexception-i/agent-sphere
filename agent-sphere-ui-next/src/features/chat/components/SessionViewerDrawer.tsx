@@ -1,4 +1,5 @@
 import { Drawer } from 'antd';
+import { desktopOverlayClassName } from '@/utils/runtimeEnv';
 import {
   ReadOnlySessionViewer,
   type ReadOnlySessionViewerProps,
@@ -23,7 +24,7 @@ export function SessionViewerDrawer({
       width={width}
       closable={false}
       destroyOnHidden
-      rootClassName="session-viewer-drawer"
+      rootClassName={desktopOverlayClassName('session-viewer-drawer')}
       styles={{ body: { padding: 0, overflow: 'hidden' } }}
     >
       {open ? (

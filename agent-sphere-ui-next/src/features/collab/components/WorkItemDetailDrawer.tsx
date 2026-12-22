@@ -8,6 +8,7 @@ import { SessionViewerDrawer } from '@/features/chat/components/SessionViewerDra
 import { useTenantId } from '@/hooks/useTenantId';
 import { superAgentApi, type WorkItem } from '@/services/agentSphere/im';
 import { toErrorMessage } from '@/services/http';
+import { desktopOverlayClassName } from '@/utils/runtimeEnv';
 import { COLLAB_QUERY_KEYS } from '../constants';
 import {
   formatActivityTime,
@@ -105,7 +106,9 @@ export function WorkItemDetailDrawer({
         width={640}
         onClose={onClose}
         destroyOnHidden
-        rootClassName="collab-work-item-detail-drawer"
+        rootClassName={desktopOverlayClassName(
+          'collab-work-item-detail-drawer',
+        )}
         title={t('collab.activity.workItemDetailTitle')}
       >
         {detailQuery.isLoading ? (

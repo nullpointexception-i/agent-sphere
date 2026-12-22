@@ -1,12 +1,5 @@
-import { app, type WebContents, type WebFrameMain } from 'electron';
+import { type WebContents, type WebFrameMain } from 'electron';
 import { logger } from '../logging/logger';
-import {
-  browserAcceptLanguages,
-  browserNavigatorPlatform,
-  browserStealthScript,
-  browserUaMetadata,
-  browserUserAgent,
-} from './BrowserIdentity';
 
 export interface BrowserCommand {
   commandId?: string;
@@ -743,7 +736,6 @@ function categorizeError(message: string): string {
 
 export interface BrowserAutomationDeps {
   uploadScreenshot: (base64: string, contentType: string) => Promise<{ fileKey: string }>;
-  locale?: () => string;
 }
 
 interface FrameBoundary {
@@ -768,7 +760,6 @@ interface CrossContentEntry {
 export class BrowserAutomation {
   private readonly queues = new WeakMap<WebContents, Promise<unknown>>();
   private readonly crossRefs = new WeakMap<WebContents, Map<number, CrossFrameTarget>>();
-  private readonly prepared = new WeakMap<WebContents, Promise<void>>();
   private readonly pointerPositions = new WeakMap<WebContents, { x: number; y: number }>();
 
   constructor(private readonly deps: BrowserAutomationDeps) {}
@@ -777,41 +768,6 @@ export class BrowserAutomation {
     if (wc.isDestroyed()) throw new Error('Target tab is detached');
     if (!wc.debugger.isAttached()) {
       wc.debugger.attach(CDP_ATTACH_VERSION);
-    }
-  }
-
-  /** Applies browser identity overrides once per WebContents before navigation/automation. */
-  async prepare(wc: WebContents): Promise<void> {
-    if (wc.isDestroyed()) return;
-    let pending = this.prepared.get(wc);
-    if (!pending) {
-      pending = this.applyPrepared(wc).catch((error) => {
-        this.prepared.delete(wc);
-        throw error;
-      });
-      this.prepared.set(wc, pending);
-    }
-    await pending;
-  }
-
-  private async applyPrepared(wc: WebContents): Promise<void> {
-    this.attach(wc);
-    try {
-      await this.send(wc, 'Emulation.setUserAgentOverride', {
-        userAgent: browserUserAgent(),
-        acceptLanguage: browserAcceptLanguages(this.deps.locale?.() ?? app.getLocale()),
-        platform: browserNavigatorPlatform(),
-        userAgentMetadata: browserUaMetadata(),
-      });
-    } catch (error) {
-      logger.warn(`browser user-agent override failed: ${String(error)}`);
-    }
-    try {
-      await this.send(wc, 'Page.addScriptToEvaluateOnNewDocument', {
-        source: browserStealthScript(),
-      });
-    } catch (error) {
-      logger.warn(`browser stealth script install failed: ${String(error)}`);
     }
   }
 
@@ -1334,7 +1290,6 @@ export class BrowserAutomation {
       ? Math.max(2_000, Math.min(30_000, command.timeout * 1_000))
       : 30_000;
     try {
-      await this.prepare(wc);
       await Promise.race([
         wc.loadURL(url),
         new Promise<never>((_, reject) => setTimeout(
@@ -1380,7 +1335,6 @@ export class BrowserAutomation {
       if (action === 'navigate') return await this.navigate(wc, command, context);
       const hostError = await this.assertAllowedUrl(wc, context.targetOrigin);
       if (hostError) return fail(hostError, ERROR_WRONG_SITE);
-      await this.prepare(wc);
 
       if (action === 'executeJS') return await this.executeJs(wc, command);
       if (action === 'getContent' && command.mode === 'axtree') return await this.axTree(wc);

@@ -1,15 +1,22 @@
 import { Menu, Tray, app, nativeImage } from 'electron';
 import { paths } from '../config/paths';
 import { logger } from '../logging/logger';
-import type { RuntimeStatus } from '../../shared/types';
+import type { DesktopSettings, RuntimeStatus } from '../../shared/types';
+import {
+  getDesktopMessages,
+  localizeConnectionKind,
+  resolveDesktopLocale,
+} from '../i18n/desktopMessages';
 
 export interface TrayController {
   tray: Tray;
   update(status: RuntimeStatus): void;
+  refresh(): void;
   destroy(): void;
 }
 
 export function createTray(options: {
+  getLanguage(): DesktopSettings['language'];
   onOpen(): void;
   onTogglePause(): void;
   onReconnect(): void;
@@ -24,46 +31,53 @@ export function createTray(options: {
   }
 
   const tray = new Tray(image);
-  tray.setToolTip(`AgentSphere ${app.getVersion()}`);
   tray.on('click', () => options.onOpen());
 
   let current: RuntimeStatus | undefined;
 
   const rebuild = (): void => {
+    const locale = resolveDesktopLocale(options.getLanguage(), app.getLocale());
+    const messages = getDesktopMessages(locale);
+    const trayStrings = messages.tray;
     const state = current?.state ?? 'UNCONFIGURED';
-    const status: Record<string, string> = {
-      UNCONFIGURED: 'Not configured',
-      CONNECTING: 'Connecting',
-      ONLINE: 'Online',
-      DEGRADED: 'Unstable',
-      OFFLINE: 'Offline',
-      AUTH_FAILED: 'Credentials invalid',
-      PAUSED: 'Paused',
-    };
+    const statusLabel = trayStrings.status[state] ?? state;
     const version = app.getVersion();
-    const deviceLine = current?.deviceOnline ? 'Device online' : 'Device offline';
+    const tooltip = trayStrings.tooltip(version, statusLabel);
+    const deviceLine = current?.deviceOnline
+      ? trayStrings.deviceOnline
+      : trayStrings.deviceOffline;
     const connectionLine = current?.connectionName
-      ? `${current.connectionKind ?? 'Connection'} ${current.connectionOnline ? 'online' : 'offline'}`
-      : 'No connection';
+      ? `${localizeConnectionKind(current.connectionKind, locale)} ${
+          current.connectionOnline
+            ? trayStrings.connectionOnline
+            : trayStrings.connectionOffline
+        }`
+      : trayStrings.noConnection;
     const menu = Menu.buildFromTemplate([
-      { label: `AgentSphere ${version} · ${status[state] ?? state}`, enabled: false },
+      { label: tooltip, enabled: false },
       { label: deviceLine, enabled: false },
       { label: connectionLine, enabled: false },
-      { label: `Running tasks: ${current?.runningTasks ?? 0}`, enabled: false },
-      { type: 'separator' },
-      { label: 'Open window', click: options.onOpen },
-      { label: 'Reconnect', click: options.onReconnect },
       {
-        label: state === 'PAUSED' ? 'Resume task intake' : 'Pause task intake',
+        label: trayStrings.runningTasks(current?.runningTasks ?? 0),
+        enabled: false,
+      },
+      { type: 'separator' },
+      { label: trayStrings.openWindow, click: options.onOpen },
+      { label: trayStrings.reconnect, click: options.onReconnect },
+      {
+        label:
+          state === 'PAUSED'
+            ? trayStrings.resumeTaskIntake
+            : trayStrings.pauseTaskIntake,
         click: options.onTogglePause,
       },
-      { label: 'Open log folder', click: options.onOpenLogs },
-      { label: 'Check for updates', click: options.onCheckUpdates },
+      { label: trayStrings.openLogFolder, click: options.onOpenLogs },
+      { label: trayStrings.checkForUpdates, click: options.onCheckUpdates },
       { type: 'separator' },
-      { label: 'Quit', click: options.onQuit },
+      { label: trayStrings.quit, click: options.onQuit },
     ]);
     tray.setContextMenu(menu);
-    tray.setToolTip(`AgentSphere ${version} · ${status[state] ?? state}`);
+    tray.setToolTip(tooltip);
   };
 
   rebuild();
@@ -72,6 +86,9 @@ export function createTray(options: {
     tray,
     update(status: RuntimeStatus) {
       current = status;
+      rebuild();
+    },
+    refresh() {
       rebuild();
     },
     destroy() {

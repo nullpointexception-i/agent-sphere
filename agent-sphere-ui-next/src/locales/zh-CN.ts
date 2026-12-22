@@ -8,8 +8,8 @@ import platformAdminZh from './fragments/platformAdmin.zh-CN';
 import projectsZh from './fragments/projects.zh-CN';
 import resourcesZh from './fragments/resources.zh-CN';
 import settingsZh from './fragments/settings.zh-CN';
-import settingsModelsZh from './fragments/settings-models.zh-CN';
 import settingsCapabilitiesZh from './fragments/settings-capabilities.zh-CN';
+import settingsModelsZh from './fragments/settings-models.zh-CN';
 import settingsHubZh from './fragments/settingsHub.zh-CN';
 import sharedResourcesZh from './fragments/sharedResources.zh-CN';
 import tenantAdminZh from './fragments/tenantAdmin.zh-CN';
@@ -133,7 +133,7 @@ const base = {
   'chat.sessions': '历史会话',
   'chat.noSessions': '暂无会话',
   'chat.instanceManagement': '智能体管理',
-  'chat.placeholder': '随便问点什么，支持 @ 添加上下文…',
+  'chat.placeholder': '随心写入',
   'chat.send': '发送',
   'chat.stop': '停止',
   'chat.welcomeTitle': '今天想完成什么？',
