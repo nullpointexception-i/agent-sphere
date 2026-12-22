@@ -20,6 +20,7 @@ import { type UpdaterController, createUpdater } from './update/updater';
 import { registerIpc } from './ipc';
 import { DesktopTabManager } from './tabs/DesktopTabManager';
 import { browserProfileDirectoryName } from './browser/BrowserIdentity';
+import { resolveDesktopLocale } from './i18n/desktopMessages';
 import { IPC } from './ipc/channels';
 import { logger } from './logging/logger';
 
@@ -197,6 +198,7 @@ export class AppController {
       appVersion: app.getVersion(),
       platform: process.platform,
       configured: this.settings.isConfigured(),
+      locale: resolveDesktopLocale(settings.language, app.getLocale()),
     };
   }
 

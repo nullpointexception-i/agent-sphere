@@ -115,6 +115,8 @@ export default {
   'desktop.settings.language.system': 'Follow system',
   'desktop.settings.language.zh-CN': 'Chinese (Simplified)',
   'desktop.settings.language.en-US': 'English',
+  'desktop.settings.languageUpdateFailed':
+    'Failed to update the interface language. Please try again.',
   'desktop.settings.startAtLogin': 'Start at login',
   'desktop.settings.closeToTray': 'Minimize to tray on close',
   'desktop.settings.maxConcurrentTasks': 'Max concurrent tasks',
@@ -215,7 +217,8 @@ export default {
   'desktop.browser.agentBadge': 'Agent',
   'desktop.browser.agentTab': 'Agent browser',
   'desktop.browser.newTab': 'New tab',
-  'desktop.browser.newTabSubtitle': 'Enter a URL or continue from recent visits',
+  'desktop.browser.newTabSubtitle':
+    'Enter a URL or continue from recent visits',
   'desktop.browser.quickBookmarks': 'Quick bookmarks',
   'desktop.browser.viewAll': 'View all',
   'desktop.browser.noRecent': 'No recent visits yet',
@@ -228,7 +231,8 @@ export default {
   'desktop.browser.historyToday': 'Today',
   'desktop.browser.clearAddress': 'Clear',
   'desktop.browser.invalidUrl': 'Enter a valid http/https URL',
-  'desktop.browser.invalidBookmarkUrl': 'Only http/https URLs can be bookmarked',
+  'desktop.browser.invalidBookmarkUrl':
+    'Only http/https URLs can be bookmarked',
   'desktop.browser.localFile': 'Local file',
   'desktop.browser.localDirectory': 'Local folder',
   'desktop.browser.addMenu': 'New tab or open local folder',

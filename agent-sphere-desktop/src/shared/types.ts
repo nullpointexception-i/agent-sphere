@@ -231,6 +231,8 @@ export interface BootstrapConfig {
   appVersion: string;
   platform: string;
   configured: boolean;
+  /** Resolved UI/chrome locale from desktop settings plus system locale fallback. */
+  locale: 'zh-CN' | 'en-US';
 }
 
 export interface RuntimeConfigureInput {

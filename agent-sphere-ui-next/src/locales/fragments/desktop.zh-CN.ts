@@ -113,6 +113,7 @@ export default {
   'desktop.settings.language.system': '跟随系统',
   'desktop.settings.language.zh-CN': '简体中文',
   'desktop.settings.language.en-US': 'English',
+  'desktop.settings.languageUpdateFailed': '切换界面语言失败，请稍后重试',
   'desktop.settings.startAtLogin': '开机启动',
   'desktop.settings.closeToTray': '关闭窗口时最小化到托盘',
   'desktop.settings.maxConcurrentTasks': '最大并发任务',

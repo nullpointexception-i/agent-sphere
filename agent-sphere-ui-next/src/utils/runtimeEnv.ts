@@ -1,3 +1,5 @@
+import type { AppLocale } from '@/constants/locale';
+
 export interface DesktopRuntimeConfig {
   desktop?: boolean;
   apiOrigin?: string;
@@ -5,6 +7,8 @@ export interface DesktopRuntimeConfig {
   appVersion?: string;
   platform?: string;
   configured?: boolean;
+  /** Main-process resolved desktop locale (explicit setting or system fallback). */
+  locale?: AppLocale;
 }
 
 declare global {
@@ -17,6 +21,13 @@ declare global {
 export function isDesktop(): boolean {
   if (typeof window === 'undefined') return false;
   return Boolean(window.__AS_RUNTIME__?.desktop);
+}
+
+/** Resolved desktop locale supplied by the main process bootstrap. */
+export function getDesktopLocale(): AppLocale | null {
+  if (typeof window === 'undefined' || !isDesktop()) return null;
+  const locale = window.__AS_RUNTIME__?.locale;
+  return locale === 'zh-CN' || locale === 'en-US' ? locale : null;
 }
 
 export function desktopOverlayClassName(base: string): string {

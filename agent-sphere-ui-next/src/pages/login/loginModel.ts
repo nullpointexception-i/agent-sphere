@@ -1,14 +1,9 @@
+import { APP_LOCALE_LABEL_KEYS, APP_LOCALES } from '@/constants/locale';
 import { ROUTES } from '@/constants/routes';
 
-export const AUTH_LOCALES = ['zh-CN', 'en-US'] as const;
+export const AUTH_LOCALES = APP_LOCALES;
 
-export const AUTH_LOCALE_LABEL_KEYS: Record<
-  (typeof AUTH_LOCALES)[number],
-  string
-> = {
-  'zh-CN': 'locale.zh',
-  'en-US': 'locale.en',
-};
+export const AUTH_LOCALE_LABEL_KEYS = APP_LOCALE_LABEL_KEYS;
 
 export const SSO_QUERY_OTC = 'otc';
 export const SSO_QUERY_ERROR = 'error';

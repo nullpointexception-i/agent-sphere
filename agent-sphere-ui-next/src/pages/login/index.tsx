@@ -20,6 +20,7 @@ import { history, setLocale, useIntl, useLocation } from '@umijs/max';
 import { Alert, App as AntApp, Button, Input } from 'antd';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { BrandMark } from '@/components/ui/BrandMark';
+import type { AppLocale } from '@/constants/locale';
 import { ROUTES } from '@/constants/routes';
 import {
   PASSWORD_MIN_LENGTH,
@@ -27,6 +28,7 @@ import {
   USERNAME_PATTERN,
 } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { persistDesktopLocale } from '@/features/desktop/desktopLocale';
 import { ServerSettingsEntry } from '@/features/desktop/ServerSettingsModal';
 import { authApi } from '@/services/agentSphere/auth';
 import { toErrorMessage } from '@/services/http';
@@ -78,6 +80,20 @@ export default function LoginPage() {
   const [slideIndex, setSlideIndex] = useState(0);
   const ssoHandledRef = useRef(false);
 
+  const changeLocale = (locale: AppLocale) => {
+    setLocale(locale, false);
+    void persistDesktopLocale(locale).catch((error) => {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({
+            id: 'desktop.settings.languageUpdateFailed',
+          }),
+        ),
+      );
+    });
+  };
+
   const providersQuery = useQuery({
     queryKey: ['sso-providers'],
     queryFn: () => authApi.ssoProviders(),
@@ -113,9 +129,7 @@ export default function LoginPage() {
           '',
           `${window.location.pathname}${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}`,
         );
-        history.replace(
-          resolveLoginRedirect(redirect, desktop, defaultRoute),
-        );
+        history.replace(resolveLoginRedirect(redirect, desktop, defaultRoute));
       } catch (error) {
         setErrorText(
           toErrorMessage(error, intl.formatMessage({ id: 'auth.ssoFailed' })),
@@ -283,7 +297,7 @@ export default function LoginPage() {
                     type="button"
                     className={active ? 'is-active' : ''}
                     aria-pressed={active}
-                    onClick={() => setLocale(locale, false)}
+                    onClick={() => changeLocale(locale)}
                   >
                     {intl.formatMessage({ id: AUTH_LOCALE_LABEL_KEYS[locale] })}
                   </button>

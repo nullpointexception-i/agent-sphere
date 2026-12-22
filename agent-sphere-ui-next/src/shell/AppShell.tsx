@@ -18,10 +18,16 @@ import { App as AntApp, Popover, Select } from 'antd';
 import { type ReactNode, useState } from 'react';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import {
+  APP_LOCALE_LABEL_KEYS,
+  APP_LOCALES,
+  type AppLocale,
+} from '@/constants/locale';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { ROUTES } from '@/constants/routes';
 import { TENANT_DEFAULT_NAME_IDS } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
+import { persistDesktopLocale } from '@/features/desktop/desktopLocale';
 import { ServerSettingsModal } from '@/features/desktop/ServerSettingsModal';
 import {
   SettingsModal,
@@ -105,6 +111,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     setAvatarOpen(false);
     history.push(path);
   };
+
+  const handleLocaleChange = (value: AppLocale) => {
+    setLocale(value, false);
+    void persistDesktopLocale(value).catch((error) => {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({
+            id: 'desktop.settings.languageUpdateFailed',
+          }),
+        ),
+      );
+    });
+  };
+
+  const currentLocale =
+    APP_LOCALES.find((locale) => locale === intl.locale) ?? APP_LOCALES[0];
 
   const canInstances = hasPermission(permissions, PERMISSIONS.INSTANCE_READ);
   const canTenantAdmin =
@@ -332,19 +355,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             variant="borderless"
             className="top-locale-select"
             popupMatchSelectWidth={false}
-            value={intl.locale}
+            value={currentLocale}
             aria-label={intl.formatMessage({ id: 'nav.language' })}
-            onChange={(value) => setLocale(value, false)}
-            options={[
-              {
-                value: 'zh-CN',
-                label: intl.formatMessage({ id: 'locale.zh' }),
-              },
-              {
-                value: 'en-US',
-                label: intl.formatMessage({ id: 'locale.en' }),
-              },
-            ]}
+            onChange={handleLocaleChange}
+            options={APP_LOCALES.map((locale) => ({
+              value: locale,
+              label: intl.formatMessage({ id: APP_LOCALE_LABEL_KEYS[locale] }),
+            }))}
           />
           <div className="avatar-wrap">
             <Popover
