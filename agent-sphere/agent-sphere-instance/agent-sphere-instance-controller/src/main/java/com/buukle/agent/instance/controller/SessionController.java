@@ -48,7 +48,8 @@ public class SessionController extends BaseController {
                                   @RequestParam(defaultValue = "20") int limit,
                                   @RequestParam(required = false) String keyword,
                                   @RequestParam(required = false) String scope,
-                                  @RequestParam(required = false) String role) {
+                                  @RequestParam(required = false) String role,
+                                  @RequestParam(required = false) Long threadId) {
         boolean adminScope = SessionListScope.TENANT.equalsIgnoreCase(scope)
                 || SessionListScope.ORGANIZATION.equalsIgnoreCase(scope)
                 || SessionListScope.ENTERPRISE.equalsIgnoreCase(scope);
@@ -59,7 +60,7 @@ public class SessionController extends BaseController {
                     com.buukle.agent.common.error.CommonErrorCode.FORBIDDEN,
                     "Conversation management scope requires administrator permission");
         }
-        return ok(sessionService.listSessions(offset, limit, keyword, scope, role));
+        return ok(sessionService.listSessions(offset, limit, keyword, scope, role, threadId));
     }
 
     @GetMapping("/{id}")
