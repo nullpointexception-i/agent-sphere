@@ -168,4 +168,12 @@ export default {
   'projects.assistant.settingsFailed': 'Failed to save settings',
   'projects.assistant.inboxCount': '{count} waiting',
   'projects.assistant.refresh': 'Refresh',
+  'projects.assistant.baseline.session': 'Project baseline session',
+  'projects.assistant.baseline.sessionTitle': 'Project Baseline',
+  'projects.assistant.baseline.role': 'Project Baseline',
+  'projects.assistant.baseline.sessionFailed':
+    'Failed to open the project baseline session',
+  'projects.assistant.baseline.noPermission':
+    'You do not have permission to view the project baseline session.',
+  'projects.assistant.baseline.empty': 'No runs recorded',
 } as const;

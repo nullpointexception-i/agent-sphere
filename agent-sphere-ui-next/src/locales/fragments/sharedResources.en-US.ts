@@ -32,6 +32,12 @@ export default {
     'Shared instances can use chat, group router, or project router roles.',
   'tenantAdmin.shared.instances.roleLockedHint':
     'The instance role cannot be changed after creation.',
+  'tenantAdmin.shared.instances.builtin': 'Built-in',
+  'tenantAdmin.shared.instances.builtinHint':
+    'Built-in instances are provisioned automatically by the system for routing features.',
+  'tenantAdmin.shared.instances.builtinDeleteTitle': 'Delete built-in instance',
+  'tenantAdmin.shared.instances.builtinDeleteConfirm':
+    'Delete built-in instance "{name}"? Routing or project assistant features that depend on it may stop working.',
   'tenantAdmin.capabilities.takedown': 'Takedown',
   'tenantAdmin.capabilities.takedownTitle': 'Takedown Hub entry',
   'tenantAdmin.capabilities.takedownConfirm':

@@ -222,8 +222,7 @@ export const API_PATHS = {
     withBase(`/capability/cli/${id}/auto-update`),
   CLI_HUB: withBase('/capability/cli/hub'),
   CLI_HUB_FOLLOWED: withBase('/capability/cli/hub/followed'),
-  CLI_HUB_DETAIL: (hubId: number) =>
-    withBase(`/capability/cli/hub/${hubId}`),
+  CLI_HUB_DETAIL: (hubId: number) => withBase(`/capability/cli/hub/${hubId}`),
   CLI_HUB_FOLLOW: (hubId: number) =>
     withBase(`/capability/cli/hub/${hubId}/follow`),
   CLI_HUB_INSTALL: (hubId: number) =>
@@ -310,6 +309,18 @@ export const API_PATHS = {
   SUPER_AGENT_EVENTS: (id: number) => withBase(`/super-agents/${id}/events`),
   SUPER_AGENT_WORK_ITEMS: (id: number) =>
     withBase(`/super-agents/${id}/work-items`),
+  SUPER_AGENT_WORK_ITEM_PAGE: (id: number) =>
+    withBase(`/super-agents/${id}/work-items/page`),
+  SUPER_AGENT_WORK_ITEM_DETAIL: (agentId: number, itemId: number) =>
+    withBase(`/super-agents/${agentId}/work-items/${itemId}`),
+  SUPER_AGENT_WORK_ITEM_TIMELINE: (agentId: number, itemId: number) =>
+    withBase(`/super-agents/${agentId}/work-items/${itemId}/timeline`),
+  SUPER_AGENT_WORK_ITEM_RETRY: (agentId: number, itemId: number) =>
+    withBase(`/super-agents/${agentId}/work-items/${itemId}/retry`),
+  SUPER_AGENT_WORK_ITEM_CANCEL: (agentId: number, itemId: number) =>
+    withBase(`/super-agents/${agentId}/work-items/${itemId}/cancel`),
+  SUPER_AGENT_WORK_ITEM_CONFIRM: (agentId: number, itemId: number) =>
+    withBase(`/super-agents/${agentId}/work-items/${itemId}/confirm`),
   SUPER_AGENT_INSTANCES: (id: number) =>
     withBase(`/super-agents/${id}/instances`),
   SUPER_AGENT_PUBLIC: withBase('/super-agents/public'),

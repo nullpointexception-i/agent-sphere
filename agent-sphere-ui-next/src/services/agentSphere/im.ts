@@ -1,5 +1,7 @@
 import { API_PATHS } from '@/constants/endpoints';
+import type { TimelinePage } from '@/models/timeline';
 import { request } from '../http';
+import type { PageParams, PageResult } from './types';
 
 export interface ConversationPage {
   pinned: any[];
@@ -241,6 +243,29 @@ export interface TrainingSessionVO {
   status?: string;
 }
 
+export interface WorkItem {
+  id: number;
+  superAgentId: number;
+  threadId?: number | null;
+  workerSessionId?: number | null;
+  routerSessionId?: number | null;
+  triggerEventId?: number | null;
+  attempt?: number | null;
+  title?: string | null;
+  goal?: string | null;
+  priority?: number | null;
+  status?: string | null;
+  summary?: string | null;
+  lastProgressAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface WorkItemTimelineParams {
+  beforeSeq?: number;
+  afterSeq?: number;
+  limit?: number;
+}
+
 export const superAgentApi = {
   list: (limit: number) =>
     request<SuperAgentRecord[]>(API_PATHS.SUPER_AGENTS, {
@@ -299,6 +324,38 @@ export const superAgentApi = {
     request<any[]>(API_PATHS.SUPER_AGENT_WORK_ITEMS(id), {
       params: { status },
     }),
+  workItemPage: (
+    agentId: number,
+    params: PageParams & { status?: string } = {},
+  ) =>
+    request<PageResult<WorkItem>>(
+      API_PATHS.SUPER_AGENT_WORK_ITEM_PAGE(agentId),
+      { params },
+    ),
+  workItemDetail: (agentId: number, itemId: number) =>
+    request<WorkItem>(API_PATHS.SUPER_AGENT_WORK_ITEM_DETAIL(agentId, itemId)),
+  workItemTimeline: (
+    agentId: number,
+    itemId: number,
+    params: WorkItemTimelineParams = {},
+  ) =>
+    request<TimelinePage>(
+      API_PATHS.SUPER_AGENT_WORK_ITEM_TIMELINE(agentId, itemId),
+      { params },
+    ),
+  retryWorkItem: (agentId: number, itemId: number) =>
+    request<WorkItem>(API_PATHS.SUPER_AGENT_WORK_ITEM_RETRY(agentId, itemId), {
+      method: 'POST',
+    }),
+  cancelWorkItem: (agentId: number, itemId: number) =>
+    request<WorkItem>(API_PATHS.SUPER_AGENT_WORK_ITEM_CANCEL(agentId, itemId), {
+      method: 'POST',
+    }),
+  confirmWorkItem: (agentId: number, itemId: number) =>
+    request<WorkItem>(
+      API_PATHS.SUPER_AGENT_WORK_ITEM_CONFIRM(agentId, itemId),
+      { method: 'POST' },
+    ),
   publicAvatars: (ownerUserIds?: number[]) =>
     request<SuperAgentPublicRecord[]>(API_PATHS.SUPER_AGENT_PUBLIC, {
       params:

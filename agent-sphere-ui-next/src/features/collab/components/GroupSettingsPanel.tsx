@@ -33,14 +33,16 @@ import {
   IM_SENDER_TYPE,
   SUPER_AGENT_STATUS,
 } from '../constants';
-import type {
-  ImConversationSetting,
-  ImConversationSummary,
-  ImGateConfig,
-  ImParticipant,
+import {
+  conversationTitle,
+  type ImConversationSetting,
+  type ImConversationSummary,
+  type ImGateConfig,
+  type ImParticipant,
 } from '../model';
 import { CollabAvatar } from './CollabAvatar';
 import { ContactMultiPicker } from './ContactMultiPicker';
+import { GroupRouterHistorySection } from './GroupRouterHistorySection';
 
 interface GroupSettingsPanelProps {
   conversationId: number;
@@ -784,6 +786,12 @@ export function GroupSettingsPanel({
               </div>
             </section>
           ) : null}
+
+          <GroupRouterHistorySection
+            canManage={isAdmin}
+            threadId={conversation?.threadId}
+            groupTitle={conversationTitle(conversation)}
+          />
 
           <section className="collab-setting-section">
             <div className="collab-setting-label">

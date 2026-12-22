@@ -1,3 +1,5 @@
+import type { TagTone } from '@/components/ui/TagPill';
+import { WORK_ITEM_STATUS } from '@/constants/status';
 import { tenantQueryKey } from '@/utils/queryKeys';
 
 export const COLLAB_TAB = {
@@ -45,6 +47,34 @@ export const COLLAB_QUERY_KEYS = {
     tenantQueryKey(tenantId, 'collab-group-create-avatars', userId),
   groupAddAvatars: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'collab-group-add-avatars'),
+  avatarActivityAll: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'collab-avatar-activity'),
+  avatarActivity: (tenantId: number | null | undefined, agentId?: number) =>
+    tenantQueryKey(tenantId, 'collab-avatar-activity', agentId),
+  avatarActivityDetail: (
+    tenantId: number | null | undefined,
+    agentId?: number,
+  ) => tenantQueryKey(tenantId, 'collab-avatar-activity', agentId, 'detail'),
+  avatarActivityInstances: (
+    tenantId: number | null | undefined,
+    agentId?: number,
+  ) => tenantQueryKey(tenantId, 'collab-avatar-activity', agentId, 'instances'),
+  avatarActivityRoutes: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'collab-avatar-activity', 'model-routes'),
+  avatarActivityWorkItems: (
+    tenantId: number | null | undefined,
+    agentId: number | undefined,
+    status: string,
+    page: number,
+  ) =>
+    tenantQueryKey(
+      tenantId,
+      'collab-avatar-activity',
+      agentId,
+      'work-items',
+      status,
+      page,
+    ),
 } as const;
 
 export const AVATAR_CREATE_LIMITS = {
@@ -350,3 +380,48 @@ export const MESSAGE_TYPE_FALLBACK_KEYS: Record<string, string> = {
   [IM_MESSAGE_TYPE.CARD]: 'collab.messageType.card',
   [IM_MESSAGE_TYPE.SYSTEM]: 'collab.messageType.system',
 };
+
+export const WORK_ITEM_STATUS_LABEL_KEYS: Record<string, string> = {
+  [WORK_ITEM_STATUS.QUEUED]: 'collab.activity.status.QUEUED',
+  [WORK_ITEM_STATUS.DISPATCHING]: 'collab.activity.status.DISPATCHING',
+  [WORK_ITEM_STATUS.RUNNING]: 'collab.activity.status.RUNNING',
+  [WORK_ITEM_STATUS.WAITING]: 'collab.activity.status.WAITING',
+  [WORK_ITEM_STATUS.BLOCKED]: 'collab.activity.status.BLOCKED',
+  [WORK_ITEM_STATUS.COMPLETED]: 'collab.activity.status.COMPLETED',
+  [WORK_ITEM_STATUS.DONE]: 'collab.activity.status.DONE',
+  [WORK_ITEM_STATUS.FAILED]: 'collab.activity.status.FAILED',
+  [WORK_ITEM_STATUS.CANCELLED]: 'collab.activity.status.CANCELLED',
+  [WORK_ITEM_STATUS.SPECULATING]: 'collab.activity.status.SPECULATING',
+};
+
+export const WORK_ITEM_STATUS_FALLBACK_LABEL_KEY =
+  'collab.activity.status.unknown';
+
+export const WORK_ITEM_STATUS_TONES: Record<string, TagTone> = {
+  [WORK_ITEM_STATUS.QUEUED]: 'blue',
+  [WORK_ITEM_STATUS.DISPATCHING]: 'blue',
+  [WORK_ITEM_STATUS.RUNNING]: 'teal',
+  [WORK_ITEM_STATUS.WAITING]: 'amber',
+  [WORK_ITEM_STATUS.BLOCKED]: 'red',
+  [WORK_ITEM_STATUS.COMPLETED]: 'green',
+  [WORK_ITEM_STATUS.DONE]: 'green',
+  [WORK_ITEM_STATUS.FAILED]: 'red',
+  [WORK_ITEM_STATUS.CANCELLED]: 'default',
+  [WORK_ITEM_STATUS.SPECULATING]: 'purple',
+};
+
+export const WORK_ITEM_FILTER_ALL_VALUE = '';
+
+export const ACTIVITY_TABLE_COLUMN_WIDTHS = {
+  title: 230,
+  status: 120,
+  attempt: 90,
+  workerSession: 150,
+  lastProgress: 170,
+  summary: 220,
+  actions: 300,
+} as const;
+
+export const ACTIVITY_TABLE_SCROLL_X = Object.values(
+  ACTIVITY_TABLE_COLUMN_WIDTHS,
+).reduce((total, width) => total + width, 0);

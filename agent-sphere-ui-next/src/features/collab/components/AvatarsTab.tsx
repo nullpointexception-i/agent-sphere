@@ -258,6 +258,9 @@ export function AvatarsTab({
           history.push(ROUTES.AVATAR_TRAINING(agent.id))
         }
         onOpenTasks={(agent) => setTaskAgent(agent as SuperAgentSummary)}
+        onOpenActivity={(agent) =>
+          history.push(ROUTES.AVATAR_ACTIVITY(Number(agent.id)))
+        }
       />
 
       <LocalTaskModal

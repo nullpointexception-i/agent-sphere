@@ -1,5 +1,6 @@
 ﻿import {
   BulbOutlined,
+  EyeOutlined,
   ReloadOutlined,
   RobotOutlined,
   TeamOutlined,
@@ -22,6 +23,8 @@ import {
 } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { ASSISTANT_TAB, PROJECT_WORKSPACE_LIMITS } from '@/constants/project';
+import { useAuth } from '@/contexts/AuthContext';
+import { SessionViewerDrawer } from '@/features/chat/components/SessionViewerDrawer';
 import { SessionChat } from '@/features/chat/SessionChat';
 import {
   type ProjectAssistantAvatarVO,
@@ -29,13 +32,18 @@ import {
   type ProjectAssistantSettingsVO,
   type ProjectBaselineVO,
   type ProjectContextEventVO,
+  type ProjectMemberVO,
+  projectApi,
   projectAssistantApi,
 } from '@/services/agentSphere/project';
+import { ApiError, toErrorMessage } from '@/services/http';
+import { canViewProjectBaseline } from './model';
 
 interface ProjectAssistantDrawerProps {
   open: boolean;
   projectId?: number;
   projectName?: string;
+  ownerUserId?: number;
   initialTab?: string;
   onClose: () => void;
 }
@@ -44,16 +52,24 @@ export function ProjectAssistantDrawer({
   open,
   projectId,
   projectName,
+  ownerUserId,
   initialTab,
   onClose,
 }: ProjectAssistantDrawerProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
+  const { user, permissions } = useAuth();
   const t = (id: string) => intl.formatMessage({ id });
   const [activeTab, setActiveTab] = useState(initialTab || ASSISTANT_TAB.CHAT);
   const [sessionId, setSessionId] = useState<number | null>(null);
+  const [canonicalSessionId, setCanonicalSessionId] = useState<number | null>(
+    null,
+  );
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionError, setSessionError] = useState(false);
+  const [members, setMembers] = useState<ProjectMemberVO[]>([]);
+  const [baselineOpening, setBaselineOpening] = useState(false);
+  const [baselineViewerOpen, setBaselineViewerOpen] = useState(false);
   const [baseline, setBaseline] = useState<ProjectBaselineVO | null>(null);
   const [contextEvents, setContextEvents] = useState<ProjectContextEventVO[]>(
     [],
@@ -80,6 +96,7 @@ export function ProjectAssistantDrawer({
     try {
       const session = await projectAssistantApi.session(projectId);
       setSessionId(session.sessionId);
+      setCanonicalSessionId(session.canonicalSessionId ?? null);
     } catch {
       setSessionError(true);
       message.error(t('projects.assistant.sessionFailed'));
@@ -87,6 +104,55 @@ export function ProjectAssistantDrawer({
       setSessionLoading(false);
     }
   }, [projectId, message, intl]);
+
+  const loadMembers = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      setMembers((await projectApi.members(projectId)) || []);
+    } catch {
+      setMembers([]);
+    }
+  }, [projectId]);
+
+  const memberRole = members.find(
+    (member) => Number(member.userId) === Number(user?.id),
+  )?.memberRole;
+  const canViewBaseline = canViewProjectBaseline({
+    userId: user?.id,
+    ownerUserId,
+    memberRole,
+    superAdmin: user?.superAdmin,
+    permissions,
+  });
+
+  const openBaselineSession = async () => {
+    if (!projectId || baselineOpening) return;
+    if (canonicalSessionId) {
+      setBaselineViewerOpen(true);
+      return;
+    }
+    setBaselineOpening(true);
+    try {
+      const session = await projectAssistantApi.session(projectId);
+      setSessionId(session.sessionId);
+      setCanonicalSessionId(session.canonicalSessionId ?? null);
+      if (session.canonicalSessionId) {
+        setBaselineViewerOpen(true);
+      } else {
+        message.error(t('projects.assistant.baseline.sessionFailed'));
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        message.error(t('projects.assistant.baseline.noPermission'));
+      } else {
+        message.error(
+          toErrorMessage(error, t('projects.assistant.baseline.sessionFailed')),
+        );
+      }
+    } finally {
+      setBaselineOpening(false);
+    }
+  };
 
   const loadBaseline = useCallback(async () => {
     if (!projectId) return;
@@ -140,10 +206,13 @@ export function ProjectAssistantDrawer({
   useEffect(() => {
     if (!open || !projectId) return;
     setSessionId(null);
+    setCanonicalSessionId(null);
+    setBaselineViewerOpen(false);
     void loadBaseline();
     void loadInbox();
     void loadAvatars();
     void loadSettings();
+    void loadMembers();
     if (activeTab === ASSISTANT_TAB.CHAT) {
       void loadSession();
     }
@@ -152,6 +221,7 @@ export function ProjectAssistantDrawer({
     projectId,
     activeTab,
     loadSession,
+    loadMembers,
     loadBaseline,
     loadInbox,
     loadAvatars,
@@ -272,6 +342,15 @@ export function ProjectAssistantDrawer({
           <Button icon={<ReloadOutlined />} onClick={() => void loadBaseline()}>
             {t('projects.assistant.refresh')}
           </Button>
+          {canViewBaseline ? (
+            <Button
+              icon={<EyeOutlined />}
+              loading={baselineOpening}
+              onClick={() => void openBaselineSession()}
+            >
+              {t('projects.assistant.baseline.session')}
+            </Button>
+          ) : null}
         </Space>
         <Space>
           <span>{t('projects.assistant.autoAnalyze')}</span>
@@ -475,64 +554,80 @@ export function ProjectAssistantDrawer({
   );
 
   return (
-    <Drawer
-      open={open}
-      onClose={onClose}
-      width={900}
-      destroyOnHidden
-      rootClassName="project-assistant-drawer"
-      title={
-        <Space>
-          <RobotOutlined />
-          <span>{t('projects.assistant.title')}</span>
-          {projectName ? <Tag>{projectName}</Tag> : null}
-          {inbox.length > 0 ? <Badge count={inbox.length} /> : null}
-        </Space>
-      }
-      styles={{
-        body: {
-          padding: 0,
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-        },
-      }}
-    >
-      <div className="project-assistant-shell">
-        <div
-          className="project-assistant-tabs"
-          role="tablist"
-          aria-label={t('projects.assistant.title')}
-        >
-          {assistantTabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.key}
-              className={`project-assistant-tab ${activeTab === tab.key ? 'active' : ''}`}
-              onClick={() => selectAssistantTab(tab.key)}
-            >
-              {tab.key === ASSISTANT_TAB.INBOX && inbox.length > 0 ? (
-                <Badge count={inbox.length} size="small" offset={[6, -2]}>
-                  {t(tab.labelId)}
-                </Badge>
-              ) : (
-                t(tab.labelId)
-              )}
-            </button>
-          ))}
+    <>
+      <Drawer
+        open={open}
+        onClose={onClose}
+        width={900}
+        destroyOnHidden
+        rootClassName="project-assistant-drawer"
+        title={
+          <Space>
+            <RobotOutlined />
+            <span>{t('projects.assistant.title')}</span>
+            {projectName ? <Tag>{projectName}</Tag> : null}
+            {inbox.length > 0 ? <Badge count={inbox.length} /> : null}
+          </Space>
+        }
+        styles={{
+          body: {
+            padding: 0,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+          },
+        }}
+      >
+        <div className="project-assistant-shell">
+          <div
+            className="project-assistant-tabs"
+            role="tablist"
+            aria-label={t('projects.assistant.title')}
+          >
+            {assistantTabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                className={`project-assistant-tab ${activeTab === tab.key ? 'active' : ''}`}
+                onClick={() => selectAssistantTab(tab.key)}
+              >
+                {tab.key === ASSISTANT_TAB.INBOX && inbox.length > 0 ? (
+                  <Badge count={inbox.length} size="small" offset={[6, -2]}>
+                    {t(tab.labelId)}
+                  </Badge>
+                ) : (
+                  t(tab.labelId)
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="project-assistant-content">
+            {activeTab === ASSISTANT_TAB.CHAT
+              ? chatTab
+              : activeTab === ASSISTANT_TAB.BASELINE
+                ? baselineTab
+                : activeTab === ASSISTANT_TAB.INBOX
+                  ? inboxTab
+                  : avatarTab}
+          </div>
         </div>
-        <div className="project-assistant-content">
-          {activeTab === ASSISTANT_TAB.CHAT
-            ? chatTab
-            : activeTab === ASSISTANT_TAB.BASELINE
-              ? baselineTab
-              : activeTab === ASSISTANT_TAB.INBOX
-                ? inboxTab
-                : avatarTab}
-        </div>
-      </div>
-    </Drawer>
+      </Drawer>
+      <SessionViewerDrawer
+        open={baselineViewerOpen}
+        onClose={() => setBaselineViewerOpen(false)}
+        title={t('projects.assistant.baseline.sessionTitle')}
+        roleLabel={t('projects.assistant.baseline.role')}
+        instanceName={projectName}
+        sessionId={canonicalSessionId}
+        cacheKey={
+          canonicalSessionId
+            ? ['project-baseline-session', projectId, canonicalSessionId]
+            : undefined
+        }
+        emptyTextId="projects.assistant.baseline.empty"
+      />
+    </>
   );
 }

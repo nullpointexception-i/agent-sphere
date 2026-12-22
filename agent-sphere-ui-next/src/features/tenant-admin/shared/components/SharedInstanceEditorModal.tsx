@@ -2,6 +2,7 @@ import { RobotOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
 import { useEffect } from 'react';
+import { TagPill } from '@/components/ui/TagPill';
 import {
   ACTIVE_INPUT_MODE,
   COMPLETION_PROTOCOL,
@@ -10,8 +11,9 @@ import {
 import type { SelectOption } from '@/features/chat/model';
 import { INSTANCE_ROLE } from '@/features/instances/constants';
 import {
-  SHARED_INSTANCE_ROLES,
+  isBuiltinSharedInstanceRole,
   normalizeSharedInstanceRole,
+  SHARED_INSTANCE_ROLES,
   sharedInstanceRoleLabelKey,
 } from '../sharedResourcesModel';
 
@@ -76,9 +78,7 @@ export function SharedInstanceEditorModal({
 
   const handleOk = async () => {
     try {
-      const values = form.validateFields
-        ? await form.validateFields()
-        : {};
+      const values = form.validateFields ? await form.validateFields() : {};
       await onSubmit(values);
     } catch {
       // Form validation errors are rendered inline by Form.Item.
@@ -89,6 +89,7 @@ export function SharedInstanceEditorModal({
     value: role,
     label: intl.formatMessage({ id: sharedInstanceRoleLabelKey(role) }),
   }));
+  const editingBuiltin = isBuiltinSharedInstanceRole(editing?.instanceRole);
 
   return (
     <Modal
@@ -126,12 +127,24 @@ export function SharedInstanceEditorModal({
       destroyOnHidden
     >
       <Form form={form} layout="vertical" className="instance-editor-form">
+        {editingBuiltin ? (
+          <div className="shared-instance-builtin-notice">
+            <TagPill tone="blue">
+              {intl.formatMessage({
+                id: 'tenantAdmin.shared.instances.builtin',
+              })}
+            </TagPill>
+            <span>
+              {intl.formatMessage({
+                id: 'tenantAdmin.shared.instances.builtinHint',
+              })}
+            </span>
+          </div>
+        ) : null}
         <section className="instance-editor-section instance-editor-basic">
           <div className="instance-editor-section-title">
             <span className="instance-editor-section-mark" />
-            <span>
-              {intl.formatMessage({ id: 'instances.sectionBasic' })}
-            </span>
+            <span>{intl.formatMessage({ id: 'instances.sectionBasic' })}</span>
           </div>
           <div className="instance-editor-basic-grid">
             <Form.Item

@@ -3705,3 +3705,131 @@
     max-height: 360px;
   }
 }
+
+/* Built-in instance activity */
+.collab-activity-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.collab-activity-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.collab-activity-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.collab-activity-head-main {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.collab-activity-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.collab-activity-tags,
+.collab-activity-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.collab-activity-hint {
+  margin: -4px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.collab-activity-instance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.collab-activity-instance-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.collab-activity-instance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.collab-activity-instance-role {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.collab-activity-instance-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.collab-activity-instance-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.collab-activity-item-title {
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.collab-activity-summary {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.collab-instance-builtin-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.collab-setting-error {
+  margin-top: 6px;
+  color: var(--danger, #e5484d);
+  font-size: 12px;
+}

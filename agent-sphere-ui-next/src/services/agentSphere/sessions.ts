@@ -13,7 +13,7 @@ export interface ChatPayload {
 }
 
 export const sessionApi = {
-  list: (params: OffsetPageParams, options?: RequestOptions) =>
+  list: (params: OffsetPageParams = {}, options?: RequestOptions) =>
     request<any[]>(API_PATHS.SESSIONS, { ...options, params }),
   create: (data: {
     agentInstanceId: number;

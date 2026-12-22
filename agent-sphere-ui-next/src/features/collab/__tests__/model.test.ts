@@ -8,7 +8,9 @@ import {
   conversationPreview,
   conversationTitle,
   filterConversationsByKeyword,
+  findGroupRouterSession,
   flattenMessagePages,
+  formatActivityTime,
   formatFileSize,
   formatListTime,
   formatMessageTime,
@@ -25,6 +27,8 @@ import {
   messageText,
   normalizeConversationId,
   recallMessageInData,
+  workItemStatusLabelKey,
+  workItemStatusTone,
 } from '@/features/collab/model';
 
 describe('collab model', () => {
@@ -299,5 +303,30 @@ describe('collab model', () => {
     expect(formatFileSize(1536)).toBe('1.5 KB');
     expect(formatFileSize(1048576)).toBe('1 MB');
     expect(formatFileSize(undefined)).toBe('');
+  });
+
+  it('finds the group router session and maps work item metadata', () => {
+    expect(
+      findGroupRouterSession([
+        { id: 1, sessionType: 'CONSOLE' },
+        { id: 2, sessionType: 'GROUP_ROUTER' },
+      ]),
+    ).toEqual({ id: 2, sessionType: 'GROUP_ROUTER' });
+    expect(findGroupRouterSession(null)).toBeUndefined();
+    expect(
+      findGroupRouterSession([{ id: 1, sessionType: 'ROUTER' }]),
+    ).toBeUndefined();
+
+    expect(workItemStatusLabelKey('failed')).toBe(
+      'collab.activity.status.FAILED',
+    );
+    expect(workItemStatusLabelKey('other')).toBe(
+      'collab.activity.status.unknown',
+    );
+    expect(workItemStatusTone('RUNNING')).toBe('teal');
+    expect(workItemStatusTone('FAILED')).toBe('red');
+    expect(workItemStatusTone(undefined)).toBe('default');
+    expect(formatActivityTime('not-a-date')).toBe('not-a-date');
+    expect(formatActivityTime(null)).toBe('-');
   });
 });

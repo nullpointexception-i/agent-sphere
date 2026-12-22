@@ -255,4 +255,14 @@ export default {
   'chat.closeSessionTitle': 'Close session',
   'chat.liteTitle': 'Agent chat',
   'chat.liteConsole': 'Console',
+  'chat.readOnlyViewer.title': 'Read-only session',
+  'chat.readOnlyViewer.readOnly': 'Read-only',
+  'chat.readOnlyViewer.sessionId': 'Session ID',
+  'chat.readOnlyViewer.instance': 'Instance',
+  'chat.readOnlyViewer.empty': 'No runs recorded',
+  'chat.readOnlyViewer.loadFailed': 'Failed to load session timeline',
+  'chat.readOnlyViewer.forbidden':
+    'You do not have permission to view this session.',
+  'chat.readOnlyViewer.notFound': 'Session not found.',
+  'chat.readOnlyViewer.invalid': 'No session selected',
 } as const;

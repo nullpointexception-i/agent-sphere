@@ -989,6 +989,7 @@ export function ProjectWorkspace({
         open={assistantOpen}
         projectId={assistantProject?.id}
         projectName={assistantProject?.name}
+        ownerUserId={assistantProject?.ownerUserId}
         initialTab={assistantTab}
         onClose={() => setAssistantOpen(false)}
       />
