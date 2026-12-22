@@ -14,7 +14,6 @@ export default {
   'chat.welcomeSubtitle':
     '直接描述目标，智能体会帮你拆解任务、调用工具并交付结果。',
   'chat.emptyThread': '开始和当前智能体对话。',
-  'chat.watermark': 'AgentSphere',
   'chat.assistant': '智能体',
   'chat.model': '模型',
   'chat.reasoning': '思考强度',

@@ -16,7 +16,6 @@ export default {
   'chat.welcomeSubtitle':
     'Describe your goal and the agent will break it down, call tools, and deliver results.',
   'chat.emptyThread': 'Start a conversation with this agent.',
-  'chat.watermark': 'AgentSphere',
   'chat.assistant': 'Assistant',
   'chat.model': 'Model',
   'chat.reasoning': 'Reasoning',

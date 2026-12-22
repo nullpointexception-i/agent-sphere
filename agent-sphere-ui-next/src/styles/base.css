@@ -49,7 +49,7 @@ textarea {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   cursor: pointer;
   flex: none;
   border: none;
@@ -60,14 +60,23 @@ textarea {
 .brand-mark {
   display: block;
   flex: none;
-  filter: drop-shadow(0 4px 8px rgba(77, 107, 255, 0.16));
+  border-radius: 9px;
+  filter: drop-shadow(0 4px 10px rgba(77, 107, 255, 0.18));
 }
 
 .brand-name {
-  font-size: 15px;
-  font-weight: 750;
-  letter-spacing: -0.01em;
-  color: #1b2238;
+  font-family: var(--font-brand);
+  font-size: 16px;
+  font-weight: 700;
+  font-stretch: 85%;
+  font-synthesis: none;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #1d2a45;
+  white-space: nowrap;
+  transform: translateY(0.5px);
+  -webkit-font-smoothing: antialiased;
 }
 
 .main-nav {
@@ -1493,14 +1502,110 @@ textarea {
   width: min(620px, 100%);
 }
 
-.chat-watermark {
-  font-size: clamp(64px, 9vw, 112px);
-  font-weight: 800;
-  letter-spacing: -0.065em;
-  line-height: 0.95;
-  color: #edf1fa;
-  margin-bottom: 12px;
+.chat-brand-emblem {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 18px;
+  display: grid;
+  place-items: center;
+  flex: none;
   user-select: none;
+}
+
+.chat-brand-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1px solid rgba(85, 102, 245, 0.14);
+}
+
+.chat-brand-orbit {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(85, 102, 245, 0) 0deg,
+    rgba(85, 102, 245, 0.04) 105deg,
+    rgba(85, 102, 245, 0.34) 235deg,
+    rgba(85, 102, 245, 0.92) 330deg,
+    #5566f5 360deg
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2px),
+    #000 calc(100% - 1.5px)
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2px),
+    #000 calc(100% - 1.5px)
+  );
+  animation: chat-brand-orbit-spin var(--brand-orbit-duration) linear infinite;
+}
+
+.chat-brand-logo {
+  position: relative;
+  z-index: 1;
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  transform: translateY(-4px);
+  box-shadow: 0 10px 24px rgba(85, 102, 245, 0.2);
+}
+
+.chat-brand-prompt {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 1px;
+  transform: translateX(-50%);
+  padding: 1px 7px 2px;
+  border-radius: 99px;
+  border: 1px solid var(--brand-line);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--brand);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(85, 102, 245, 0.12);
+  animation: chat-brand-prompt-blink var(--brand-prompt-blink-duration)
+    ease-in-out infinite;
+}
+
+@keyframes chat-brand-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes chat-brand-prompt-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.28;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-brand-orbit,
+  .chat-brand-prompt {
+    animation: none;
+  }
+
+  .chat-brand-prompt {
+    opacity: 0.9;
+  }
 }
 
 .chat-welcome h1 {

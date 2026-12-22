@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { AiAvatar } from '@/components/ui/AiAvatar';
+import { ChatBrandEmblem } from '@/components/ui/ChatBrandEmblem';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { TIMELINE_KIND } from '@/constants/timeline';
 import { useAuth } from '@/contexts/AuthContext';
@@ -334,9 +335,7 @@ export function Timeline(props: TimelineProps) {
   const welcome = (
     <div className="chat-welcome">
       <div className="chat-welcome-inner">
-        <div className="chat-watermark">
-          {intl.formatMessage({ id: 'chat.watermark' })}
-        </div>
+        <ChatBrandEmblem />
         <h1>{intl.formatMessage({ id: 'chat.welcomeTitle' })}</h1>
         <p>
           {intl.formatMessage({

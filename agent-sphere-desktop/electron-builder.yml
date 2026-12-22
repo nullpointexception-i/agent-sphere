@@ -13,6 +13,7 @@ extraResources:
     to: tray.png
 asar: true
 win:
+  icon: resources/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -24,10 +25,12 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
 mac:
+  icon: resources/icon.png
   target: [dmg, zip]
   category: public.app-category.productivity
   hardenedRuntime: true
 linux:
+  icon: resources/icon.png
   target: [AppImage, deb]
   category: Development
 publish:

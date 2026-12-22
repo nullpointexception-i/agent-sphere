@@ -24,6 +24,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { ChatBrandEmblem } from '@/components/ui/ChatBrandEmblem';
 import { ROUTES } from '@/constants/routes';
 import {
   ACTIVE_INPUT_MODE,
@@ -365,11 +366,7 @@ export function SessionChat({
     enabled: Boolean(routeSessionId),
   });
   const routesQuery = useQuery({
-    queryKey: tenantQueryKey(
-      tenantId,
-      'model-routes',
-      PERSONAL_INSTANCE_SCOPE,
-    ),
+    queryKey: tenantQueryKey(tenantId, 'model-routes', PERSONAL_INSTANCE_SCOPE),
     queryFn: ({ signal }) => fetchPersonalModelRoutes({ signal }),
   });
   const devicesQuery = useQuery({
@@ -1943,9 +1940,7 @@ export function SessionChat({
                 <div className="chat-canvas">
                   <div className="chat-empty">
                     <div className="chat-empty-inner">
-                      <div className="chat-watermark">
-                        {intl.formatMessage({ id: 'chat.watermark' })}
-                      </div>
+                      <ChatBrandEmblem />
                       <h1>{intl.formatMessage({ id: 'chat.welcomeTitle' })}</h1>
                       <p>
                         {intl.formatMessage({
