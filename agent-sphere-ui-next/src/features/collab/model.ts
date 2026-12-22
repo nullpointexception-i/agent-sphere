@@ -5,6 +5,10 @@ import {
   AVATAR_TONE_COUNT,
   FILE_SIZE_UNIT,
   FILE_SIZE_UNITS,
+  GROUP_AUTO_TITLE_ELLIPSIS,
+  GROUP_AUTO_TITLE_MEMBER_LIMIT,
+  GROUP_AUTO_TITLE_SEPARATOR,
+  GROUP_TITLE_MAX_LENGTH,
   IM_MESSAGE_STATUS,
   IM_MESSAGE_TYPE,
   IM_SENDER_TYPE,
@@ -48,6 +52,15 @@ export interface ImParticipant {
   autoAdded?: boolean;
   ownerUserId?: number;
   joinedAt?: string;
+  [key: string]: unknown;
+}
+
+export interface ImConversationAgent {
+  participantId?: number;
+  displayName?: string;
+  ownerUserId?: number;
+  status?: string;
+  source?: string;
   [key: string]: unknown;
 }
 
@@ -484,6 +497,25 @@ export function contactDisplayName(contact?: WorkspaceContact | null): string {
     asNonEmptyString(contact.englishName) ||
     asNonEmptyString(contact.username)
   );
+}
+
+export function buildAutoGroupTitle(
+  contacts: Array<Partial<WorkspaceContact>>,
+): string {
+  const names = contacts
+    .map((contact) =>
+      contactDisplayName(contact as WorkspaceContact),
+    )
+    .filter(Boolean);
+  if (!names.length) return '';
+  const listed = names.slice(0, GROUP_AUTO_TITLE_MEMBER_LIMIT);
+  const suffix =
+    names.length > GROUP_AUTO_TITLE_MEMBER_LIMIT
+      ? GROUP_AUTO_TITLE_ELLIPSIS
+      : '';
+  const title = `${listed.join(GROUP_AUTO_TITLE_SEPARATOR)}${suffix}`;
+  if (title.length <= GROUP_TITLE_MAX_LENGTH) return title;
+  return `${title.slice(0, GROUP_TITLE_MAX_LENGTH - 1)}${GROUP_AUTO_TITLE_ELLIPSIS}`;
 }
 
 export function filterConversationsByKeyword(

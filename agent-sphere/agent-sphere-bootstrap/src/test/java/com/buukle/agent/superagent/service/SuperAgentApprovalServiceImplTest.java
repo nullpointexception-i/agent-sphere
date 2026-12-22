@@ -1,6 +1,8 @@
 package com.buukle.agent.superagent.service;
 
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.instance.dtvo.vo.ToolApprovalVO;
+import com.buukle.agent.instance.spi.ToolApprovalSpi;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.superagent.dtvo.dto.ResolveApprovalDTO;
@@ -41,12 +43,15 @@ class SuperAgentApprovalServiceImplTest {
     ObjectProvider<RouterInputResumePort> resumePortProvider;
     @Mock
     RouterInputResumePort resumePort;
+    @Mock
+    ToolApprovalSpi toolApprovalSpi;
 
     SuperAgentApprovalServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new SuperAgentApprovalServiceImpl(approvalMapper, resumePortProvider);
+        service = new SuperAgentApprovalServiceImpl(
+                approvalMapper, resumePortProvider, toolApprovalSpi);
         AuthContext.setUserId(USER_ID);
         AuthContext.setUsername(USERNAME);
     }
@@ -54,6 +59,27 @@ class SuperAgentApprovalServiceImplTest {
     @AfterEach
     void tearDown() {
         AuthContext.clear();
+    }
+
+    @Test
+    void listPending_filtersBySessionAgentAndWorkItem() {
+        PendingApprovalRow matching = row("ap1", "PENDING", USER_ID);
+        matching.setSuperAgentId(7L);
+        matching.setWorkItemId(9L);
+        PendingApprovalRow otherSession = row("ap2", "PENDING", USER_ID);
+        otherSession.setSessionId(12L);
+        otherSession.setSuperAgentId(7L);
+        otherSession.setWorkItemId(9L);
+        PendingApprovalRow otherWorkItem = row("ap3", "PENDING", USER_ID);
+        otherWorkItem.setSuperAgentId(7L);
+        otherWorkItem.setWorkItemId(10L);
+        when(approvalMapper.listPendingForOwner(USER_ID, USERNAME))
+                .thenReturn(List.of(matching, otherSession, otherWorkItem));
+
+        List<PendingApprovalVO> result = service.listPending(11L, 7L, 9L);
+
+        assertEquals(1, result.size());
+        assertEquals("ap1", result.get(0).getApprovalId());
     }
 
     @Test
@@ -98,6 +124,26 @@ class SuperAgentApprovalServiceImplTest {
                         && !list.isEmpty()
                         && "c1".equals(list.get(0).callId())),
                 eq(USERNAME));
+    }
+
+    @Test
+    void resolve_desktopApprovalUsesDesktopDecisionPath() {
+        PendingApprovalRow row = row("ap1", "PENDING", USER_ID);
+        row.setSource("DESKTOP");
+        row.setConnectionId(33L);
+        when(approvalMapper.findByApprovalId("ap1")).thenReturn(row);
+        when(toolApprovalSpi.resolveDesktop(
+                eq("ap1"), eq(33L), anyList(), eq("APPROVED"), eq(USERNAME)))
+                .thenReturn(new ToolApprovalVO());
+
+        service.resolve("ap1", dto());
+
+        verify(toolApprovalSpi).resolveDesktop(
+                eq("ap1"), eq(33L), anyList(), eq("APPROVED"), eq(USERNAME));
+        verify(resumePort, never()).resolveApproval(
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.anyLong(),
+                anyString(), anyList(), anyString());
     }
 
     @Test

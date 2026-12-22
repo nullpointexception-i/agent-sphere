@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -27,8 +28,10 @@ public class SuperAgentApprovalController extends BaseController {
 
     @RequirePermission(PermissionCodes.SUPER_AGENT_READ)
     @GetMapping("/pending")
-    public ResponseEntity<?> pending() {
-        return ok(approvalService.listPending());
+    public ResponseEntity<?> pending(@RequestParam(required = false) Long sessionId,
+                                     @RequestParam(required = false) Long superAgentId,
+                                     @RequestParam(required = false) Long workItemId) {
+        return ok(approvalService.listPending(sessionId, superAgentId, workItemId));
     }
 
     @RequirePermission(PermissionCodes.SUPER_AGENT_UPDATE)

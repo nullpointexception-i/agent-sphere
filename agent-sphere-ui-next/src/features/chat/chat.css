@@ -913,6 +913,75 @@
   line-height: 1.5;
 }
 
+.approval-result-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.approval-arguments-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.approval-arguments-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--brand);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.approval-arguments-toggle .anticon {
+  font-size: 9px;
+}
+
+.approval-arguments {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #fff;
+  color: #344054;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.approval-decision-options {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.approval-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 9px;
+  flex-wrap: wrap;
+}
+
+.timeline-nav-row {
+  width: 100%;
+}
+
+.readonly-session-viewer .timeline-scroll {
+  padding-right: 48px;
+}
+
 /* Periodic automation tool card */
 .tool-card.automation-card {
   border: none;

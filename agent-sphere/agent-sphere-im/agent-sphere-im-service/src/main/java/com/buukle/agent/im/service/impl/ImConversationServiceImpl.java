@@ -22,6 +22,7 @@ import com.buukle.agent.im.dtvo.dto.EntityConversationDTO;
 import com.buukle.agent.im.dtvo.dto.ImGateConfig;
 import com.buukle.agent.im.dtvo.dto.MarkReadDTO;
 import com.buukle.agent.im.dtvo.dto.UpdateConversationSettingDTO;
+import com.buukle.agent.im.dtvo.ImConversationLimits;
 import com.buukle.agent.im.dtvo.enums.ConversationAgentSource;
 import com.buukle.agent.im.dtvo.enums.ImConversationStatus;
 import com.buukle.agent.im.dtvo.enums.ImConversationType;
@@ -137,7 +138,7 @@ public class ImConversationServiceImpl implements ImConversationService {
         }
         ImConversation conversation = new ImConversation();
         conversation.setType(type);
-        conversation.setTitle(dto.getTitle());
+        conversation.setTitle(normalizeTitle(dto.getTitle()));
         conversation.setPurpose(dto.getPurpose());
         conversation.setOwnerUserId(userId);
         conversation.setStatus(ImConversationStatus.ACTIVE);
@@ -415,6 +416,18 @@ public class ImConversationServiceImpl implements ImConversationService {
         return conversation;
     }
 
+    private static String normalizeTitle(String title) {
+        if (title == null) {
+            return null;
+        }
+        String normalized = title.trim();
+        if (normalized.length() > ImConversationLimits.TITLE_MAX_LENGTH) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "conversation title is too long");
+        }
+        return normalized;
+    }
+
     private static Long effectiveTenantId(ImConversation conversation) {
         return conversation.getTenantId() != null
                 ? conversation.getTenantId() : TenantContext.get();
@@ -514,7 +527,7 @@ public class ImConversationServiceImpl implements ImConversationService {
         assertAdmin(conversationId, currentUserId());
         ImConversation conversation = requireConversation(conversationId);
         if (title != null) {
-            conversation.setTitle(title);
+            conversation.setTitle(normalizeTitle(title));
         }
         if (purpose != null) {
             conversation.setPurpose(purpose);

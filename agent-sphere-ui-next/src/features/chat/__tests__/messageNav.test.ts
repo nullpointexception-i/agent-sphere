@@ -52,7 +52,7 @@ describe('message navigation model', () => {
     });
   });
 
-  it('keeps image-only user turns and skips runs without a loaded user row', () => {
+  it('keeps image-only turns and creates a fallback turn for assistant-only runs', () => {
     const turns = buildMessageNavTurns([
       {
         seq: 1,
@@ -74,12 +74,54 @@ describe('message navigation model', () => {
       },
     ]);
 
-    expect(turns).toHaveLength(1);
+    expect(turns).toHaveLength(2);
     expect(turns[0]).toMatchObject({
       key: 'run:21',
       userText: '',
       hasImages: true,
       replyText: 'Image reply',
+    });
+    expect(turns[1]).toMatchObject({
+      key: 'run:22',
+      userText: '',
+      hasImages: false,
+      replyText: 'Orphan reply',
+    });
+  });
+
+  it('creates a fallback turn for tool-only worker timelines', () => {
+    const turns = buildMessageNavTurns([
+      {
+        seq: 1,
+        runId: 31,
+        kind: 'tool',
+        title: 'Local shell',
+        content: { toolName: 'local_shell', text: '' },
+      },
+      {
+        seq: 2,
+        runId: 31,
+        kind: 'tool_approval',
+        title: 'Waiting for tool approval',
+        content: { state: 'PENDING' },
+      },
+      {
+        seq: 3,
+        runId: 32,
+        kind: 'tool',
+        title: 'Browser',
+        content: { toolName: 'browser' },
+      },
+    ]);
+
+    expect(turns).toHaveLength(2);
+    expect(turns[0]).toMatchObject({
+      key: 'run:31',
+      replyText: 'Local shell',
+    });
+    expect(turns[1]).toMatchObject({
+      key: 'run:32',
+      replyText: 'Browser',
     });
   });
 

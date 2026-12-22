@@ -1,16 +1,19 @@
 import { CloseOutlined } from '@ant-design/icons';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
-import { Button, Spin } from 'antd';
-import { type ReactNode, useMemo } from 'react';
+import { App as AntApp, Button, Spin } from 'antd';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { useTenantId } from '@/hooks/useTenantId';
+import type { ApprovalDecisionInput } from '@/features/chat/components/ApprovalCard';
 import {
   flattenTimelinePages,
   type TimelinePage,
+  type TimelineRow,
   visibleTimelineRows,
 } from '@/models/timeline';
+import { superAgentApi } from '@/services/agentSphere/im';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { ApiError, toErrorMessage } from '@/services/http';
 import { tenantQueryKey } from '@/utils/queryKeys';
@@ -26,6 +29,11 @@ export type ReadOnlyTimelineLoader = (
   params: ReadOnlyTimelineRequest,
 ) => Promise<TimelinePage>;
 
+export interface ReadOnlyApprovalContext {
+  superAgentId?: number;
+  workItemId?: number;
+}
+
 export interface ReadOnlySessionViewerProps {
   sessionId?: number | null;
   loadTimeline?: ReadOnlyTimelineLoader;
@@ -36,6 +44,7 @@ export interface ReadOnlySessionViewerProps {
   emptyTextId?: string;
   onClose?: () => void;
   className?: string;
+  approvalContext?: ReadOnlyApprovalContext;
 }
 
 const EMPTY_STREAMING = {};
@@ -68,8 +77,10 @@ export function ReadOnlySessionViewer({
   emptyTextId,
   onClose,
   className,
+  approvalContext,
 }: ReadOnlySessionViewerProps) {
   const intl = useIntl();
+  const { message } = AntApp.useApp();
   const tenantId = useTenantId();
   const resolvedTitle =
     title || intl.formatMessage({ id: 'chat.readOnlyViewer.title' });
@@ -129,6 +140,78 @@ export function ReadOnlySessionViewer({
   const visibleRows = useMemo(() => visibleTimelineRows(rows), [rows]);
   const effectiveSessionId =
     sessionId != null && sessionId > 0 ? sessionId : undefined;
+  const approvalsEnabled = Boolean(approvalContext) && sessionId != null;
+  const pendingApprovalsQuery = useQuery({
+    queryKey: tenantQueryKey(
+      tenantId,
+      'readonly-session-pending-approvals',
+      sessionId,
+      approvalContext?.superAgentId,
+      approvalContext?.workItemId,
+    ),
+    queryFn: ({ signal }) =>
+      superAgentApi.pendingApprovals(
+        {
+          sessionId: sessionId ?? undefined,
+          superAgentId: approvalContext?.superAgentId,
+          workItemId: approvalContext?.workItemId,
+        },
+        { signal },
+      ),
+    enabled: approvalsEnabled,
+    retry: false,
+    staleTime: 0,
+  });
+  const pendingSignature = useMemo(
+    () =>
+      (pendingApprovalsQuery.data ?? [])
+        .map((item) => item.approvalId)
+        .sort()
+        .join(','),
+    [pendingApprovalsQuery.data],
+  );
+  const lastPendingSignatureRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (
+      !approvalsEnabled ||
+      pendingApprovalsQuery.isLoading ||
+      pendingApprovalsQuery.isError
+    ) {
+      return;
+    }
+    const previous = lastPendingSignatureRef.current;
+    lastPendingSignatureRef.current = pendingSignature;
+    if (previous !== undefined && previous !== pendingSignature) {
+      void query.refetch();
+    }
+  }, [
+    approvalsEnabled,
+    pendingApprovalsQuery.isError,
+    pendingApprovalsQuery.isLoading,
+    pendingSignature,
+    query,
+  ]);
+
+  const handleResolveApproval = async (
+    row: TimelineRow,
+    decisions: ApprovalDecisionInput[],
+  ) => {
+    const approvalId = String(row?.content?.approvalId || '');
+    if (!approvalId) return;
+    try {
+      await superAgentApi.resolveApproval(approvalId, decisions);
+      message.success(intl.formatMessage({ id: 'chat.approvalSubmitted' }));
+      await Promise.all([query.refetch(), pendingApprovalsQuery.refetch()]);
+    } catch (error) {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({ id: 'chat.actionFailed' }),
+        ),
+      );
+    }
+  };
 
   let body: ReactNode;
   if (!loader) {
@@ -182,6 +265,9 @@ export function ReadOnlySessionViewer({
         hasEarlier={Boolean(query.hasNextPage)}
         loadingEarlier={query.isFetchingNextPage}
         onLoadEarlier={() => void query.fetchNextPage()}
+        onResolveApproval={
+          approvalsEnabled ? handleResolveApproval : undefined
+        }
         readOnly
       />
     );

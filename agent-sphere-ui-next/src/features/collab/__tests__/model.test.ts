@@ -3,6 +3,7 @@ import {
   agentPositionLabel,
   avatarToneOf,
   buildAttachmentContent,
+  buildAutoGroupTitle,
   canChatWithAgent,
   contactDisplayName,
   conversationPreview,
@@ -32,6 +33,29 @@ import {
 } from '@/features/collab/model';
 
 describe('collab model', () => {
+  it('generates group titles from up to ten selected member names', () => {
+    const contacts = Array.from({ length: 12 }, (_, index) => ({
+      displayName: `Member${index + 1}`,
+    }));
+    expect(buildAutoGroupTitle(contacts.slice(0, 3))).toBe(
+      'Member1、Member2、Member3',
+    );
+    expect(buildAutoGroupTitle(contacts)).toBe(
+      'Member1、Member2、Member3、Member4、Member5、Member6、Member7、Member8、Member9、Member10…',
+    );
+    expect(buildAutoGroupTitle([])).toBe('');
+  });
+
+  it('prefers displayName, then englishName, then username for group titles', () => {
+    expect(
+      buildAutoGroupTitle([
+        { displayName: 'Ming Zhang', englishName: 'Ming', username: 'ming' },
+        { englishName: 'Alice', username: 'alice' },
+        { username: 'bob' },
+      ]),
+    ).toBe('Ming Zhang、Alice、bob');
+  });
+
   it('normalizes conversation ids from route params', () => {
     expect(normalizeConversationId('42')).toBe(42);
     expect(normalizeConversationId(7)).toBe(7);

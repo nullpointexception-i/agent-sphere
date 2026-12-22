@@ -1,10 +1,25 @@
 import { TIMELINE_KIND } from '@/constants/timeline';
 import {
+  isBackgroundPromptRow,
+  isHiddenWaitRunStatusRow,
+  isInternalToolRow,
   rowImages,
   rowKind,
   rowText,
   type TimelineRow,
 } from '@/models/timeline';
+
+function toolCallPreview(row: TimelineRow): string {
+  const toolCalls = row?.content?.toolCalls;
+  if (!Array.isArray(toolCalls)) return '';
+  for (const call of toolCalls) {
+    if (!call || typeof call !== 'object') continue;
+    const name =
+      call.displayName || call.toolName || call.toolRef || call.action;
+    if (typeof name === 'string' && name.trim()) return name.trim();
+  }
+  return '';
+}
 
 export interface MessageNavTurn {
   key: string;
@@ -74,9 +89,44 @@ export function markdownToPreviewText(value: string): string {
     .trim();
 }
 
+function fallbackPreview(row: TimelineRow): string {
+  const content = row?.content || {};
+  const candidates = [
+    rowText(row),
+    toolCallPreview(row),
+    typeof content.errorMessage === 'string' ? content.errorMessage : '',
+    typeof content.description === 'string' ? content.description : '',
+    typeof row.title === 'string' ? row.title : '',
+    typeof content.displayName === 'string' ? content.displayName : '',
+    typeof content.displayNameCn === 'string' ? content.displayNameCn : '',
+    typeof content.displayNameEn === 'string' ? content.displayNameEn : '',
+    typeof content.toolName === 'string' ? content.toolName : '',
+  ];
+  return candidates.find((value) => value.trim().length > 0)?.trim() || '';
+}
+
 export function buildMessageNavTurns(rows: TimelineRow[]): MessageNavTurn[] {
   const turns: MessageNavTurn[] = [];
   const turnByKey = new Map<string, MessageNavTurn>();
+
+  const ensureTurn = (
+    key: string,
+    row: TimelineRow,
+  ): MessageNavTurn => {
+    const existing = turnByKey.get(key);
+    if (existing) return existing;
+    const turn: MessageNavTurn = {
+      key,
+      seq: finiteValue(row.seq),
+      runId: finiteValue(row.runId),
+      userText: '',
+      hasImages: false,
+      replyText: '',
+    };
+    turnByKey.set(key, turn);
+    turns.push(turn);
+    return turn;
+  };
 
   rows.forEach((row, index) => {
     const kind = rowKind(row);
@@ -86,31 +136,32 @@ export function buildMessageNavTurns(rows: TimelineRow[]): MessageNavTurn[] {
       const text = rowText(row).trim();
       const hasImages = rowImages(row).length > 0;
       if (!text && !hasImages) return;
-      const existing = turnByKey.get(key);
-      if (existing) {
-        if (!existing.userText && text) existing.userText = text;
-        existing.hasImages = existing.hasImages || hasImages;
-        return;
-      }
-      const turn: MessageNavTurn = {
-        key,
-        seq: finiteValue(row.seq),
-        runId: finiteValue(row.runId),
-        userText: text,
-        hasImages,
-        replyText: '',
-      };
-      turnByKey.set(key, turn);
-      turns.push(turn);
+      const turn = ensureTurn(key, row);
+      if (!turn.userText && text) turn.userText = text;
+      turn.hasImages = turn.hasImages || hasImages;
       return;
     }
 
     if (kind === TIMELINE_KIND.ASSISTANT) {
       const text = rowText(row).trim();
       if (!text) return;
-      const turn = turnByKey.get(key);
-      if (!turn) return;
+      const turn = ensureTurn(key, row);
       turn.replyText = text;
+      return;
+    }
+
+    if (
+      isInternalToolRow(row) ||
+      isBackgroundPromptRow(row) ||
+      isHiddenWaitRunStatusRow(row)
+    ) {
+      return;
+    }
+    const preview = fallbackPreview(row);
+    if (!preview) return;
+    const turn = ensureTurn(key, row);
+    if (!turn.replyText) {
+      turn.replyText = preview;
     }
   });
 

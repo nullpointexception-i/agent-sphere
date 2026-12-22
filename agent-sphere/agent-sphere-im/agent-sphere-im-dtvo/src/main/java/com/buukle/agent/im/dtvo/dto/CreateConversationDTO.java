@@ -1,5 +1,6 @@
 package com.buukle.agent.im.dtvo.dto;
 
+import com.buukle.agent.im.dtvo.ImConversationLimits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -13,7 +14,7 @@ public class CreateConversationDTO implements Serializable {
     /** DM / GROUP */
     @NotBlank
     private String type;
-    @Size(max = 256)
+    @Size(max = ImConversationLimits.TITLE_MAX_LENGTH)
     private String title;
     @Size(max = 512)
     private String purpose;

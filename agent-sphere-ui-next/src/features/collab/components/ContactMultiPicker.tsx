@@ -24,6 +24,7 @@ const EMPTY_IDS: number[] = [];
 interface ContactMultiPickerProps {
   value?: number[];
   onChange?: (value: number[]) => void;
+  onSelectedRecordsChange?: (records: WorkspaceContact[]) => void;
   excludeUserId?: number;
   excludeUserIds?: number[];
 }
@@ -31,6 +32,7 @@ interface ContactMultiPickerProps {
 export function ContactMultiPicker({
   value,
   onChange,
+  onSelectedRecordsChange,
   excludeUserId,
   excludeUserIds,
 }: ContactMultiPickerProps) {
@@ -83,6 +85,14 @@ export function ContactMultiPicker({
     () => selectedIds.map((id) => ({ id, record: selectedMap[id] })),
     [selectedIds, selectedMap],
   );
+
+  useEffect(() => {
+    onSelectedRecordsChange?.(
+      selectedIds
+        .map((id) => selectedMap[id])
+        .filter((record): record is WorkspaceContact => Boolean(record)),
+    );
+  }, [onSelectedRecordsChange, selectedIds, selectedMap]);
 
   const updateSelection = (next: number[]) => {
     onChange?.(Array.from(new Set(next)));
