@@ -1782,3 +1782,23 @@
   background: var(--red-soft);
   color: var(--red);
 }
+
+.desktop-browser-error {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.desktop-browser-error strong {
+  color: var(--ink);
+  font-size: 13px;
+}
