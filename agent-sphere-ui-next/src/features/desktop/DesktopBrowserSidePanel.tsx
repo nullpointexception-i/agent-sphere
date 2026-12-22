@@ -5,7 +5,7 @@ import {
   HistoryOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
-import { useIntl } from '@umijs/max';
+import { getIntl } from '@umijs/max';
 import { Button, Empty, Input, Popconfirm, Spin } from 'antd';
 import { BrandMark } from '@/components/ui/BrandMark';
 import type {
@@ -49,7 +49,7 @@ export function DesktopBrowserSidePanel({
   onClearHistory,
   onDeleteBookmark,
 }: DesktopBrowserSidePanelProps) {
-  const intl = useIntl();
+  const intl = getIntl();
   const t = (id: string) => intl.formatMessage({ id });
   const isHistory = mode === 'history';
   const historyGroups = groupHistoryEntries(historyEntries);

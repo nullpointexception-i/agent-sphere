@@ -5,7 +5,7 @@ import {
   HistoryOutlined,
   RightOutlined,
 } from '@ant-design/icons';
-import { useIntl } from '@umijs/max';
+import { getIntl } from '@umijs/max';
 import { type FormEvent, useMemo, useState } from 'react';
 import { BrandMark } from '@/components/ui/BrandMark';
 import type {
@@ -33,7 +33,7 @@ export function DesktopBrowserNewTab({
   onOpenBookmarks,
   onOpenLocalDirectory,
 }: DesktopBrowserNewTabProps) {
-  const intl = useIntl();
+  const intl = getIntl();
   const [value, setValue] = useState('');
   const t = (id: string) => intl.formatMessage({ id });
   const recent = useMemo(

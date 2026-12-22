@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 const mockIntl = {
@@ -6,7 +6,7 @@ const mockIntl = {
   formatMessage: ({ id }: { id: string }) => id,
 };
 
-const mockTabs = [
+const mockTabs: any[] = [
   {
     id: 'console',
     kind: 'CONSOLE',
@@ -52,7 +52,9 @@ const mockBridge = {
 };
 
 jest.mock('@umijs/max', () => ({
-  useIntl: () => mockIntl,
+  useIntl: () => {
+    throw new Error('useIntl must not be used outside the locale provider');
+  },
   getAllLocales: () => ['en-US'],
   getIntl: () => mockIntl,
   history: {
@@ -71,8 +73,13 @@ jest.mock('antd', () => {
       React.createElement(tag, props, children);
     return Component;
   };
-  const Input = ({ children, onPressEnter: _onPressEnter, ...props }: any) =>
-    React.createElement('input', props, children) as any;
+  const Input = ({
+    children,
+    onPressEnter: _onPressEnter,
+    allowClear: _allowClear,
+    prefix: _prefix,
+    ...props
+  }: any) => React.createElement('input', props, children) as any;
   Input.Search = ({
     children,
     onSearch: _onSearch,
@@ -84,14 +91,19 @@ jest.mock('antd', () => {
   Typography.Text = passthrough('span');
   const App = passthrough('div') as any;
   App.useApp = () => ({ message: { error: jest.fn(), warning: jest.fn() } });
+  const Popconfirm = ({ children }: { children?: ReactNode }) =>
+    React.createElement('div', null, children);
+  const Spin = ({ children }: { children?: ReactNode }) =>
+    React.createElement('div', null, children);
   return {
     App,
     Button: passthrough('button'),
     Dropdown: passthrough('div'),
     Empty: passthrough('div'),
     Input,
-    Popconfirm: passthrough('div'),
+    Popconfirm,
     Space: passthrough('div'),
+    Spin,
     Tag: passthrough('span'),
     Typography,
   };
@@ -130,5 +142,43 @@ describe('DesktopTabShell agent browser chrome', () => {
     expect(
       container.querySelector('.desktop-browser-viewport.is-agent-operating'),
     ).toBeTruthy();
+  });
+
+  it('renders the new tab page and history panel without an IntlProvider', async () => {
+    mockBridge.tabs.list.mockResolvedValueOnce([
+      {
+        id: 'console',
+        kind: 'CONSOLE',
+        title: 'Console',
+        closable: false,
+      },
+      {
+        id: 'blank-tab',
+        kind: 'BROWSER',
+        title: '新标签页',
+        closable: true,
+        url: '',
+        blank: true,
+        owner: 'USER',
+      },
+    ]);
+    mockBridge.tabs.active.mockResolvedValueOnce('blank-tab');
+    const { container } = render(
+      <shellModule.DesktopTabShell>
+        <div>content</div>
+      </shellModule.DesktopTabShell>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.desktop-newtab')).toBeTruthy();
+    });
+    const historyButton = container.querySelector(
+      'button[aria-label="desktop.browser.history"]',
+    );
+    expect(historyButton).toBeTruthy();
+    fireEvent.click(historyButton as HTMLButtonElement);
+    await waitFor(() => {
+      expect(container.querySelector('.desktop-browser-panel')).toBeTruthy();
+    });
   });
 });
