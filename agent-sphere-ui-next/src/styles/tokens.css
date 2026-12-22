@@ -33,6 +33,11 @@
     "DengXian", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-brand:
+    "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Arial Narrow",
+    "Helvetica Neue", sans-serif;
+  --brand-orbit-duration: 10s;
+  --brand-prompt-blink-duration: 2.6s;
   --topnav-height: 64px;
   --session-strip-height: 48px;
   --workspace-margin: 12px;

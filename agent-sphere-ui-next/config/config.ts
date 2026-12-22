@@ -10,6 +10,7 @@ export default defineConfig({
   routes,
   proxy: isDesktopBuild ? {} : proxy.dev,
   title: 'AgentSphere',
+  favicons: ['/favicon.ico', '/logo.svg'],
   mock: {},
   history: {
     type: 'browser',

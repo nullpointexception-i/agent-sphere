@@ -9,6 +9,7 @@ export function createMainWindow(initialPath = '/index.html'): BrowserWindow {
     minWidth: 1024,
     minHeight: 700,
     show: false,
+    icon: paths.resource('icon.png'),
     autoHideMenuBar: true,
     backgroundColor: '#f5f5f7',
     webPreferences: {

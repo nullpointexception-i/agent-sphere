@@ -218,9 +218,14 @@
 }
 
 .login-mobile-name {
-  color: #1b2238;
-  font-size: 14px;
-  font-weight: 750;
+  color: #1d2a45;
+  font-family: var(--font-brand);
+  font-size: 15px;
+  font-weight: 700;
+  font-stretch: 85%;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .login-mobile-tagline {
