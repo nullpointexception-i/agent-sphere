@@ -15,6 +15,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
@@ -92,6 +94,23 @@ class SessionControllerTest {
 
         verify(sessionAccessGuard).requireWritable(1L);
         verify(sessionService).updateSummaryManually(1L, "manual note");
+    }
+
+    @Test
+    void list_passesThreadIdFilter() throws Exception {
+        SessionVO vo = new SessionVO();
+        vo.setId(9L);
+        vo.setThreadId(42L);
+        given(sessionService.listSessions(0, 20, null, null, null, 42L))
+                .willReturn(List.of(vo));
+
+        mockMvc.perform(get("/api/v1/instance/sessions")
+                        .param("threadId", "42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(9L))
+                .andExpect(jsonPath("$[0].threadId").value(42L));
+
+        verify(sessionService).listSessions(0, 20, null, null, null, 42L);
     }
 
     @Test

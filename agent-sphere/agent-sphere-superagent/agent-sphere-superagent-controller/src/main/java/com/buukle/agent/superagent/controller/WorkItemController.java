@@ -33,6 +33,15 @@ public class WorkItemController extends BaseController {
     }
 
     @RequirePermission(PermissionCodes.SUPER_AGENT_READ)
+    @GetMapping("/page")
+    public ResponseEntity<?> page(@PathVariable Long superAgentId,
+                                  @RequestParam(required = false) String status,
+                                  @RequestParam(defaultValue = "1") int page,
+                                  @RequestParam(defaultValue = "10") int size) {
+        return ok(workItemService.page(superAgentId, status, page, size));
+    }
+
+    @RequirePermission(PermissionCodes.SUPER_AGENT_READ)
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable Long superAgentId, @PathVariable Long id) {
         return ok(workItemService.get(id));

@@ -9,6 +9,7 @@ public class WorkItemVO implements Serializable {
     private Long id;
     private Long superAgentId;
     private Long threadId;
+    private Long routerSessionId;
     private Long workerSessionId;
     private Long triggerEventId;
     private Integer attempt;

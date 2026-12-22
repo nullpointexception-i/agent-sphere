@@ -102,6 +102,24 @@ class SessionServiceImplListQueryTest {
         assertFalse(flattenedParams(params).contains(SessionType.PROJECT_ROUTER));
     }
 
+    @Test
+    void groupListFiltersByThreadIdWhenProvided() {
+        service.listSessions(0, 20, null, SessionListScope.GROUP, null, 42L);
+
+        String sql = capturedSql();
+        Collection<Object> params = capturedParams();
+
+        assertTrue(sql.contains("thread_id"));
+        assertTrue(params.contains(42L));
+    }
+
+    @Test
+    void listOmitsThreadIdConditionWhenNull() {
+        service.listSessions(0, 20, null, SessionListScope.GROUP, null);
+
+        assertFalse(capturedSql().contains("thread_id"));
+    }
+
     private String capturedSql() {
         return capturedWrapper().getSqlSegment();
     }

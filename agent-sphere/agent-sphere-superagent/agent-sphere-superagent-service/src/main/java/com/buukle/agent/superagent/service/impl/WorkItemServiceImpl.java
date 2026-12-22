@@ -2,14 +2,19 @@ package com.buukle.agent.superagent.service.impl;
 
 import com.buukle.agent.common.context.TenantScopeHolder;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.AgentTimelineSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.superagent.domain.AgentSuperAgent;
 import com.buukle.agent.superagent.domain.AgentWorkItem;
 import com.buukle.agent.superagent.dtvo.enums.WorkItemStatus;
@@ -26,7 +31,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -41,24 +49,47 @@ public class WorkItemServiceImpl implements WorkItemService {
             WorkItemStatus.QUEUED, WorkItemStatus.DISPATCHING,
             WorkItemStatus.RUNNING, WorkItemStatus.WAITING);
     private static final String CANCEL_SUMMARY = "cancelled by user";
+    private static final int MIN_PAGE = 1;
+    private static final int MIN_PAGE_SIZE = 1;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final AgentWorkItemMapper workItemMapper;
     private final AgentSuperAgentMapper superAgentMapper;
     private final AgentTimelineSpi agentTimelineSpi;
+    private final SessionSpi sessionSpi;
     private final ObjectProvider<WorkerControlPort> workerControlPortProvider;
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public List<WorkItemVO> list(Long superAgentId, String status) {
         assertOwned(superAgentId);
-        var query = Wrappers.<AgentWorkItem>lambdaQuery()
+        LambdaQueryWrapper<AgentWorkItem> query = buildQuery(superAgentId, status);
+        return systemRead(() -> toVOs(workItemMapper.selectList(query)));
+    }
+
+    @Override
+    public PageResult<WorkItemVO> page(Long superAgentId, String status, int page, int size) {
+        assertOwned(superAgentId);
+        int normalizedPage = Math.max(page, MIN_PAGE);
+        int normalizedSize = Math.min(Math.max(size, MIN_PAGE_SIZE), MAX_PAGE_SIZE);
+        LambdaQueryWrapper<AgentWorkItem> query = buildQuery(superAgentId, status);
+        return systemRead(() -> {
+            Page<AgentWorkItem> result = workItemMapper.selectPage(
+                    new Page<>(normalizedPage, normalizedSize), query);
+            return new PageResult<>(toVOs(result.getRecords()), result.getTotal(),
+                    normalizedPage, normalizedSize);
+        });
+    }
+
+    private LambdaQueryWrapper<AgentWorkItem> buildQuery(Long superAgentId, String status) {
+        LambdaQueryWrapper<AgentWorkItem> query = Wrappers.<AgentWorkItem>lambdaQuery()
                 .eq(AgentWorkItem::getSuperAgentId, superAgentId)
                 .orderByAsc(AgentWorkItem::getPriority)
                 .orderByDesc(AgentWorkItem::getId);
         if (status != null && !status.isBlank()) {
             query.eq(AgentWorkItem::getStatus, status.toUpperCase());
         }
-        return systemRead(() -> workItemMapper.selectList(query)).stream().map(this::toVO).toList();
+        return query;
     }
 
     @Override
@@ -68,7 +99,7 @@ public class WorkItemServiceImpl implements WorkItemService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "work item not found");
         }
         assertOwned(item.getSuperAgentId());
-        return toVO(item);
+        return toVOWithRouter(item);
     }
 
     @Override
@@ -85,7 +116,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         item.setLastProgressAt(LocalDateTime.now());
         workItemMapper.updateById(item);
         eventPublisher.publishEvent(new WorkerWorkItemQueuedEvent(item.getId()));
-        return toVO(item);
+        return toVOWithRouter(item);
     }
 
     @Override
@@ -103,7 +134,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         item.setSummary(CANCEL_SUMMARY);
         item.setLastProgressAt(LocalDateTime.now());
         workItemMapper.updateById(item);
-        return toVO(item);
+        return toVOWithRouter(item);
     }
 
     @Override
@@ -117,7 +148,7 @@ public class WorkItemServiceImpl implements WorkItemService {
         item.setLastProgressAt(LocalDateTime.now());
         workItemMapper.updateById(item);
         eventPublisher.publishEvent(new WorkerWorkItemQueuedEvent(item.getId()));
-        return toVO(item);
+        return toVOWithRouter(item);
     }
 
     @Override
@@ -190,11 +221,46 @@ public class WorkItemServiceImpl implements WorkItemService {
         }
     }
 
-    private WorkItemVO toVO(AgentWorkItem item) {
+    /**
+     * Maps items while the caller is already inside {@link #systemRead(Supplier)} so router sessions
+     * created by schedulers are resolvable regardless of created_by ownership.
+     */
+    private List<WorkItemVO> toVOs(List<AgentWorkItem> items) {
+        Map<Long, Long> routerSessionIds = new HashMap<>();
+        List<WorkItemVO> result = new ArrayList<>(items.size());
+        for (AgentWorkItem item : items) {
+            Long routerSessionId = null;
+            if (item.getThreadId() != null) {
+                if (!routerSessionIds.containsKey(item.getThreadId())) {
+                    routerSessionIds.put(item.getThreadId(),
+                            lookupRouterSessionId(item.getThreadId(), item.getSuperAgentId()));
+                }
+                routerSessionId = routerSessionIds.get(item.getThreadId());
+            }
+            result.add(toVO(item, routerSessionId));
+        }
+        return result;
+    }
+
+    private WorkItemVO toVOWithRouter(AgentWorkItem item) {
+        return systemRead(() ->
+                toVO(item, lookupRouterSessionId(item.getThreadId(), item.getSuperAgentId())));
+    }
+
+    private Long lookupRouterSessionId(Long threadId, Long superAgentId) {
+        if (threadId == null || superAgentId == null) {
+            return null;
+        }
+        SessionVO routerSession = sessionSpi.findRouterSession(threadId, superAgentId);
+        return routerSession == null ? null : routerSession.getId();
+    }
+
+    private WorkItemVO toVO(AgentWorkItem item, Long routerSessionId) {
         WorkItemVO vo = new WorkItemVO();
         vo.setId(item.getId());
         vo.setSuperAgentId(item.getSuperAgentId());
         vo.setThreadId(item.getThreadId());
+        vo.setRouterSessionId(routerSessionId);
         vo.setWorkerSessionId(item.getWorkerSessionId());
         vo.setTriggerEventId(item.getTriggerEventId());
         vo.setAttempt(item.getAttempt());

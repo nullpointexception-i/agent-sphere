@@ -1,5 +1,6 @@
 package com.buukle.agent.superagent.service;
 
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.instance.dtvo.vo.SessionTimelinePageVO;
 import com.buukle.agent.superagent.dtvo.vo.WorkItemVO;
 
@@ -8,6 +9,9 @@ import java.util.List;
 public interface WorkItemService {
 
     List<WorkItemVO> list(Long superAgentId, String status);
+
+    /** Paginated work items ordered by priority asc, id desc; page starts at 1 and size is clamped to 1..100. */
+    PageResult<WorkItemVO> page(Long superAgentId, String status, int page, int size);
 
     WorkItemVO get(Long id);
 

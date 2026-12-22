@@ -201,6 +201,12 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
 
     @Override
     public List<SessionVO> listSessions(int offset, int limit, String keyword, String scope, String role) {
+        return listSessions(offset, limit, keyword, scope, role, null);
+    }
+
+    @Override
+    public List<SessionVO> listSessions(int offset, int limit, String keyword, String scope, String role,
+                                        Long threadId) {
         boolean tenantScope = SessionListScope.TENANT.equalsIgnoreCase(scope);
         boolean organizationScope = SessionListScope.ORGANIZATION.equalsIgnoreCase(scope);
         boolean enterpriseScope = SessionListScope.ENTERPRISE.equalsIgnoreCase(scope);
@@ -249,6 +255,7 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
             }
             var query = lambdaQuery()
                     .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
+                    .eq(threadId != null, AgentSession::getThreadId, threadId)
                     .like(keyword != null && !keyword.isBlank(), AgentSession::getTitle, keyword);
             if (adminAllScope) {
                 // Administrator management view: all sessions inside visible/manageable scope.
