@@ -81,8 +81,16 @@ public class WorkerDispatchService implements WorkerDispatchPort {
             TenantScopeHolder.start(TenantScope.tenantOnly(command.tenantId(), ownerUsername));
             TenantUtil.start(ownerUsername);
             AuthContext.setSuperAdmin(true);
-            if (command.ownerUserId() != null) {
-                AuthContext.setUserId(command.ownerUserId());
+            Long ownerUserId = command.ownerUserId();
+            if (ownerUserId == null) {
+                try {
+                    ownerUserId = userSpi.findUserIdByUsername(ownerUsername);
+                } catch (RuntimeException e) {
+                    log.debug("Worker owner userId lookup failed: username={}", ownerUsername);
+                }
+            }
+            if (ownerUserId != null) {
+                AuthContext.setUserId(ownerUserId);
             }
             AuthContext.setUsername(ownerUsername);
             SessionSurfaceHolder.set(SessionSurface.INTERNAL);

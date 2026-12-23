@@ -12,6 +12,7 @@ import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.instance.dtvo.enums.RunStatus;
 import com.buukle.agent.runtime.orchestration.dtvo.vo.ChatMessageResponseVO;
 import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
@@ -34,6 +35,7 @@ public class AgentRouterRunService implements AgentRouterRunPort {
     private final SessionSpi sessionSpi;
     private final RunSpi runSpi;
     private final ChatRuntimeService chatRuntimeService;
+    private final UserSpi userSpi;
 
     @Override
     public AgentRouterRunResult start(AgentRouterRunCommand command) {
@@ -55,6 +57,7 @@ public class AgentRouterRunService implements AgentRouterRunPort {
             AuthContext.setSuperAdmin(true);
             if (session.getCreatedBy() != null) {
                 AuthContext.setUsername(session.getCreatedBy());
+                restoreOwnerUserId(session.getCreatedBy());
             }
             // Router runs belong to the session's tenant; without this the run/timeline rows
             // fall back to tenant 0 and disappear from the tenant-scoped reads.
@@ -88,6 +91,21 @@ public class AgentRouterRunService implements AgentRouterRunPort {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    private void restoreOwnerUserId(String username) {
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve agent-router owner userId: username={}, error={}",
+                    username, e.getMessage());
         }
     }
 

@@ -24,13 +24,18 @@ import com.buukle.agent.instance.dtvo.vo.DocumentCommentVO;
 import com.buukle.agent.instance.dtvo.vo.DocumentFolderVO;
 import com.buukle.agent.instance.dtvo.vo.DocumentSummaryVO;
 import com.buukle.agent.instance.dtvo.vo.DocumentVO;
+import com.buukle.agent.instance.dtvo.vo.InstanceVO;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.repository.AgentDocumentCommentMapper;
 import com.buukle.agent.instance.repository.AgentDocumentFolderMapper;
 import com.buukle.agent.instance.repository.AgentDocumentMapper;
 import com.buukle.agent.instance.repository.DocumentCommentCount;
 import com.buukle.agent.instance.spi.DocumentSpi;
 import com.buukle.agent.instance.spi.InstanceSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +52,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DocumentServiceImpl implements DocumentSpi {
@@ -66,48 +72,136 @@ public class DocumentServiceImpl implements DocumentSpi {
     private final AgentDocumentFolderMapper folderMapper;
     private final AgentDocumentCommentMapper commentMapper;
     private final InstanceSpi instanceSpi;
+    private final SessionSpi sessionSpi;
+    private final UserSpi userSpi;
 
     @Override
     @Transactional
     public Long create(DocumentVO vo) {
+        AutoFolderContext context = resolveAutoFolderContext(vo);
         AgentDocument entity = toEntity(vo);
+        if (context != null) {
+            if (entity.getInstanceId() == null || entity.getInstanceId() <= 0) {
+                entity.setInstanceId(context.instanceId());
+            }
+            if (entity.getCreatedBy() == null || entity.getCreatedBy().isBlank()) {
+                entity.setCreatedBy(context.username());
+            }
+            entity.setTenantId(context.tenantId());
+        }
         entity.setVersion(1);
         entity.setOwnerScope(resolveOwnerScope(vo.getOwnerScope()));
         if (entity.getFolderId() == null) {
-            entity.setFolderId(instanceFolderId(vo));
+            if (context != null) {
+                entity.setFolderId(ensureInstanceFolder(context));
+            } else {
+                log.warn("Document auto-folder skipped: unresolved placement, sessionId={}, instanceId={}, createdBy={}",
+                        vo.getSessionId(), vo.getInstanceId(), vo.getCreatedBy());
+            }
         }
         mapper.insert(entity);
         return entity.getId();
     }
 
-    /** Avatar-created documents always land in that avatar's folder under "分身文档". */
-    private Long instanceFolderId(DocumentVO vo) {
-        Long instanceId = vo.getInstanceId();
-        Long userId = AuthContext.getUserId();
-        Long tenantId = TenantContext.get();
-        String username = vo.getCreatedBy() != null ? vo.getCreatedBy() : AuthContext.getUsername();
-        if (instanceId == null || instanceId <= 0 || userId == null
-                || tenantId == null || username == null || username.isBlank()) {
+    /**
+     * Resolves the document's instance-folder owner from durable rows (session/instance/user) instead of
+     * relying on a complete request-scoped AuthContext. Background/virtual threads often carry only a username.
+     */
+    private AutoFolderContext resolveAutoFolderContext(DocumentVO vo) {
+        SessionVO session = loadSessionForFolder(vo.getSessionId());
+        Long instanceId = positiveId(vo.getInstanceId());
+        if (instanceId == null && session != null) {
+            instanceId = positiveId(session.getAgentInstanceId());
+        }
+        if (instanceId == null) {
             return null;
         }
+        String username = firstNonBlank(vo.getCreatedBy(),
+                session != null ? session.getCreatedBy() : null,
+                AuthContext.getUsername());
+        if (username == null) {
+            return null;
+        }
+        Long ownerUserId = resolveOwnerUserId(username);
+        if (ownerUserId == null) {
+            return null;
+        }
+        Long tenantId = session != null ? session.getTenantId() : null;
+        if (tenantId == null) {
+            InstanceVO instance = loadInstanceForFolder(instanceId);
+            if (instance != null) {
+                tenantId = instance.getTenantId();
+            }
+        }
+        if (tenantId == null) {
+            tenantId = TenantContext.get();
+        }
+        if (tenantId == null) {
+            tenantId = TenantScopeHolder.currentTenantId();
+        }
+        if (tenantId == null) {
+            return null;
+        }
+        return new AutoFolderContext(instanceId, ownerUserId, tenantId, username);
+    }
+
+    private SessionVO loadSessionForFolder(Long sessionId) {
+        if (sessionId == null) {
+            return null;
+        }
+        try {
+            return sessionSpi.getSessionShared(sessionId);
+        } catch (RuntimeException e) {
+            log.warn("Failed to load session {} for document auto-folder: {}", sessionId, e.getMessage());
+            return null;
+        }
+    }
+
+    private InstanceVO loadInstanceForFolder(Long instanceId) {
+        try {
+            return instanceSpi.getInstanceShared(instanceId);
+        } catch (RuntimeException e) {
+            log.debug("Failed to load instance {} for document auto-folder: {}", instanceId, e.getMessage());
+            return null;
+        }
+    }
+
+    private Long resolveOwnerUserId(String username) {
+        if (Objects.equals(username, AuthContext.getUsername()) && AuthContext.getUserId() != null) {
+            return AuthContext.getUserId();
+        }
+        try {
+            return userSpi.findUserIdByUsername(username);
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve owner user for document auto-folder: username={}, error={}",
+                    username, e.getMessage());
+            return null;
+        }
+    }
+
+    /** Documents land in the owning Instance's folder under "分身文档", regardless of businessType/role. */
+    private Long ensureInstanceFolder(AutoFolderContext context) {
+        Long userId = context.ownerUserId();
+        Long tenantId = context.tenantId();
+        Long instanceId = context.instanceId();
+        String username = context.username();
         AgentDocumentFolder root = ensureInstanceRoot(userId, tenantId, username);
-        AgentDocumentFolder folder = folderMapper.selectOne(
-                new LambdaQueryWrapper<AgentDocumentFolder>()
-                        .eq(AgentDocumentFolder::getOwnerUserId, userId)
-                        .eq(AgentDocumentFolder::getInstanceId, instanceId)
-                        .last("LIMIT 1"));
+        if (root == null) {
+            return null;
+        }
+        AgentDocumentFolder folder = findInstanceFolder(userId, instanceId);
         if (folder != null) {
             return folder.getId();
         }
-        String folderName = instanceName(instanceId);
         folderMapper.insertInstanceFolder(tenantId, userId, root.getId(),
-                folderName, instanceId, username);
-        AgentDocumentFolder created = folderMapper.selectOne(
-                new LambdaQueryWrapper<AgentDocumentFolder>()
-                        .eq(AgentDocumentFolder::getOwnerUserId, userId)
-                        .eq(AgentDocumentFolder::getInstanceId, instanceId)
-                        .last("LIMIT 1"));
-        return created != null ? created.getId() : null;
+                instanceName(instanceId), instanceId, username);
+        AgentDocumentFolder created = findInstanceFolder(userId, instanceId);
+        if (created == null) {
+            log.warn("Instance folder was not visible after creation: ownerUserId={}, instanceId={}",
+                    userId, instanceId);
+            return null;
+        }
+        return created.getId();
     }
 
     private AgentDocumentFolder ensureInstanceRoot(Long userId, Long tenantId, String username) {
@@ -118,19 +212,28 @@ public class DocumentServiceImpl implements DocumentSpi {
         folderMapper.insertInstanceRoot(tenantId, userId, INSTANCE_ROOT_NAME, username);
         AgentDocumentFolder created = findRoot(userId);
         if (created == null) {
-            throw new BizException(CommonErrorCode.INTERNAL_ERROR, "failed to create folder root");
+            log.warn("Instance root folder was not visible after creation: ownerUserId={}", userId);
         }
         return created;
     }
 
+    private AgentDocumentFolder findInstanceFolder(Long userId, Long instanceId) {
+        return folderMapper.selectOne(
+                new LambdaQueryWrapper<AgentDocumentFolder>()
+                        .eq(AgentDocumentFolder::getOwnerUserId, userId)
+                        .eq(AgentDocumentFolder::getInstanceId, instanceId)
+                        .last("LIMIT 1"));
+    }
+
     private String instanceName(Long instanceId) {
         try {
-            var instance = instanceSpi.getInstance(instanceId);
-            if (instance != null && instance.getName() != null && !instance.getName().isBlank()) {
-                return instance.getName();
+            KeyedList<Long, String> names = instanceSpi.instanceNames(List.of(instanceId));
+            String name = names != null ? names.get(instanceId) : null;
+            if (name != null && !name.isBlank()) {
+                return name;
             }
-        } catch (RuntimeException ignored) {
-            // Fall back to the id when the instance is no longer visible.
+        } catch (RuntimeException e) {
+            log.debug("Failed to load instance name for folder {}: {}", instanceId, e.getMessage());
         }
         return "实例 " + instanceId;
     }
@@ -140,6 +243,26 @@ public class DocumentServiceImpl implements DocumentSpi {
                 .eq(AgentDocumentFolder::getOwnerUserId, userId)
                 .eq(AgentDocumentFolder::getSystemKey, SYSTEM_KEY_INSTANCE_ROOT)
                 .last("LIMIT 1"));
+    }
+
+    private static Long positiveId(Long id) {
+        return id != null && id > 0 ? id : null;
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String value : values) {
+            String trimmed = trimToNull(value);
+            if (trimmed != null) {
+                return trimmed;
+            }
+        }
+        return null;
+    }
+
+    private record AutoFolderContext(Long instanceId, Long ownerUserId, Long tenantId, String username) {
     }
 
     @Override

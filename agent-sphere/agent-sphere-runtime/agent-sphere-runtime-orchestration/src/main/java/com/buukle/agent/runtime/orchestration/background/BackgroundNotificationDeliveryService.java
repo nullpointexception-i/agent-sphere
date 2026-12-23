@@ -15,6 +15,7 @@ import com.buukle.agent.instance.dtvo.vo.SessionNotificationVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.kernel.constants.RuntimeEventTypeConstant;
 import com.buukle.agent.runtime.kernel.port.vo.PreparedAttachment;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
@@ -42,6 +43,7 @@ public class BackgroundNotificationDeliveryService {
     private final SessionInputManager inputManager;
     private final RuntimeOrchestrator orchestrator;
     private final ApplicationEventPublisher eventPublisher;
+    private final UserSpi userSpi;
 
     public void deliver(SessionNotificationVO notification) {
         if (notification == null || notification.getSessionId() == null || notification.getPayloadJson() == null) {
@@ -89,6 +91,7 @@ public class BackgroundNotificationDeliveryService {
                 }
                 if (createdBy != null && !createdBy.isBlank()) {
                     AuthContext.setUsername(createdBy);
+                    restoreOwnerUserId(createdBy);
                 }
             }
             inputManager.queue(sessionId, message, null, false, attachments, null);
@@ -116,6 +119,7 @@ public class BackgroundNotificationDeliveryService {
             }
             if (createdBy != null && !createdBy.isBlank()) {
                 AuthContext.setUsername(createdBy);
+                restoreOwnerUserId(createdBy);
             }
             CreateRunDTO dto = new CreateRunDTO();
             dto.setSessionId(sessionId);
@@ -144,6 +148,21 @@ public class BackgroundNotificationDeliveryService {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    private void restoreOwnerUserId(String username) {
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve background-notification owner userId: username={}, error={}",
+                    username, e.getMessage());
         }
     }
 

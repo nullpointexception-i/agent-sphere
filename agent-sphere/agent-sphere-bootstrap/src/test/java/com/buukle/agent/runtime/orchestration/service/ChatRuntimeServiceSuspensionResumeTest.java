@@ -67,7 +67,8 @@ class ChatRuntimeServiceSuspensionResumeTest {
 
     @BeforeEach
     void setUp() {
-        service = new ChatRuntimeService(orchestrator, runSpi, sessionSpi, eventPublisher,
+        service = new ChatRuntimeService(orchestrator, runSpi, sessionSpi,
+                mock(com.buukle.agent.instance.spi.UserSpi.class), eventPublisher,
                 clarificationMapper, sessionRunner, timelineRecorder, chatAttachmentService, pendingWaitSpi,
                 mock(ToolApprovalService.class), mock(SessionInputManager.class),
                 mock(com.buukle.agent.runtime.orchestration.pipeline.RuntimeValidator.class),

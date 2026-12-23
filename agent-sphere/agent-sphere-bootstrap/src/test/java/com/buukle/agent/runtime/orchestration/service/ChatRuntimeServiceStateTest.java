@@ -95,7 +95,8 @@ class ChatRuntimeServiceStateTest {
 
     @BeforeEach
     void setUp() {
-        service = new ChatRuntimeService(orchestrator, runSpi, sessionSpi, eventPublisher,
+        service = new ChatRuntimeService(orchestrator, runSpi, sessionSpi,
+                mock(com.buukle.agent.instance.spi.UserSpi.class), eventPublisher,
                 clarificationMapper, sessionRunner, timelineRecorder, chatAttachmentService, pendingWaitSpi,
                 toolApprovalService, inputManager, mock(RuntimeValidator.class),
                 mock(ReasoningEffortResolver.class), mock(LlmRequestConfigurer.class),

@@ -15,6 +15,7 @@ import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.orchestration.constants.ChatConstant;
 import com.buukle.agent.runtime.orchestration.dtvo.vo.ChatMessageResponseVO;
 import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
@@ -50,6 +51,7 @@ public class GroupRouterRunService implements GroupRouterRunPort {
     private final SessionSpi sessionSpi;
     private final RunSpi runSpi;
     private final ChatRuntimeService chatRuntimeService;
+    private final UserSpi userSpi;
 
     @Value("${buukle.agent.super-agent.group-router.run-timeout-ms:60000}")
     private long runTimeoutMs;
@@ -76,6 +78,7 @@ public class GroupRouterRunService implements GroupRouterRunPort {
             AuthContext.setSuperAdmin(true);
             if (session.getCreatedBy() != null) {
                 AuthContext.setUsername(session.getCreatedBy());
+                restoreOwnerUserId(session.getCreatedBy());
             }
             // Keep the run in the thread's tenant so the timeline / usage are visible there.
             TenantContext.set(command.tenantId());
@@ -107,6 +110,21 @@ public class GroupRouterRunService implements GroupRouterRunPort {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    private void restoreOwnerUserId(String username) {
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve group-router owner userId: username={}, error={}",
+                    username, e.getMessage());
         }
     }
 

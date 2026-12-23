@@ -17,6 +17,7 @@ import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.instance.spi.SubAgentReportSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.kernel.constants.RuntimeEventTypeConstant;
 import com.buukle.agent.runtime.kernel.constants.WaitConstants;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeEventDataVO;
@@ -88,6 +89,7 @@ public class SubAgentReportDeliveryService {
     private final ApplicationEventPublisher eventPublisher;
     private final PendingWaitSpi pendingWaitSpi;
     private final WaitResumeDispatcher waitResumeDispatcher;
+    private final UserSpi userSpi;
 
     @Scheduled(fixedDelayString = "${buukle.agent.subagent.report-poll-ms:500}")
     public void pollReports() {
@@ -194,6 +196,7 @@ public class SubAgentReportDeliveryService {
                 }
                 if (createdBy != null && !createdBy.isBlank()) {
                     AuthContext.setUsername(createdBy);
+                    restoreOwnerUserId(createdBy);
                 }
             }
             inputManager.queue(sessionId, message, null, false, List.of(), null);
@@ -217,6 +220,7 @@ public class SubAgentReportDeliveryService {
             }
             if (createdBy != null && !createdBy.isBlank()) {
                 AuthContext.setUsername(createdBy);
+                restoreOwnerUserId(createdBy);
             }
             CreateRunDTO dto = new CreateRunDTO();
             dto.setSessionId(sessionId);
@@ -240,6 +244,21 @@ public class SubAgentReportDeliveryService {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    private void restoreOwnerUserId(String username) {
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve report-delivery owner userId: username={}, error={}",
+                    username, e.getMessage());
         }
     }
 

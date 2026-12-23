@@ -40,6 +40,7 @@ import com.buukle.agent.instance.spi.PendingWaitSpi;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.RunSuspensionSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.kernel.constants.ChatClarification;
 import com.buukle.agent.runtime.kernel.constants.RunnerConstants;
 import com.buukle.agent.runtime.kernel.constants.RuntimeEventTypeConstant;
@@ -87,6 +88,7 @@ public class ChatRuntimeService {
     private final RuntimeOrchestrator orchestrator;
     private final RunSpi runSpi;
     private final SessionSpi sessionSpi;
+    private final UserSpi userSpi;
     private final ApplicationEventPublisher eventPublisher;
     private final AgentPendingClarificationMapper clarificationMapper;
     private final SessionRunner sessionRunner;
@@ -325,7 +327,7 @@ public class ChatRuntimeService {
             TenantScopeHolder.start(TenantScope.tenantOnly(run.getTenantId(), createdBy));
         }
         if (ctx) {
-            AuthContext.setUsername(createdBy);
+            applyOwnerIdentity(createdBy);
         }
         try {
             sessionSpi.touchSession(sessionId);
@@ -1043,7 +1045,7 @@ public class ChatRuntimeService {
                 TenantScopeHolder.start(TenantScope.tenantOnly(session.getTenantId(), createdBy));
             }
             if (createdBy != null && !createdBy.isBlank()) {
-                AuthContext.setUsername(createdBy);
+                applyOwnerIdentity(createdBy);
             }
             if (runSpi.findActiveRun(sessionId) != null) {
                 return;
@@ -1088,6 +1090,22 @@ public class ChatRuntimeService {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    /** Resolves the owner's user id for runtime threads that only carry the username. */
+    private void applyOwnerIdentity(String username) {
+        AuthContext.setUsername(username);
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve runtime owner userId: username={}, error={}", username, e.getMessage());
         }
     }
 

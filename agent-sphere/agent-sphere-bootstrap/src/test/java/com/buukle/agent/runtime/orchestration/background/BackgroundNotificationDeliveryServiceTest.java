@@ -77,7 +77,8 @@ class BackgroundNotificationDeliveryServiceTest {
         RuntimeOrchestrator orchestrator = mock(RuntimeOrchestrator.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         BackgroundNotificationDeliveryService service = new BackgroundNotificationDeliveryService(
-                runSpi, sessionSpi, inputManager, orchestrator, publisher);
+                runSpi, sessionSpi, inputManager, orchestrator, publisher,
+                mock(com.buukle.agent.instance.spi.UserSpi.class));
 
         SessionVO session = new SessionVO();
         session.setId(1L);
@@ -123,7 +124,8 @@ class BackgroundNotificationDeliveryServiceTest {
         RuntimeOrchestrator orchestrator = mock(RuntimeOrchestrator.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         BackgroundNotificationDeliveryService service = new BackgroundNotificationDeliveryService(
-                runSpi, sessionSpi, inputManager, orchestrator, publisher);
+                runSpi, sessionSpi, inputManager, orchestrator, publisher,
+                mock(com.buukle.agent.instance.spi.UserSpi.class));
         SessionVO session = new SessionVO();
         session.setId(1L);
         session.setTenantId(7L);
@@ -168,7 +170,8 @@ class BackgroundNotificationDeliveryServiceTest {
         RuntimeOrchestrator orchestrator = mock(RuntimeOrchestrator.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         BackgroundNotificationDeliveryService service = new BackgroundNotificationDeliveryService(
-                runSpi, sessionSpi, inputManager, orchestrator, publisher);
+                runSpi, sessionSpi, inputManager, orchestrator, publisher,
+                mock(com.buukle.agent.instance.spi.UserSpi.class));
         SessionVO session = new SessionVO();
         session.setId(1L);
         session.setTenantId(7L);

@@ -36,6 +36,8 @@ class RouterInputResumeServiceTest {
     SessionSpi sessionSpi;
     @Mock
     ChatRuntimeService chatRuntimeService;
+    @Mock
+    com.buukle.agent.instance.spi.UserSpi userSpi;
 
     @BeforeEach
     void setUp() {
@@ -50,9 +52,11 @@ class RouterInputResumeServiceTest {
     @Test
     void answerClarificationRunsAsSessionOwner() {
         stubOwnerSession("owner");
-        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService);
+        when(userSpi.findUserIdByUsername("owner")).thenReturn(88L);
+        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService, userSpi);
         doAnswer(inv -> {
             assertEquals("owner", AuthContext.getUsername());
+            assertEquals(88L, AuthContext.getUserId());
             assertTrue(AuthContext.isSuperAdmin());
             return null;
         }).when(chatRuntimeService).resumeFromClarification(anyLong(), anyLong(), anyString(), anyString());
@@ -67,7 +71,7 @@ class RouterInputResumeServiceTest {
     @Test
     void resolveApprovalRunsAsSessionOwner() {
         stubOwnerSession("owner");
-        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService);
+        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService, userSpi);
         var decisions = List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("c1", "ALLOW_ONCE"));
         doAnswer(inv -> {
             assertEquals("owner", AuthContext.getUsername());
@@ -84,7 +88,7 @@ class RouterInputResumeServiceTest {
     @Test
     void resolveApprovalPassesRealApprover() {
         stubOwnerSession("owner");
-        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService);
+        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService, userSpi);
         var decisions = List.of(new com.buukle.agent.common.approval.ApprovalDecisionDTO("c1", "ALLOW_ONCE"));
 
         service.resolveApproval(SESSION_ID, RUN_ID, "ap1abc456", decisions, "alice");
@@ -96,7 +100,7 @@ class RouterInputResumeServiceTest {
     @Test
     void missingSessionIsIgnoredQuietly() {
         when(sessionSpi.getSession(SESSION_ID)).thenReturn(null);
-        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService);
+        RouterInputResumeService service = new RouterInputResumeService(sessionSpi, chatRuntimeService, userSpi);
 
         service.answerClarification(SESSION_ID, RUN_ID, "c1abc123", "宸梾");
 

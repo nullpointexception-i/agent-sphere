@@ -114,6 +114,12 @@ public class CapabilityBuiltinToolDocRead implements CapabilityBuiltinToolSpi {
         }
         Long instanceId = resolveInstanceId(sessionId);
         String createdBy = resolveCreator(sessionId);
+        if (instanceId == null || createdBy == null || createdBy.isBlank()) {
+            DocWriteResultVO r = result(ACTION_LIST, "session is missing an instance or creator");
+            r.setDocuments(List.of());
+            r.setTotal(0);
+            return r;
+        }
         List<DocumentVO> docs = documentSpi.listByInstanceAndCreator(
                 instanceId, createdBy, ctx.getPage(), ctx.getPageSize());
         List<DocWriteResultVO.DocReadSummaryVO> summaries = docs.stream()
@@ -133,6 +139,11 @@ public class CapabilityBuiltinToolDocRead implements CapabilityBuiltinToolSpi {
         }
         Long instanceId = resolveInstanceId(sessionId);
         String createdBy = resolveCreator(sessionId);
+        if (instanceId == null || createdBy == null || createdBy.isBlank()) {
+            DocWriteResultVO r = result(ACTION_COUNT, "session is missing an instance or creator");
+            r.setTotal(0);
+            return r;
+        }
         long total = documentSpi.countByInstanceAndCreator(instanceId, createdBy);
         DocWriteResultVO r = new DocWriteResultVO();
         r.setAction(ACTION_COUNT);
@@ -152,6 +163,12 @@ public class CapabilityBuiltinToolDocRead implements CapabilityBuiltinToolSpi {
         }
         Long instanceId = resolveInstanceId(sessionId);
         String createdBy = resolveCreator(sessionId);
+        if (instanceId == null || createdBy == null || createdBy.isBlank()) {
+            DocWriteResultVO r = result(ACTION_SEARCH_TITLE, "session is missing an instance or creator");
+            r.setDocuments(List.of());
+            r.setTotal(0);
+            return r;
+        }
         List<DocumentVO> docs = documentSpi.searchByTitle(
                 instanceId, createdBy, keyword, ctx.getPage(), ctx.getPageSize());
         List<DocWriteResultVO.DocReadSummaryVO> summaries = docs.stream()
@@ -252,13 +269,13 @@ public class CapabilityBuiltinToolDocRead implements CapabilityBuiltinToolSpi {
     }
 
     private Long resolveInstanceId(Long sessionId) {
-        if (sessionId == null) return 0L;
+        if (sessionId == null) return null;
         try {
             SessionVO session = sessionSpi.getSession(sessionId);
-            return session != null && session.getAgentInstanceId() != null ? session.getAgentInstanceId() : 0L;
+            return session != null ? session.getAgentInstanceId() : null;
         } catch (Exception e) {
             log.warn("Failed to resolve instanceId from session {}", sessionId, e);
-            return 0L;
+            return null;
         }
     }
 

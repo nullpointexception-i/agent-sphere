@@ -64,6 +64,8 @@ class TaskAutomationTriggerHandlerTest {
     private TaskAutomationDeferredQueue deferredQueue;
     @Mock
     private TaskTenantMetadataMapper tenantMetadataMapper;
+    @Mock
+    private com.buukle.agent.instance.spi.UserSpi userSpi;
 
     private TaskAutomationTerminalLogWriter terminalLogWriter() {
         return new TaskAutomationTerminalLogWriter(
@@ -87,7 +89,7 @@ class TaskAutomationTriggerHandlerTest {
         lenient().when(settings.getAutoPauseFailures()).thenReturn(5);
         return new TaskAutomationTriggerHandler(automationMapper, logMapper, sessionSpi,
                 runSpi, chatRuntimeService, settings, deferredQueue, terminalLogWriter(),
-                tenantMetadataMapper);
+                tenantMetadataMapper, userSpi);
     }
 
     @Test
@@ -108,11 +110,13 @@ class TaskAutomationTriggerHandlerTest {
         metadata.setPath("/1/2/5/");
         metadata.setDepth(2);
         when(tenantMetadataMapper.selectById(5L)).thenReturn(metadata);
+        when(userSpi.findUserIdByUsername("u1")).thenReturn(88L);
         ChatMessageResponseVO response = new ChatMessageResponseVO();
         response.setRunId(99L);
         java.util.concurrent.atomic.AtomicReference<com.buukle.agent.common.context.TenantScope> scopeRef =
                 new java.util.concurrent.atomic.AtomicReference<>();
         when(chatRuntimeService.chat(eq(SESSION_ID), any(SendMessageDTO.class))).thenAnswer(inv -> {
+            assertEquals(88L, com.buukle.agent.common.context.AuthContext.getUserId());
             scopeRef.set(com.buukle.agent.common.context.TenantScopeHolder.get());
             return response;
         });

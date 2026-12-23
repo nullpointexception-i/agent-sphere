@@ -13,6 +13,7 @@ import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.orchestration.dtvo.vo.ChatMessageResponseVO;
 import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import com.buukle.agent.tasks.domain.AgentTaskAutomation;
@@ -47,6 +48,7 @@ public class TaskAutomationTriggerHandler {
     private final TaskAutomationDeferredQueue deferredQueue;
     private final TaskAutomationTerminalLogWriter terminalLogWriter;
     private final TaskTenantMetadataMapper tenantMetadataMapper;
+    private final UserSpi userSpi;
 
     public void trigger(TaskAutomationTimeWheel.Fire fire) {
         if (fire == null) {
@@ -286,7 +288,10 @@ public class TaskAutomationTriggerHandler {
             TenantScopeHolder.start(scope);
             TenantContext.set(tenantId);
         }
-        AuthContext.setUsername(username);
+        if (username != null && !username.isBlank()) {
+            AuthContext.setUsername(username);
+            applyOwnerUserId(username);
+        }
         AuthContext.setSuperAdmin(false);
         AuthContext.setPermissions(Set.of());
         try {
@@ -295,6 +300,21 @@ public class TaskAutomationTriggerHandler {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    private void applyOwnerUserId(String username) {
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve automation owner userId: username={}, error={}",
+                    username, e.getMessage());
         }
     }
 

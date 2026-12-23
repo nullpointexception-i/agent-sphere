@@ -319,13 +319,13 @@ public class CapabilityBuiltinToolDocOperation implements CapabilityBuiltinToolS
     }
 
     private Long resolveInstanceId(Long sessionId) {
-        if (sessionId == null) return 0L;
+        if (sessionId == null) return null;
         try {
             SessionVO session = sessionSpi.getSession(sessionId);
-            return session != null && session.getAgentInstanceId() != null ? session.getAgentInstanceId() : 0L;
+            return session != null ? session.getAgentInstanceId() : null;
         } catch (Exception e) {
             log.warn("Failed to resolve instanceId from session {}", sessionId, e);
-            return 0L;
+            return null;
         }
     }
 

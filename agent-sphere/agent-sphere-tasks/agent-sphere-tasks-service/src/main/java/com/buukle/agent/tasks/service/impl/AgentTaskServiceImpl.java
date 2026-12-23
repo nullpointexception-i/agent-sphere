@@ -37,6 +37,7 @@ import com.buukle.agent.instance.spi.AgentToolCallRecordSpi;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.spi.RunSpi;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.orchestration.dtvo.vo.ChatMessageResponseVO;
 import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import com.buukle.agent.sso.spi.CallerAuth;
@@ -136,6 +137,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     private final ExternalTenantResolver externalTenantResolver;
     private final TaskSharedInstanceMapper sharedInstanceMapper;
     private final TaskTenantMetadataMapper tenantMetadataMapper;
+    private final UserSpi userSpi;
 
     @Qualifier("runtimeAsyncExecutor")
     private final Executor wakeExecutor;
@@ -808,7 +810,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         }
         try {
             if (username != null && !username.isBlank()) {
-                AuthContext.setUsername(username);
+                applyOwnerIdentity(username);
             }
             AuthContext.setSuperAdmin(false);
             AuthContext.setPermissions(Set.of());
@@ -1006,6 +1008,25 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         log.info("Task {} refine run {} started", task.getId(), refineRunId);
     }
 
+    /** Restores the owner's username and user id for background task runs. */
+    private void applyOwnerIdentity(String username) {
+        if (username == null || username.isBlank()) {
+            return;
+        }
+        AuthContext.setUsername(username);
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve task owner userId: username={}, error={}", username, e.getMessage());
+        }
+    }
+
     /** Starts a new run in the same session (for extraction/refine), returning the new runId; null on error. */
     private Long fireFollowUpRun(AgentTask task, String message) {
         try {
@@ -1013,8 +1034,8 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                 return null;
             }
             // The background scheduler thread has no request context: start as the task creator to satisfy session ownership checks
-            com.buukle.agent.common.context.AuthContext.setUsername(task.getCreatedBy());
-            com.buukle.agent.common.context.AuthContext.setSuperAdmin(false);
+            applyOwnerIdentity(task.getCreatedBy());
+            AuthContext.setSuperAdmin(false);
             SendMessageDTO send = new SendMessageDTO();
             send.setMessage(message);
             send.setNoClarification(true);

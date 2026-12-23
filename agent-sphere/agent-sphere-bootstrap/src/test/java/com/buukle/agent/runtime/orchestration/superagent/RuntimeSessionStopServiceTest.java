@@ -24,6 +24,8 @@ class RuntimeSessionStopServiceTest {
     SessionSpi sessionSpi;
     @Mock
     ChatRuntimeService chatRuntimeService;
+    @Mock
+    com.buukle.agent.instance.spi.UserSpi userSpi;
 
     @AfterEach
     void tearDown() {
@@ -43,7 +45,7 @@ class RuntimeSessionStopServiceTest {
             return null;
         }).when(chatRuntimeService).stopSession(5L);
 
-        new RuntimeSessionStopService(sessionSpi, chatRuntimeService).stopSession(5L);
+        new RuntimeSessionStopService(sessionSpi, chatRuntimeService, userSpi).stopSession(5L);
 
         verify(chatRuntimeService).stopSession(5L);
         assertFalse(AuthContext.isSuperAdmin());
@@ -51,7 +53,7 @@ class RuntimeSessionStopServiceTest {
 
     @Test
     void stopSessionIgnoresNullAndMissingSession() {
-        RuntimeSessionStopService service = new RuntimeSessionStopService(sessionSpi, chatRuntimeService);
+        RuntimeSessionStopService service = new RuntimeSessionStopService(sessionSpi, chatRuntimeService, userSpi);
 
         service.stopSession(null);
         when(sessionSpi.getSessionShared(6L)).thenReturn(null);

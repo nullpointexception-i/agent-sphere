@@ -14,6 +14,8 @@ import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.util.PageResult;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import com.buukle.agent.instance.domain.AgentDocument;
 import com.buukle.agent.instance.domain.AgentDocumentComment;
 import com.buukle.agent.instance.domain.AgentDocumentFolder;
@@ -23,12 +25,15 @@ import com.buukle.agent.instance.dtvo.dto.UpdateDocumentCommentDTO;
 import com.buukle.agent.instance.dtvo.vo.DocumentCommentVO;
 import com.buukle.agent.instance.dtvo.vo.DocumentSummaryVO;
 import com.buukle.agent.instance.dtvo.vo.DocumentVO;
+import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.repository.AgentDocumentCommentMapper;
 import com.buukle.agent.instance.repository.AgentDocumentFolderMapper;
 import com.buukle.agent.instance.repository.AgentDocumentMapper;
 import com.buukle.agent.instance.repository.DocumentCommentCount;
 import com.buukle.agent.instance.service.impl.DocumentServiceImpl;
 import com.buukle.agent.instance.spi.InstanceSpi;
+import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,6 +50,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,6 +70,10 @@ class DocumentServiceImplTest {
     AgentDocumentCommentMapper commentMapper;
     @Mock
     InstanceSpi instanceSpi;
+    @Mock
+    SessionSpi sessionSpi;
+    @Mock
+    UserSpi userSpi;
 
     @BeforeAll
     static void initMpTableInfo() {
@@ -445,8 +455,177 @@ class DocumentServiceImplTest {
         assertNotNull(missingSession.getErrorCode());
     }
 
+    @Test
+    void createAutoCreatesRootAndInstanceFolderWithoutAuthContext() {
+        DocumentServiceImpl service = service();
+        SessionVO session = session(11L, 21L, 7L, "alice");
+        when(sessionSpi.getSessionShared(11L)).thenReturn(session);
+        when(userSpi.findUserIdByUsername("alice")).thenReturn(99L);
+        when(instanceSpi.instanceNames(List.of(21L))).thenReturn(
+                KeyedList.fromEntries(List.of(new KeyedValue<>(21L, "我的分身"))));
+
+        AgentDocumentFolder root = folder(100L, 99L, null, "分身文档", "INSTANCE_ROOT");
+        AgentDocumentFolder instanceFolder = folder(200L, 99L, 100L, "我的分身", null);
+        instanceFolder.setInstanceId(21L);
+        when(folderMapper.selectOne(any())).thenReturn(null, root, null, instanceFolder);
+        when(mapper.insert(any(AgentDocument.class))).thenAnswer(invocation -> {
+            AgentDocument document = invocation.getArgument(0);
+            document.setId(500L);
+            return 1;
+        });
+
+        DocumentVO vo = new DocumentVO();
+        vo.setSessionId(11L);
+        vo.setTitle("summary.md");
+        vo.setContent("body");
+
+        assertEquals(500L, service.create(vo));
+
+        ArgumentCaptor<AgentDocument> captor = ArgumentCaptor.forClass(AgentDocument.class);
+        verify(mapper).insert(captor.capture());
+        AgentDocument saved = captor.getValue();
+        assertEquals(21L, saved.getInstanceId());
+        assertEquals(200L, saved.getFolderId());
+        assertEquals(7L, saved.getTenantId());
+        assertEquals("alice", saved.getCreatedBy());
+        verify(folderMapper).insertInstanceRoot(7L, 99L, "分身文档", "alice");
+        verify(folderMapper).insertInstanceFolder(7L, 99L, 100L, "我的分身", 21L, "alice");
+        verify(instanceSpi, never()).getInstance(any());
+        verify(instanceSpi, never()).getInstanceShared(any());
+    }
+
+    @Test
+    void createReusesExistingInstanceFolderAndFixesZeroInstanceId() {
+        DocumentServiceImpl service = service();
+        when(sessionSpi.getSessionShared(11L)).thenReturn(session(11L, 21L, 7L, "alice"));
+        when(userSpi.findUserIdByUsername("alice")).thenReturn(99L);
+        AgentDocumentFolder root = folder(100L, 99L, null, "分身文档", "INSTANCE_ROOT");
+        AgentDocumentFolder instanceFolder = folder(200L, 99L, 100L, "我的分身", null);
+        instanceFolder.setInstanceId(21L);
+        when(folderMapper.selectOne(any())).thenReturn(root, instanceFolder);
+        when(mapper.insert(any(AgentDocument.class))).thenReturn(1);
+
+        DocumentVO vo = new DocumentVO();
+        vo.setSessionId(11L);
+        vo.setInstanceId(0L);
+        vo.setTitle("existing.md");
+        vo.setContent("body");
+
+        service.create(vo);
+
+        ArgumentCaptor<AgentDocument> captor = ArgumentCaptor.forClass(AgentDocument.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals(21L, captor.getValue().getInstanceId());
+        assertEquals(200L, captor.getValue().getFolderId());
+        assertEquals(7L, captor.getValue().getTenantId());
+        verify(folderMapper, never()).insertInstanceRoot(any(), any(), any(), any());
+        verify(folderMapper, never()).insertInstanceFolder(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void createKeepsExplicitFolderId() {
+        DocumentServiceImpl service = service();
+        when(sessionSpi.getSessionShared(11L)).thenReturn(session(11L, 21L, 7L, "alice"));
+        when(userSpi.findUserIdByUsername("alice")).thenReturn(99L);
+        when(mapper.insert(any(AgentDocument.class))).thenReturn(1);
+
+        DocumentVO vo = new DocumentVO();
+        vo.setSessionId(11L);
+        vo.setFolderId(300L);
+        vo.setTitle("explicit.md");
+        vo.setContent("body");
+
+        service.create(vo);
+
+        ArgumentCaptor<AgentDocument> captor = ArgumentCaptor.forClass(AgentDocument.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals(300L, captor.getValue().getFolderId());
+        assertEquals(21L, captor.getValue().getInstanceId());
+        verify(folderMapper, never()).selectOne(any());
+        verify(folderMapper, never()).insertInstanceRoot(any(), any(), any(), any());
+        verify(folderMapper, never()).insertInstanceFolder(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void createPersistsUnfiledWhenOwnerCannotBeResolved() {
+        DocumentServiceImpl service = service();
+        when(sessionSpi.getSessionShared(11L)).thenReturn(session(11L, 21L, 7L, null));
+        when(mapper.insert(any(AgentDocument.class))).thenReturn(1);
+
+        DocumentVO vo = new DocumentVO();
+        vo.setSessionId(11L);
+        vo.setInstanceId(21L);
+        vo.setTitle("orphan.md");
+        vo.setContent("body");
+
+        service.create(vo);
+
+        ArgumentCaptor<AgentDocument> captor = ArgumentCaptor.forClass(AgentDocument.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals(21L, captor.getValue().getInstanceId());
+        assertNull(captor.getValue().getFolderId());
+        verify(folderMapper, never()).selectOne(any());
+    }
+
+    @Test
+    void createFallsBackToInstanceTenantWhenSessionTenantIsMissing() {
+        DocumentServiceImpl service = service();
+        when(sessionSpi.getSessionShared(11L)).thenReturn(session(11L, 21L, null, "alice"));
+        when(userSpi.findUserIdByUsername("alice")).thenReturn(99L);
+        var instance = new com.buukle.agent.instance.dtvo.vo.InstanceVO();
+        instance.setId(21L);
+        instance.setName("我的分身");
+        instance.setTenantId(7L);
+        instance.setBusinessType("APPLICATION");
+        instance.setInstanceRole("ROUTER");
+        instance.setUsageKind("SCENE");
+        when(instanceSpi.getInstanceShared(21L)).thenReturn(instance);
+        when(instanceSpi.instanceNames(List.of(21L))).thenReturn(
+                KeyedList.fromEntries(List.of(new KeyedValue<>(21L, "我的分身"))));
+
+        AgentDocumentFolder root = folder(100L, 99L, null, "分身文档", "INSTANCE_ROOT");
+        AgentDocumentFolder instanceFolder = folder(200L, 99L, 100L, "我的分身", null);
+        instanceFolder.setInstanceId(21L);
+        when(folderMapper.selectOne(any())).thenReturn(null, root, null, instanceFolder);
+        when(mapper.insert(any(AgentDocument.class))).thenReturn(1);
+
+        DocumentVO vo = new DocumentVO();
+        vo.setSessionId(11L);
+        vo.setTitle("scene.md");
+        vo.setContent("body");
+
+        service.create(vo);
+
+        ArgumentCaptor<AgentDocument> captor = ArgumentCaptor.forClass(AgentDocument.class);
+        verify(mapper).insert(captor.capture());
+        assertEquals(7L, captor.getValue().getTenantId());
+        assertEquals(200L, captor.getValue().getFolderId());
+        verify(folderMapper).insertInstanceRoot(7L, 99L, "分身文档", "alice");
+        verify(folderMapper).insertInstanceFolder(7L, 99L, 100L, "我的分身", 21L, "alice");
+    }
+
     private DocumentServiceImpl service() {
-        return new DocumentServiceImpl(mapper, folderMapper, commentMapper, instanceSpi);
+        return new DocumentServiceImpl(mapper, folderMapper, commentMapper, instanceSpi, sessionSpi, userSpi);
+    }
+
+    private static SessionVO session(Long id, Long instanceId, Long tenantId, String createdBy) {
+        SessionVO session = new SessionVO();
+        session.setId(id);
+        session.setAgentInstanceId(instanceId);
+        session.setTenantId(tenantId);
+        session.setCreatedBy(createdBy);
+        return session;
+    }
+
+    private static AgentDocumentFolder folder(Long id, Long ownerUserId, Long parentId,
+                                              String name, String systemKey) {
+        AgentDocumentFolder folder = new AgentDocumentFolder();
+        folder.setId(id);
+        folder.setOwnerUserId(ownerUserId);
+        folder.setParentId(parentId);
+        folder.setName(name);
+        folder.setSystemKey(systemKey);
+        return folder;
     }
 
     private static Page<AgentDocument> page(AgentDocument document) {

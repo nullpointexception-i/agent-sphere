@@ -55,13 +55,15 @@ class SubAgentReportDeliveryServiceTest {
     PendingWaitSpi pendingWaitSpi;
     @Mock
     WaitResumeDispatcher waitResumeDispatcher;
+    @Mock
+    com.buukle.agent.instance.spi.UserSpi userSpi;
 
     SubAgentReportDeliveryService service;
 
     @BeforeEach
     void setUp() {
         service = new SubAgentReportDeliveryService(reportSpi, runSpi, sessionSpi, inputManager,
-                orchestrator, eventPublisher, pendingWaitSpi, waitResumeDispatcher);
+                orchestrator, eventPublisher, pendingWaitSpi, waitResumeDispatcher, userSpi);
     }
 
     private RunVO run(long id) {

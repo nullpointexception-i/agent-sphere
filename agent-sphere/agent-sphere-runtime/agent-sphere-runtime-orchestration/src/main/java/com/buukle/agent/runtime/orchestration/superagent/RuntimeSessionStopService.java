@@ -9,9 +9,11 @@ import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.context.TenantUtil;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.SessionSpi;
+import com.buukle.agent.instance.spi.UserSpi;
 import com.buukle.agent.runtime.orchestration.service.ChatRuntimeService;
 import com.buukle.agent.superagent.spi.SessionStopPort;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,12 +24,14 @@ import org.springframework.stereotype.Service;
  * duration of the stop call so {@link ChatRuntimeService#stopSession(Long)} can authorize it
  * without relaxing normal console access checks.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RuntimeSessionStopService implements SessionStopPort {
 
     private final SessionSpi sessionSpi;
     private final ChatRuntimeService chatRuntimeService;
+    private final UserSpi userSpi;
 
     @Override
     public void stopSession(Long sessionId) {
@@ -48,6 +52,7 @@ public class RuntimeSessionStopService implements SessionStopPort {
             AuthContext.setSuperAdmin(true);
             if (session.getCreatedBy() != null) {
                 AuthContext.setUsername(session.getCreatedBy());
+                restoreOwnerUserId(session.getCreatedBy());
             }
             if (session.getTenantId() != null) {
                 TenantContext.set(session.getTenantId());
@@ -65,6 +70,21 @@ public class RuntimeSessionStopService implements SessionStopPort {
             TenantScopeHolder.clear();
             TenantContext.clear();
             AuthContext.clear();
+        }
+    }
+
+    private void restoreOwnerUserId(String username) {
+        if (userSpi == null) {
+            return;
+        }
+        try {
+            Long userId = userSpi.findUserIdByUsername(username);
+            if (userId != null) {
+                AuthContext.setUserId(userId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve session-stop owner userId: username={}, error={}",
+                    username, e.getMessage());
         }
     }
 }
