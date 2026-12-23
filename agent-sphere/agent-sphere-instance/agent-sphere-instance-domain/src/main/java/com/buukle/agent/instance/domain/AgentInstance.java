@@ -35,6 +35,12 @@ public class AgentInstance {
     private String completionProtocol;
     /** Super-Agent role: CHAT / GROUP_ROUTER / ROUTER / WORKER / WATCHDOG. */
     private String instanceRole;
+    /** ASSISTANT (ordinary) or SCENE (application scene owned). */
+    private String usageKind;
+    /** Owning application when {@code usageKind = SCENE}. */
+    private Long managedApplicationId;
+    /** Owning scene when {@code usageKind = SCENE}. */
+    private Long managedSceneId;
     /** USER: private to the creator; TENANT: tenant-level resource (tenant administrators). */
     private String ownerScope;
     /** Sampling/request parameter configuration (JSON, same shape as LlmSamplingConfigDTO; NULL = use the global fallback). */

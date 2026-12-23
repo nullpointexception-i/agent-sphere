@@ -21,6 +21,8 @@ export interface ApplicationManagePageParams {
 
 const SCENE_INSTANCE_PATH = 'instance';
 const SCENE_INSTANCE_CANDIDATES_PATH = 'candidates';
+const SCENE_INSTANCE_TEMPLATE_PATH = 'template';
+const SCENE_INSTANCE_REPAIR_PATH = 'repair';
 
 export const applicationSceneInstancePath = (
   appId: number,
@@ -33,6 +35,18 @@ export const applicationSceneInstanceCandidatesPath = (
   sceneId: number,
 ) =>
   `${applicationSceneInstancePath(appId, sceneId)}/${SCENE_INSTANCE_CANDIDATES_PATH}`;
+
+export const applicationSceneInstanceTemplatePath = (
+  appId: number,
+  sceneId: number,
+) =>
+  `${applicationSceneInstancePath(appId, sceneId)}/${SCENE_INSTANCE_TEMPLATE_PATH}`;
+
+export const applicationSceneInstanceRepairPath = (
+  appId: number,
+  sceneId: number,
+) =>
+  `${applicationSceneInstancePath(appId, sceneId)}/${SCENE_INSTANCE_REPAIR_PATH}`;
 
 export const applicationApi = {
   listApps: (params: ApplicationPageParams) =>
@@ -51,12 +65,46 @@ export const applicationApi = {
       method: 'POST',
       data,
     }),
+  sceneDetail: (sceneId: number) =>
+    request<any>(API_PATHS.APPLICATION_SCENE_DETAIL(sceneId)),
+  sceneInstance: (sceneId: number) =>
+    request<any>(API_PATHS.APPLICATION_SCENE_INSTANCE(sceneId)),
+  sceneSessions: (
+    sceneId: number,
+    params: { page: number; pageSize: number; keyword?: string },
+  ) =>
+    request<PageResult<any>>(API_PATHS.APPLICATION_SCENE_SESSIONS(sceneId), {
+      params,
+    }),
   createSceneChatSession: (sceneId: number) =>
     request<{ sessionId: number }>(
       API_PATHS.APPLICATION_SCENE_CHAT_SESSION(sceneId),
       {
         method: 'POST',
       },
+    ),
+  ensureSceneTrainingSession: (sceneId: number) =>
+    request<any>(API_PATHS.APPLICATION_SCENE_TRAINING_SESSIONS(sceneId), {
+      method: 'POST',
+    }),
+  sendSceneTrainingMessage: (
+    sceneId: number,
+    sessionId: number,
+    data: {
+      message: string;
+      runMode?: string;
+      modelRouteId?: number;
+      reasoningEffort?: string;
+    },
+  ) =>
+    request<any>(
+      API_PATHS.APPLICATION_SCENE_TRAINING_MESSAGES(sceneId, sessionId),
+      { method: 'POST', data },
+    ),
+  resetSceneTrainingSession: (sceneId: number, sessionId: number) =>
+    request<void>(
+      API_PATHS.APPLICATION_SCENE_TRAINING_RESET(sceneId, sessionId),
+      { method: 'POST' },
     ),
   createSceneRun: (sceneId: number, data: Record<string, unknown>) =>
     request<any>(API_PATHS.APPLICATION_SCENE_RUNS(sceneId), {
@@ -166,5 +214,23 @@ export const applicationApi = {
     request<any>(applicationSceneInstancePath(appId, sceneId), {
       method: 'PUT',
       data: { instanceId },
+    }),
+  manageSaveSceneInstanceTemplate: (
+    appId: number,
+    sceneId: number,
+    data: {
+      systemPrompt?: string;
+      capabilitySpecs?: string;
+      instanceConfig?: string;
+      templateInstanceId?: number | null;
+    },
+  ) =>
+    request<any>(applicationSceneInstanceTemplatePath(appId, sceneId), {
+      method: 'PUT',
+      data,
+    }),
+  manageRepairSceneInstance: (appId: number, sceneId: number) =>
+    request<any>(applicationSceneInstanceRepairPath(appId, sceneId), {
+      method: 'POST',
     }),
 };

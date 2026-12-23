@@ -26,6 +26,7 @@ public class SessionConverter {
         vo.setSessionType(session.getSessionType());
         vo.setSuperAgentId(session.getSuperAgentId());
         vo.setThreadId(session.getThreadId());
+        vo.setSceneId(session.getSceneId());
         vo.setDeviceConnectionId(session.getDeviceConnectionId());
         vo.setContextData(session.getContextData());
         vo.setParentSessionId(session.getParentSessionId());
@@ -54,6 +55,7 @@ public class SessionConverter {
                 : dto.getSessionType().toUpperCase());
         session.setSuperAgentId(dto.getSuperAgentId());
         session.setThreadId(dto.getThreadId());
+        session.setSceneId(dto.getSceneId());
         session.setDeviceConnectionId(dto.getDeviceConnectionId());
         session.setContextData(dto.getContextData());
         session.setParentSessionId(dto.getParentSessionId());

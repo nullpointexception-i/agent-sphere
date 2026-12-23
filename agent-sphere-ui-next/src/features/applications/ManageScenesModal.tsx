@@ -204,7 +204,7 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
                   <Button size="small" onClick={() => setInstanceScene(record)}>
                     {intl.formatMessage({
                       id: canBindInstance
-                        ? 'apps.bindInstance'
+                        ? 'apps.sceneInstanceManage'
                         : 'apps.viewInstance',
                     })}
                   </Button>

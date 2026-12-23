@@ -36,6 +36,22 @@ export const applicationQueryKeys = {
   ) => tenantQueryKey(tenantId, 'app-detail', appKey, appId),
   detailScenes: (tenantId: number | null | undefined, appId?: number) =>
     tenantQueryKey(tenantId, 'app-detail-scenes', appId),
+  detailScene: (
+    tenantId: number | null | undefined,
+    appKey?: string,
+    sceneId?: number,
+  ) => tenantQueryKey(tenantId, 'app-detail-scene', appKey, sceneId),
+  detailSceneInstance: (
+    tenantId: number | null | undefined,
+    appKey?: string,
+    sceneId?: number,
+  ) => tenantQueryKey(tenantId, 'app-detail-scene-instance', appKey, sceneId),
+  sceneSessions: (
+    tenantId: number | null | undefined,
+    sceneId?: number,
+    page?: number,
+    keyword?: string,
+  ) => tenantQueryKey(tenantId, 'app-scene-sessions', sceneId, page, keyword),
   detailRuns: (
     tenantId: number | null | undefined,
     appId?: number,
@@ -62,12 +78,7 @@ export const applicationQueryKeys = {
     appId?: number,
     sceneId?: number,
   ) =>
-    tenantQueryKey(
-      tenantId,
-      'app-scene-instance-candidates',
-      appId,
-      sceneId,
-    ),
+    tenantQueryKey(tenantId, 'app-scene-instance-candidates', appId, sceneId),
   memberRoles: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'app-member-roles'),
   memberCandidates: (

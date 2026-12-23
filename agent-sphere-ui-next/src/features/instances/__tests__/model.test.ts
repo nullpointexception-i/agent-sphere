@@ -10,6 +10,7 @@ import {
   buildTenantAdminSharedResourcesPath,
   canManageSharedResources,
   canViewSharedInstances,
+  filterAssistantInstances,
   filterPersonalChatInstances,
   resolveSharedEnterpriseName,
 } from '@/features/instances/model';
@@ -29,15 +30,55 @@ describe('instances model', () => {
 
   it('keeps only personal CHAT instances owned by the current user', () => {
     const rows = [
-      { id: 1, ownerScope: RESOURCE_SCOPE.USER, instanceRole: 'CHAT', createdBy: 'alice' },
-      { id: 2, ownerScope: RESOURCE_SCOPE.USER, instanceRole: 'CHAT', createdBy: 'bob' },
-      { id: 3, ownerScope: RESOURCE_SCOPE.ENTERPRISE, instanceRole: 'CHAT', createdBy: 'alice' },
-      { id: 4, ownerScope: RESOURCE_SCOPE.USER, instanceRole: 'GROUP_ROUTER', createdBy: 'alice' },
+      {
+        id: 1,
+        ownerScope: RESOURCE_SCOPE.USER,
+        instanceRole: 'CHAT',
+        createdBy: 'alice',
+      },
+      {
+        id: 2,
+        ownerScope: RESOURCE_SCOPE.USER,
+        instanceRole: 'CHAT',
+        createdBy: 'bob',
+      },
+      {
+        id: 3,
+        ownerScope: RESOURCE_SCOPE.ENTERPRISE,
+        instanceRole: 'CHAT',
+        createdBy: 'alice',
+      },
+      {
+        id: 4,
+        ownerScope: RESOURCE_SCOPE.USER,
+        instanceRole: 'GROUP_ROUTER',
+        createdBy: 'alice',
+      },
       { id: 5, createdBy: 'alice' },
+      {
+        id: 6,
+        ownerScope: RESOURCE_SCOPE.USER,
+        instanceRole: 'CHAT',
+        usageKind: 'SCENE',
+        createdBy: 'alice',
+      },
     ];
     expect(
       filterPersonalChatInstances(rows, 'alice').map((item) => item.id),
     ).toEqual([1, 5]);
+    expect(filterAssistantInstances(rows).map((item) => item.id)).toEqual([
+      1, 2, 3, 4, 5,
+    ]);
+  });
+
+  it('hides scene-managed instances from generic shared lists as double insurance', () => {
+    expect(
+      filterAssistantInstances([
+        { id: 1, usageKind: 'ASSISTANT' },
+        { id: 2, usageKind: 'SCENE' },
+        { id: 3 },
+      ]).map((item) => item.id),
+    ).toEqual([1, 3]);
   });
 
   it('builds subtitles from personal routes without business type fallback', () => {

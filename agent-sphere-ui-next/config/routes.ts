@@ -67,6 +67,16 @@ export default [
     wrappers: [APP_WRAPPER],
   },
   {
+    path: '/apps/:appKey/scenes/:sceneId/chat',
+    component: './apps/scene-chat',
+    wrappers: [APP_WRAPPER],
+  },
+  {
+    path: '/apps/:appKey/scenes/:sceneId/training',
+    component: './apps/scene-training',
+    wrappers: [APP_WRAPPER],
+  },
+  {
     path: '/apps/:appKey',
     component: './apps/index',
     wrappers: [APP_WRAPPER],

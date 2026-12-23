@@ -16,6 +16,7 @@ import {
   SHARED_INSTANCE_SCOPE,
 } from '@/features/instances/constants';
 import {
+  filterAssistantInstances,
   resolveRouteById,
   resolveSharedEnterpriseName,
 } from '@/features/instances/model';
@@ -109,7 +110,9 @@ export function SharedInstancesTab() {
     enabled: canView && !orgContext.isLoading,
   });
 
-  const records = (instancesQuery.data?.records || []) as any[];
+  const records = filterAssistantInstances(
+    (instancesQuery.data?.records || []) as any[],
+  );
   const total = instancesQuery.data?.total || 0;
   const routes = routesQuery.data || [];
   const routeOptions = useMemo(

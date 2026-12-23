@@ -103,6 +103,7 @@ class SessionServiceImplListQueryTest {
         Collection<Object> params = capturedParams();
 
         assertTrue(flattenedParams(params).contains(SessionType.CONSOLE));
+        assertTrue(capturedSql().contains("scene_id"));
         assertFalse(flattenedParams(params).contains(SessionType.PROJECT_ROUTER));
     }
 
@@ -144,6 +145,7 @@ class SessionServiceImplListQueryTest {
 
         assertTrue(sql.contains("agent_instance_id"));
         assertTrue(sql.contains("created_by"));
+        assertTrue(sql.contains("scene_id"));
         assertTrue(flattenedParams(params).contains(42L));
         assertTrue(flattenedParams(params).contains(USERNAME));
         assertTrue(flattenedParams(params).contains("%title%"));

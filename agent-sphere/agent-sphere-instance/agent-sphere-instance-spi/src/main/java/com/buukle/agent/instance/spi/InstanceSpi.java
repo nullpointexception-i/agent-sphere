@@ -13,6 +13,13 @@ public interface InstanceSpi {
     /** Internal provisioning hook: create an instance owned by another user (no controller exposure). */
     InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername);
 
+    /** Internal provisioning hook: create a scene-owned instance hidden from generic instance lists. */
+    InstanceVO createSceneInstance(CreateInstanceDTO dto, String ownerUsername,
+                                   Long applicationId, Long sceneId);
+
+    /** Internal lifecycle hook: soft-delete an instance managed by the given scene. */
+    void archiveSceneInstance(Long id, Long applicationId, Long sceneId);
+
     InstanceVO getInstance(Long id);
 
     /** Cross-user read of a tenant-owned instance (project assistant canonical/fork). */

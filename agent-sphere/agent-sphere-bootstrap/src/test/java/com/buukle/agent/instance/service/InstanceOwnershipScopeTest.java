@@ -18,6 +18,7 @@ import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceEnum;
 import com.buukle.agent.instance.dtvo.enums.InstanceRole;
+import com.buukle.agent.instance.dtvo.enums.InstanceUsageKind;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.repository.InstanceMapper;
 import com.buukle.agent.instance.service.converter.InstanceConverter;
@@ -152,6 +153,7 @@ class InstanceOwnershipScopeTest {
         assertTrue(params.contains(ALICE));
         assertTrue(params.contains(ENTERPRISE_ID));
         assertTrue(params.contains(InstanceRole.CHAT.value()));
+        assertTrue(params.contains(InstanceUsageKind.ASSISTANT.value()));
         assertTrue(params.contains(InstanceEnum.STATUS_ENABLED));
         assertFalse(params.contains(InstanceRole.GROUP_ROUTER.value()));
     }
@@ -175,6 +177,7 @@ class InstanceOwnershipScopeTest {
         assertTrue(params.contains(ALICE));
         assertTrue(params.contains(ENTERPRISE_ID));
         assertTrue(params.contains(InstanceRole.CHAT.value()));
+        assertTrue(params.contains(InstanceUsageKind.ASSISTANT.value()));
     }
 
     @Test
@@ -218,6 +221,24 @@ class InstanceOwnershipScopeTest {
         startEnterpriseScope("root");
 
         assertThrows(BizException.class, () -> service.getInstance(61L));
+    }
+
+    @Test
+    void sceneManagedInstanceIsReadOnlyThroughGenericApi() {
+        AgentInstance sceneInstance = instance(70L, ResourceScope.USER, ENTERPRISE_ID, ALICE);
+        sceneInstance.setUsageKind(InstanceUsageKind.SCENE.value());
+        sceneInstance.setManagedApplicationId(9L);
+        sceneInstance.setManagedSceneId(10L);
+        given(instanceMapper.selectById(70L)).willReturn(sceneInstance);
+        login(ALICE);
+        startEnterpriseScope(ALICE);
+
+        assertThrows(BizException.class, () -> service.updateInstance(70L, newCreateDto()));
+        assertThrows(BizException.class, () -> service.deleteInstance(70L));
+        assertThrows(BizException.class, () -> service.setModelRoute(70L, null));
+        assertThrows(BizException.class, () -> service.getWritableInstance(70L));
+        verify(instanceMapper, never()).updateById(any(AgentInstance.class));
+        verify(instanceMapper, never()).deleteById(any(Long.class));
     }
 
     @Test

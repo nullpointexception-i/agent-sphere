@@ -8,22 +8,23 @@ import { PAGINATION } from '@/constants/pagination';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
+import { fetchPersonalModelRoutes } from '@/features/instances/chatQueries';
 import { InstanceBindingModal } from '@/features/instances/components/InstanceBindingModal';
 import { InstanceEditorModal } from '@/features/instances/components/InstanceEditorModal';
 import { PersonalInstancesTable } from '@/features/instances/components/PersonalInstancesTable';
 import { SharedInstancesPanel } from '@/features/instances/components/SharedInstancesPanel';
 import {
   INSTANCE_VIEW,
+  type InstanceView,
   PERSONAL_INSTANCE_ROLE,
   PERSONAL_INSTANCE_SCOPE,
   SHARED_INSTANCE_SCOPE,
-  type InstanceView,
 } from '@/features/instances/constants';
-import { fetchPersonalModelRoutes } from '@/features/instances/chatQueries';
 import {
   buildPersonalInstancePayload,
   canManageSharedResources,
   canViewSharedInstances,
+  filterAssistantInstances,
   resolveSharedEnterpriseName,
   sharedInstancesAdminPath,
 } from '@/features/instances/model';
@@ -45,9 +46,7 @@ export function InstancePage() {
   const [view, setView] = useState<InstanceView>(INSTANCE_VIEW.PERSONAL);
   const [page, setPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [keyword, setKeyword] = useState('');
-  const [sharedPage, setSharedPage] = useState<number>(
-    PAGINATION.DEFAULT_PAGE,
-  );
+  const [sharedPage, setSharedPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const [sharedKeyword, setSharedKeyword] = useState('');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
@@ -87,10 +86,7 @@ export function InstancePage() {
       ),
   });
   const routesQuery = useQuery({
-    queryKey: instanceQueryKeys.modelRoutes(
-      tenantId,
-      PERSONAL_INSTANCE_SCOPE,
-    ),
+    queryKey: instanceQueryKeys.modelRoutes(tenantId, PERSONAL_INSTANCE_SCOPE),
     queryFn: ({ signal }) => fetchPersonalModelRoutes({ signal }),
   });
   const sharedInstancesQuery = useQuery({
@@ -119,9 +115,11 @@ export function InstancePage() {
     enabled: canViewShared && view === INSTANCE_VIEW.SHARED,
   });
 
-  const records = instancesQuery.data?.records || [];
+  const records = filterAssistantInstances(instancesQuery.data?.records || []);
   const total = instancesQuery.data?.total || 0;
-  const sharedRecords = sharedInstancesQuery.data?.records || [];
+  const sharedRecords = filterAssistantInstances(
+    sharedInstancesQuery.data?.records || [],
+  );
   const sharedTotal = sharedInstancesQuery.data?.total || 0;
   const routeOptions = useMemo(
     () =>
@@ -203,7 +201,10 @@ export function InstancePage() {
       invalidate();
     } catch (error) {
       message.error(
-        toErrorMessage(error, intl.formatMessage({ id: 'settings.saveFailed' })),
+        toErrorMessage(
+          error,
+          intl.formatMessage({ id: 'settings.saveFailed' }),
+        ),
       );
     }
   };

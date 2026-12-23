@@ -1,8 +1,13 @@
 package com.buukle.agent.application.controller;
 
+import com.buukle.agent.application.dtvo.ApplicationInstanceVO;
 import com.buukle.agent.application.dtvo.ApplicationMemberVO;
 import com.buukle.agent.application.dtvo.ApplicationRunVO;
+import com.buukle.agent.application.dtvo.ApplicationSceneSessionVO;
 import com.buukle.agent.application.dtvo.ApplicationSceneVO;
+import com.buukle.agent.application.dtvo.ApplicationTrainingChatVO;
+import com.buukle.agent.application.dtvo.ApplicationTrainingMessageDTO;
+import com.buukle.agent.application.dtvo.ApplicationTrainingSessionVO;
 import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.AddApplicationMemberDTO;
 import com.buukle.agent.application.dtvo.ChatSessionVO;
@@ -10,7 +15,9 @@ import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationRunDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
 import com.buukle.agent.application.service.ApplicationChatService;
+import com.buukle.agent.application.service.ApplicationInstanceService;
 import com.buukle.agent.application.service.ApplicationRunService;
+import com.buukle.agent.application.service.ApplicationSceneTrainingService;
 import com.buukle.agent.application.service.ApplicationService;
 import com.buukle.agent.common.constant.ApiPrefix;
 import com.buukle.agent.common.context.WithTenant;
@@ -40,6 +47,8 @@ public class ApplicationController extends BaseController {
     private final ApplicationService applicationService;
     private final ApplicationRunService applicationRunService;
     private final ApplicationChatService applicationChatService;
+    private final ApplicationInstanceService applicationInstanceService;
+    private final ApplicationSceneTrainingService applicationSceneTrainingService;
 
     @GetMapping
     public ResponseEntity<PageResult<ApplicationVO>> page(
@@ -112,11 +121,52 @@ public class ApplicationController extends BaseController {
         return deleted();
     }
 
+    @GetMapping("/scenes/{sceneId}")
+    public ResponseEntity<ApplicationSceneVO> scene(@PathVariable Long sceneId) {
+        return ok(applicationService.scene(sceneId));
+    }
+
+    @GetMapping("/scenes/{sceneId}/instance")
+    public ResponseEntity<ApplicationInstanceVO> sceneInstance(@PathVariable Long sceneId) {
+        return ok(applicationChatService.sceneInstance(sceneId));
+    }
+
+    @GetMapping("/scenes/{sceneId}/sessions")
+    public ResponseEntity<PageResult<ApplicationSceneSessionVO>> sceneSessions(
+            @PathVariable Long sceneId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        return ok(applicationChatService.sessions(sceneId, keyword, page, pageSize));
+    }
+
     @PostMapping("/scenes/{sceneId}/chat-session")
     public ResponseEntity<ChatSessionVO> createChatSession(@PathVariable Long sceneId) {
         ChatSessionVO vo = new ChatSessionVO();
         vo.setSessionId(applicationChatService.createSession(sceneId));
         return created(vo);
+    }
+
+    @PostMapping("/scenes/{sceneId}/training-sessions")
+    public ResponseEntity<ApplicationTrainingSessionVO> ensureTrainingSession(
+            @PathVariable Long sceneId) {
+        return created(applicationSceneTrainingService.ensureSession(sceneId));
+    }
+
+    @PostMapping("/scenes/{sceneId}/training-sessions/{sessionId}/messages")
+    public ResponseEntity<ApplicationTrainingChatVO> sendTrainingMessage(
+            @PathVariable Long sceneId,
+            @PathVariable Long sessionId,
+            @Valid @RequestBody ApplicationTrainingMessageDTO dto) {
+        return ok(applicationSceneTrainingService.send(sceneId, sessionId, dto));
+    }
+
+    @PostMapping("/scenes/{sceneId}/training-sessions/{sessionId}/reset")
+    public ResponseEntity<?> resetTrainingSession(
+            @PathVariable Long sceneId,
+            @PathVariable Long sessionId) {
+        applicationSceneTrainingService.reset(sceneId, sessionId);
+        return ok();
     }
 
     @PostMapping("/scenes/{sceneId}/runs")

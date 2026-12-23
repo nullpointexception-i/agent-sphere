@@ -32,6 +32,12 @@ public class InstanceVO implements Serializable {
     private String completionProtocol;
     /** CHAT / GROUP_ROUTER / ROUTER / WORKER / WATCHDOG。 */
     private String instanceRole;
+    /** ASSISTANT (ordinary) or SCENE (application scene owned, hidden from generic lists). */
+    private String usageKind;
+    /** Owning application id for scene-owned instances. */
+    private Long managedApplicationId;
+    /** Owning scene id for scene-owned instances. */
+    private Long managedSceneId;
     /** USER: private to the owner; ENTERPRISE: enterprise shared; PLATFORM: platform shared exception. */
     private String ownerScope;
     /** Sampling/request parameter JSON configuration (NULL = not configured). */

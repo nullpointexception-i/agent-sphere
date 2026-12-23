@@ -1,6 +1,7 @@
 package com.buukle.agent.application.service.impl;
 
 import com.buukle.agent.application.domain.BizApplication;
+import com.buukle.agent.application.domain.BizApplicationScene;
 import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.repository.BizApplicationInstanceMapper;
@@ -215,8 +216,30 @@ class ApplicationManageServiceImplTest {
 
         verify(sceneMapper).delete(any());
         verify(memberMapper).delete(any());
-        verify(bindingMapper).delete(any());
+        verify(applicationInstanceService).archiveApplication(3L);
         verify(applicationMapper).deleteById(3L);
+    }
+
+    @Test
+    void deleteSceneArchivesBoundSceneInstance() {
+        loginEnterpriseAdmin(false);
+        BizApplication app = application(3L, ResourceScope.USER, ENTERPRISE_ID);
+        app.setAppType("CUSTOM");
+        app.setOwnerUserId(USER_ID);
+        app.setCreatedBy(USERNAME);
+        when(applicationMapper.selectById(3L)).thenReturn(app);
+        BizApplicationScene scene = new BizApplicationScene();
+        scene.setId(11L);
+        scene.setApplicationId(3L);
+        scene.setSceneType("CHAT");
+        scene.setStatus("ACTIVE");
+        when(sceneMapper.selectById(11L)).thenReturn(scene);
+        lenient().when(runMapper.selectCount(any())).thenReturn(0L);
+
+        service.deleteScene(11L);
+
+        verify(sceneMapper).deleteById(11L);
+        verify(applicationInstanceService).archiveScene(3L, 11L);
     }
 
     private void loginEnterpriseAdmin(boolean withPermission) {

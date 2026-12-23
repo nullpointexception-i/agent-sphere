@@ -12,6 +12,21 @@ describe('built-in activity routes and endpoints', () => {
     expect(ROUTES.AVATAR_ACTIVITY(7)).toBe('/collab/avatars/7/activity');
   });
 
+  it('builds the scene chat and training routes', () => {
+    expect(ROUTES.APP_SCENE_CHAT('insight', 12)).toBe(
+      '/apps/insight/scenes/12/chat',
+    );
+    expect(ROUTES.APP_SCENE_TRAINING('insight', 12)).toBe(
+      '/apps/insight/scenes/12/training',
+    );
+    expect(API_PATHS.APPLICATION_SCENE_SESSIONS(12)).toBe(
+      `${API_BASE}/application/apps/scenes/12/sessions`,
+    );
+    expect(API_PATHS.APPLICATION_SCENE_TRAINING_SESSIONS(12)).toBe(
+      `${API_BASE}/application/apps/scenes/12/training-sessions`,
+    );
+  });
+
   it('builds work item endpoints', () => {
     expect(API_PATHS.SUPER_AGENT_WORK_ITEM_PAGE(7)).toBe(
       `${API_BASE}/super-agents/7/work-items/page`,

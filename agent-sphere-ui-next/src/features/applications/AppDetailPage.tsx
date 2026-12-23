@@ -1,5 +1,6 @@
 import {
   ArrowLeftOutlined,
+  ExperimentOutlined,
   MessageOutlined,
   PlayCircleOutlined,
   QuestionCircleOutlined,
@@ -36,6 +37,7 @@ import { toErrorMessage } from '@/services/http';
 import { AppIcon } from './components/AppIcon';
 import { ExternalAppHost } from './components/ExternalAppHost';
 import { SchemaRenderer } from './components/SchemaRenderer';
+import { useApplicationAccess } from './hooks/useApplicationAccess';
 import {
   applicationTypeLabelKey,
   entryModeLabelKey,
@@ -102,6 +104,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
     enabled: Boolean(props.appKey || props.appId),
   });
   const app = appQuery.data;
+  const { canWrite } = useApplicationAccess(app);
 
   const scenesQuery = useQuery({
     queryKey: applicationQueryKeys.detailScenes(tenantId, app?.id),
@@ -172,6 +175,11 @@ export function AppDetailPage(props: AppDetailPageProps) {
     }
   };
 
+  const openSceneTraining = (scene: ApplicationSceneVO) => {
+    if (!app) return;
+    history.push(ROUTES.APP_SCENE_TRAINING(app.appKey, scene.id));
+  };
+
   const runSceneAction = async (scene: ApplicationSceneVO) => {
     if (!app) return;
     if (scene.sceneType === SCENE_TYPE.CHAT) {
@@ -179,7 +187,9 @@ export function AppDetailPage(props: AppDetailPageProps) {
       try {
         const result = await applicationApi.createSceneChatSession(scene.id);
         if (result?.sessionId) {
-          history.push(ROUTES.CHAT_DETAIL(result.sessionId));
+          history.push(
+            `${ROUTES.APP_SCENE_CHAT(app.appKey, scene.id)}?sessionId=${result.sessionId}`,
+          );
         } else {
           throw new Error(intl.formatMessage({ id: 'apps.chatStartFailed' }));
         }
@@ -433,16 +443,30 @@ export function AppDetailPage(props: AppDetailPageProps) {
                 {scene.welcome ? (
                   <div className="app-scene-welcome">{scene.welcome}</div>
                 ) : null}
-                {actionLabel ? (
-                  <Button
-                    type="primary"
-                    icon={sceneActionIcon(scene)}
-                    loading={busy}
-                    disabled={busySceneId !== null && !busy}
-                    onClick={() => void runSceneAction(scene)}
-                  >
-                    {actionLabel}
-                  </Button>
+                {actionLabel ||
+                (scene.sceneType === SCENE_TYPE.CHAT && canWrite) ? (
+                  <div className="app-scene-actions">
+                    {actionLabel ? (
+                      <Button
+                        type="primary"
+                        icon={sceneActionIcon(scene)}
+                        loading={busy}
+                        disabled={busySceneId !== null && !busy}
+                        onClick={() => void runSceneAction(scene)}
+                      >
+                        {actionLabel}
+                      </Button>
+                    ) : null}
+                    {scene.sceneType === SCENE_TYPE.CHAT && canWrite ? (
+                      <Button
+                        icon={<ExperimentOutlined />}
+                        disabled={busySceneId !== null}
+                        onClick={() => openSceneTraining(scene)}
+                      >
+                        {intl.formatMessage({ id: 'apps.startTraining' })}
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             );

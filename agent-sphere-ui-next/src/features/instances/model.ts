@@ -7,6 +7,7 @@ import {
   INSTANCE_ROLE,
   INSTANCE_ROLE_FALLBACK_LABEL_KEY,
   INSTANCE_ROLE_LABEL_KEYS,
+  INSTANCE_USAGE_KIND,
   PERSONAL_INSTANCE_ROLE,
   PERSONAL_INSTANCE_SCOPE,
   TENANT_ADMIN_QUERY_PARAMS,
@@ -38,6 +39,20 @@ export function buildPersonalInstancePayload(
   };
 }
 
+export function isSceneInstance(instance: any): boolean {
+  return (
+    String(
+      instance?.usageKind || INSTANCE_USAGE_KIND.ASSISTANT,
+    ).toUpperCase() === INSTANCE_USAGE_KIND.SCENE
+  );
+}
+
+/** Front-end double insurance: scene-managed instances never appear in generic lists. */
+export function filterAssistantInstances(rows: unknown): any[] {
+  const list = Array.isArray(rows) ? rows : [];
+  return list.filter((item: any) => Boolean(item) && !isSceneInstance(item));
+}
+
 export function filterPersonalChatInstances(
   rows: unknown,
   username?: string | null,
@@ -45,6 +60,7 @@ export function filterPersonalChatInstances(
   const list = Array.isArray(rows) ? rows : [];
   return list.filter((item: any) => {
     if (!item) return false;
+    if (isSceneInstance(item)) return false;
     const scope = String(
       item.ownerScope || PERSONAL_INSTANCE_SCOPE,
     ).toUpperCase();
@@ -163,9 +179,7 @@ export function bindingMatchesKeyword(
 
 export function bindingTypeLabelKey(type?: string | null): string {
   const normalized = String(type || '');
-  return (
-    BINDING_TYPE_LABEL_KEYS[normalized] || BINDING_TYPE_UNKNOWN_LABEL_KEY
-  );
+  return BINDING_TYPE_LABEL_KEYS[normalized] || BINDING_TYPE_UNKNOWN_LABEL_KEY;
 }
 
 export function resolveRouteById(

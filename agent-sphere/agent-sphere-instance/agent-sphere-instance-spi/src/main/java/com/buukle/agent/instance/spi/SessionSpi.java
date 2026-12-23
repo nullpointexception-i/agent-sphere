@@ -1,5 +1,6 @@
 package com.buukle.agent.instance.spi;
 
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 
@@ -62,6 +63,13 @@ public interface SessionSpi {
 
     /** Latest active training session for this agent and creator, or null. */
     SessionVO findActiveTrainingSession(Long superAgentId, String createdBy);
+
+    /** Latest active training session for this application scene and creator, or null. */
+    SessionVO findActiveSceneTrainingSession(Long sceneId, String createdBy);
+
+    /** Paginated active sessions owned by the current user inside one application scene. */
+    PageResult<SessionVO> pageSceneSessions(Long sceneId, String createdBy, String keyword,
+                                            int page, int pageSize);
 
     void updateSummary(Long sessionId, String summary, String summaryUpdatedAt, Long modelRouteId);
 

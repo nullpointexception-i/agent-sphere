@@ -6,6 +6,7 @@ import com.buukle.agent.common.constant.GroupRouterPrompt;
 import com.buukle.agent.common.constant.ProjectRouterPrompt;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.instance.dtvo.enums.InstanceRole;
+import com.buukle.agent.instance.dtvo.enums.InstanceUsageKind;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceEnum;
@@ -54,6 +55,9 @@ public class InstanceConverter {
         vo.setCompletionProtocol(instance.getCompletionProtocol());
         vo.setActiveInputMode(instance.getActiveInputMode());
         vo.setInstanceRole(instance.getInstanceRole());
+        vo.setUsageKind(InstanceUsageKind.normalize(instance.getUsageKind()));
+        vo.setManagedApplicationId(instance.getManagedApplicationId());
+        vo.setManagedSceneId(instance.getManagedSceneId());
         vo.setOwnerScope(instance.getOwnerScope());
         vo.setConfig(instance.getConfig());
         vo.setCreatedAt(instance.getCreatedAt() != null ? instance.getCreatedAt().format(DTF) : null);
@@ -87,6 +91,11 @@ public class InstanceConverter {
         instance.setActiveInputMode(normalizeActiveInputMode(dto.getActiveInputMode()));
         instance.setInstanceRole(dto.getInstanceRole() == null || dto.getInstanceRole().isBlank()
                 ? InstanceRole.CHAT.value() : InstanceRole.normalize(dto.getInstanceRole()));
+        // Generic creation is always an ordinary assistant. Scene ownership is assigned only by
+        // the internal scene provisioning SPI.
+        instance.setUsageKind(InstanceUsageKind.ASSISTANT.value());
+        instance.setManagedApplicationId(null);
+        instance.setManagedSceneId(null);
         instance.setOwnerScope(dto.getOwnerScope() == null || dto.getOwnerScope().isBlank()
                 ? ResourceScope.USER
                 : ResourceScope.normalize(dto.getOwnerScope()));

@@ -42,4 +42,10 @@ public interface ApplicationInstanceService {
 
     /** Re-applies every stored template; dryRun only reports what would change. */
     List<ApplicationInstanceRepairItemVO> repairAll(boolean dryRun);
+
+    /** Archives the scene-owned instance and removes its binding when a scene is deleted. */
+    void archiveScene(Long applicationId, Long sceneId);
+
+    /** Archives all scene-owned instances and removes bindings when an application is deleted. */
+    void archiveApplication(Long applicationId);
 }

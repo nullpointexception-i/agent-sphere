@@ -5,7 +5,6 @@ import com.buukle.agent.common.value.KeyedList;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.application.domain.BizApplication;
-import com.buukle.agent.application.domain.BizApplicationInstance;
 import com.buukle.agent.application.domain.BizApplicationMember;
 import com.buukle.agent.application.domain.BizApplicationRun;
 import com.buukle.agent.application.domain.BizApplicationScene;
@@ -19,7 +18,6 @@ import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
 import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
-import com.buukle.agent.application.repository.BizApplicationInstanceMapper;
 import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationRunMapper;
@@ -79,7 +77,6 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
 
     private final BizApplicationMapper applicationMapper;
     private final BizApplicationSceneMapper sceneMapper;
-    private final BizApplicationInstanceMapper bindingMapper;
     private final BizApplicationMemberMapper memberMapper;
     private final BizApplicationRunMapper runMapper;
     private final SysI18nTextMapper i18nTextMapper;
@@ -299,8 +296,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                 .eq(BizApplicationScene::getApplicationId, id));
         memberMapper.delete(new LambdaQueryWrapper<BizApplicationMember>()
                 .eq(BizApplicationMember::getApplicationId, id));
-        bindingMapper.delete(new LambdaQueryWrapper<BizApplicationInstance>()
-                .eq(BizApplicationInstance::getApplicationId, id));
+        applicationInstanceService.archiveApplication(id);
         applicationMapper.deleteById(id);
     }
 
@@ -434,6 +430,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "sceneKey is immutable");
         }
         String status = normalizeStatus(dto.getStatus() == null ? scene.getStatus() : dto.getStatus());
+        String oldType = scene.getSceneType();
         String type = StringUtils.hasText(dto.getSceneType())
                 ? dto.getSceneType().trim().toUpperCase(Locale.ROOT) : scene.getSceneType();
         String config = stripChatInstance(dto.getConfig() == null ? scene.getConfig() : dto.getConfig());
@@ -451,6 +448,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         sceneMapper.updateById(scene);
         if (SceneConfigValidator.TYPE_CHAT.equals(type)) {
             applicationInstanceService.resolve(app.getId(), sceneId);
+        } else if (SceneConfigValidator.TYPE_CHAT.equals(oldType)) {
+            // A scene that no longer has CHAT semantics releases its managed instance.
+            applicationInstanceService.archiveScene(app.getId(), sceneId);
         }
     }
 
@@ -475,6 +475,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "scene has active runs");
         }
         sceneMapper.deleteById(sceneId);
+        applicationInstanceService.archiveScene(scene.getApplicationId(), sceneId);
     }
 
     @Override

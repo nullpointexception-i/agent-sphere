@@ -31,7 +31,6 @@ import com.buukle.agent.model.spi.RouteSpi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -148,59 +147,71 @@ class ApplicationInstanceServiceImplTest {
     }
 
     @Test
-    void sharedApplicationCannotBindPersonalInstance() {
+    void bindRejectsManualOrdinaryInstanceBinding() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID, Set.of());
+        BizApplication app = application(ResourceScope.USER, ENTERPRISE_ID, OWNER_USER_ID, OWNER_USERNAME);
+        stubScene(app);
+
+        BizException error = assertThrows(BizException.class,
+                () -> service.bind(APP_ID, SCENE_ID, 60L));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(instanceSpi, never()).getInstanceShared(any());
+        verify(bindingMapper, never()).insert(any(BizApplicationInstance.class));
+    }
+
+    @Test
+    void bindRejectsManualBindingForSharedApplication() {
         login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID,
                 Set.of(PermissionCodes.APPLICATION_TENANT_MANAGE));
         BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
         stubScene(app);
-        InstanceVO personal = instance(50L, "Personal", ResourceScope.USER,
-                ENTERPRISE_ID, ADMIN_USERNAME, 7L);
-        when(instanceSpi.getInstanceShared(50L)).thenReturn(personal);
 
         BizException error = assertThrows(BizException.class,
                 () -> service.bind(APP_ID, SCENE_ID, 50L));
 
         assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(instanceSpi, never()).getInstanceShared(any());
         verify(bindingMapper, never()).insert(any(BizApplicationInstance.class));
     }
 
     @Test
-    void personalApplicationCannotBindAnotherUsersPersonalInstance() {
-        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID, Set.of());
-        BizApplication app = application(ResourceScope.USER, ENTERPRISE_ID, OWNER_USER_ID, OWNER_USERNAME);
-        stubScene(app);
-        InstanceVO other = instance(51L, "Other personal", ResourceScope.USER,
-                ENTERPRISE_ID, "other", 7L);
-        when(instanceSpi.getInstanceShared(51L)).thenReturn(other);
+    void archiveSceneRemovesBindingAndArchivesSceneInstance() {
+        login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID,
+                Set.of(PermissionCodes.APPLICATION_TENANT_MANAGE));
+        BizApplicationInstance binding = new BizApplicationInstance();
+        binding.setId(20L);
+        binding.setApplicationId(APP_ID);
+        binding.setSceneId(SCENE_ID);
+        binding.setInstanceId(88L);
+        when(bindingMapper.selectList(any())).thenReturn(List.of(binding));
 
-        BizException error = assertThrows(BizException.class,
-                () -> service.bind(APP_ID, SCENE_ID, 51L));
+        service.archiveScene(APP_ID, SCENE_ID);
 
-        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
-        verify(bindingMapper, never()).insert(any(BizApplicationInstance.class));
+        verify(bindingMapper).deleteById(20L);
+        verify(instanceSpi).archiveSceneInstance(88L, APP_ID, SCENE_ID);
     }
 
     @Test
-    void personalApplicationCanBindOwnPersonalInstance() {
+    void resolveProvisionsSceneOwnedInstanceThroughSceneSpi() {
         login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID, Set.of());
         BizApplication app = application(ResourceScope.USER, ENTERPRISE_ID, OWNER_USER_ID, OWNER_USERNAME);
         stubScene(app);
-        InstanceVO own = instance(60L, "My chat", ResourceScope.USER,
-                ENTERPRISE_ID, OWNER_USERNAME, 7L);
-        when(instanceSpi.getInstanceShared(60L)).thenReturn(own);
-        when(routeSpi.getRoute(7L)).thenReturn(route(7L, ResourceScope.USER));
         when(bindingMapper.selectOne(any())).thenReturn(null);
+        ModelRouteVO route = route(12L, ResourceScope.USER);
+        when(routeSpi.getUserDefaultRoute(OWNER_USERNAME)).thenReturn(route);
+        InstanceVO created = instance(90L, "Demo / Scene", ResourceScope.USER,
+                ENTERPRISE_ID, OWNER_USERNAME, 12L);
+        when(instanceSpi.createSceneInstance(any(), any(), any(), any())).thenReturn(created);
+        when(instanceSpi.getInstanceShared(90L)).thenReturn(created);
 
-        ApplicationInstanceVO bound = service.bind(APP_ID, SCENE_ID, 60L);
+        ApplicationInstanceVO resolved = service.resolve(APP_ID, SCENE_ID);
 
-        assertEquals(60L, bound.instanceId());
-        ArgumentCaptor<BizApplicationInstance> captor =
-                ArgumentCaptor.forClass(BizApplicationInstance.class);
-        verify(bindingMapper).insert(captor.capture());
-        BizApplicationInstance binding = captor.getValue();
-        assertEquals(ResourceScope.USER, binding.getOwnerScope());
-        assertEquals(OWNER_USER_ID, binding.getOwnerUserId());
-        assertEquals(ENTERPRISE_ID, binding.getTenantId());
+        assertEquals(90L, resolved.instanceId());
+        verify(instanceSpi).createSceneInstance(any(), org.mockito.ArgumentMatchers.eq(OWNER_USERNAME),
+                org.mockito.ArgumentMatchers.eq(APP_ID), org.mockito.ArgumentMatchers.eq(SCENE_ID));
+        verify(instanceSpi, never()).createInstance(any());
+        verify(instanceSpi, never()).createManagedInstance(any(), any());
     }
 
     @Test

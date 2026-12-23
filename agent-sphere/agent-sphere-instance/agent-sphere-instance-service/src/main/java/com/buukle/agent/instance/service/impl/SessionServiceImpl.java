@@ -197,6 +197,48 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     }
 
     @Override
+    public SessionVO findActiveSceneTrainingSession(Long sceneId, String createdBy) {
+        if (sceneId == null || createdBy == null || createdBy.isBlank()) {
+            return null;
+        }
+        AgentSession session = lambdaQuery()
+                .eq(AgentSession::getSceneId, sceneId)
+                .eq(AgentSession::getSessionType, SessionType.TRAINING)
+                .eq(AgentSession::getCreatedBy, createdBy)
+                .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
+                .orderByDesc(AgentSession::getId)
+                .last("LIMIT 1")
+                .one();
+        return session == null ? null : sessionConverter.toVO(session);
+    }
+
+    @Override
+    public PageResult<SessionVO> pageSceneSessions(Long sceneId, String createdBy, String keyword,
+                                                   int page, int pageSize) {
+        if (sceneId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "sceneId is required");
+        }
+        if (createdBy == null || createdBy.isBlank()) {
+            throw new BizException(CommonErrorCode.UNAUTHORIZED);
+        }
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(pageSize, MAX_INSTANCE_SESSION_PAGE_SIZE));
+        Page<AgentSession> result = lambdaQuery()
+                .eq(AgentSession::getSceneId, sceneId)
+                .eq(AgentSession::getCreatedBy, createdBy)
+                .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
+                .like(keyword != null && !keyword.isBlank(), AgentSession::getTitle, keyword)
+                .orderByDesc(AgentSession::getUpdatedAt)
+                .orderByDesc(AgentSession::getId)
+                .page(Page.of(safePage, safeSize));
+        List<SessionVO> records = result.getRecords().stream()
+                .map(this::toAccessVO)
+                .toList();
+        fillInstanceNames(records);
+        return PageResult.of(records, result.getTotal(), safePage, safeSize);
+    }
+
+    @Override
     public List<SessionVO> listSessions(int offset, int limit, String keyword) {
         return listSessions(offset, limit, keyword, SessionListScope.USER, ROLE_USER);
     }
@@ -217,6 +259,7 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
         String username = AuthContext.getUsername();
         var query = lambdaQuery()
                 .eq(AgentSession::getAgentInstanceId, instanceId)
+                .isNull(AgentSession::getSceneId)
                 .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
                 .like(keyword != null && !keyword.isBlank(), AgentSession::getTitle, keyword);
         if (!SessionAccessPolicy.isTenantAdmin()) {
@@ -283,6 +326,7 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
             }
             var query = lambdaQuery()
                     .eq(AgentSession::getStatus, SessionStatus.STATUS_ACTIVE)
+                    .isNull(AgentSession::getSceneId)
                     .eq(threadId != null, AgentSession::getThreadId, threadId)
                     .like(keyword != null && !keyword.isBlank(), AgentSession::getTitle, keyword);
             if (adminAllScope) {

@@ -19,6 +19,8 @@ public class CreateSessionDTO implements Serializable {
     private String sessionType;
     private Long superAgentId;
     private Long threadId;
+    /** Application scene that owns this session; null for ordinary assistant sessions. */
+    private Long sceneId;
     private String createdBy;
     /** Desktop device used for local tools; null means auto-resolve. */
     private Long deviceConnectionId;

@@ -11,6 +11,10 @@ export const ROUTES = {
     `/collab/${conversationId}`,
   APPS: '/apps',
   APP_DETAIL: (appKey: string | number) => `/apps/${appKey}`,
+  APP_SCENE_CHAT: (appKey: string | number, sceneId: string | number) =>
+    `/apps/${appKey}/scenes/${sceneId}/chat`,
+  APP_SCENE_TRAINING: (appKey: string | number, sceneId: string | number) =>
+    `/apps/${appKey}/scenes/${sceneId}/training`,
   AVATAR_TRAINING: (agentId: string | number) =>
     `/collab/avatars/${agentId}/training`,
   AVATAR_ACTIVITY: (agentId: string | number) =>

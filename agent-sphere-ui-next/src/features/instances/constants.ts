@@ -9,6 +9,14 @@ export const INSTANCE_ROLE = {
   WATCHDOG: 'WATCHDOG',
 } as const;
 
+export const INSTANCE_USAGE_KIND = {
+  ASSISTANT: 'ASSISTANT',
+  SCENE: 'SCENE',
+} as const;
+
+export type InstanceUsageKind =
+  (typeof INSTANCE_USAGE_KIND)[keyof typeof INSTANCE_USAGE_KIND];
+
 export type InstanceRole = (typeof INSTANCE_ROLE)[keyof typeof INSTANCE_ROLE];
 
 export const PERSONAL_INSTANCE_SCOPE = RESOURCE_SCOPE.USER;
@@ -79,8 +87,7 @@ export const BINDING_TYPE_LABEL_KEYS: Record<string, string> = {
 
 export const BINDING_TYPE_UNKNOWN_LABEL_KEY =
   'capabilities.bindingType.unknown';
-export const ACCESS_MODE_FALLBACK_LABEL_KEY =
-  'capabilities.accessReadWrite';
+export const ACCESS_MODE_FALLBACK_LABEL_KEY = 'capabilities.accessReadWrite';
 export const SECURITY_LEVEL_FALLBACK_LABEL_KEY = 'capabilities.securityL1';
 
 export const TENANT_ADMIN_QUERY_PARAMS = {

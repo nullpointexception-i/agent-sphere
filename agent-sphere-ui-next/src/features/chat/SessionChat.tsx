@@ -131,6 +131,7 @@ import {
   type TimelineRow,
   visibleTimelineRows,
 } from '@/models/timeline';
+import { applicationApi } from '@/services/agentSphere/applications';
 import { deviceApi } from '@/services/agentSphere/devices';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
@@ -182,6 +183,19 @@ function releaseAttachmentPreview(
   }
 }
 
+export interface LockedInstance {
+  id: number;
+  name?: string;
+  modelRouteId?: number;
+}
+
+export interface LockedRoute {
+  id: number;
+  modelName?: string;
+  providerName?: string;
+  maxInputTokens?: number;
+}
+
 interface SessionChatProps {
   sessionId?: number;
   trainingMode?: boolean;
@@ -190,6 +204,10 @@ interface SessionChatProps {
   surface?: ChatSurface;
   /** Route base path for session navigation; defaults by surface. */
   basePath?: string;
+  /** Scene-scoped chat locks the instance and hides the instance switcher. */
+  lockedInstance?: LockedInstance;
+  /** Optional route metadata for the locked instance's model route. */
+  lockedRoute?: LockedRoute;
   onSseStatusChange?: (connected: boolean) => void;
 }
 
@@ -199,6 +217,8 @@ export function SessionChat({
   embedded = false,
   surface = 'console',
   basePath,
+  lockedInstance,
+  lockedRoute,
   onSseStatusChange,
 }: SessionChatProps = {}) {
   const intl = useIntl();
@@ -320,18 +340,36 @@ export function SessionChat({
     }
   }, [openTabs, embeddedMode]);
 
+  const locked = Boolean(lockedInstance?.id);
   const instancesQuery = useQuery({
     queryKey: instanceQueryKeys.all(tenantId),
     queryFn: async ({ signal }) => {
       const rows = await fetchPersonalChatInstances({ signal });
       return filterPersonalChatInstances(rows, user?.username);
     },
+    enabled: !locked,
   });
   const routeSessionQuery = useQuery({
     queryKey: tenantQueryKey(tenantId, 'session-detail', routeSessionId),
     queryFn: ({ signal }) =>
       sessionApi.get(routeSessionId as number, { signal }),
     enabled: Boolean(routeSessionId),
+  });
+  const sceneRedirectQuery = useQuery({
+    queryKey: tenantQueryKey(
+      tenantId,
+      'scene-session-redirect',
+      routeSessionQuery.data?.sceneId,
+    ),
+    queryFn: async () => {
+      const scene = await applicationApi.sceneDetail(
+        Number(routeSessionQuery.data?.sceneId),
+      );
+      return applicationApi.detail(Number(scene?.applicationId));
+    },
+    enabled: Boolean(
+      routeSessionQuery.data?.sceneId && !embeddedMode && !locked,
+    ),
   });
   const routesQuery = useQuery({
     queryKey: tenantQueryKey(tenantId, 'model-routes', PERSONAL_INSTANCE_SCOPE),
@@ -342,7 +380,35 @@ export function SessionChat({
     queryFn: ({ signal }) => deviceApi.list({ signal }),
   });
 
-  const instances = instancesQuery.data || [];
+  const instances = useMemo(() => {
+    if (lockedInstance?.id) {
+      return [
+        {
+          id: lockedInstance.id,
+          name: lockedInstance.name,
+          modelRouteId: lockedInstance.modelRouteId,
+        },
+      ];
+    }
+    return instancesQuery.data || [];
+  }, [
+    instancesQuery.data,
+    lockedInstance?.id,
+    lockedInstance?.name,
+    lockedInstance?.modelRouteId,
+  ]);
+  const routes = useMemo(() => {
+    const personalRoutes = routesQuery.data || [];
+    if (
+      !lockedRoute?.id ||
+      personalRoutes.some(
+        (route: any) => Number(route.id) === Number(lockedRoute.id),
+      )
+    ) {
+      return personalRoutes;
+    }
+    return [lockedRoute, ...personalRoutes];
+  }, [routesQuery.data, lockedRoute]);
   const routeSession = routeSessionId
     ? routeSessionQuery.data || undefined
     : undefined;
@@ -373,6 +439,21 @@ export function SessionChat({
       history.replace(ROUTES.CHAT);
     }
   }, [embeddedMode, routeSessionId, routeSessionQuery.isError, tenantId]);
+
+  useEffect(() => {
+    if (embeddedMode || locked || !routeSession?.sceneId) return;
+    const appKey = sceneRedirectQuery.data?.appKey;
+    if (!appKey) return;
+    history.replace(
+      `${ROUTES.APP_SCENE_CHAT(appKey, routeSession.sceneId)}?sessionId=${routeSession.id}`,
+    );
+  }, [
+    embeddedMode,
+    locked,
+    routeSession?.id,
+    routeSession?.sceneId,
+    sceneRedirectQuery.data?.appKey,
+  ]);
 
   useEffect(() => {
     if (embeddedMode) return;
@@ -551,11 +632,9 @@ export function SessionChat({
 
   const selectedRoute = useMemo(
     () =>
-      routesQuery.data?.find((route: any) => route.id === modelRouteId) ||
-      routesQuery.data?.find(
-        (route: any) => route.id === activeInstance?.modelRouteId,
-      ),
-    [routesQuery.data, modelRouteId, activeInstance?.modelRouteId],
+      routes.find((route: any) => route.id === modelRouteId) ||
+      routes.find((route: any) => route.id === activeInstance?.modelRouteId),
+    [routes, modelRouteId, activeInstance?.modelRouteId],
   );
   const maxInputTokens = selectedRoute?.maxInputTokens;
   const readOnly = Boolean(activeSession?.readOnly);
@@ -976,6 +1055,7 @@ export function SessionChat({
   }, [timelineRows]);
 
   useEffect(() => {
+    if (embeddedMode || locked) return;
     if (!instances.length) return;
     const exists =
       selectedInstanceId != null &&
@@ -983,7 +1063,13 @@ export function SessionChat({
         (item: any) => Number(item.id) === Number(selectedInstanceId),
       );
     if (!exists) rememberSelectedInstance(instances[0].id);
-  }, [instances, selectedInstanceId, rememberSelectedInstance]);
+  }, [
+    embeddedMode,
+    locked,
+    instances,
+    selectedInstanceId,
+    rememberSelectedInstance,
+  ]);
 
   useEffect(() => {
     if (refreshTimerRef.current) {
@@ -1035,8 +1121,7 @@ export function SessionChat({
   }, [activeSession, activeInstance?.modelRouteId, modelRouteId]);
 
   useEffect(() => {
-    const routes = routesQuery.data;
-    if (!routes?.length) return;
+    if (!routes.length) return;
     const available = new Set(routes.map((route: any) => route.id));
     if (modelRouteId != null && available.has(modelRouteId)) return;
     const instanceRoute = activeInstance?.modelRouteId;
@@ -1045,7 +1130,7 @@ export function SessionChat({
         ? instanceRoute
         : routes[0]?.id;
     if (preferred != null) setModelRouteId(preferred);
-  }, [routesQuery.data, activeInstance?.modelRouteId, modelRouteId]);
+  }, [routes, activeInstance?.modelRouteId, modelRouteId]);
 
   useEffect(() => {
     return () => {
@@ -1640,14 +1725,12 @@ export function SessionChat({
     window.addEventListener('pointercancel', finish);
   };
 
-  const modelOptions: SelectOption[] = (routesQuery.data || []).map(
-    (route: any) => ({
-      value: route.id,
-      label: route.providerName
-        ? `${route.providerName} / ${route.modelName || `#${route.id}`}`
-        : route.modelName || `#${route.id}`,
-    }),
-  );
+  const modelOptions: SelectOption[] = routes.map((route: any) => ({
+    value: route.id,
+    label: route.providerName
+      ? `${route.providerName} / ${route.modelName || `#${route.id}`}`
+      : route.modelName || `#${route.id}`,
+  }));
   const reasoningOptions: SelectOption[] = reasoningLevels.map((level: any) => {
     const label = intl.formatMessage({
       id:
@@ -1685,12 +1768,10 @@ export function SessionChat({
   const showDockDrawer = hasDock && compactDock;
   const instanceSubtitles = useMemo(
     () =>
-      buildPersonalInstanceSubtitles(
-        instances,
-        routesQuery.data || [],
-        (id, values) => intl.formatMessage({ id }, values),
+      buildPersonalInstanceSubtitles(instances, routes, (id, values) =>
+        intl.formatMessage({ id }, values),
       ),
-    [instances, routesQuery.data, intl],
+    [instances, routes, intl],
   );
   const currentTabs = useMemo(
     () =>

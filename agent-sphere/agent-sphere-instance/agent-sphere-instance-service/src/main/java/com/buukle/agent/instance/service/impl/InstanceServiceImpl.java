@@ -21,6 +21,7 @@ import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceEnum;
 import com.buukle.agent.instance.dtvo.enums.InstanceRole;
+import com.buukle.agent.instance.dtvo.enums.InstanceUsageKind;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.exception.InstanceErrorCode;
 import com.buukle.agent.instance.repository.InstanceMapper;
@@ -102,6 +103,47 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         }
         save(instance);
         return instanceConverter.toVO(instance);
+    }
+
+    @Override
+    @Transactional
+    public InstanceVO createSceneInstance(CreateInstanceDTO dto, String ownerUsername,
+                                          Long applicationId, Long sceneId) {
+        if (applicationId == null || sceneId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "applicationId and sceneId are required for a scene instance");
+        }
+        InstanceVO created = ownerUsername == null
+                ? createInstance(dto)
+                : createManagedInstance(dto, ownerUsername);
+        lambdaUpdate()
+                .eq(AgentInstance::getId, created.getId())
+                .set(AgentInstance::getUsageKind, InstanceUsageKind.SCENE.value())
+                .set(AgentInstance::getManagedApplicationId, applicationId)
+                .set(AgentInstance::getManagedSceneId, sceneId)
+                .update();
+        return instanceConverter.toVO(loadInstance(created.getId()));
+    }
+
+    @Override
+    @Transactional
+    public void archiveSceneInstance(Long id, Long applicationId, Long sceneId) {
+        if (id == null) {
+            return;
+        }
+        AgentInstance existing = loadInstance(id);
+        if (existing == null) {
+            return;
+        }
+        if (!InstanceUsageKind.SCENE.value().equals(InstanceUsageKind.normalize(existing.getUsageKind()))
+                || (applicationId != null
+                && !Objects.equals(applicationId, existing.getManagedApplicationId()))
+                || (sceneId != null && !Objects.equals(sceneId, existing.getManagedSceneId()))) {
+            // An ordinary assistant or another scene's instance is never touched by this hook.
+            return;
+        }
+        removeById(id);
+        eventPublisher.publishEvent(new InstanceDeletedEvent(id));
     }
 
     private static String resolveCreationScope(String rawScope) {
@@ -191,6 +233,9 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         // Role, system ownership and lifecycle status are managed by the Super-Agent lifecycle,
         // not by the generic instance edit form (which does not submit these fields).
         instance.setInstanceRole(existing.getInstanceRole());
+        instance.setUsageKind(InstanceUsageKind.normalize(existing.getUsageKind()));
+        instance.setManagedApplicationId(existing.getManagedApplicationId());
+        instance.setManagedSceneId(existing.getManagedSceneId());
         instance.setOwnerScope(existing.getOwnerScope());
         instance.setStatus(existing.getStatus());
         updateById(instance);
@@ -360,6 +405,9 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     }
 
     private static void assertWritable(AgentInstance existing) {
+        if (InstanceUsageKind.SCENE.value().equals(InstanceUsageKind.normalize(existing.getUsageKind()))) {
+            throw forbidden("Scene instances are managed by their application scene");
+        }
         String scope = requireSupportedInstanceScope(existing.getOwnerScope());
         if (ResourceScope.USER.equals(scope)) {
             ResourceAccessPolicy.assertPersonalOwnership(
@@ -560,6 +608,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                 .eq(AgentInstance::getCreatedBy, personal.username())
                 .eq(AgentInstance::getTenantId, personal.tenantId())
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
+                .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
                 .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
                 .isNotNull(AgentInstance::getModelRouteId)
                 .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
@@ -587,6 +636,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                                            LocalDateTime endTime, String instanceRole, String scope) {
         String resolvedScope = resolveListScope(scope);
         var query = lambdaQuery()
+                .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
                 .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
                 .ge(startTime != null, AgentInstance::getCreatedAt, startTime)
                 .le(endTime != null, AgentInstance::getCreatedAt, endTime);
@@ -648,6 +698,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         String resolvedScope = resolveChatListScope(ownerScope);
         var query = lambdaQuery()
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
+                .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
                 .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
                 .isNotNull(AgentInstance::getModelRouteId)
                 .orderByAsc(AgentInstance::getName)
@@ -723,6 +774,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                 .eq(AgentInstance::getCreatedBy, personal.username())
                 .eq(AgentInstance::getTenantId, personal.tenantId())
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
+                .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
                 .orderByDesc(AgentInstance::getCreatedAt)
                 .last("LIMIT " + limit)
                 .list();

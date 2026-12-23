@@ -1,8 +1,12 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.common.exception.GlobalExceptionHandler;
 import com.buukle.agent.instance.controller.SessionController;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
+import com.buukle.agent.instance.dtvo.enums.InstanceUsageKind;
+import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
+import com.buukle.agent.instance.service.InstanceService;
 import com.buukle.agent.instance.service.SessionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +23,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,6 +41,9 @@ class SessionControllerTest {
     SessionService sessionService;
 
     @Mock
+    InstanceService instanceService;
+
+    @Mock
     com.buukle.agent.instance.service.support.SessionAccessGuard sessionAccessGuard;
 
     @InjectMocks
@@ -43,7 +51,9 @@ class SessionControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(sessionController).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(sessionController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
     }
 
     @Test
@@ -118,6 +128,10 @@ class SessionControllerTest {
         CreateSessionDTO dto = new CreateSessionDTO();
         dto.setAgentInstanceId(1L);
         dto.setTitle("Test Session");
+        InstanceVO instance = new InstanceVO();
+        instance.setId(1L);
+        instance.setUsageKind(InstanceUsageKind.ASSISTANT.value());
+        given(instanceService.getInstance(1L)).willReturn(instance);
         SessionVO vo = new SessionVO();
         vo.setId(1L);
         vo.setTitle("Test Session");
@@ -134,5 +148,24 @@ class SessionControllerTest {
                 .andExpect(jsonPath("$.title").value("Test Session"))
                 .andExpect(jsonPath("$.agentInstanceId").value(1L))
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
+    }
+
+    @Test
+    void create_rejectsSceneManagedInstance() throws Exception {
+        CreateSessionDTO dto = new CreateSessionDTO();
+        dto.setAgentInstanceId(1L);
+        dto.setTitle("Scene Session");
+        dto.setSceneId(5L);
+        InstanceVO sceneInstance = new InstanceVO();
+        sceneInstance.setId(1L);
+        sceneInstance.setUsageKind(InstanceUsageKind.SCENE.value());
+        given(instanceService.getInstance(1L)).willReturn(sceneInstance);
+
+        mockMvc.perform(post("/api/v1/instance/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isForbidden());
+
+        verify(sessionService, never()).createSession(any(CreateSessionDTO.class));
     }
 }

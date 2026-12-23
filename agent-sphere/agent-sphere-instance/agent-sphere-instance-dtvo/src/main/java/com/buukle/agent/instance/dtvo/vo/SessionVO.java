@@ -20,6 +20,8 @@ public class SessionVO implements Serializable {
     private String sessionType;
     private Long superAgentId;
     private Long threadId;
+    /** Application scene that owns this session; null for ordinary assistant sessions. */
+    private Long sceneId;
     /** Session-scoped metadata; project assistant stores {@code projectId}/{@code requesterUserId}. */
     private String contextData;
     /** Non-null when this session is a soft fork of another Router session. */

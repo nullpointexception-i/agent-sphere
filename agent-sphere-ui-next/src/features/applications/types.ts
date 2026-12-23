@@ -110,6 +110,41 @@ export interface ApplicationInstanceVO {
   templateInstanceId?: number | null;
 }
 
+export interface ApplicationSceneSessionVO {
+  id: number;
+  title?: string | null;
+  sceneId?: number | null;
+  agentInstanceId?: number | null;
+  agentInstanceName?: string | null;
+  sessionType?: string | null;
+  status?: string | null;
+  summary?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  readOnly?: boolean | null;
+}
+
+export interface ApplicationTrainingSessionVO {
+  sessionId: number;
+  sceneId: number;
+  instanceId: number;
+  modelRouteId?: number | null;
+  status?: string | null;
+}
+
+export interface ApplicationTrainingChatVO {
+  runId?: number | null;
+  status?: string | null;
+}
+
+export interface ApplicationInstanceRepairItemVO {
+  applicationId: number;
+  sceneId: number;
+  instanceId?: number | null;
+  status: string;
+  message?: string | null;
+}
+
 export interface ApplicationInstanceCandidateVO {
   id: number;
   name?: string | null;

@@ -57,6 +57,8 @@ interface WorkerCapabilityDrawerProps {
   instanceId?: number;
   instanceName?: string;
   initialTab?: CapabilityDrawerTab;
+  readOnly?: boolean;
+  hint?: string;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -66,6 +68,8 @@ export function WorkerCapabilityDrawer({
   instanceId,
   instanceName,
   initialTab = 'view',
+  readOnly = false,
+  hint,
   onClose,
   onSaved,
 }: WorkerCapabilityDrawerProps) {
@@ -83,11 +87,11 @@ export function WorkerCapabilityDrawer({
 
   useEffect(() => {
     if (!open) return;
-    setActiveTab(initialTab);
+    setActiveTab(readOnly && initialTab === 'add' ? 'view' : initialTab);
     setBindingType(CAPABILITY_BINDING_TYPES[0]);
     setSelectedId(undefined);
     setBoundKeyword('');
-  }, [open, initialTab]);
+  }, [open, initialTab, readOnly]);
 
   const boundQuery = useQuery({
     queryKey: instanceQueryKeys.workerCapabilities(tenantId, instanceId),
@@ -313,7 +317,7 @@ export function WorkerCapabilityDrawer({
                       {typeLabel(type)}
                     </TagPill>
                   </div>
-                  {binding.id ? (
+                  {!readOnly && binding.id ? (
                     <Button
                       danger
                       size="small"
@@ -442,7 +446,7 @@ export function WorkerCapabilityDrawer({
     >
       <div className="collab-capability-body">
         <div className="collab-capability-warning">
-          {intl.formatMessage({ id: 'collab.capability.hint' })}
+          {hint || intl.formatMessage({ id: 'collab.capability.hint' })}
         </div>
         <Tabs
           activeKey={activeTab}
@@ -461,11 +465,15 @@ export function WorkerCapabilityDrawer({
               ),
               children: viewPane,
             },
-            {
-              key: 'add',
-              label: intl.formatMessage({ id: 'collab.capability.add' }),
-              children: addPane,
-            },
+            ...(readOnly
+              ? []
+              : [
+                  {
+                    key: 'add',
+                    label: intl.formatMessage({ id: 'collab.capability.add' }),
+                    children: addPane,
+                  },
+                ]),
           ]}
         />
       </div>

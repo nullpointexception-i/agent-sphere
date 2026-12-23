@@ -16,6 +16,7 @@ import com.buukle.agent.instance.dtvo.dto.UpdateSessionDeviceDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionRunModeDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSessionInputModeDTO;
 import com.buukle.agent.instance.dtvo.dto.UpdateSummaryDTO;
+import com.buukle.agent.instance.dtvo.enums.InstanceUsageKind;
 import com.buukle.agent.instance.dtvo.vo.SessionContextSummaryVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.service.InstanceService;
@@ -41,6 +42,14 @@ public class SessionController extends BaseController {
 
     @PostMapping
     public ResponseEntity<?> create(@Valid @RequestBody CreateSessionDTO dto) {
+        var instance = instanceService.getInstance(dto.getAgentInstanceId());
+        if (instance != null && InstanceUsageKind.SCENE.value()
+                .equals(InstanceUsageKind.normalize(instance.getUsageKind()))) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "Scene sessions must be created from their application scene");
+        }
+        // Scene ownership is assigned only by application-scene creation paths.
+        dto.setSceneId(null);
         SessionVO vo = sessionService.createSession(dto);
         return created(vo);
     }

@@ -103,12 +103,13 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
     public ApplicationInstanceVO resolve(Long applicationId, Long sceneId) {
         BizApplication app = requireReadableApplication(applicationId);
         BizApplicationScene scene = requireScene(applicationId, sceneId);
-        BizApplicationInstance binding = findBinding(app, scene);
-        if (binding != null) {
-            InstanceVO existing = loadInstanceForApp(app, binding.getInstanceId());
+        BizApplicationInstance existingBinding = findBinding(app, scene);
+        Long previousInstanceId = existingBinding == null ? null : existingBinding.getInstanceId();
+        if (existingBinding != null) {
+            InstanceVO existing = loadInstanceForApp(app, previousInstanceId);
             if (existing != null && STATUS_ENABLED.equalsIgnoreCase(existing.getStatus())
                     && existing.getModelRouteId() != null) {
-                return toVO(app, binding);
+                return toVO(app, existingBinding);
             }
         }
         ApplicationAccessPolicy.assertCanManage(app, memberMapper);
@@ -134,11 +135,13 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
         dto.setBusinessType(BUSINESS_TYPE_APPLICATION);
         dto.setAllowConsoleSession(true);
         dto.setAllowWidgetSession(true);
-        InstanceVO instance = ownerUsername == null
-                ? instanceSpi.createInstance(dto)
-                : instanceSpi.createManagedInstance(dto, ownerUsername);
+        InstanceVO instance = instanceSpi.createSceneInstance(
+                dto, ownerUsername, app.getId(), scene.getId());
         BizApplicationInstance provisioned = upsertBinding(app, scene, instance.getId(), scope,
                 bindingOwnerUserId(app, scope));
+        if (previousInstanceId != null && !previousInstanceId.equals(instance.getId())) {
+            archiveUnreferencedInstance(previousInstanceId, app.getId(), scene.getId());
+        }
         applyTemplate(provisioned, instance.getId(), app);
         return toVO(app, provisioned);
     }
@@ -146,41 +149,10 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
     @Override
     @Transactional
     public ApplicationInstanceVO bind(Long applicationId, Long sceneId, Long instanceId) {
-        BizApplication app = requireWritableApplication(applicationId);
-        BizApplicationScene scene = requireScene(applicationId, sceneId);
-        if (instanceId == null) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "instanceId is required");
-        }
-        InstanceVO instance = instanceSpi.getInstanceShared(instanceId);
-        if (instance == null) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "agent instance not found");
-        }
-        if (!STATUS_ENABLED.equalsIgnoreCase(instance.getStatus())) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "agent instance is not enabled");
-        }
-        if (!InstanceRole.CHAT.value().equalsIgnoreCase(instance.getInstanceRole())) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "agent instance must be a chat instance");
-        }
-        if (instance.getModelRouteId() == null) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "agent instance has no model route");
-        }
-        String scope = scopeOf(app);
-        String owner = ownerUsername(app);
-        TenantScope current = ApplicationAccessPolicy.currentScope();
-        if (!ApplicationAccessPolicy.isInstanceBindableForApp(app, instance, current, owner)) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    sharedScope(scope)
-                            ? "shared applications require a matching shared instance"
-                            : "personal applications require the owner's personal instance or an accessible shared instance");
-        }
-        assertSharedInstanceResolvable(instance);
-        ModelRouteVO route = routeSpi.getRoute(instance.getModelRouteId());
-        if (!ApplicationAccessPolicy.isRouteCompatible(app, instance, route, owner)) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "instance model route does not match the application owner scope");
-        }
-        return toVO(app, upsertBinding(app, scene, instanceId, scope,
-                bindingOwnerUserId(app, scope)));
+        requireWritableApplication(applicationId);
+        requireScene(applicationId, sceneId);
+        throw new BizException(CommonErrorCode.PARAM_INVALID,
+                "scene instances are provisioned automatically and cannot be bound manually");
     }
 
     @Override
@@ -408,6 +380,73 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
             }
         }
         return items;
+    }
+
+    @Override
+    @Transactional
+    public void archiveScene(Long applicationId, Long sceneId) {
+        if (applicationId == null || sceneId == null) {
+            return;
+        }
+        List<BizApplicationInstance> bindings = bindingMapper.selectList(
+                Wrappers.<BizApplicationInstance>lambdaQuery()
+                        .eq(BizApplicationInstance::getApplicationId, applicationId)
+                        .eq(BizApplicationInstance::getSceneId, sceneId)
+                        .eq(BizApplicationInstance::getDeleteFlag, false));
+        archiveBindings(bindings);
+    }
+
+    @Override
+    @Transactional
+    public void archiveApplication(Long applicationId) {
+        if (applicationId == null) {
+            return;
+        }
+        List<BizApplicationInstance> bindings = bindingMapper.selectList(
+                Wrappers.<BizApplicationInstance>lambdaQuery()
+                        .eq(BizApplicationInstance::getApplicationId, applicationId)
+                        .eq(BizApplicationInstance::getDeleteFlag, false));
+        archiveBindings(bindings);
+    }
+
+    private void archiveBindings(List<BizApplicationInstance> bindings) {
+        if (bindings == null || bindings.isEmpty()) {
+            return;
+        }
+        Set<Long> instanceIds = new java.util.LinkedHashSet<>();
+        for (BizApplicationInstance binding : bindings) {
+            if (binding != null && binding.getInstanceId() != null) {
+                instanceIds.add(binding.getInstanceId());
+            }
+        }
+        for (BizApplicationInstance binding : bindings) {
+            if (binding != null) {
+                bindingMapper.deleteById(binding.getId());
+            }
+        }
+        for (Long instanceId : instanceIds) {
+            // Each archive call carries the owning scene; a shared instance is only archived once.
+            BizApplicationInstance owner = bindings.stream()
+                    .filter(item -> item != null && instanceId.equals(item.getInstanceId()))
+                    .findFirst().orElse(null);
+            if (owner != null) {
+                instanceSpi.archiveSceneInstance(instanceId,
+                        owner.getApplicationId(), owner.getSceneId());
+            }
+        }
+    }
+
+    private void archiveUnreferencedInstance(Long instanceId, Long applicationId, Long sceneId) {
+        if (instanceId == null) {
+            return;
+        }
+        long activeBindings = bindingMapper.selectCount(
+                Wrappers.<BizApplicationInstance>lambdaQuery()
+                        .eq(BizApplicationInstance::getInstanceId, instanceId)
+                        .eq(BizApplicationInstance::getDeleteFlag, false));
+        if (activeBindings == 0) {
+            instanceSpi.archiveSceneInstance(instanceId, applicationId, sceneId);
+        }
     }
 
     /**

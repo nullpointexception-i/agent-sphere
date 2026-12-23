@@ -1,16 +1,7 @@
-﻿import {
-  ArrowLeftOutlined,
-  ExperimentOutlined,
-  PlusOutlined,
-  ReloadOutlined,
-  SettingOutlined,
-} from '@ant-design/icons';
-import { history, useIntl, useParams } from '@umijs/max';
-import { App as AntApp, Button, Result, Spin, Tag } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { TagPill } from '@/components/ui/TagPill';
+﻿import { history, useIntl, useParams } from '@umijs/max';
+import { App as AntApp } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
 import { ROUTES } from '@/constants/routes';
-import { SessionChat } from '@/features/chat/SessionChat';
 import {
   type SuperAgentInstances,
   type SuperAgentRecord,
@@ -20,17 +11,12 @@ import {
 import { instanceApi } from '@/services/agentSphere/instances';
 import { toErrorMessage } from '@/services/http';
 import { parsePositiveInt } from '@/utils/number';
-import { CollabAvatar } from './components/CollabAvatar';
-import {
-  type CapabilityDrawerTab,
-  WorkerCapabilityDrawer,
-} from './components/WorkerCapabilityDrawer';
 import {
   SUPER_AGENT_STATUS,
   SUPER_AGENT_TYPE,
   TRAINING_CAPABILITY_TYPES,
 } from './constants';
-import './collab.css';
+import { TrainingWorkspace } from './TrainingWorkspace';
 
 interface CapabilityCounts {
   [key: string]: number;
@@ -47,14 +33,10 @@ export function TrainingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
-  const [sseConnected, setSseConnected] = useState(false);
-  const [capabilityDrawerOpen, setCapabilityDrawerOpen] = useState(false);
-  const [capabilityDrawerTab, setCapabilityDrawerTab] =
-    useState<CapabilityDrawerTab>('view');
+  const [capabilitiesLoading, setCapabilitiesLoading] = useState(false);
   const [capabilityCounts, setCapabilityCounts] = useState<CapabilityCounts>(
     {},
   );
-  const [capabilitiesLoading, setCapabilitiesLoading] = useState(false);
 
   const t = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
 
@@ -115,15 +97,6 @@ export function TrainingPage() {
     void loadCapabilities();
   }, [loadCapabilities]);
 
-  const totalCapabilities = useMemo(
-    () =>
-      TRAINING_CAPABILITY_TYPES.reduce(
-        (sum, type) => sum + (capabilityCounts[type] ?? 0),
-        0,
-      ),
-    [capabilityCounts],
-  );
-
   const resetSession = () => {
     if (!agentId || !session) return;
     modal.confirm({
@@ -153,197 +126,49 @@ export function TrainingPage() {
     history.push(agentId ? ROUTES.COLLAB_AVATAR(agentId) : ROUTES.COLLAB);
   };
 
-  const openCapabilityDrawer = (tab: CapabilityDrawerTab) => {
-    setCapabilityDrawerTab(tab);
-    setCapabilityDrawerOpen(true);
-  };
-
-  const headerBack = (
-    <Button type="text" icon={<ArrowLeftOutlined />} onClick={exitTraining}>
-      {t('collab.training.exit')}
-    </Button>
-  );
-
-  if (!agentId) {
-    return (
-      <div className="page-surface collab-training-page">
-        {headerBack}
-        <Result
-          status="warning"
-          title={t('collab.training.loadFailed')}
-          extra={
-            <Button type="primary" onClick={exitTraining}>
-              {t('collab.training.backToCollab')}
-            </Button>
-          }
-        />
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div className="page-surface collab-training-page">
-        {headerBack}
-        <div className="loading-block">
-          <Spin />
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !agent || !session) {
-    return (
-      <div className="page-surface collab-training-page">
-        {headerBack}
-        <Result
-          status="warning"
-          title={t('collab.training.loadFailed')}
-          subTitle={error || undefined}
-          extra={
-            <Button type="primary" onClick={() => void load()}>
-              {t('common.retry')}
-            </Button>
-          }
-        />
-      </div>
-    );
-  }
-
-  if (agent.agentType === SUPER_AGENT_TYPE.LOCAL) {
-    return (
-      <div className="page-surface collab-training-page">
-        {headerBack}
-        <Result
-          status="info"
-          title={t('collab.training.localUnsupported')}
-          extra={
-            <Button type="primary" onClick={exitTraining}>
-              {t('collab.training.backToCollab')}
-            </Button>
-          }
-        />
-      </div>
-    );
-  }
-
-  const archived = agent.status === SUPER_AGENT_STATUS.ARCHIVED;
+  const archived = agent?.status === SUPER_AGENT_STATUS.ARCHIVED;
+  const workerRouteId = instances?.workerInstance?.modelRouteId;
 
   return (
-    <div className="page-surface collab-training-page">
-      <div className="collab-training-shell">
-        <div className="collab-training-head">
-          <Button
-            icon={<ArrowLeftOutlined />}
-            className="collab-training-back"
-            aria-label={t('collab.training.exit')}
-            title={t('collab.training.exit')}
-            onClick={exitTraining}
-          />
-          <CollabAvatar name={agent.name || ''} shape="square" size="lg" />
-          <div className="collab-training-head-main">
-            <div className="collab-training-name">
-              {agent.name || t('collab.untitledAvatar')}
-            </div>
-            <div className="collab-training-sub">
-              {t('collab.training.subtitle')}
-            </div>
-          </div>
-          <Tag color="purple" icon={<ExperimentOutlined />}>
-            {t('collab.training.mode')}
-          </Tag>
-          <TagPill tone="blue">Worker</TagPill>
-          <TagPill tone={sseConnected ? 'green' : 'amber'}>
-            {sseConnected
-              ? t('collab.training.sseConnected')
-              : t('collab.training.sseReconnecting')}
-          </TagPill>
-          <div className="collab-training-head-actions">
-            <Button
-              icon={<SettingOutlined />}
-              onClick={() => openCapabilityDrawer('view')}
-            >
-              {t('collab.training.capabilities')} ({totalCapabilities})
-            </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              disabled={archived}
-              loading={resetting}
-              onClick={resetSession}
-            >
-              {t('collab.training.newSession')}
-            </Button>
-            <Button onClick={exitTraining}>{t('collab.training.exit')}</Button>
-          </div>
-        </div>
-
-        <div className="collab-training-body">
-          <div className="collab-training-chat">
-            <SessionChat
-              key={session.sessionId}
-              sessionId={session.sessionId}
-              trainingMode
-              embedded
-              onSseStatusChange={setSseConnected}
-            />
-          </div>
-
-          <aside className="collab-training-rail">
-            <div className="collab-training-rail-title">
-              {t('collab.training.workerCapabilities')}
-            </div>
-            <div className="collab-field-hint">
-              {t('collab.training.workerHint')}
-            </div>
-            <div className="collab-training-warning">
-              {t('collab.training.impact')}
-            </div>
-            <Spin spinning={capabilitiesLoading}>
-              {TRAINING_CAPABILITY_TYPES.map((type) => (
-                <div className="collab-training-cap-row" key={type}>
-                  <span>{t(`collab.training.capType.${type}`)}</span>
-                  <span className="collab-training-cap-count">
-                    {capabilityCounts[type] ?? 0}
-                  </span>
-                </div>
-              ))}
-            </Spin>
-            <Button
-              block
-              icon={<SettingOutlined />}
-              disabled={!workerInstanceId}
-              onClick={() => openCapabilityDrawer('view')}
-            >
-              {t('collab.capability.view')} ({totalCapabilities})
-            </Button>
-            <Button
-              block
-              type="primary"
-              icon={<PlusOutlined />}
-              disabled={!workerInstanceId}
-              onClick={() => openCapabilityDrawer('add')}
-            >
-              {t('collab.capability.add')}
-            </Button>
-            {!workerInstanceId ? (
-              <div className="collab-field-hint">
-                {t('collab.training.workerMissing')}
-              </div>
-            ) : null}
-          </aside>
-        </div>
-      </div>
-      <WorkerCapabilityDrawer
-        open={capabilityDrawerOpen}
-        instanceId={workerInstanceId}
-        instanceName={
-          instances?.workerInstance?.name ||
-          `${agent.name || t('collab.untitledAvatar')} Worker`
-        }
-        initialTab={capabilityDrawerTab}
-        onClose={() => setCapabilityDrawerOpen(false)}
-        onSaved={() => void loadCapabilities()}
-      />
-    </div>
+    <TrainingWorkspace
+      name={agent?.name || ''}
+      subtitle={t('collab.training.subtitle')}
+      roleLabel="Worker"
+      backLabel={t('collab.training.backToCollab')}
+      exitLabel={t('collab.training.exit')}
+      loadFailedLabel={t('collab.training.loadFailed')}
+      unsupportedTitle={
+        agent?.agentType === SUPER_AGENT_TYPE.LOCAL
+          ? t('collab.training.localUnsupported')
+          : null
+      }
+      loading={loading}
+      error={error}
+      onExit={exitTraining}
+      onRetry={() => void load()}
+      sessionId={session?.sessionId}
+      instanceId={workerInstanceId}
+      instanceName={instances?.workerInstance?.name || agent?.name}
+      lockedInstance={
+        workerInstanceId
+          ? {
+              id: workerInstanceId,
+              name: instances?.workerInstance?.name || agent?.name,
+              modelRouteId: workerRouteId,
+            }
+          : undefined
+      }
+      lockedRoute={workerRouteId ? { id: workerRouteId } : undefined}
+      capabilities={capabilityCounts}
+      capabilitiesLoading={capabilitiesLoading}
+      onCapabilitiesChanged={() => void loadCapabilities()}
+      capabilityTitle={t('collab.training.workerCapabilities')}
+      capabilityHint={t('collab.training.workerHint')}
+      capabilityImpact={t('collab.training.impact')}
+      capabilityMissingHint={t('collab.training.workerMissing')}
+      resetting={resetting}
+      resetDisabled={archived}
+      onReset={resetSession}
+    />
   );
 }

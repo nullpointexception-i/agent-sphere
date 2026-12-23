@@ -396,8 +396,22 @@ export const API_PATHS = {
     withBase(`/application/apps/${id}/scenes`),
   APPLICATION_SCENE_DETAIL: (sceneId: number) =>
     withBase(`/application/apps/scenes/${sceneId}`),
+  APPLICATION_SCENE_INSTANCE: (sceneId: number) =>
+    withBase(`/application/apps/scenes/${sceneId}/instance`),
+  APPLICATION_SCENE_SESSIONS: (sceneId: number) =>
+    withBase(`/application/apps/scenes/${sceneId}/sessions`),
   APPLICATION_SCENE_CHAT_SESSION: (sceneId: number) =>
     withBase(`/application/apps/scenes/${sceneId}/chat-session`),
+  APPLICATION_SCENE_TRAINING_SESSIONS: (sceneId: number) =>
+    withBase(`/application/apps/scenes/${sceneId}/training-sessions`),
+  APPLICATION_SCENE_TRAINING_MESSAGES: (sceneId: number, sessionId: number) =>
+    withBase(
+      `/application/apps/scenes/${sceneId}/training-sessions/${sessionId}/messages`,
+    ),
+  APPLICATION_SCENE_TRAINING_RESET: (sceneId: number, sessionId: number) =>
+    withBase(
+      `/application/apps/scenes/${sceneId}/training-sessions/${sessionId}/reset`,
+    ),
   APPLICATION_SCENE_RUNS: (sceneId: number) =>
     withBase(`/application/apps/scenes/${sceneId}/runs`),
   APPLICATION_RUNS: withBase('/application/apps/runs'),

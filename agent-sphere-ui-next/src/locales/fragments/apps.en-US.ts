@@ -201,9 +201,11 @@ export default {
     'You can view members only. Only the application owner, an admin member, or the matching administrator can modify them.',
   'apps.bindInstance': 'Bind instance',
   'apps.viewInstance': 'View instance',
-  'apps.sceneInstanceTitle': '{name} · Instance binding',
-  'apps.instanceCurrent': 'Current binding',
-  'apps.instanceUnbound': 'No instance is bound yet.',
+  'apps.sceneInstanceManage': 'Built-in agent',
+  'apps.sceneInstanceBuiltin': 'Scene built-in',
+  'apps.sceneInstanceTitle': '{name} · Built-in scene agent',
+  'apps.instanceCurrent': 'Current built-in instance',
+  'apps.instanceUnbound': 'No built-in instance has been created yet.',
   'apps.instanceCandidates': 'Candidate instances',
   'apps.instanceCandidatesEmpty': 'No bindable instances available.',
   'apps.instanceBindingPersonalHint':
@@ -211,9 +213,54 @@ export default {
   'apps.instanceBindingSharedHint':
     'Shared applications can bind only instances at the matching shared scope. Candidates are returned by the backend ownership rules.',
   'apps.instanceBindingReadOnlyHint':
-    'You can view the instance binding but cannot modify it.',
+    'You can view the built-in scene agent but cannot modify its template.',
+  'apps.instanceBindingManagedHint':
+    'The built-in scene agent is created automatically from the scene template; ordinary agents cannot be bound here.',
   'apps.instanceBindingSaved': 'Instance binding saved',
   'apps.instanceBindingFailed': 'Failed to bind instance',
   'apps.instanceLoadFailed': 'Failed to load instance binding',
   'apps.instanceCandidatesFailed': 'Failed to load candidate instances',
+  'apps.instanceTemplate': 'Scene template',
+  'apps.instancePrompt': 'System prompt',
+  'apps.instanceCapabilitySpecs': 'Capability specs (JSON)',
+  'apps.instanceConfig': 'Instance config (JSON)',
+  'apps.instanceTemplateSave': 'Save template',
+  'apps.instanceTemplateSaved': 'Scene template saved and applied',
+  'apps.instanceTemplateFailed': 'Failed to save scene template',
+  'apps.instanceRepair': 'Repair instance',
+  'apps.instanceRepairDone': 'Built-in instance repaired',
+  'apps.instanceRepairFailed': 'Failed to repair built-in instance',
+  'apps.startTraining': 'Train',
+  'apps.sceneChat.backToApp': 'Back to application',
+  'apps.sceneChat.unavailable':
+    'The scene does not exist, is disabled, or is not a chat scene.',
+  'apps.sceneChat.newSession': 'New chat',
+  'apps.sceneChat.history': 'Scene sessions',
+  'apps.sceneChat.historyEmpty': 'No scene sessions yet.',
+  'apps.sceneChat.session': 'Session',
+  'apps.sceneChat.sessionType.chat': 'Chat',
+  'apps.sceneChat.sessionType.training': 'Training',
+  'apps.sceneChat.start': 'Start chat',
+  'apps.sceneChat.instanceMissing':
+    'The built-in scene agent is not ready yet. Please retry later.',
+  'apps.sceneTraining.entry': 'Scene training',
+  'apps.sceneTraining.loadFailed': 'Failed to open scene training',
+  'apps.sceneTraining.invalidScene':
+    'The scene does not belong to the current application.',
+  'apps.sceneTraining.sceneUnavailable':
+    'Only active chat scenes support training.',
+  'apps.sceneTraining.subtitle':
+    'Chat with the built-in scene agent and keep improving its capabilities',
+  'apps.sceneTraining.instanceTag': 'Scene built-in instance',
+  'apps.sceneTraining.backToApp': 'Back to application',
+  'apps.sceneTraining.capabilities': 'Scene capabilities',
+  'apps.sceneTraining.capabilityHint':
+    'Scene capabilities are maintained by the scene template; this view is read-only.',
+  'apps.sceneTraining.capabilityImpact':
+    'Training sessions belong to the current user only and do not change other users’ sessions.',
+  'apps.sceneTraining.instanceMissing':
+    'The built-in scene instance is not ready yet.',
+  'apps.sceneTraining.resetTitle': 'Start a new scene training session?',
+  'apps.sceneTraining.resetContent':
+    'The current training context will be closed. The scene template and capability bindings are kept.',
 } as const;
