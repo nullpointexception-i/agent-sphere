@@ -42,6 +42,20 @@ export default [
     wrappers: [APP_WRAPPER],
   },
   {
+    path: '/documents',
+    component: './documents/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
+    path: '/s/:shareToken',
+    component: './documents/shared',
+  },
+  {
+    path: '/tasks',
+    component: './tasks/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
     path: '/collab',
     component: './collab/index',
     wrappers: [APP_WRAPPER],

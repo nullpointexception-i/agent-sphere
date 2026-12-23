@@ -20,6 +20,7 @@ import com.buukle.agent.instance.dtvo.enums.DocumentListScope;
 import com.buukle.agent.instance.dtvo.vo.DocumentShareVO;
 import com.buukle.agent.instance.dtvo.vo.DocumentVO;
 import com.buukle.agent.instance.spi.DocumentSpi;
+import com.buukle.agent.instance.spi.InstanceSpi;
 import com.buukle.agent.instance.service.support.SessionAccessGuard;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ import java.util.Objects;
 public class DocumentController extends BaseController {
 
     private final DocumentSpi documentSpi;
+    private final InstanceSpi instanceSpi;
     private final SessionAccessGuard sessionAccessGuard;
 
     @GetMapping
@@ -65,6 +67,30 @@ public class DocumentController extends BaseController {
                     "Unknown document scope: " + scope);
         }
         return ok(documentSpi.listAll(page, size));
+    }
+
+    @RequirePermission(PermissionCodes.DOCUMENT_READ)
+    @GetMapping("/instances/{instanceId}")
+    public ResponseEntity<?> listByInstance(
+            @PathVariable Long instanceId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        instanceSpi.getInstance(instanceId);
+        return ok(documentSpi.pageByInstanceAndCreator(
+                instanceId, AuthContext.getUsername(), keyword, page, size));
+    }
+
+    @RequirePermission(PermissionCodes.DOCUMENT_READ)
+    @GetMapping("/sessions/{sessionId}")
+    public ResponseEntity<?> listBySession(
+            @PathVariable Long sessionId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        sessionAccessGuard.requireReadable(sessionId);
+        return ok(documentSpi.pageBySession(
+                sessionId, AuthContext.getUsername(), keyword, page, size));
     }
 
     @GetMapping("/folders")

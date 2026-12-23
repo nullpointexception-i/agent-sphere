@@ -109,6 +109,7 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
             InstanceVO existing = loadInstanceForApp(app, previousInstanceId);
             if (existing != null && STATUS_ENABLED.equalsIgnoreCase(existing.getStatus())
                     && existing.getModelRouteId() != null) {
+                instanceSpi.repairSceneInstanceOwnership(existing.getId(), app.getId(), scene.getId());
                 return toVO(app, existingBinding);
             }
         }
@@ -325,6 +326,7 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
                         binding.getInstanceId(), REPAIR_FAILED,
                         "bound instance is not accessible for the application owner scope");
             }
+            instanceSpi.repairSceneInstanceOwnership(binding.getInstanceId(), app.getId(), scene.getId());
             applyTemplate(binding, binding.getInstanceId(), app);
             return new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(),
                     binding.getInstanceId(), REPAIR_REPAIRED, null);
@@ -371,6 +373,7 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
                             "bound instance is not accessible for the application owner scope"));
                     continue;
                 }
+                instanceSpi.repairSceneInstanceOwnership(binding.getInstanceId(), app.getId(), scene.getId());
                 applyTemplate(binding, binding.getInstanceId(), app);
                 items.add(new ApplicationInstanceRepairItemVO(app.getId(), scene.getId(),
                         binding.getInstanceId(), REPAIR_REPAIRED, null));

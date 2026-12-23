@@ -6,6 +6,10 @@ export const ROUTES = {
   CHAT_LITE: '/chat-lite',
   CHAT_LITE_DETAIL: (sessionId: string | number) => `/chat-lite/${sessionId}`,
   INSTANCES: '/instances',
+  DOCUMENTS: '/documents',
+  DOCUMENT_SHARE_PREFIX: '/s/',
+  DOCUMENT_SHARE: (shareToken: string) => `/s/${shareToken}`,
+  TASKS: '/tasks',
   COLLAB: '/collab',
   COLLAB_DETAIL: (conversationId: string | number) =>
     `/collab/${conversationId}`,
@@ -47,4 +51,8 @@ export const TOP_NAV_ITEMS = [
   },
 ] as const;
 
-export const PUBLIC_PATHS = [ROUTES.LOGIN, ROUTES.REGISTER] as const;
+export const PUBLIC_PATHS = [
+  ROUTES.LOGIN,
+  ROUTES.REGISTER,
+  ROUTES.DOCUMENT_SHARE_PREFIX,
+] as const;

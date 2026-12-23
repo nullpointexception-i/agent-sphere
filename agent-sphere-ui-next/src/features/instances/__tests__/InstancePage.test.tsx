@@ -25,9 +25,7 @@ jest.mock('@umijs/max', () => ({
     replace: (...args: unknown[]) => mockHistoryReplace(...args),
   },
 }));
-jest.mock('@ant-design/icons', () =>
-  new Proxy({}, { get: () => () => null }),
-);
+jest.mock('@ant-design/icons', () => new Proxy({}, { get: () => () => null }));
 jest.mock('antd', () => {
   const React = require('react');
   const Input: any = (props: any) =>
@@ -163,10 +161,12 @@ jest.mock('@/services/agentSphere/capabilities', () => ({
 jest.mock('@/services/agentSphere/devices', () => ({
   deviceApi: { catalog: jest.fn() },
 }));
+jest.mock('@/features/instances/components/InstanceDetailDrawer', () => ({
+  InstanceDetailDrawer: () => null,
+}));
 
-const { InstancePage } = require(
-  '@/features/instances/InstancePage',
-) as typeof import('@/features/instances/InstancePage');
+const { InstancePage } =
+  require('@/features/instances/InstancePage') as typeof import('@/features/instances/InstancePage');
 
 const personalInstance = {
   id: 1,
@@ -223,16 +223,25 @@ describe('InstancePage resource ownership', () => {
     );
     mockModelRoutes.mockImplementation(async (params: any) =>
       params?.scope === RESOURCE_SCOPE.ENTERPRISE
-        ? [{ id: 20, modelName: 'shared-model', providerName: 'Shared Provider' }]
-        : [{ id: 10, modelName: 'personal-model', providerName: 'Personal Provider' }],
+        ? [
+            {
+              id: 20,
+              modelName: 'shared-model',
+              providerName: 'Shared Provider',
+            },
+          ]
+        : [
+            {
+              id: 10,
+              modelName: 'personal-model',
+              providerName: 'Personal Provider',
+            },
+          ],
     );
   });
 
   it('queries only personal CHAT instances and personal routes by default', async () => {
-    mockPermissions = [
-      PERMISSIONS.INSTANCE_READ,
-      PERMISSIONS.INSTANCE_CREATE,
-    ];
+    mockPermissions = [PERMISSIONS.INSTANCE_READ, PERMISSIONS.INSTANCE_CREATE];
     renderPage();
 
     await screen.findByText('Personal Agent');

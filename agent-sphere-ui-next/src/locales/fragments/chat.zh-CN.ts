@@ -263,4 +263,6 @@ export default {
   'chat.readOnlyViewer.forbidden': '当前账号无权查看该会话。',
   'chat.readOnlyViewer.notFound': '会话不存在。',
   'chat.readOnlyViewer.invalid': '未选择会话',
+  'chat.taskSessionReadOnly': '任务会话为只读，不支持继续发送消息',
+  'chat.taskSessionTag': '任务会话',
 } as const;

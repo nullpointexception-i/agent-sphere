@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * One-shot LLM capability call (external open API; the business layer authenticates with code+subject+businessType).
+ * One-shot LLM capability call (external open API; the business layer authenticates with code+subject+businessType and resolves the tenant from the identity provider).
  */
 @RestController
 @RequestMapping(ApiPrefix.V1 + "/api/completions")
@@ -32,6 +32,6 @@ public class CompletionsController extends BaseController {
     public ResponseEntity<ChatCompletionsResp> execute(@Valid @RequestBody ChatCompletionsReq req) {
         CallerAuth auth = CallerAuth.of(req.getCode(), req.getSubject(), req.getBusinessType());
         return ok(completionsService.execute(auth,
-                CompletionsInput.of(req.getTenantCode(), req.getInput())));
+                CompletionsInput.of(req.getInput())));
     }
 }

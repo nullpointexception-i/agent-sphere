@@ -3,6 +3,7 @@ import {
   CloudServerOutlined,
   ClusterOutlined,
   DesktopOutlined,
+  FileTextOutlined,
   GlobalOutlined,
   KeyOutlined,
   LogoutOutlined,
@@ -10,6 +11,7 @@ import {
   RobotOutlined,
   SettingOutlined,
   TeamOutlined,
+  UnorderedListOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
@@ -130,6 +132,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     APP_LOCALES.find((locale) => locale === intl.locale) ?? APP_LOCALES[0];
 
   const canInstances = hasPermission(permissions, PERMISSIONS.INSTANCE_READ);
+  const canDocuments = hasPermission(permissions, PERMISSIONS.DOCUMENT_READ);
+  const canTasks = Boolean(user);
+  const canWorkspace = canInstances || canDocuments || canTasks;
   const canTenantAdmin =
     !orgContext.isPlatform &&
     (hasPermission(permissions, PERMISSIONS.ADMIN_ORGANIZATION_READ) ||
@@ -165,19 +170,41 @@ export function AppShell({ children }: { children: ReactNode }) {
             .join(' · ') || '-'}
         </span>
       </div>
-      {canInstances ? (
+      {canWorkspace ? (
         <>
           <div className="menu-section-label">
             {intl.formatMessage({ id: 'nav.workspaceSection' })}
           </div>
-          <button
-            type="button"
-            className={`menu-item ${location.pathname.startsWith(ROUTES.INSTANCES) ? 'active' : ''}`}
-            onClick={() => navigate(ROUTES.INSTANCES)}
-          >
-            <RobotOutlined />
-            {intl.formatMessage({ id: 'nav.instances' })}
-          </button>
+          {canInstances ? (
+            <button
+              type="button"
+              className={`menu-item ${location.pathname.startsWith(ROUTES.INSTANCES) ? 'active' : ''}`}
+              onClick={() => navigate(ROUTES.INSTANCES)}
+            >
+              <RobotOutlined />
+              {intl.formatMessage({ id: 'nav.instances' })}
+            </button>
+          ) : null}
+          {canDocuments ? (
+            <button
+              type="button"
+              className={`menu-item ${location.pathname.startsWith(ROUTES.DOCUMENTS) ? 'active' : ''}`}
+              onClick={() => navigate(ROUTES.DOCUMENTS)}
+            >
+              <FileTextOutlined />
+              {intl.formatMessage({ id: 'nav.documents' })}
+            </button>
+          ) : null}
+          {canTasks ? (
+            <button
+              type="button"
+              className={`menu-item ${location.pathname.startsWith(ROUTES.TASKS) ? 'active' : ''}`}
+              onClick={() => navigate(ROUTES.TASKS)}
+            >
+              <UnorderedListOutlined />
+              {intl.formatMessage({ id: 'nav.tasks' })}
+            </button>
+          ) : null}
         </>
       ) : null}
       {canTenantAdmin || canPlatformAdmin ? (

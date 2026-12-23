@@ -8,10 +8,13 @@ import {
   buildPersonalInstancePayload,
   buildPersonalInstanceSubtitles,
   buildTenantAdminSharedResourcesPath,
+  canConsoleChat,
   canManageSharedResources,
   canViewSharedInstances,
   filterAssistantInstances,
   filterPersonalChatInstances,
+  isTaskBoundInstance,
+  resolveInstancePurpose,
   resolveSharedEnterpriseName,
 } from '@/features/instances/model';
 
@@ -77,8 +80,77 @@ describe('instances model', () => {
         { id: 1, usageKind: 'ASSISTANT' },
         { id: 2, usageKind: 'SCENE' },
         { id: 3 },
+        { id: 4, businessType: 'APPLICATION' },
+        { id: 5, managedApplicationId: 9 },
+        { id: 6, managedSceneId: 7 },
       ]).map((item) => item.id),
     ).toEqual([1, 3]);
+  });
+
+  it('classifies task-bound instances strictly by chat role and business type', () => {
+    expect(
+      isTaskBoundInstance({
+        instanceRole: 'CHAT',
+        businessType: 'sourcing',
+      }),
+    ).toBe(true);
+    expect(
+      isTaskBoundInstance({
+        instanceRole: 'GROUP_ROUTER',
+        businessType: 'SUPER_AGENT',
+      }),
+    ).toBe(false);
+    expect(
+      isTaskBoundInstance({
+        instanceRole: 'CHAT',
+        businessType: 'sourcing',
+        usageKind: 'SCENE',
+      }),
+    ).toBe(false);
+    expect(isTaskBoundInstance({ instanceRole: 'CHAT' })).toBe(false);
+    expect(
+      resolveInstancePurpose({ instanceRole: 'CHAT', businessType: '' }),
+    ).toBe('assistant');
+    expect(
+      resolveInstancePurpose({ instanceRole: 'CHAT', businessType: 'task' }),
+    ).toBe('task');
+  });
+
+  it('filters console-chat eligibility independently from task classification', () => {
+    expect(
+      canConsoleChat({
+        instanceRole: 'CHAT',
+        allowConsoleSession: false,
+        businessType: 'sourcing',
+      }),
+    ).toBe(false);
+    expect(
+      canConsoleChat({
+        instanceRole: 'CHAT',
+        allowConsoleSession: true,
+        usageKind: 'SCENE',
+      }),
+    ).toBe(false);
+    expect(
+      filterPersonalChatInstances(
+        [
+          {
+            id: 10,
+            ownerScope: RESOURCE_SCOPE.USER,
+            instanceRole: 'CHAT',
+            createdBy: 'alice',
+            allowConsoleSession: false,
+          },
+          {
+            id: 11,
+            ownerScope: RESOURCE_SCOPE.USER,
+            instanceRole: 'CHAT',
+            createdBy: 'alice',
+          },
+        ],
+        'alice',
+      ).map((item) => item.id),
+    ).toEqual([11]);
   });
 
   it('builds subtitles from personal routes without business type fallback', () => {

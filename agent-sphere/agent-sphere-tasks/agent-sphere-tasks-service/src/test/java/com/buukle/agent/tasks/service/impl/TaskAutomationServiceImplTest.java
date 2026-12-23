@@ -14,22 +14,30 @@ import com.buukle.agent.tasks.dtvo.automation.UpdateTaskAutomationDTO;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationLogMapper;
 import com.buukle.agent.tasks.repository.AgentTaskAutomationMapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.common.util.PageResult;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -216,6 +224,69 @@ class TaskAutomationServiceImplTest {
         assertEquals("0 30 8 * * *", vo.getCron());
         assertEquals(FIRST_FIRE, vo.getNextFireAt());
         verify(nextFire).validateCron(eq("0 30 8 * * *"), eq("Asia/Shanghai"), eq(60L));
+    }
+
+    @Test
+    void pageFiltersByCreatorAndSessionInstanceStatusKeyword() {
+        Page<AgentTaskAutomation> mpPage = new Page<>(1, 20, 1);
+        mpPage.setRecords(List.of(automation(7L, TaskAutomationConstants.STATUS_ACTIVE)));
+        when(automationMapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(mpPage);
+
+        PageResult<TaskAutomationVO> result = service.page(
+                SESSION_ID, " active ", 5L, "daily", 1, 20);
+
+        assertEquals(1, result.getRecords().size());
+        assertEquals(1L, result.getTotal());
+        assertEquals(1L, result.getPage());
+        assertEquals(20L, result.getPageSize());
+        assertEquals(USERNAME, result.getRecords().get(0).getCreatedBy());
+
+        ArgumentCaptor<Page> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        ArgumentCaptor<Wrapper> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(automationMapper).selectPage(pageCaptor.capture(), wrapperCaptor.capture());
+        assertEquals(1L, pageCaptor.getValue().getCurrent());
+        assertEquals(20L, pageCaptor.getValue().getSize());
+        String sql = wrapperCaptor.getValue().getSqlSegment();
+        Collection<Object> params = ((AbstractWrapper<?, ?, ?>) wrapperCaptor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(sql.contains("created_by"));
+        assertTrue(sql.contains("session_id"));
+        assertTrue(sql.contains("instance_id"));
+        assertTrue(sql.contains("status"));
+        assertTrue(sql.contains("name"));
+        assertTrue(sql.contains("prompt"));
+        assertTrue(params.contains(USERNAME));
+        assertTrue(params.contains(SESSION_ID));
+        assertTrue(params.contains(5L));
+        assertTrue(params.contains("ACTIVE"));
+        assertTrue(params.contains("%daily%"));
+    }
+
+    @Test
+    void pageClampsPageAndSizeAndSkipsOptionalFilters() {
+        Page<AgentTaskAutomation> mpPage = new Page<>(1, 100, 0);
+        mpPage.setRecords(List.of());
+        when(automationMapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(mpPage);
+
+        PageResult<TaskAutomationVO> result = service.page(null, null, null, null, 0, 500);
+
+        assertEquals(0, result.getRecords().size());
+        assertEquals(1L, result.getPage());
+        assertEquals(100L, result.getPageSize());
+
+        ArgumentCaptor<Page> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        ArgumentCaptor<Wrapper> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(automationMapper).selectPage(pageCaptor.capture(), wrapperCaptor.capture());
+        assertEquals(1L, pageCaptor.getValue().getCurrent());
+        assertEquals(100L, pageCaptor.getValue().getSize());
+        String sql = wrapperCaptor.getValue().getSqlSegment();
+        Collection<Object> params = ((AbstractWrapper<?, ?, ?>) wrapperCaptor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(sql.contains("created_by"));
+        assertFalse(sql.contains("session_id"));
+        assertFalse(sql.contains("instance_id"));
+        assertFalse(sql.contains("status"));
+        assertTrue(params.contains(USERNAME));
     }
 
     private static SessionVO session() {

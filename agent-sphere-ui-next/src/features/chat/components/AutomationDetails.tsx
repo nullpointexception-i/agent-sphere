@@ -1,4 +1,4 @@
-import { useIntl } from '@umijs/max';
+import { history, useIntl } from '@umijs/max';
 import {
   AUTOMATION_STATUS,
   type AutomationDetailView,
@@ -8,9 +8,20 @@ import {
   AUTOMATION_ACTION_LABEL_KEYS,
   AUTOMATION_STATUS_LABEL_KEYS,
 } from '@/features/chat/constants';
+import { TASK_CENTER_TAB } from '@/features/tasks/constants';
+import { buildTaskCenterUrl } from '@/features/tasks/model';
 
 interface AutomationDetailsProps {
   view: AutomationView;
+}
+
+function openAutomationCenter(automationId?: string): void {
+  history.push(
+    buildTaskCenterUrl({
+      tab: TASK_CENTER_TAB.PERIODIC,
+      id: automationId || undefined,
+    }),
+  );
 }
 
 function statusTone(status: string): string {
@@ -23,11 +34,14 @@ function statusTone(status: string): string {
 function AutomationItem({
   detail,
   action,
+  automationId,
 }: {
   detail: AutomationDetailView;
   action?: string;
+  automationId?: string;
 }) {
   const intl = useIntl();
+  const manageId = detail.id || automationId || '';
   const actionKey = action ? AUTOMATION_ACTION_LABEL_KEYS[action] : undefined;
   const statusKey = detail.status
     ? AUTOMATION_STATUS_LABEL_KEYS[detail.status]
@@ -146,6 +160,15 @@ function AutomationItem({
           )}
         </div>
       ) : null}
+      <div className="tool-card-actions automation-actions">
+        <button
+          type="button"
+          className="tool-card-action-btn"
+          onClick={() => openAutomationCenter(manageId)}
+        >
+          {intl.formatMessage({ id: 'chat.automation.manage' })}
+        </button>
+      </div>
     </div>
   );
 }
@@ -173,6 +196,15 @@ export function AutomationDetails({ view }: AutomationDetailsProps) {
             />
           ))}
         </div>
+        <div className="tool-card-actions automation-actions">
+          <button
+            type="button"
+            className="tool-card-action-btn"
+            onClick={() => openAutomationCenter()}
+          >
+            {intl.formatMessage({ id: 'chat.automation.viewAll' })}
+          </button>
+        </div>
       </div>
     );
   }
@@ -180,10 +212,23 @@ export function AutomationDetails({ view }: AutomationDetailsProps) {
   if (detail) {
     return (
       <div className="automation-body">
-        <AutomationItem detail={detail} action={view.action} />
+        <AutomationItem
+          detail={detail}
+          action={view.action}
+          automationId={view.requestedAutomationId}
+        />
         {failed && view.message ? (
           <div className="automation-error">{view.message}</div>
         ) : null}
+        <div className="tool-card-actions automation-actions">
+          <button
+            type="button"
+            className="tool-card-action-btn"
+            onClick={() => openAutomationCenter()}
+          >
+            {intl.formatMessage({ id: 'chat.automation.viewAll' })}
+          </button>
+        </div>
       </div>
     );
   }
@@ -196,6 +241,22 @@ export function AutomationDetails({ view }: AutomationDetailsProps) {
             <span className="automation-id">#{requestedId}</span>
           ) : null}
           <span>{view.message}</span>
+        </div>
+        <div className="tool-card-actions automation-actions">
+          <button
+            type="button"
+            className="tool-card-action-btn"
+            onClick={() => openAutomationCenter(requestedId)}
+          >
+            {intl.formatMessage({ id: 'chat.automation.manage' })}
+          </button>
+          <button
+            type="button"
+            className="tool-card-action-btn"
+            onClick={() => openAutomationCenter()}
+          >
+            {intl.formatMessage({ id: 'chat.automation.viewAll' })}
+          </button>
         </div>
       </div>
     );

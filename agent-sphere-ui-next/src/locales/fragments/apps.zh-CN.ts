@@ -248,4 +248,149 @@ export default {
   'apps.sceneTraining.resetTitle': '开始新的场景训练会话？',
   'apps.sceneTraining.resetContent':
     '当前训练上下文将被关闭，场景模板与能力绑定会被保留。',
+  'apps.sceneInstance.autoHint': '由系统自动创建并应用场景模板，无需手动绑定。',
+  'apps.sceneInstance.unboundTitle': '尚未创建内置智能体',
+  'apps.sceneInstance.unboundHint':
+    '当前场景尚未创建内置智能体。配置模板后点击应用，系统会自动创建并应用。',
+  'apps.sceneInstance.unboundReadOnlyHint':
+    '当前场景尚未创建内置智能体，请联系应用管理员配置并应用场景模板。',
+  'apps.sceneInstance.applyTemplateCreate': '应用模板并创建',
+  'apps.sceneInstance.loading': '正在加载内置智能体…',
+  'apps.sceneInstance.refresh': '刷新实例信息',
+  'apps.sceneInstance.repairConfirmTitle': '修复内置实例',
+  'apps.sceneInstance.repairConfirmContent':
+    '将重新应用已保存的场景模板、系统提示词、采样配置与能力到内置实例，是否继续？',
+  'apps.sceneInstance.repairSkipped': '尚未创建内置实例，未执行修复。',
+  'apps.sceneInstance.tabsLabel': '内置智能体视图',
+  'apps.sceneInstance.tabTemplate': '模板配置',
+  'apps.sceneInstance.tabCapabilities': '生效能力',
+  'apps.sceneInstance.summaryPrompt': '提示词 {count}/{max} 字符',
+  'apps.sceneInstance.summaryCapabilities': '{count} 项能力',
+  'apps.sceneInstance.summarySampling': '{count} 个采样参数',
+  'apps.sceneInstance.promptHint':
+    '保存后应用到内置实例的系统提示词；留空则保持当前提示词不变。',
+  'apps.sceneInstance.promptPlaceholder':
+    '描述内置智能体在该场景中的角色与行为方式',
+  'apps.sceneInstance.promptCount': '{count}/{max} 字符',
+  'apps.sceneInstance.promptEmpty': '尚未配置系统提示词。',
+  'apps.sceneInstance.promptTooLong': '系统提示词不能超过 {max} 个字符。',
+  'apps.sceneInstance.capabilityTitle': '能力规格',
+  'apps.sceneInstance.capabilityHint':
+    '为内置实例绑定能力，可按类型与能力标识或 ID 指定。',
+  'apps.sceneInstance.capabilityEmpty': '暂无能力规格，点击下方按钮添加。',
+  'apps.sceneInstance.capabilityEmptyReadOnly': '尚未配置能力规格。',
+  'apps.sceneInstance.capabilityAdd': '添加能力',
+  'apps.sceneInstance.capabilityRemove': '移除能力',
+  'apps.sceneInstance.capabilityType': '能力类型',
+  'apps.sceneInstance.capabilityKey': '能力标识',
+  'apps.sceneInstance.capabilityKeyPlaceholder': '例如 insight 或能力标识',
+  'apps.sceneInstance.capabilityId': '能力 ID',
+  'apps.sceneInstance.capabilityIdPlaceholder': '可选数字 ID',
+  'apps.sceneInstance.capabilityStatus': '状态',
+  'apps.sceneInstance.capabilityEnabled': '启用',
+  'apps.sceneInstance.capabilityDisabled': '停用',
+  'apps.sceneInstance.capabilityLegacy':
+    '现有能力规格不是对象数组格式，保存时将原样保留；可切换为结构化列表或使用原始 JSON 编辑。',
+  'apps.sceneInstance.capabilityLegacyReplace': '替换为结构化列表',
+  'apps.sceneInstance.capabilityInvalidJson':
+    '能力规格不是合法的 JSON，请修复后再编辑或保存。',
+  'apps.sceneInstance.capabilityTooLong': '能力规格不能超过 {max} 个字符。',
+  'apps.sceneInstance.capabilityType.mcp': 'MCP',
+  'apps.sceneInstance.capabilityType.mcp_hub': 'MCP Hub',
+  'apps.sceneInstance.capabilityType.skill': '技能',
+  'apps.sceneInstance.capabilityType.skill_hub': '技能 Hub',
+  'apps.sceneInstance.capabilityType.cli': 'CLI',
+  'apps.sceneInstance.capabilityType.builtin': '内置能力',
+  'apps.sceneInstance.capabilityType.local_tool': '本地工具',
+  'apps.sceneInstance.capabilityType.unknown': '未知能力',
+  'apps.sceneInstance.jsonEditor': '高级 JSON',
+  'apps.sceneInstance.advancedJsonShow': '编辑原始 JSON',
+  'apps.sceneInstance.advancedJsonHide': '收起原始 JSON',
+  'apps.sceneInstance.configTitle': '实例配置（采样参数）',
+  'apps.sceneInstance.configHint':
+    '应用到内置实例的采样与请求参数；留空的字段将继承默认配置。',
+  'apps.sceneInstance.configEmptyReadOnly': '当前使用默认采样参数。',
+  'apps.sceneInstance.configLegacy':
+    '现有实例配置是合法 JSON 但不是对象格式，保存时将原样保留。',
+  'apps.sceneInstance.configInvalidJson':
+    '实例配置不是合法的 JSON，请修复后再保存。',
+  'apps.sceneInstance.configFieldsInvalid':
+    '部分采样参数不符合要求，请修复后再保存。',
+  'apps.sceneInstance.configCustomField': '自定义字段 {key}',
+  'apps.sceneInstance.configTooLong': '实例配置不能超过 {max} 个字符。',
+  'apps.sceneInstance.fieldNumber': '必须为数字。',
+  'apps.sceneInstance.fieldInteger': '必须为整数。',
+  'apps.sceneInstance.fieldText': '必须为文本。',
+  'apps.sceneInstance.fieldBoolean': '必须为 true 或 false。',
+  'apps.sceneInstance.fieldMin': '不能小于 {min}。',
+  'apps.sceneInstance.fieldMax': '不能大于 {max}。',
+  'apps.sceneInstance.fieldThinking':
+    '必须为 enabled、disabled、true 或 false。',
+  'apps.sceneInstance.sampling.inherit': '继承默认',
+  'apps.sceneInstance.sampling.enabled': '开启',
+  'apps.sceneInstance.sampling.disabled': '关闭',
+  'apps.sceneInstance.sampling.boolTrue': '是',
+  'apps.sceneInstance.sampling.boolFalse': '否',
+  'apps.sceneInstance.sampling.temperature': '温度（temperature）',
+  'apps.sceneInstance.sampling.temperatureHint': '范围 0–2，值越大输出越随机。',
+  'apps.sceneInstance.sampling.maxTokens': '最大输出 Token（max_tokens）',
+  'apps.sceneInstance.sampling.maxTokensHint':
+    '单次响应的最大输出 Token 数，需不小于 1。',
+  'apps.sceneInstance.sampling.topP': '核采样（top_p）',
+  'apps.sceneInstance.sampling.topPHint': '范围 0–1，控制候选词累计概率阈值。',
+  'apps.sceneInstance.sampling.presencePenalty': '存在惩罚（presence_penalty）',
+  'apps.sceneInstance.sampling.presencePenaltyHint': '范围 -2 到 2。',
+  'apps.sceneInstance.sampling.frequencyPenalty':
+    '频率惩罚（frequency_penalty）',
+  'apps.sceneInstance.sampling.frequencyPenaltyHint': '范围 -2 到 2。',
+  'apps.sceneInstance.sampling.maxCompletionTokens':
+    '最大补全 Token（max_completion_tokens）',
+  'apps.sceneInstance.sampling.maxCompletionTokensHint':
+    '限制补全阶段的最大 Token 数，需不小于 1。',
+  'apps.sceneInstance.sampling.thinking': '思考模式（thinking）',
+  'apps.sceneInstance.sampling.thinkingHint':
+    '控制模型的推理模式，留空继承默认。',
+  'apps.sceneInstance.sampling.reasoningEffort': '推理强度（reasoning_effort）',
+  'apps.sceneInstance.sampling.reasoningEffortPlaceholder':
+    '例如 low、medium、high',
+  'apps.sceneInstance.sampling.parallelToolCalls':
+    '并行工具调用（parallel_tool_calls）',
+  'apps.sceneInstance.sampling.parallelToolCallsHint':
+    '是否允许模型并行调用多个工具。',
+  'apps.sceneInstance.sampling.seed': '随机种子（seed）',
+  'apps.sceneInstance.sampling.includeUsage': '返回用量（include_usage）',
+  'apps.sceneInstance.sampling.includeUsageHint':
+    '流式响应中是否包含 Token 用量信息。',
+  'apps.sceneInstance.sampling.n': '生成数量（n）',
+  'apps.sceneInstance.sampling.logprobs': '返回对数概率（logprobs）',
+  'apps.sceneInstance.sampling.topLogprobs':
+    '返回 Top 对数概率（top_logprobs）',
+  'apps.sceneInstance.sampling.advancedHint':
+    'stop、logit_bias、user、reasoning 等其余字段会原样保留，可在原始 JSON 中编辑。',
+  'apps.sceneInstance.templateSummary': '模板摘要',
+  'apps.sceneInstance.templateInstance': '模板实例',
+  'apps.sceneInstance.templateInstanceHint':
+    '可选已有实例作为首次创建或能力规格为空时的模板来源。',
+  'apps.sceneInstance.templateInstanceNone': '不使用模板实例',
+  'apps.sceneInstance.templateInstanceLoading': '正在加载候选实例…',
+  'apps.sceneInstance.templateInstanceLoadFailed': '加载候选实例失败。',
+  'apps.sceneInstance.effectiveTitle': '生效能力',
+  'apps.sceneInstance.effectiveHint':
+    '当前内置实例实际绑定的能力列表，仅可查看。',
+  'apps.sceneInstance.effectiveLoading': '正在加载生效能力…',
+  'apps.sceneInstance.effectiveFailed': '加载生效能力失败',
+  'apps.sceneInstance.effectiveEmpty': '当前实例尚未绑定任何能力。',
+  'apps.sceneInstance.effectiveUnbound': '创建内置实例后将显示生效能力。',
+  'apps.sceneInstance.bindingKey': '能力标识',
+  'apps.sceneInstance.bindingId': '能力 ID',
+  'apps.sceneInstance.validationFailed': '请先修复校验错误后再保存。',
+  'apps.sceneInstance.unsavedTitle': '放弃未保存的修改？',
+  'apps.sceneInstance.unsavedContent': '场景模板修改尚未保存，关闭后将丢失。',
+  'apps.sceneInstance.discard': '放弃修改',
+  'apps.sceneInstance.keepEditing': '继续编辑',
+  'apps.sceneInstance.capabilityName': '能力名称',
+  'apps.sceneInstance.capabilityNamePlaceholder': '可选展示名称',
+  'apps.sceneInstance.capabilityFieldsInvalid':
+    '每项能力都需要选择类型，并填写能力标识或 ID。',
+  'apps.sceneInstance.sampling.clear': '清除',
 } as const;

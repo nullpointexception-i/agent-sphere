@@ -14,6 +14,8 @@ import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.security.SessionAccessPolicy;
 import com.buukle.agent.common.util.PageResult;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.domain.AgentSession;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
@@ -60,6 +62,24 @@ public class SessionServiceImpl extends ServiceImpl<SessionMapper, AgentSession>
     @Override
     public boolean updateContextSummary(Long sessionId, String summary) {
         return sessionContextService.updateSummary(sessionId, summary);
+    }
+
+    @Override
+    public KeyedList<Long, String> sessionTitles(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return KeyedList.empty();
+        }
+        List<Long> distinctIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return KeyedList.empty();
+        }
+        List<KeyedValue<Long, String>> entries = new java.util.ArrayList<>();
+        for (AgentSession session : baseMapper.selectBatchIds(distinctIds)) {
+            if (session != null && session.getId() != null) {
+                entries.add(new KeyedValue<>(session.getId(), session.getTitle()));
+            }
+        }
+        return KeyedList.fromEntries(entries);
     }
 
     @Override

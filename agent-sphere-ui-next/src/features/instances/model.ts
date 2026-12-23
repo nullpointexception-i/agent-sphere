@@ -4,6 +4,7 @@ import { COMPLETION_PROTOCOL } from '@/constants/status';
 import {
   BINDING_TYPE_LABEL_KEYS,
   BINDING_TYPE_UNKNOWN_LABEL_KEY,
+  INSTANCE_PURPOSE,
   INSTANCE_ROLE,
   INSTANCE_ROLE_FALLBACK_LABEL_KEY,
   INSTANCE_ROLE_LABEL_KEYS,
@@ -27,23 +28,52 @@ export function buildPersonalInstancePayload(
     description: values.description || undefined,
     systemPrompt: values.systemPrompt || undefined,
     customInstructions: values.customInstructions || undefined,
-    businessType: values.businessType || undefined,
+    businessType: values.businessType?.trim() || undefined,
     maxLoopCount: values.maxLoopCount ?? 0,
     completionProtocol:
       values.completionProtocol || COMPLETION_PROTOCOL.STRICT_FINISH,
     instanceRole: PERSONAL_INSTANCE_ROLE,
     activeInputMode: values.activeInputMode || '',
-    allowConsoleSession: Boolean(values.allowConsoleSession),
+    allowConsoleSession:
+      values.allowConsoleSession === undefined
+        ? true
+        : Boolean(values.allowConsoleSession),
     allowWidgetSession: Boolean(values.allowWidgetSession),
     config: values.config || undefined,
   };
 }
 
+export function resolveInstancePurpose(instance: any): string {
+  return isTaskBoundInstance(instance)
+    ? INSTANCE_PURPOSE.TASK
+    : INSTANCE_PURPOSE.ASSISTANT;
+}
+
 export function isSceneInstance(instance: any): boolean {
+  const usageKind = String(instance?.usageKind || '').toUpperCase();
+  const businessType = String(instance?.businessType || '').toUpperCase();
   return (
-    String(
-      instance?.usageKind || INSTANCE_USAGE_KIND.ASSISTANT,
-    ).toUpperCase() === INSTANCE_USAGE_KIND.SCENE
+    usageKind === INSTANCE_USAGE_KIND.SCENE ||
+    businessType === 'APPLICATION' ||
+    instance?.managedApplicationId != null ||
+    instance?.managedSceneId != null
+  );
+}
+
+export function isTaskBoundInstance(instance: any): boolean {
+  return (
+    String(instance?.instanceRole || '').toUpperCase() === INSTANCE_ROLE.CHAT &&
+    !isSceneInstance(instance) &&
+    String(instance?.businessType || '').trim().length > 0
+  );
+}
+
+export function canConsoleChat(instance: any): boolean {
+  return (
+    String(instance?.instanceRole || INSTANCE_ROLE.CHAT).toUpperCase() ===
+      INSTANCE_ROLE.CHAT &&
+    !isSceneInstance(instance) &&
+    instance?.allowConsoleSession !== false
   );
 }
 
@@ -61,6 +91,7 @@ export function filterPersonalChatInstances(
   return list.filter((item: any) => {
     if (!item) return false;
     if (isSceneInstance(item)) return false;
+    if (!canConsoleChat(item)) return false;
     const scope = String(
       item.ownerScope || PERSONAL_INSTANCE_SCOPE,
     ).toUpperCase();

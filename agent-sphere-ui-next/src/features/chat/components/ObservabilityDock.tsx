@@ -1,6 +1,7 @@
 import {
   BarChartOutlined,
   CloseOutlined,
+  FileTextOutlined,
   HistoryOutlined,
   KeyOutlined,
   ThunderboltOutlined,
@@ -23,18 +24,25 @@ import {
   TOOL_STATUS_LABEL_KEYS,
 } from '@/features/chat/constants';
 import { localizedToolName } from '@/features/chat/model';
+import { DocumentCollectionPanel } from '@/features/documents/components/DocumentCollectionPanel';
 import { useTenantId } from '@/hooks/useTenantId';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { cacheHitRate, contextPercent } from '@/utils/format';
 import { tenantQueryKey } from '@/utils/queryKeys';
 
-export type ObsTab = 'context' | 'tools' | 'usage' | 'auth' | 'runs';
+export type ObsTab =
+  'context' | 'tools' | 'usage' | 'auth' | 'documents' | 'runs';
 
 const OBS_TABS: { key: ObsTab; labelId: string; icon: ReactNode }[] = [
   { key: 'context', labelId: 'chat.contextTab', icon: <ThunderboltOutlined /> },
   { key: 'tools', labelId: 'chat.toolsTab', icon: <ToolOutlined /> },
   { key: 'usage', labelId: 'chat.usageTab', icon: <BarChartOutlined /> },
   { key: 'auth', labelId: 'chat.authorizedTab', icon: <KeyOutlined /> },
+  {
+    key: 'documents',
+    labelId: 'chat.documentsTab',
+    icon: <FileTextOutlined />,
+  },
   { key: 'runs', labelId: 'chat.runsTab', icon: <HistoryOutlined /> },
 ];
 
@@ -250,6 +258,11 @@ export function ObservabilityDock(props: ObservabilityDockProps) {
     if (activeTab === 'context') return renderContext();
     if (activeTab === 'tools') return renderTools();
     if (activeTab === 'auth') return renderAuthorized();
+    if (activeTab === 'documents') {
+      return (
+        <DocumentCollectionPanel mode="session" targetId={sessionId} compact />
+      );
+    }
     if (activeTab === 'runs') {
       return <RunsPanel key={sessionId} sessionId={sessionId} />;
     }

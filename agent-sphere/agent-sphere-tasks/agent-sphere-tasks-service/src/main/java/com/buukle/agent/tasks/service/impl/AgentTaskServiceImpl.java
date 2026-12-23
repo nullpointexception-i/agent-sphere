@@ -17,8 +17,11 @@ import com.buukle.agent.common.context.TaskLoopLimitHolder;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
-import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.constant.SessionTypeCodes;
 import com.buukle.agent.common.error.CommonErrorCode;
+import com.buukle.agent.common.exception.BizException;
+import com.buukle.agent.common.util.PageResult;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.common.resource.ExternalTenantContext;
 import com.buukle.agent.common.resource.ExternalTenantResolver;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
@@ -176,8 +179,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     @Override
     public TaskVO submit(CreateTaskDTO dto, CallerAuth auth) {
         ResolvedIdentityVO identity = resolveIdentity(auth);
-        ExternalTenantContext externalTenant =
-                resolveExternalTenant(dto.getTenantCode(), identity);
+        ExternalTenantContext externalTenant = resolveExternalTenant(auth, identity);
         if (BUSINESS_TYPE_BROWSER_TASK.equals(auth.businessType())) {
             assertExtensionVersion(identity.getUsername());
         }
@@ -225,6 +227,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                 CreateSessionDTO sessionDTO = new CreateSessionDTO();
                 sessionDTO.setAgentInstanceId(instanceId);
                 sessionDTO.setTitle(titleOf(dto.getGoal()));
+                sessionDTO.setSessionType(SessionTypeCodes.TASK);
                 SessionVO session = sessionSpi.createSession(sessionDTO);
 
                 // Must be registered before chat: tool calls happen while the run executes, and registering later
@@ -259,7 +262,9 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                 markTaskFailed(task.getId(), e.getMessage());
                 throw e;
             }
-            return toVO(task);
+            TaskVO vo = toVO(task);
+            fillDisplayNames(List.of(vo));
+            return vo;
         } finally {
             TenantScopeHolder.clear();
             TenantContext.clear();
@@ -268,15 +273,68 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     @Override
-    public TaskVO get(Long id, Integer logOffset, Integer toolLogOffset,
-                      CallerAuth auth, String tenantCode) {
+    public TaskVO get(Long id, Integer logOffset, Integer toolLogOffset, CallerAuth auth) {
         AgentTask task = requireTask(id);
-        requireTaskAccess(task, auth, tenantCode);
+        requireTaskAccess(task, auth);
+        return toDetailVO(task, logOffset, toolLogOffset);
+    }
+
+    @Override
+    public TaskVO getMine(Long id, Integer logOffset, Integer toolLogOffset,
+                          String username, Long tenantId) {
+        AgentTask task = requireOwnedTask(id, username, tenantId);
+        return toDetailVO(task, logOffset, toolLogOffset);
+    }
+
+    private TaskVO toDetailVO(AgentTask task, Integer logOffset, Integer toolLogOffset) {
         TaskVO vo = toVO(task);
+        fillDisplayNames(List.of(vo));
         vo.setExecutionLogs(listExecutionLogs(task, logOffset, toolLogOffset));
         vo.setExecutionLogCount((int) countLlmLogs(task));
         vo.setToolLogCount((int) countToolLogs(task));
         return vo;
+    }
+
+    @Override
+    public PageResult<TaskVO> pageMine(String keyword, String status, Long instanceId,
+                                       int page, int size, Long tenantId, String username) {
+        if (!StringUtils.hasText(username)) {
+            throw new BizException(CommonErrorCode.UNAUTHORIZED);
+        }
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        LambdaQueryWrapper<AgentTask> wrapper = new LambdaQueryWrapper<AgentTask>()
+                .eq(AgentTask::getCreatedBy, username)
+                .eq(tenantId != null, AgentTask::getTenantId, tenantId)
+                .eq(instanceId != null, AgentTask::getInstanceId, instanceId)
+                .like(StringUtils.hasText(keyword), AgentTask::getGoal, keyword)
+                .eq(StringUtils.hasText(status), AgentTask::getStatus, status)
+                .orderByDesc(AgentTask::getId);
+        var mpPage = taskMapper.selectPage(new Page<>(safePage, safeSize), wrapper);
+        List<TaskVO> records = mpPage.getRecords().stream().map(this::toVO).toList();
+        fillDisplayNames(records);
+        return PageResult.of(records, mpPage.getTotal(), safePage, safeSize);
+    }
+
+    private AgentTask requireOwnedTask(Long id, String username, Long tenantId) {
+        if (!StringUtils.hasText(username)) {
+            throw new BizException(CommonErrorCode.UNAUTHORIZED);
+        }
+        AgentTask task = requireTask(id);
+        if (tenantId != null && task.getTenantId() != null
+                && !Objects.equals(tenantId, task.getTenantId())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "Task does not belong to the requested tenant");
+        }
+        if (!Objects.equals(username, task.getCreatedBy())) {
+            throw new BizException(CommonErrorCode.FORBIDDEN, "You do not own this task");
+        }
+        return task;
+    }
+
+    @Override
+    public void stopMine(Long id, String username, Long tenantId) {
+        AgentTask task = requireOwnedTask(id, username, tenantId);
+        cancelTask(task);
     }
 
     /** Incrementally fetches a run's execution logs (LLM interactions + tool calls), merged in ascending createdAt order. */
@@ -369,7 +427,9 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                 .orderByDesc(AgentTask::getId);
         var mpPage = taskMapper.selectPage(new Page<>(page, size), wrapper);
         var voPage = new Page<TaskVO>(mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
-        voPage.setRecords(mpPage.getRecords().stream().map(this::toVO).toList());
+        List<TaskVO> records = mpPage.getRecords().stream().map(this::toVO).toList();
+        fillDisplayNames(records);
+        voPage.setRecords(records);
         return voPage;
     }
 
@@ -437,9 +497,13 @@ public class AgentTaskServiceImpl implements AgentTaskService {
     }
 
     @Override
-    public void stop(Long id, CallerAuth auth, String tenantCode) {
+    public void stop(Long id, CallerAuth auth) {
         AgentTask task = requireTask(id);
-        requireTaskAccess(task, auth, tenantCode);
+        requireTaskAccess(task, auth);
+        cancelTask(task);
+    }
+
+    private void cancelTask(AgentTask task) {
         if (!TaskEnum.STATUS_RUNNING.equals(task.getStatus()) && !TaskEnum.STATUS_QUEUED.equals(task.getStatus())) {
             return;
         }
@@ -452,7 +516,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
                     chatRuntimeService.stopRun(task.getSessionId(), task.getRunId());
                 }
             } catch (Exception e) {
-                log.warn("Failed to stop run for task {}: {}", id, e.getMessage());
+                log.warn("Failed to stop run for task {}: {}", task.getId(), e.getMessage());
             }
         });
         // DB-backed polling: no local future to cancel; a conditional update guarantees a single winner
@@ -541,21 +605,56 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         return ResolvedIdentityVO.of(AuthContext.getUserId(), username, AuthContext.getDisplayName());
     }
 
-    private ExternalTenantContext resolveExternalTenant(String tenantCode, ResolvedIdentityVO identity) {
-        if (!StringUtils.hasText(tenantCode)) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "tenantCode is required");
+    private ExternalTenantContext resolveExternalTenant(CallerAuth auth, ResolvedIdentityVO identity) {
+        boolean external = StringUtils.hasText(auth.code()) || StringUtils.hasText(auth.subject());
+        if (!external) {
+            return resolveInternalTenant();
         }
         ExternalTenantContext context = externalTenantResolver.resolveForCaller(
-                tenantCode, identity.getAgentUserId());
+                auth.code(), identity.getAgentUserId());
         if (context == null || context.tenantId() == null || context.enterpriseRootId() == null) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "Tenant is not available for external tasks: " + tenantCode);
+                    "Tenant is not available for external tasks");
         }
         return context;
     }
 
+    private ExternalTenantContext resolveInternalTenant() {
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        Long tenantId = TenantContext.get();
+        if (tenantId == null && scope != null) {
+            tenantId = scope.currentTenantId();
+        }
+        if (tenantId == null) {
+            throw new BizException(CommonErrorCode.FORBIDDEN,
+                    "Tenant context is required for internal tasks");
+        }
+        TaskTenantMetadata metadata = loadTenantMetadata(tenantId);
+        String rawKind = scope != null && StringUtils.hasText(scope.tenantKind())
+                ? scope.tenantKind()
+                : metadata == null ? null : metadata.getTenantKind();
+        String tenantKind = TenantKind.normalize(rawKind);
+        if (tenantKind == null) {
+            tenantKind = TenantKind.normalize(metadata == null ? null : metadata.getTenantKind());
+        }
+        Long enterpriseRootId = scope != null ? scope.rootEnterpriseId() : null;
+        if (enterpriseRootId == null && metadata != null) {
+            enterpriseRootId = metadata.getRootEnterpriseId();
+        }
+        if (enterpriseRootId == null && TenantKind.ENTERPRISE.equals(tenantKind)) {
+            enterpriseRootId = tenantId;
+        }
+        if (enterpriseRootId == null) {
+            enterpriseRootId = tenantId;
+        }
+        String code = metadata == null ? null : metadata.getCode();
+        String name = metadata == null ? null : metadata.getName();
+        return new ExternalTenantContext(tenantId, code, name,
+                tenantKind == null ? TenantKind.ENTERPRISE : tenantKind, enterpriseRootId);
+    }
+
     /** External callers can only access their own tasks, and the task's instance businessType must match; internal (admin) access is governed by RBAC + tenant. */
-    private void requireTaskAccess(AgentTask task, CallerAuth auth, String tenantCode) {
+    private void requireTaskAccess(AgentTask task, CallerAuth auth) {
         boolean external = StringUtils.hasText(auth.code()) || StringUtils.hasText(auth.subject());
         if (!external) {
             if (!StringUtils.hasText(AuthContext.getUsername())) {
@@ -567,7 +666,7 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         if (!identity.getUsername().equals(task.getCreatedBy())) {
             throw new BizException(CommonErrorCode.FORBIDDEN);
         }
-        ExternalTenantContext externalTenant = resolveExternalTenant(tenantCode, identity);
+        ExternalTenantContext externalTenant = resolveExternalTenant(auth, identity);
         if (!Objects.equals(task.getTenantId(), externalTenant.tenantId())) {
             throw new BizException(CommonErrorCode.FORBIDDEN,
                     "Task does not belong to the requested tenant");
@@ -1105,5 +1204,39 @@ public class AgentTaskServiceImpl implements AgentTaskService {
         vo.setCreatedAt(t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
         vo.setUpdatedAt(t.getUpdatedAt() == null ? null : t.getUpdatedAt().toString());
         return vo;
+    }
+
+    private void fillDisplayNames(List<TaskVO> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        List<Long> instanceIds = records.stream()
+                .map(TaskVO::getInstanceId).filter(Objects::nonNull).distinct().toList();
+        if (!instanceIds.isEmpty()) {
+            try {
+                KeyedList<Long, String> names = instanceSpi.instanceNames(instanceIds);
+                if (names != null) {
+                    for (TaskVO vo : records) {
+                        vo.setInstanceName(names.get(vo.getInstanceId()));
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to resolve task instance names: {}", e.getMessage());
+            }
+        }
+        List<Long> sessionIds = records.stream()
+                .map(TaskVO::getSessionId).filter(Objects::nonNull).distinct().toList();
+        if (!sessionIds.isEmpty()) {
+            try {
+                KeyedList<Long, String> titles = sessionSpi.sessionTitles(sessionIds);
+                if (titles != null) {
+                    for (TaskVO vo : records) {
+                        vo.setSessionTitle(titles.get(vo.getSessionId()));
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Failed to resolve task session titles: {}", e.getMessage());
+            }
+        }
     }
 }

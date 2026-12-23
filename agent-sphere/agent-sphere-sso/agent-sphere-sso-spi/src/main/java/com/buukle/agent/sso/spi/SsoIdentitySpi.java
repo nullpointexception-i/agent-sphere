@@ -17,6 +17,12 @@ public interface SsoIdentitySpi {
     ResolvedIdentityVO resolveByCodeSubject(String providerCode, String subject);
 
     /**
+     * Look up an identity provider's tenant binding. The caller validates enabled/status and
+     * resolves the effective tenant and membership.
+     */
+    SsoProviderTenantBinding resolveProviderTenant(String providerCode);
+
+    /**
      * Batch display labels for user ids. Each user's latest identity wins; the label subject is the
      * IdP display username (preferred_username), falling back to the raw subject.
      */

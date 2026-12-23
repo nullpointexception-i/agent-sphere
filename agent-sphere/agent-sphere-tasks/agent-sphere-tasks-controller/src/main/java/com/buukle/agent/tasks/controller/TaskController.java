@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Goal-driven multi-turn tasks (external open API; the business layer authenticates with
- * code+subject+businessType and resolves the target tenant with tenantCode).
+ * code+subject+businessType and resolves the tenant from the identity provider).
  */
 @RestController
 @RequestMapping(ApiPrefix.V1 + "/api/tasks")
@@ -40,20 +40,18 @@ public class TaskController extends BaseController {
                                       @RequestParam String code,
                                       @RequestParam String subject,
                                       @RequestParam String businessType,
-                                      @RequestParam String tenantCode,
                                       @RequestParam(required = false) Integer logOffset,
                                       @RequestParam(required = false) Integer toolLogOffset) {
         return ok(taskService.get(id, logOffset, toolLogOffset,
-                CallerAuth.of(code, subject, businessType), tenantCode));
+                CallerAuth.of(code, subject, businessType)));
     }
 
     @PostMapping("/{id}/stop")
     public ResponseEntity<?> stop(@PathVariable Long id,
                                   @RequestParam String code,
                                   @RequestParam String subject,
-                                  @RequestParam String businessType,
-                                  @RequestParam String tenantCode) {
-        taskService.stop(id, CallerAuth.of(code, subject, businessType), tenantCode);
+                                  @RequestParam String businessType) {
+        taskService.stop(id, CallerAuth.of(code, subject, businessType));
         return ok();
     }
 }

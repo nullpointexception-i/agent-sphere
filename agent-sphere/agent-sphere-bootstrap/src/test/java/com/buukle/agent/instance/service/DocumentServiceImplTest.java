@@ -1,10 +1,12 @@
 package com.buukle.agent.instance.service;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.constant.PermissionCodes;
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
@@ -24,6 +26,7 @@ import com.buukle.agent.instance.dtvo.vo.DocumentVO;
 import com.buukle.agent.instance.repository.AgentDocumentCommentMapper;
 import com.buukle.agent.instance.repository.AgentDocumentFolderMapper;
 import com.buukle.agent.instance.repository.AgentDocumentMapper;
+import com.buukle.agent.instance.repository.DocumentCommentCount;
 import com.buukle.agent.instance.service.impl.DocumentServiceImpl;
 import com.buukle.agent.instance.spi.InstanceSpi;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -35,6 +38,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -311,6 +315,134 @@ class DocumentServiceImplTest {
         when(mapper.selectById(10L)).thenReturn(document(10L, "team.md", "testx0002"));
 
         assertThrows(BizException.class, () -> service.setCommentResolved(5L, true));
+    }
+
+    @Test
+    void pageByInstanceAndCreator_filtersByInstanceCreatorKeywordAndClampsPage() {
+        DocumentServiceImpl service = service();
+        AgentDocument document = document(10L, "report.md", "elvin");
+        document.setInstanceId(42L);
+        Page<AgentDocument> page = new Page<>(1, 100, 1);
+        page.setRecords(List.of(document));
+        when(mapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(page);
+        DocumentCommentCount count = new DocumentCommentCount();
+        count.setDocumentId(10L);
+        count.setCommentCount(3L);
+        given(commentMapper.countByDocumentIds(any())).willReturn(List.of(count));
+
+        PageResult<DocumentSummaryVO> result = service.pageByInstanceAndCreator(
+                42L, "elvin", "report", 0, 500);
+
+        assertEquals(1, result.getRecords().size());
+        assertEquals(3L, result.getRecords().get(0).getCommentCount());
+        assertEquals(1L, result.getPage());
+        assertEquals(100L, result.getPageSize());
+
+        ArgumentCaptor<Page> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        ArgumentCaptor<Wrapper> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(mapper).selectPage(pageCaptor.capture(), wrapperCaptor.capture());
+        assertEquals(1L, pageCaptor.getValue().getCurrent());
+        assertEquals(100L, pageCaptor.getValue().getSize());
+        String sql = wrapperCaptor.getValue().getSqlSegment();
+        assertTrue(sql.contains("instance_id"));
+        assertTrue(sql.contains("created_by"));
+        assertTrue(sql.contains("title"));
+        assertTrue(sql.contains("content"));
+        assertTrue(sql.toLowerCase().contains("order by"));
+        assertTrue(sql.toLowerCase().contains("updated_at"));
+        Collection<Object> params = ((AbstractWrapper<?, ?, ?>) wrapperCaptor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(params.contains(42L));
+        assertTrue(params.contains("elvin"));
+        assertTrue(params.contains("%report%"));
+    }
+
+    @Test
+    void pageByInstanceAndCreator_requiresInstanceAndCreator() {
+        DocumentServiceImpl service = service();
+
+        BizException missingInstance = assertThrows(BizException.class,
+                () -> service.pageByInstanceAndCreator(null, "elvin", null, 1, 20));
+        assertThrows(BizException.class,
+                () -> service.pageByInstanceAndCreator(42L, " ", null, 1, 20));
+        assertNotNull(missingInstance.getErrorCode());
+    }
+
+    @Test
+    void pageBySession_nonAdminRestrictsToCreatorOrSharedScope() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUsername("elvin");
+        AuthContext.setSuperAdmin(false);
+        Page<AgentDocument> page = new Page<>(1, 100, 1);
+        page.setRecords(List.of(document(11L, "session.md", "elvin")));
+        when(mapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(page);
+        given(commentMapper.countByDocumentIds(any())).willReturn(List.of());
+
+        PageResult<DocumentSummaryVO> result = service.pageBySession(
+                77L, "elvin", "notes", 0, 500);
+
+        assertEquals(1, result.getRecords().size());
+        assertEquals(1L, result.getPage());
+        assertEquals(100L, result.getPageSize());
+
+        ArgumentCaptor<Page> pageCaptor = ArgumentCaptor.forClass(Page.class);
+        ArgumentCaptor<Wrapper> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(mapper).selectPage(pageCaptor.capture(), wrapperCaptor.capture());
+        assertEquals(1L, pageCaptor.getValue().getCurrent());
+        assertEquals(100L, pageCaptor.getValue().getSize());
+        String sql = wrapperCaptor.getValue().getSqlSegment();
+        assertTrue(sql.contains("session_id"));
+        assertTrue(sql.contains("created_by"));
+        assertTrue(sql.contains("owner_scope"));
+        assertTrue(sql.contains("title"));
+        assertTrue(sql.contains("content"));
+        assertTrue(sql.toLowerCase().contains("order by"));
+        Collection<Object> params = ((AbstractWrapper<?, ?, ?>) wrapperCaptor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(params.contains(77L));
+        assertTrue(params.contains("elvin"));
+        assertTrue(params.contains("%notes%"));
+        String renderedParams = params.toString();
+        for (String scope : ResourceScope.sharedScopes()) {
+            assertTrue(renderedParams.contains(scope), "missing shared scope " + scope);
+        }
+    }
+
+    @Test
+    void pageBySession_superAdminSeesAllDocumentsInSession() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUsername("root");
+        AuthContext.setSuperAdmin(true);
+        Page<AgentDocument> page = new Page<>(1, 20, 1);
+        page.setRecords(List.of(document(12L, "session.md", "someone-else")));
+        when(mapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(page);
+        given(commentMapper.countByDocumentIds(any())).willReturn(List.of());
+
+        PageResult<DocumentSummaryVO> result = service.pageBySession(77L, "root", null, 1, 20);
+
+        assertEquals(1, result.getRecords().size());
+
+        ArgumentCaptor<Wrapper> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(mapper).selectPage(any(Page.class), wrapperCaptor.capture());
+        String sql = wrapperCaptor.getValue().getSqlSegment();
+        assertTrue(sql.contains("session_id"));
+        assertFalse(sql.contains("created_by"));
+        assertFalse(sql.contains("owner_scope"));
+        Collection<Object> params = ((AbstractWrapper<?, ?, ?>) wrapperCaptor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(params.contains(77L));
+        assertFalse(params.contains("root"));
+    }
+
+    @Test
+    void pageBySession_requiresSessionAndUsername() {
+        DocumentServiceImpl service = service();
+
+        BizException missingSession = assertThrows(BizException.class,
+                () -> service.pageBySession(null, "elvin", null, 1, 20));
+        assertThrows(BizException.class,
+                () -> service.pageBySession(77L, " ", null, 1, 20));
+        assertNotNull(missingSession.getErrorCode());
     }
 
     private DocumentServiceImpl service() {

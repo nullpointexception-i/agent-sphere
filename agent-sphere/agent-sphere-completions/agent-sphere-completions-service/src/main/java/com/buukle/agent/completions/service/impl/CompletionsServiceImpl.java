@@ -100,16 +100,12 @@ public class CompletionsServiceImpl implements CompletionsService {
         if (!StringUtils.hasText(auth.businessType())) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "businessType must not be empty");
         }
-        String tenantCode = input == null ? null : input.getTenantCode();
-        if (!StringUtils.hasText(tenantCode)) {
-            throw new BizException(CommonErrorCode.PARAM_INVALID, "tenantCode is required");
-        }
         ExternalTenantContext externalTenant =
-                externalTenantResolver.resolveForCaller(tenantCode, identity.getAgentUserId());
+                externalTenantResolver.resolveForCaller(auth.code(), identity.getAgentUserId());
         if (externalTenant == null || externalTenant.tenantId() == null
                 || externalTenant.enterpriseRootId() == null) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
-                    "Tenant is not available for external completions: " + tenantCode);
+                    "Tenant is not available for external completions");
         }
         Long enterpriseRootId = externalTenant.enterpriseRootId();
         AgentCompletions c = completionsMapper.selectOne(

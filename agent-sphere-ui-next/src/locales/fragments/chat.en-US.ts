@@ -269,4 +269,7 @@ export default {
     'You do not have permission to view this session.',
   'chat.readOnlyViewer.notFound': 'Session not found.',
   'chat.readOnlyViewer.invalid': 'No session selected',
+  'chat.taskSessionReadOnly':
+    'Task sessions are read-only and do not accept new messages',
+  'chat.taskSessionTag': 'Task session',
 } as const;

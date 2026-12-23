@@ -27,6 +27,30 @@ describe('built-in activity routes and endpoints', () => {
     );
   });
 
+  it('builds document, task, and public share routes/endpoints', () => {
+    expect(ROUTES.DOCUMENTS).toBe('/documents');
+    expect(ROUTES.TASKS).toBe('/tasks');
+    expect(ROUTES.DOCUMENT_SHARE('abc123')).toBe('/s/abc123');
+    expect(API_PATHS.DOCUMENT_INSTANCE_DOCS(12)).toBe(
+      `${API_BASE}/artifacts/documents/instances/12`,
+    );
+    expect(API_PATHS.DOCUMENT_SESSION_DOCS(34)).toBe(
+      `${API_BASE}/artifacts/documents/sessions/34`,
+    );
+    expect(API_PATHS.DOCUMENT_SHARED_BY_TOKEN('abc 123')).toBe(
+      `${API_BASE}/artifacts/documents/shared/abc%20123`,
+    );
+    expect(API_PATHS.TASKS_PAGE).toBe(`${API_BASE}/tasks/page`);
+    expect(API_PATHS.TASK_DETAIL(7)).toBe(`${API_BASE}/tasks/7`);
+    expect(API_PATHS.TASK_STOP(7)).toBe(`${API_BASE}/tasks/7/stop`);
+    expect(API_PATHS.TASK_AUTOMATION_PAGE).toBe(
+      `${API_BASE}/task-automations/page`,
+    );
+    expect(API_PATHS.TASK_AUTOMATION_LOGS(9)).toBe(
+      `${API_BASE}/task-automations/9/logs`,
+    );
+  });
+
   it('builds work item endpoints', () => {
     expect(API_PATHS.SUPER_AGENT_WORK_ITEM_PAGE(7)).toBe(
       `${API_BASE}/super-agents/7/work-items/page`,

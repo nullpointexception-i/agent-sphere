@@ -35,6 +35,8 @@ import {
   toFiniteNumber,
   toolCallReason,
 } from '@/features/chat/toolModel';
+import { DocumentToolResultCard } from '@/features/documents/components/DocumentToolResultCard';
+import { extractDocWriteView } from '@/features/documents/docwriteModel';
 import { rowState, type TimelineRow } from '@/models/timeline';
 import { formatTokens } from '@/utils/format';
 
@@ -73,6 +75,7 @@ export function ToolCard(props: ToolCardProps) {
   const active = !automationFailed && isActiveToolState(state);
   const summary = extractSummary(content, props.body);
   const todoView = extractTodoView(content);
+  const docView = extractDocWriteView(content);
   const reason = toolCallReason(content);
   const argsText = prettyRaw(content.args);
   const artifactText = prettyRaw(content.artifact);
@@ -178,6 +181,8 @@ export function ToolCard(props: ToolCardProps) {
         <AutomationDetails view={automationView} />
       ) : todoView ? (
         <TodoList view={todoView} />
+      ) : docView ? (
+        <DocumentToolResultCard view={docView} />
       ) : summary && summary !== props.title ? (
         <p className="tool-card-summary" title={summary}>
           {summary}

@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { PAGINATION } from '@/constants/pagination';
 import { PERMISSIONS } from '@/constants/permissions';
 import { RESOURCE_SCOPE } from '@/constants/status';
@@ -194,6 +200,10 @@ jest.mock('@/features/instances/components/InstanceBindingModal', () => {
       }),
   };
 });
+
+jest.mock('@/features/instances/components/InstanceDetailDrawer', () => ({
+  InstanceDetailDrawer: () => null,
+}));
 
 const { SharedInstancesTab } =
   require('@/features/tenant-admin/shared/components/SharedInstancesTab') as typeof import('@/features/tenant-admin/shared/components/SharedInstancesTab');
@@ -429,9 +439,7 @@ describe('SharedInstancesTab enterprise shared instance management', () => {
     renderTab();
     await screen.findByText('Shared A');
 
-    const groupRow = document.querySelector(
-      '[data-row-id="2"]',
-    ) as HTMLElement;
+    const groupRow = document.querySelector('[data-row-id="2"]') as HTMLElement;
     const projectRow = document.querySelector(
       '[data-row-id="4"]',
     ) as HTMLElement;

@@ -1,13 +1,18 @@
 package com.buukle.agent.instance.spi;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 public interface InstanceSpi {
+    /** Display names for a batch of instance ids (single query, no per-row lookups). */
+    KeyedList<Long, String> instanceNames(Collection<Long> ids);
+
     InstanceVO createInstance(CreateInstanceDTO dto);
 
     /** Internal provisioning hook: create an instance owned by another user (no controller exposure). */
@@ -19,6 +24,9 @@ public interface InstanceSpi {
 
     /** Internal lifecycle hook: soft-delete an instance managed by the given scene. */
     void archiveSceneInstance(Long id, Long applicationId, Long sceneId);
+
+    /** Repair ownership fields of an existing scene binding (idempotent). */
+    void repairSceneInstanceOwnership(Long id, Long applicationId, Long sceneId);
 
     InstanceVO getInstance(Long id);
 

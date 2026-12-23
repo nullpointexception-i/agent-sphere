@@ -14,6 +14,14 @@ export const INSTANCE_USAGE_KIND = {
   SCENE: 'SCENE',
 } as const;
 
+export const INSTANCE_PURPOSE = {
+  ASSISTANT: 'assistant',
+  TASK: 'task',
+} as const;
+
+export type InstancePurpose =
+  (typeof INSTANCE_PURPOSE)[keyof typeof INSTANCE_PURPOSE];
+
 export type InstanceUsageKind =
   (typeof INSTANCE_USAGE_KIND)[keyof typeof INSTANCE_USAGE_KIND];
 

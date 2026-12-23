@@ -1,7 +1,7 @@
 import { RobotOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
 import {
   ACTIVE_INPUT_MODE,
@@ -9,7 +9,11 @@ import {
   COMPLETION_PROTOCOL_OPTIONS,
 } from '@/constants/status';
 import type { SelectOption } from '@/features/chat/model';
-import { INSTANCE_ROLE } from '@/features/instances/constants';
+import {
+  INSTANCE_PURPOSE,
+  INSTANCE_ROLE,
+} from '@/features/instances/constants';
+import { resolveInstancePurpose } from '@/features/instances/model';
 import {
   isBuiltinSharedInstanceRole,
   normalizeSharedInstanceRole,
@@ -43,11 +47,14 @@ export function SharedInstanceEditorModal({
 }: SharedInstanceEditorModalProps) {
   const intl = useIntl();
   const [form] = Form.useForm();
+  const [purpose, setPurpose] = useState<string>(INSTANCE_PURPOSE.ASSISTANT);
 
   useEffect(() => {
     if (!open) return;
     form.resetFields();
     if (editing) {
+      const editingPurpose = resolveInstancePurpose(editing);
+      setPurpose(editingPurpose);
       form.setFieldsValue({
         name: editing.name,
         description: editing.description,
@@ -55,6 +62,7 @@ export function SharedInstanceEditorModal({
         customInstructions: editing.customInstructions,
         modelRouteId: editing.modelRouteId,
         businessType: editing.businessType,
+        instancePurpose: editingPurpose,
         maxLoopCount: editing.maxLoopCount ?? 0,
         completionProtocol:
           editing.completionProtocol || COMPLETION_PROTOCOL.STRICT_FINISH,
@@ -65,7 +73,9 @@ export function SharedInstanceEditorModal({
         config: editing.config,
       });
     } else {
+      setPurpose(INSTANCE_PURPOSE.ASSISTANT);
       form.setFieldsValue({
+        instancePurpose: INSTANCE_PURPOSE.ASSISTANT,
         maxLoopCount: 0,
         completionProtocol: COMPLETION_PROTOCOL.STRICT_FINISH,
         instanceRole: INSTANCE_ROLE.CHAT,
@@ -126,7 +136,20 @@ export function SharedInstanceEditorModal({
       width={960}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical" className="instance-editor-form">
+      <Form
+        form={form}
+        layout="vertical"
+        className="instance-editor-form"
+        onValuesChange={(changed) => {
+          if (!('instancePurpose' in changed)) return;
+          const next = String(changed.instancePurpose || '');
+          setPurpose(next);
+          form.setFieldsValue({
+            allowConsoleSession: next !== INSTANCE_PURPOSE.TASK,
+            allowWidgetSession: false,
+          });
+        }}
+      >
         {editingBuiltin ? (
           <div className="shared-instance-builtin-notice">
             <TagPill tone="blue">
@@ -167,6 +190,19 @@ export function SharedInstanceEditorModal({
             <Form.Item
               name="businessType"
               label={intl.formatMessage({ id: 'instances.businessType' })}
+              rules={
+                purpose === INSTANCE_PURPOSE.TASK
+                  ? [
+                      {
+                        required: true,
+                        whitespace: true,
+                        message: intl.formatMessage({
+                          id: 'instances.purposeTaskBusinessRequired',
+                        }),
+                      },
+                    ]
+                  : []
+              }
             >
               <Input
                 maxLength={BUSINESS_TYPE_MAX_LENGTH}
@@ -190,7 +226,7 @@ export function SharedInstanceEditorModal({
                   {intl.formatMessage({ id: 'instances.sectionRuntime' })}
                 </span>
               </div>
-              <div className="form-grid two">
+              <div className="form-grid three">
                 <Form.Item
                   name="modelRouteId"
                   label={intl.formatMessage({ id: 'instances.modelRoute' })}
@@ -200,6 +236,29 @@ export function SharedInstanceEditorModal({
                     options={routeOptions}
                     showSearch
                     optionFilterProp="label"
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="instancePurpose"
+                  label={intl.formatMessage({ id: 'instances.purpose' })}
+                  extra={intl.formatMessage({ id: 'instances.purposeHint' })}
+                >
+                  <Select
+                    disabled={editingBuiltin}
+                    options={[
+                      {
+                        value: INSTANCE_PURPOSE.ASSISTANT,
+                        label: intl.formatMessage({
+                          id: 'instances.purposeAssistant',
+                        }),
+                      },
+                      {
+                        value: INSTANCE_PURPOSE.TASK,
+                        label: intl.formatMessage({
+                          id: 'instances.purposeTask',
+                        }),
+                      },
+                    ]}
                   />
                 </Form.Item>
                 <Form.Item

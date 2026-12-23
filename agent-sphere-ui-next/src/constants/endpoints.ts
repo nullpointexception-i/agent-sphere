@@ -106,6 +106,44 @@ export const API_PATHS = {
   SESSION_SUB_AGENT_RUNS: (id: number) =>
     withBase(`/instance/sessions/${id}/sub-agent-runs`),
   SESSION_DOCUMENTS: withBase('/artifacts/documents'),
+  DOCUMENTS: withBase('/artifacts/documents'),
+  DOCUMENT_DETAIL: (id: number) => withBase(`/artifacts/documents/${id}`),
+  DOCUMENT_BATCH: withBase('/artifacts/documents/batch'),
+  DOCUMENT_MOVE: (id: number) => withBase(`/artifacts/documents/${id}/folder`),
+  DOCUMENT_INSTANCE_DOCS: (instanceId: number) =>
+    withBase(`/artifacts/documents/instances/${instanceId}`),
+  DOCUMENT_SESSION_DOCS: (sessionId: number) =>
+    withBase(`/artifacts/documents/sessions/${sessionId}`),
+  DOCUMENT_FOLDERS: withBase('/artifacts/documents/folders'),
+  DOCUMENT_FOLDER_DETAIL: (id: number) =>
+    withBase(`/artifacts/documents/folders/${id}`),
+  DOCUMENT_COMMENTS: (id: number) =>
+    withBase(`/artifacts/documents/${id}/comments`),
+  DOCUMENT_COMMENT_DETAIL: (id: number) =>
+    withBase(`/artifacts/documents/comments/${id}`),
+  DOCUMENT_COMMENT_RESOLVE: (id: number) =>
+    withBase(`/artifacts/documents/comments/${id}/resolve`),
+  DOCUMENT_COMMENT_REOPEN: (id: number) =>
+    withBase(`/artifacts/documents/comments/${id}/reopen`),
+  DOCUMENT_SHARE: (id: number) => withBase(`/artifacts/documents/${id}/share`),
+  DOCUMENT_SHARED_BY_TOKEN: (token: string) =>
+    withBase(`/artifacts/documents/shared/${encodeURIComponent(token)}`),
+
+  TASKS_PAGE: withBase('/tasks/page'),
+  TASK_DETAIL: (id: number) => withBase(`/tasks/${id}`),
+  TASK_STOP: (id: number) => withBase(`/tasks/${id}/stop`),
+  TASK_AUTOMATIONS: withBase('/task-automations'),
+  TASK_AUTOMATION_PAGE: withBase('/task-automations/page'),
+  TASK_AUTOMATION_DETAIL: (id: number) => withBase(`/task-automations/${id}`),
+  TASK_AUTOMATION_LOGS: (id: number) =>
+    withBase(`/task-automations/${id}/logs`),
+  TASK_AUTOMATION_PREVIEW: withBase('/task-automations/preview'),
+  TASK_AUTOMATION_PAUSE: (id: number) =>
+    withBase(`/task-automations/${id}/pause`),
+  TASK_AUTOMATION_RESUME: (id: number) =>
+    withBase(`/task-automations/${id}/resume`),
+  TASK_AUTOMATION_CANCEL: (id: number) =>
+    withBase(`/task-automations/${id}/cancel`),
 
   RUNS: withBase('/instance/runs'),
   RUN_DETAIL: (id: number) => withBase(`/instance/runs/${id}`),

@@ -241,8 +241,39 @@ class ApplicationInstanceServiceImplTest {
 
         assertEquals(88L, resolved.instanceId());
         verify(sharedResourceResolver, atLeastOnce()).resolveSharedInstanceForRuntime(88L);
+        verify(instanceSpi).repairSceneInstanceOwnership(88L, APP_ID, SCENE_ID);
         verify(instanceSpi, never()).createInstance(any());
         verify(instanceSpi, never()).createManagedInstance(any(), any());
+    }
+
+    @Test
+    void repairSceneInstanceRepairsOwnershipAndAppliesTemplate() {
+        login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID,
+                Set.of(PermissionCodes.APPLICATION_TENANT_MANAGE));
+        BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
+        stubScene(app);
+        BizApplicationInstance binding = new BizApplicationInstance();
+        binding.setId(20L);
+        binding.setApplicationId(APP_ID);
+        binding.setSceneId(SCENE_ID);
+        binding.setOwnerScope(ResourceScope.ENTERPRISE);
+        binding.setInstanceId(88L);
+        binding.setStatus("ACTIVE");
+        binding.setSystemPrompt("You are a helpful assistant");
+        when(bindingMapper.selectOne(any())).thenReturn(binding);
+        InstanceVO shared = instance(88L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 7L);
+        when(instanceSpi.getInstanceShared(88L)).thenReturn(shared);
+        when(sharedResourceResolverProvider.getIfAvailable()).thenReturn(sharedResourceResolver);
+        when(sharedResourceResolver.resolveSharedInstanceForRuntime(88L))
+                .thenReturn(new SharedResourceRef(SharedResourceType.INSTANCE, 88L,
+                        ResourceScope.ENTERPRISE, ENTERPRISE_ID, ENTERPRISE_ID, ADMIN_USERNAME));
+
+        var item = service.repair(APP_ID, SCENE_ID);
+
+        assertEquals("REPAIRED", item.status());
+        verify(instanceSpi).repairSceneInstanceOwnership(88L, APP_ID, SCENE_ID);
+        verify(instanceSpi).updateSystemPrompt(88L, "You are a helpful assistant");
     }
 
     @Test

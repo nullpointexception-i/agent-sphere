@@ -12,11 +12,16 @@ import { COMMON_STATUS } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
 import { InstanceBindingModal } from '@/features/instances/components/InstanceBindingModal';
 import {
+  InstanceDetailDrawer,
+  type InstanceDetailTab,
+} from '@/features/instances/components/InstanceDetailDrawer';
+import {
   INSTANCE_ROLE,
   SHARED_INSTANCE_SCOPE,
 } from '@/features/instances/constants';
 import {
   filterAssistantInstances,
+  isTaskBoundInstance,
   resolveRouteById,
   resolveSharedEnterpriseName,
 } from '@/features/instances/model';
@@ -66,6 +71,11 @@ export function SharedInstancesTab() {
   const [editing, setEditing] = useState<any>(null);
   const [submitting, setSubmitting] = useState(false);
   const [bindingTarget, setBindingTarget] = useState<any>(null);
+  const [detailTarget, setDetailTarget] = useState<{
+    record: any;
+    tab: InstanceDetailTab;
+    readonly: boolean;
+  } | null>(null);
 
   useEffect(() => {
     setPage(PAGINATION.DEFAULT_PAGE);
@@ -73,6 +83,7 @@ export function SharedInstancesTab() {
     setEditorOpen(false);
     setEditing(null);
     setBindingTarget(null);
+    setDetailTarget(null);
   }, [tenantId]);
 
   useEffect(() => {
@@ -236,13 +247,6 @@ export function SharedInstancesTab() {
     );
   }
 
-  const showActions =
-    !readOnly &&
-    (perms.canUpdate ||
-      perms.canDelete ||
-      perms.canBindCapabilities ||
-      perms.canUnbindCapabilities);
-
   const columns: TableProps<any>['columns'] = [
     {
       title: intl.formatMessage({ id: 'common.name' }),
@@ -273,10 +277,23 @@ export function SharedInstancesTab() {
                   })}
                 </TagPill>
               ) : null}
+              {isTaskBoundInstance(record) ? (
+                <TagPill tone="teal">
+                  {intl.formatMessage({ id: 'instances.taskBoundTag' })}
+                </TagPill>
+              ) : null}
             </div>
             <div className="faint cell-sub">
               {record.description || record.businessType || '-'}
             </div>
+            {isTaskBoundInstance(record) ? (
+              <div className="faint cell-sub">
+                {intl.formatMessage(
+                  { id: 'instances.taskBoundBusiness' },
+                  { businessType: record.businessType },
+                )}
+              </div>
+            ) : null}
             {builtin ? (
               <div className="faint cell-sub">
                 {intl.formatMessage({
@@ -334,7 +351,7 @@ export function SharedInstancesTab() {
         </TagPill>
       ),
     },
-    ...(showActions
+    ...(canView
       ? [
           {
             title: intl.formatMessage({ id: 'common.actions' }),
@@ -342,17 +359,31 @@ export function SharedInstancesTab() {
             fixed: 'right' as const,
             render: (_: unknown, record: any) => (
               <div className="table-actions">
-                {perms.canBindCapabilities || perms.canUnbindCapabilities ? (
+                <Button
+                  size="small"
+                  onClick={() =>
+                    setDetailTarget({
+                      record,
+                      tab: 'overview',
+                      readonly: readOnly,
+                    })
+                  }
+                >
+                  {intl.formatMessage({ id: 'instances.viewDetails' })}
+                </Button>
+                {!readOnly &&
+                (perms.canBindCapabilities || perms.canUnbindCapabilities) ? (
                   <Button size="small" onClick={() => setBindingTarget(record)}>
                     {intl.formatMessage({ id: 'instances.capabilities' })}
                   </Button>
                 ) : null}
-                {perms.canUpdate ? (
+                {!readOnly && perms.canUpdate ? (
                   <Button size="small" onClick={() => openEdit(record)}>
                     {intl.formatMessage({ id: 'common.edit' })}
                   </Button>
                 ) : null}
-                {perms.canDelete &&
+                {!readOnly &&
+                perms.canDelete &&
                 !isBuiltinSharedInstanceRole(record.instanceRole) ? (
                   <Button
                     size="small"
@@ -454,6 +485,22 @@ export function SharedInstancesTab() {
           onChanged={invalidate}
         />
       ) : null}
+
+      <InstanceDetailDrawer
+        open={Boolean(detailTarget)}
+        instanceId={detailTarget?.record?.id}
+        initialTab={detailTarget?.tab || 'overview'}
+        readonly={detailTarget?.readonly || readOnly || !perms.canUpdate}
+        onClose={() => setDetailTarget(null)}
+        onEdit={
+          !readOnly && perms.canUpdate
+            ? (record) => {
+                setDetailTarget(null);
+                openEdit(record);
+              }
+            : undefined
+        }
+      />
     </>
   );
 }

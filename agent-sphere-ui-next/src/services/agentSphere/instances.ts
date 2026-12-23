@@ -27,7 +27,8 @@ export const instanceApi = {
     },
     options?: RequestOptions,
   ) => request<PageResult<any>>(API_PATHS.INSTANCES, { ...options, params }),
-  get: (id: number) => request<any>(API_PATHS.INSTANCE_DETAIL(id)),
+  get: (id: number, options?: RequestOptions) =>
+    request<any>(API_PATHS.INSTANCE_DETAIL(id), options),
   create: (data: any, scope?: string) =>
     request<any>(API_PATHS.INSTANCES, { method: 'POST', data, params: { scope } }),
   update: (id: number, data: any) =>

@@ -2389,3 +2389,15 @@
   border-radius: 0;
   box-shadow: none;
 }
+
+.task-session-readonly-banner {
+  max-width: var(--composer-max-width);
+  margin: 0 auto;
+  padding: 11px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}

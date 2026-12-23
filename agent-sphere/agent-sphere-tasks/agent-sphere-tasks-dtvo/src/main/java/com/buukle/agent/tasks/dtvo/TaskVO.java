@@ -11,7 +11,9 @@ public class TaskVO implements Serializable {
     private String goal;
     private String status;
     private Long instanceId;
+    private String instanceName;
     private Long sessionId;
+    private String sessionTitle;
     private Long runId;
     private String contextJson;
     private String expectedOutputJson;

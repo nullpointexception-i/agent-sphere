@@ -21,6 +21,14 @@ public interface DocumentSpi {
 
     List<DocumentVO> listByInstanceAndCreator(Long instanceId, String createdBy, int page, int size);
 
+    /** Paginated documents created by the current user inside one agent instance. */
+    PageResult<DocumentSummaryVO> pageByInstanceAndCreator(Long instanceId, String createdBy,
+                                                           String keyword, int page, int size);
+
+    /** Paginated documents visible to the current user inside one session. */
+    PageResult<DocumentSummaryVO> pageBySession(Long sessionId, String username, String keyword,
+                                                int page, int size);
+
     PageResult<DocumentVO> listAll(int page, int size);
 
     /** Documents created by the current user (workspace "My documents"). */

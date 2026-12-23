@@ -36,6 +36,16 @@ public class TaskAutomationController extends BaseController {
         return ok(automationService.list(sessionId, status));
     }
 
+    @GetMapping("/page")
+    public ResponseEntity<?> page(@RequestParam(required = false) Long sessionId,
+                                  @RequestParam(required = false) String status,
+                                  @RequestParam(required = false) Long instanceId,
+                                  @RequestParam(required = false) String keyword,
+                                  @RequestParam(defaultValue = "1") int page,
+                                  @RequestParam(defaultValue = "20") int size) {
+        return ok(automationService.page(sessionId, status, instanceId, keyword, page, size));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<?> get(@PathVariable Long id) {
         return ok(automationService.get(id));

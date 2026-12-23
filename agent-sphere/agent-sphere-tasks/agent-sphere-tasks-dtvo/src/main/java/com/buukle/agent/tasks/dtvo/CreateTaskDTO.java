@@ -31,9 +31,6 @@ public class CreateTaskDTO implements Serializable {
     @NotBlank(message = "businessType can't be blank")
     @Size(max = 64)
     private String businessType;
-    @NotBlank(message = "tenantCode can't be blank")
-    @Size(max = 64)
-    private String tenantCode;
 
     /**
      * Task-level MCP credential: issued by the caller (Bole) when submitting the task and injected as

@@ -3,6 +3,7 @@ import chatZh from './fragments/chat.zh-CN';
 import collabZh from './fragments/collab.zh-CN';
 import completionsZh from './fragments/completions.zh-CN';
 import desktopZh from './fragments/desktop.zh-CN';
+import documentsZh from './fragments/documents.zh-CN';
 import instancesZh from './fragments/instances.zh-CN';
 import platformAdminZh from './fragments/platformAdmin.zh-CN';
 import projectsZh from './fragments/projects.zh-CN';
@@ -12,6 +13,7 @@ import settingsCapabilitiesZh from './fragments/settings-capabilities.zh-CN';
 import settingsModelsZh from './fragments/settings-models.zh-CN';
 import settingsHubZh from './fragments/settingsHub.zh-CN';
 import sharedResourcesZh from './fragments/sharedResources.zh-CN';
+import tasksZh from './fragments/tasks.zh-CN';
 import tenantAdminZh from './fragments/tenantAdmin.zh-CN';
 
 const base = {
@@ -308,4 +310,6 @@ export default {
   ...completionsZh,
   ...platformAdminZh,
   ...desktopZh,
+  ...documentsZh,
+  ...tasksZh,
 } as const;

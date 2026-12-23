@@ -3,6 +3,7 @@ import chatEn from './fragments/chat.en-US';
 import collabEn from './fragments/collab.en-US';
 import completionsEn from './fragments/completions.en-US';
 import desktopEn from './fragments/desktop.en-US';
+import documentsEn from './fragments/documents.en-US';
 import instancesEn from './fragments/instances.en-US';
 import platformAdminEn from './fragments/platformAdmin.en-US';
 import projectsEn from './fragments/projects.en-US';
@@ -12,6 +13,7 @@ import settingsCapabilitiesEn from './fragments/settings-capabilities.en-US';
 import settingsModelsEn from './fragments/settings-models.en-US';
 import settingsHubEn from './fragments/settingsHub.en-US';
 import sharedResourcesEn from './fragments/sharedResources.en-US';
+import tasksEn from './fragments/tasks.en-US';
 import tenantAdminEn from './fragments/tenantAdmin.en-US';
 
 const base = {
@@ -325,4 +327,6 @@ export default {
   ...completionsEn,
   ...platformAdminEn,
   ...desktopEn,
+  ...documentsEn,
+  ...tasksEn,
 } as const;

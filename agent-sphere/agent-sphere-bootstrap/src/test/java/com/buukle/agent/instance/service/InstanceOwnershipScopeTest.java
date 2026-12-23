@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -122,6 +123,7 @@ class InstanceOwnershipScopeTest {
         assertTrue(params.contains(InstanceRole.CHAT.value()));
         assertFalse(params.contains(ResourceScope.ORGANIZATION));
         assertFalse(params.contains(InstanceRole.GROUP_ROUTER.value()));
+        assertExcludesApplicationInstanceBusinessType(sql, params);
     }
 
     @Test
@@ -156,6 +158,21 @@ class InstanceOwnershipScopeTest {
         assertTrue(params.contains(InstanceUsageKind.ASSISTANT.value()));
         assertTrue(params.contains(InstanceEnum.STATUS_ENABLED));
         assertFalse(params.contains(InstanceRole.GROUP_ROUTER.value()));
+        assertExcludesApplicationInstanceBusinessType(sql, params);
+    }
+
+    @Test
+    void listChatInstancesExcludesApplicationBusinessType() {
+        login(ALICE);
+        startEnterpriseScope(ALICE);
+        given(instanceMapper.selectList(any())).willReturn(List.of());
+
+        service.listChatInstances(ResourceScope.USER, null);
+
+        Wrapper<AgentInstance> wrapper = capturedListWrapper();
+        String sql = wrapper.getSqlSegment();
+        Collection<Object> params = params(wrapper);
+        assertExcludesApplicationInstanceBusinessType(sql, params);
     }
 
     @Test
@@ -178,6 +195,7 @@ class InstanceOwnershipScopeTest {
         assertTrue(params.contains(ENTERPRISE_ID));
         assertTrue(params.contains(InstanceRole.CHAT.value()));
         assertTrue(params.contains(InstanceUsageKind.ASSISTANT.value()));
+        assertExcludesApplicationInstanceBusinessType(sql, params);
     }
 
     @Test
@@ -257,6 +275,63 @@ class InstanceOwnershipScopeTest {
         assertEquals(ENTERPRISE_ID, saved.getTenantId());
         assertEquals(ALICE, saved.getCreatedBy());
         assertEquals(InstanceRole.CHAT.value(), saved.getInstanceRole());
+    }
+
+    @Test
+    void createSceneInstancePersistsSceneOwnershipMetadataOnInsert() {
+        login(ALICE);
+        startEnterpriseScope(ALICE);
+        CreateInstanceDTO dto = newCreateDto();
+        dto.setModelRouteId(null);
+        given(instanceMapper.insert(any(AgentInstance.class))).willAnswer(invocation -> {
+            AgentInstance entity = invocation.getArgument(0);
+            entity.setId(99L);
+            return 1;
+        });
+
+        InstanceVO vo = service.createSceneInstance(dto, ALICE, 9L, 10L);
+
+        assertEquals(99L, vo.getId());
+        ArgumentCaptor<AgentInstance> captor = ArgumentCaptor.forClass(AgentInstance.class);
+        verify(instanceMapper).insert(captor.capture());
+        AgentInstance saved = captor.getValue();
+        assertEquals(InstanceUsageKind.SCENE.value(), saved.getUsageKind());
+        assertEquals(9L, saved.getManagedApplicationId());
+        assertEquals(10L, saved.getManagedSceneId());
+        assertEquals(ResourceScope.USER, saved.getOwnerScope());
+        assertEquals(ENTERPRISE_ID, saved.getTenantId());
+        assertEquals(ALICE, saved.getCreatedBy());
+        verify(instanceMapper, never()).updateById(any(AgentInstance.class));
+        verify(instanceMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void repairSceneInstanceOwnershipUpdatesSceneFields() {
+        service.repairSceneInstanceOwnership(70L, 9L, 10L);
+
+        ArgumentCaptor<Wrapper<AgentInstance>> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(instanceMapper).update(isNull(), wrapperCaptor.capture());
+        Wrapper<AgentInstance> wrapper = wrapperCaptor.getValue();
+        String sqlSet = ((com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<AgentInstance>) wrapper)
+                .getSqlSet();
+        assertTrue(sqlSet.contains("usage_kind"));
+        assertTrue(sqlSet.contains("managed_application_id"));
+        assertTrue(sqlSet.contains("managed_scene_id"));
+        Collection<Object> params = params(wrapper);
+        assertTrue(params.contains(InstanceUsageKind.SCENE.value()));
+        assertTrue(params.contains(9L));
+        assertTrue(params.contains(10L));
+        assertTrue(wrapper.getSqlSegment().contains("id"));
+        assertTrue(params.contains(70L));
+    }
+
+    @Test
+    void repairSceneInstanceOwnershipIgnoresMissingIds() {
+        service.repairSceneInstanceOwnership(null, 9L, 10L);
+        service.repairSceneInstanceOwnership(70L, null, 10L);
+        service.repairSceneInstanceOwnership(70L, 9L, null);
+
+        verify(instanceMapper, never()).update(any(), any());
     }
 
     @Test
@@ -590,5 +665,12 @@ class InstanceOwnershipScopeTest {
 
     private static Collection<Object> params(Wrapper<AgentInstance> wrapper) {
         return ((AbstractWrapper<?, ?, ?>) wrapper).getParamNameValuePairs().values();
+    }
+
+    private static void assertExcludesApplicationInstanceBusinessType(
+            String sql, Collection<Object> params) {
+        assertTrue(sql.contains("business_type"), "sql=" + sql);
+        assertTrue(sql.toLowerCase().contains("is null"), "sql=" + sql);
+        assertTrue(params.contains("APPLICATION"), "params=" + params);
     }
 }

@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -16,11 +17,13 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willDoNothing;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,7 +53,6 @@ class TaskControllerTest {
         dto.setCode("bole");
         dto.setSubject("elvin");
         dto.setBusinessType("sourcing");
-        dto.setTenantCode("acme");
         return dto;
     }
 
@@ -66,19 +68,6 @@ class TaskControllerTest {
                         .content(objectMapper.writeValueAsString(dto())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1L));
-    }
-
-    @Test
-    void submit_missingTenantCode_returns400() throws Exception {
-        CreateTaskDTO dto = dto();
-        dto.setTenantCode(null);
-
-        mockMvc.perform(post("/api/v1/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(dto)))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(taskService);
     }
 
     @Test
@@ -100,45 +89,56 @@ class TaskControllerTest {
         TaskVO vo = new TaskVO();
         vo.setId(7L);
         vo.setStatus("COMPLETED");
-        given(taskService.get(eq(7L), isNull(), isNull(), any(CallerAuth.class), eq("acme")))
+        given(taskService.get(eq(7L), isNull(), isNull(), any(CallerAuth.class)))
                 .willReturn(vo);
 
         mockMvc.perform(get("/api/v1/api/tasks/7")
                         .param("code", "bole")
                         .param("subject", "elvin")
-                        .param("businessType", "sourcing")
-                        .param("tenantCode", "acme"))
+                        .param("businessType", "sourcing"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(7L));
+
+        ArgumentCaptor<CallerAuth> authCaptor = ArgumentCaptor.forClass(CallerAuth.class);
+        verify(taskService).get(eq(7L), isNull(), isNull(), authCaptor.capture());
+        assertEquals("bole", authCaptor.getValue().code());
+        assertEquals("elvin", authCaptor.getValue().subject());
+        assertEquals("sourcing", authCaptor.getValue().businessType());
     }
 
     @Test
-    void get_missingTenantCode_returns400() throws Exception {
+    void get_passesLogOffsets() throws Exception {
+        TaskVO vo = new TaskVO();
+        vo.setId(7L);
+        given(taskService.get(eq(7L), eq(3), eq(4), any(CallerAuth.class))).willReturn(vo);
+
         mockMvc.perform(get("/api/v1/api/tasks/7")
                         .param("code", "bole")
                         .param("subject", "elvin")
-                        .param("businessType", "sourcing"))
-                .andExpect(status().isBadRequest());
+                        .param("businessType", "sourcing")
+                        .param("logOffset", "3")
+                        .param("toolLogOffset", "4"))
+                .andExpect(status().isOk());
 
-        verifyNoInteractions(taskService);
+        verify(taskService).get(eq(7L), eq(3), eq(4), any(CallerAuth.class));
     }
 
     @Test
     void stop_shouldReturnOk() throws Exception {
-        willDoNothing().given(taskService).stop(eq(7L), any(CallerAuth.class), eq("acme"));
+        willDoNothing().given(taskService).stop(eq(7L), any(CallerAuth.class));
 
         mockMvc.perform(post("/api/v1/api/tasks/7/stop")
                         .param("code", "bole")
                         .param("subject", "elvin")
-                        .param("businessType", "sourcing")
-                        .param("tenantCode", "acme"))
+                        .param("businessType", "sourcing"))
                 .andExpect(status().isOk());
+
+        verify(taskService).stop(eq(7L), any(CallerAuth.class));
     }
 
     @Test
-    void stop_missingTenantCode_returns400() throws Exception {
-        mockMvc.perform(post("/api/v1/api/tasks/7/stop")
-                        .param("code", "bole")
+    void get_missingRequiredParam_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/api/tasks/7")
                         .param("subject", "elvin")
                         .param("businessType", "sourcing"))
                 .andExpect(status().isBadRequest());

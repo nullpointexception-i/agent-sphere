@@ -14,6 +14,7 @@ import { useIntl } from '@umijs/max';
 import { App as AntApp, Input, Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { PAGINATION } from '@/constants/pagination';
+import { SESSION_TYPE } from '@/constants/status';
 import { SESSION_TITLE_MAX_LENGTH } from '@/features/chat/constants';
 import { sessionListTitle } from '@/features/chat/sessionDisplay';
 import {
@@ -52,6 +53,14 @@ export function SessionListPanel(props: SessionListPanelProps) {
   const [pageInput, setPageInput] = useState(String(PAGINATION.DEFAULT_PAGE));
   const wasOpenRef = useRef(props.open);
   const trimmedKeyword = keyword.trim();
+
+  const sessionInstanceLabel = (session: any, instance?: any) => {
+    const name = instance?.name || session.agentInstanceName || '-';
+    if (session?.sessionType === SESSION_TYPE.TASK) {
+      return `${name} · ${intl.formatMessage({ id: 'chat.taskSessionTag' })}`;
+    }
+    return name;
+  };
 
   useEffect(() => {
     if (!props.open) {
@@ -428,9 +437,7 @@ export function SessionListPanel(props: SessionListPanelProps) {
                         <strong>
                           {sessionListTitle(intl, session?.title)}
                         </strong>
-                        <small>
-                          {instance?.name || session.agentInstanceName || '-'}
-                        </small>
+                        <small>{sessionInstanceLabel(session, instance)}</small>
                       </span>
                       <span className="session-list-time">
                         {formatSessionListTime(
@@ -457,9 +464,7 @@ export function SessionListPanel(props: SessionListPanelProps) {
                     </span>
                     <span className="session-list-copy">
                       <strong>{sessionListTitle(intl, session?.title)}</strong>
-                      <small>
-                        {instance?.name || session.agentInstanceName || '-'}
-                      </small>
+                      <small>{sessionInstanceLabel(session, instance)}</small>
                     </span>
                   </button>
                   <span className="session-list-item-side">

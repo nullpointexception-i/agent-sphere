@@ -75,7 +75,7 @@ class AdminTasksControllerTest {
         vo.setId(7L);
         vo.setGoal("Monthly report");
         vo.setStatus("COMPLETED");
-        given(taskService.get(eq(7L), isNull(), isNull(), any(CallerAuth.class), isNull()))
+        given(taskService.get(eq(7L), isNull(), isNull(), eq(CallerAuth.of(null, null, null))))
                 .willReturn(vo);
 
         mockMvc.perform(get("/api/v1/admin/tasks/7"))
@@ -89,7 +89,6 @@ class AdminTasksControllerTest {
         CreateTaskDTO dto = new CreateTaskDTO();
         dto.setGoal("Prepare April report");
         dto.setBusinessType("sourcing");
-        dto.setTenantCode("acme");
         TaskVO vo = new TaskVO();
         vo.setId(1L);
         vo.setStatus("RUNNING");
@@ -104,7 +103,7 @@ class AdminTasksControllerTest {
 
     @Test
     void stop_shouldReturnOk() throws Exception {
-        willDoNothing().given(taskService).stop(eq(7L), any(), isNull());
+        willDoNothing().given(taskService).stop(eq(7L), eq(CallerAuth.of(null, null, null)));
 
         mockMvc.perform(post("/api/v1/admin/tasks/7/stop"))
                 .andExpect(status().isOk());

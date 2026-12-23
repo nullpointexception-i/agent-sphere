@@ -17,6 +17,8 @@ import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.resource.PersonalScope;
 import com.buukle.agent.common.resource.ResourceAccessPolicy;
 import com.buukle.agent.common.util.AvatarGenerator;
+import com.buukle.agent.common.value.KeyedList;
+import com.buukle.agent.common.value.KeyedValue;
 import com.buukle.agent.instance.domain.AgentInstance;
 import com.buukle.agent.instance.dtvo.dto.CreateInstanceDTO;
 import com.buukle.agent.instance.dtvo.enums.InstanceEnum;
@@ -36,6 +38,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -48,6 +52,7 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     private static final String INSTANCE_STATUS_ENABLED = InstanceEnum.STATUS_ENABLED;
     private static final int CANDIDATE_LIMIT = 200;
     private static final String ALL_ROLES = "ALL";
+    private static final String BUSINESS_TYPE_APPLICATION = "APPLICATION";
     private static final long MAX_IMAGE_BYTES = 2L * 1024 * 1024;
 
     private final InstanceConverter instanceConverter;
@@ -57,49 +62,50 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public InstanceVO createInstance(CreateInstanceDTO dto) {
+        return createInstanceInternal(dto, null, false, null, null);
+    }
+
+    @Override
+    public InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername) {
+        return createInstanceInternal(dto, ownerUsername, true, null, null);
+    }
+
+    private InstanceVO createInstanceInternal(CreateInstanceDTO dto, String ownerUsername,
+                                              boolean managed, Long applicationId, Long sceneId) {
         String scope = resolveCreationScope(dto.getOwnerScope());
         assertPersonalRoleAllowed(scope, dto.getInstanceRole());
         prepareImage(dto);
         AgentInstance instance = instanceConverter.toDO(dto);
         if (ResourceScope.USER.equals(scope)) {
-            PersonalScope personal = ResourceAccessPolicy.personalScope();
-            instance.setOwnerScope(ResourceScope.USER);
-            instance.setTenantId(personal.tenantId());
-            instance.setCreatedBy(personal.username());
-            instance.setUpdatedBy(personal.username());
-            assertPersonalRouteBindable(dto.getModelRouteId(), personal.username(),
-                    personal.tenantId(), true);
+            if (managed) {
+                Long tenantId = ResourceAccessPolicy.requireCurrentTenantId();
+                String owner = ownerUsername != null && !ownerUsername.isBlank()
+                        ? ownerUsername.trim()
+                        : ResourceAccessPolicy.requireCurrentUsername();
+                instance.setOwnerScope(ResourceScope.USER);
+                instance.setTenantId(tenantId);
+                instance.setCreatedBy(owner);
+                instance.setUpdatedBy(owner);
+                assertPersonalRouteBindable(dto.getModelRouteId(), owner, tenantId, false);
+            } else {
+                PersonalScope personal = ResourceAccessPolicy.personalScope();
+                instance.setOwnerScope(ResourceScope.USER);
+                instance.setTenantId(personal.tenantId());
+                instance.setCreatedBy(personal.username());
+                instance.setUpdatedBy(personal.username());
+                assertPersonalRouteBindable(dto.getModelRouteId(), personal.username(),
+                        personal.tenantId(), true);
+            }
         } else {
             Long ownerTenantId = authorizeSharedCreation(scope);
             instance.setOwnerScope(scope);
             instance.setTenantId(ownerTenantId);
             assertSharedRouteBindable(dto.getModelRouteId(), scope, ownerTenantId);
         }
-        save(instance);
-        return instanceConverter.toVO(instance);
-    }
-
-    @Override
-    public InstanceVO createManagedInstance(CreateInstanceDTO dto, String ownerUsername) {
-        String scope = resolveCreationScope(dto.getOwnerScope());
-        assertPersonalRoleAllowed(scope, dto.getInstanceRole());
-        prepareImage(dto);
-        AgentInstance instance = instanceConverter.toDO(dto);
-        if (ResourceScope.USER.equals(scope)) {
-            Long tenantId = ResourceAccessPolicy.requireCurrentTenantId();
-            String owner = ownerUsername != null && !ownerUsername.isBlank()
-                    ? ownerUsername.trim()
-                    : ResourceAccessPolicy.requireCurrentUsername();
-            instance.setOwnerScope(ResourceScope.USER);
-            instance.setTenantId(tenantId);
-            instance.setCreatedBy(owner);
-            instance.setUpdatedBy(owner);
-            assertPersonalRouteBindable(dto.getModelRouteId(), owner, tenantId, false);
-        } else {
-            Long ownerTenantId = authorizeSharedCreation(scope);
-            instance.setOwnerScope(scope);
-            instance.setTenantId(ownerTenantId);
-            assertSharedRouteBindable(dto.getModelRouteId(), scope, ownerTenantId);
+        if (applicationId != null && sceneId != null) {
+            instance.setUsageKind(InstanceUsageKind.SCENE.value());
+            instance.setManagedApplicationId(applicationId);
+            instance.setManagedSceneId(sceneId);
         }
         save(instance);
         return instanceConverter.toVO(instance);
@@ -113,16 +119,22 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
             throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "applicationId and sceneId are required for a scene instance");
         }
-        InstanceVO created = ownerUsername == null
-                ? createInstance(dto)
-                : createManagedInstance(dto, ownerUsername);
+        return createInstanceInternal(dto, ownerUsername, ownerUsername != null,
+                applicationId, sceneId);
+    }
+
+    @Override
+    @Transactional
+    public void repairSceneInstanceOwnership(Long id, Long applicationId, Long sceneId) {
+        if (id == null || applicationId == null || sceneId == null) {
+            return;
+        }
         lambdaUpdate()
-                .eq(AgentInstance::getId, created.getId())
+                .eq(AgentInstance::getId, id)
                 .set(AgentInstance::getUsageKind, InstanceUsageKind.SCENE.value())
                 .set(AgentInstance::getManagedApplicationId, applicationId)
                 .set(AgentInstance::getManagedSceneId, sceneId)
                 .update();
-        return instanceConverter.toVO(loadInstance(created.getId()));
     }
 
     @Override
@@ -581,6 +593,37 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
     }
 
     @Override
+    public KeyedList<Long, String> instanceNames(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return KeyedList.empty();
+        }
+        List<Long> distinctIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return KeyedList.empty();
+        }
+        TenantScope previousScope = TenantScopeHolder.get();
+        Long previousTenantId = TenantContext.get();
+        try {
+            TenantScopeHolder.clear();
+            TenantContext.clear();
+            List<KeyedValue<Long, String>> entries = new ArrayList<>();
+            for (AgentInstance instance : getBaseMapper().selectBatchIds(distinctIds)) {
+                if (instance != null && instance.getId() != null) {
+                    entries.add(new KeyedValue<>(instance.getId(), instance.getName()));
+                }
+            }
+            return KeyedList.fromEntries(entries);
+        } finally {
+            if (previousTenantId != null) {
+                TenantContext.set(previousTenantId);
+            }
+            if (previousScope != null) {
+                TenantScopeHolder.start(previousScope);
+            }
+        }
+    }
+
+    @Override
     public InstanceVO getInstance(Long id) {
         AgentInstance instance = requireInstance(id);
         assertReadable(instance);
@@ -609,6 +652,8 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                 .eq(AgentInstance::getTenantId, personal.tenantId())
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
                 .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
+                .and(w -> w.isNull(AgentInstance::getBusinessType)
+                        .or().ne(AgentInstance::getBusinessType, BUSINESS_TYPE_APPLICATION))
                 .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
                 .isNotNull(AgentInstance::getModelRouteId)
                 .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
@@ -637,6 +682,8 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         String resolvedScope = resolveListScope(scope);
         var query = lambdaQuery()
                 .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
+                .and(w -> w.isNull(AgentInstance::getBusinessType)
+                        .or().ne(AgentInstance::getBusinessType, BUSINESS_TYPE_APPLICATION))
                 .like(keyword != null && !keyword.isBlank(), AgentInstance::getName, keyword)
                 .ge(startTime != null, AgentInstance::getCreatedAt, startTime)
                 .le(endTime != null, AgentInstance::getCreatedAt, endTime);
@@ -699,6 +746,8 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
         var query = lambdaQuery()
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
                 .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
+                .and(w -> w.isNull(AgentInstance::getBusinessType)
+                        .or().ne(AgentInstance::getBusinessType, BUSINESS_TYPE_APPLICATION))
                 .eq(AgentInstance::getStatus, INSTANCE_STATUS_ENABLED)
                 .isNotNull(AgentInstance::getModelRouteId)
                 .orderByAsc(AgentInstance::getName)
@@ -775,6 +824,8 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
                 .eq(AgentInstance::getTenantId, personal.tenantId())
                 .eq(AgentInstance::getInstanceRole, InstanceRole.CHAT.value())
                 .eq(AgentInstance::getUsageKind, InstanceUsageKind.ASSISTANT.value())
+                .and(w -> w.isNull(AgentInstance::getBusinessType)
+                        .or().ne(AgentInstance::getBusinessType, BUSINESS_TYPE_APPLICATION))
                 .orderByDesc(AgentInstance::getCreatedAt)
                 .last("LIMIT " + limit)
                 .list();

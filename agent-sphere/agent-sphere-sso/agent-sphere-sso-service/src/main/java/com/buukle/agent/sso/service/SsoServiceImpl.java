@@ -20,6 +20,7 @@ import com.buukle.agent.sso.repository.IdentityProviderMapper;
 import com.buukle.agent.sso.repository.SsoIdentityMapper;
 import com.buukle.agent.sso.spi.ResolvedIdentityVO;
 import com.buukle.agent.sso.spi.SsoIdentitySpi;
+import com.buukle.agent.sso.spi.SsoProviderTenantBinding;
 import com.buukle.agent.sso.spi.SsoUserLabelVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -171,6 +172,25 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
             return null;
         }
         return ResolvedIdentityVO.of(user.getId(), user.getUsername(), user.getDisplayName());
+    }
+
+    @Override
+    public SsoProviderTenantBinding resolveProviderTenant(String providerCode) {
+        if (!StringUtils.hasText(providerCode)) {
+            return null;
+        }
+        IdentityProvider provider = identityProviderMapper.selectOne(
+                new LambdaQueryWrapper<IdentityProvider>()
+                        .eq(IdentityProvider::getCode, providerCode.trim())
+                        .last("LIMIT 1"));
+        if (provider == null) {
+            return null;
+        }
+        return new SsoProviderTenantBinding(
+                provider.getTenantId(),
+                provider.getDefaultOrgId(),
+                provider.getEnabled(),
+                provider.getStatus());
     }
 
     @Override

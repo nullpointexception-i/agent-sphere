@@ -263,4 +263,167 @@ export default {
   'apps.sceneTraining.resetTitle': 'Start a new scene training session?',
   'apps.sceneTraining.resetContent':
     'The current training context will be closed. The scene template and capability bindings are kept.',
+  'apps.sceneInstance.autoHint':
+    'Created automatically and follows the scene template.',
+  'apps.sceneInstance.unboundTitle': 'Built-in agent not created',
+  'apps.sceneInstance.unboundHint':
+    'No built-in instance has been created for this scene yet. Configure the template and apply it to create one automatically.',
+  'apps.sceneInstance.unboundReadOnlyHint':
+    'No built-in instance has been created for this scene yet. Ask an application manager to configure and apply the scene template.',
+  'apps.sceneInstance.applyTemplateCreate': 'Apply template and create',
+  'apps.sceneInstance.loading': 'Loading built-in agent...',
+  'apps.sceneInstance.refresh': 'Refresh instance details',
+  'apps.sceneInstance.repairConfirmTitle': 'Repair built-in instance',
+  'apps.sceneInstance.repairConfirmContent':
+    'Re-apply the saved scene template, system prompt, sampling config, and capabilities to the built-in instance?',
+  'apps.sceneInstance.repairSkipped':
+    'No built-in instance exists yet; nothing was repaired.',
+  'apps.sceneInstance.tabsLabel': 'Built-in agent views',
+  'apps.sceneInstance.tabTemplate': 'Template configuration',
+  'apps.sceneInstance.tabCapabilities': 'Effective capabilities',
+  'apps.sceneInstance.summaryPrompt': 'Prompt {count}/{max} chars',
+  'apps.sceneInstance.summaryCapabilities': '{count} capabilities',
+  'apps.sceneInstance.summarySampling': '{count} sampling params',
+  'apps.sceneInstance.promptHint':
+    'Applied as the system prompt of the built-in instance. Leave empty to keep the current prompt.',
+  'apps.sceneInstance.promptPlaceholder':
+    'Describe how the built-in agent should behave in this scene',
+  'apps.sceneInstance.promptCount': '{count}/{max} characters',
+  'apps.sceneInstance.promptEmpty': 'No system prompt configured.',
+  'apps.sceneInstance.promptTooLong':
+    'System prompt cannot exceed {max} characters.',
+  'apps.sceneInstance.capabilityTitle': 'Capability specs',
+  'apps.sceneInstance.capabilityHint':
+    'Bind capabilities to the built-in instance by type and capability key or ID.',
+  'apps.sceneInstance.capabilityEmpty':
+    'No capability specs yet. Add one below.',
+  'apps.sceneInstance.capabilityEmptyReadOnly':
+    'No capability specs configured.',
+  'apps.sceneInstance.capabilityAdd': 'Add capability',
+  'apps.sceneInstance.capabilityRemove': 'Remove capability',
+  'apps.sceneInstance.capabilityType': 'Capability type',
+  'apps.sceneInstance.capabilityKey': 'Capability key',
+  'apps.sceneInstance.capabilityKeyPlaceholder':
+    'e.g. insight or capability key',
+  'apps.sceneInstance.capabilityId': 'Capability ID',
+  'apps.sceneInstance.capabilityIdPlaceholder': 'Optional numeric ID',
+  'apps.sceneInstance.capabilityStatus': 'Status',
+  'apps.sceneInstance.capabilityEnabled': 'Enabled',
+  'apps.sceneInstance.capabilityDisabled': 'Disabled',
+  'apps.sceneInstance.capabilityLegacy':
+    'Existing capability specs are not an array of objects and will be kept as-is when saving. Replace them with a structured list or edit the raw JSON.',
+  'apps.sceneInstance.capabilityLegacyReplace': 'Replace with structured list',
+  'apps.sceneInstance.capabilityInvalidJson':
+    'Capability specs must be valid JSON. Fix it before editing rows or saving.',
+  'apps.sceneInstance.capabilityTooLong':
+    'Capability specs cannot exceed {max} characters.',
+  'apps.sceneInstance.capabilityType.mcp': 'MCP',
+  'apps.sceneInstance.capabilityType.mcp_hub': 'MCP Hub',
+  'apps.sceneInstance.capabilityType.skill': 'Skill',
+  'apps.sceneInstance.capabilityType.skill_hub': 'Skill Hub',
+  'apps.sceneInstance.capabilityType.cli': 'CLI',
+  'apps.sceneInstance.capabilityType.builtin': 'Builtin',
+  'apps.sceneInstance.capabilityType.local_tool': 'Local tool',
+  'apps.sceneInstance.capabilityType.unknown': 'Unknown capability',
+  'apps.sceneInstance.jsonEditor': 'Advanced JSON',
+  'apps.sceneInstance.advancedJsonShow': 'Edit raw JSON',
+  'apps.sceneInstance.advancedJsonHide': 'Hide raw JSON',
+  'apps.sceneInstance.configTitle': 'Instance config (sampling)',
+  'apps.sceneInstance.configHint':
+    'Sampling and request parameters applied to the built-in instance. Empty fields inherit the default.',
+  'apps.sceneInstance.configEmptyReadOnly':
+    'Using default sampling parameters.',
+  'apps.sceneInstance.configLegacy':
+    'Existing instance config is valid JSON but not an object and will be kept as-is when saving.',
+  'apps.sceneInstance.configInvalidJson':
+    'Instance config must be valid JSON. Fix it before saving.',
+  'apps.sceneInstance.configFieldsInvalid':
+    'Some sampling parameters are invalid. Fix them before saving.',
+  'apps.sceneInstance.configCustomField': 'Custom field {key}',
+  'apps.sceneInstance.configTooLong':
+    'Instance config cannot exceed {max} characters.',
+  'apps.sceneInstance.fieldNumber': 'Must be a number.',
+  'apps.sceneInstance.fieldInteger': 'Must be an integer.',
+  'apps.sceneInstance.fieldText': 'Must be text.',
+  'apps.sceneInstance.fieldBoolean': 'Must be true or false.',
+  'apps.sceneInstance.fieldMin': 'Must be at least {min}.',
+  'apps.sceneInstance.fieldMax': 'Must be at most {max}.',
+  'apps.sceneInstance.fieldThinking':
+    'Must be enabled, disabled, true, or false.',
+  'apps.sceneInstance.sampling.inherit': 'Inherit default',
+  'apps.sceneInstance.sampling.enabled': 'Enabled',
+  'apps.sceneInstance.sampling.disabled': 'Disabled',
+  'apps.sceneInstance.sampling.boolTrue': 'True',
+  'apps.sceneInstance.sampling.boolFalse': 'False',
+  'apps.sceneInstance.sampling.temperature': 'Temperature',
+  'apps.sceneInstance.sampling.temperatureHint':
+    'Range 0 to 2; higher values make output more random.',
+  'apps.sceneInstance.sampling.maxTokens': 'Max tokens (max_tokens)',
+  'apps.sceneInstance.sampling.maxTokensHint':
+    'Maximum output tokens per response; must be at least 1.',
+  'apps.sceneInstance.sampling.topP': 'Top P (top_p)',
+  'apps.sceneInstance.sampling.topPHint':
+    'Range 0 to 1; nucleus sampling probability threshold.',
+  'apps.sceneInstance.sampling.presencePenalty':
+    'Presence penalty (presence_penalty)',
+  'apps.sceneInstance.sampling.presencePenaltyHint': 'Range -2 to 2.',
+  'apps.sceneInstance.sampling.frequencyPenalty':
+    'Frequency penalty (frequency_penalty)',
+  'apps.sceneInstance.sampling.frequencyPenaltyHint': 'Range -2 to 2.',
+  'apps.sceneInstance.sampling.maxCompletionTokens':
+    'Max completion tokens (max_completion_tokens)',
+  'apps.sceneInstance.sampling.maxCompletionTokensHint':
+    'Limits tokens in the completion phase; must be at least 1.',
+  'apps.sceneInstance.sampling.thinking': 'Thinking (thinking)',
+  'apps.sceneInstance.sampling.thinkingHint':
+    'Controls the model reasoning mode. Leave empty to inherit the default.',
+  'apps.sceneInstance.sampling.reasoningEffort':
+    'Reasoning effort (reasoning_effort)',
+  'apps.sceneInstance.sampling.reasoningEffortPlaceholder':
+    'e.g. low, medium, high',
+  'apps.sceneInstance.sampling.parallelToolCalls':
+    'Parallel tool calls (parallel_tool_calls)',
+  'apps.sceneInstance.sampling.parallelToolCallsHint':
+    'Allow the model to call multiple tools in parallel.',
+  'apps.sceneInstance.sampling.seed': 'Seed (seed)',
+  'apps.sceneInstance.sampling.includeUsage': 'Include usage (include_usage)',
+  'apps.sceneInstance.sampling.includeUsageHint':
+    'Include token usage in streaming responses.',
+  'apps.sceneInstance.sampling.n': 'Count (n)',
+  'apps.sceneInstance.sampling.logprobs': 'Logprobs (logprobs)',
+  'apps.sceneInstance.sampling.topLogprobs': 'Top logprobs (top_logprobs)',
+  'apps.sceneInstance.sampling.advancedHint':
+    'Other fields such as stop, logit_bias, user, and reasoning are preserved and can be edited in raw JSON.',
+  'apps.sceneInstance.templateSummary': 'Template summary',
+  'apps.sceneInstance.templateInstance': 'Template instance',
+  'apps.sceneInstance.templateInstanceHint':
+    'Optional existing instance used as the template source on first creation or when capability specs are empty.',
+  'apps.sceneInstance.templateInstanceNone': 'No template instance',
+  'apps.sceneInstance.templateInstanceLoading':
+    'Loading candidate instances...',
+  'apps.sceneInstance.templateInstanceLoadFailed':
+    'Failed to load candidate instances.',
+  'apps.sceneInstance.effectiveTitle': 'Effective capabilities',
+  'apps.sceneInstance.effectiveHint':
+    'Read-only list of capabilities currently bound to the built-in instance.',
+  'apps.sceneInstance.effectiveLoading': 'Loading effective capabilities...',
+  'apps.sceneInstance.effectiveFailed': 'Failed to load effective capabilities',
+  'apps.sceneInstance.effectiveEmpty':
+    'No capabilities are currently bound to this instance.',
+  'apps.sceneInstance.effectiveUnbound':
+    'Effective capabilities will appear after the built-in instance is created.',
+  'apps.sceneInstance.bindingKey': 'Capability key',
+  'apps.sceneInstance.bindingId': 'Capability ID',
+  'apps.sceneInstance.validationFailed':
+    'Fix the highlighted validation errors before saving.',
+  'apps.sceneInstance.unsavedTitle': 'Discard unsaved changes?',
+  'apps.sceneInstance.unsavedContent':
+    'Your template changes have not been saved. Closing now will discard them.',
+  'apps.sceneInstance.discard': 'Discard changes',
+  'apps.sceneInstance.keepEditing': 'Keep editing',
+  'apps.sceneInstance.capabilityName': 'Display name',
+  'apps.sceneInstance.capabilityNamePlaceholder': 'Optional display name',
+  'apps.sceneInstance.capabilityFieldsInvalid':
+    'Each capability needs a type and either a key or an ID.',
+  'apps.sceneInstance.sampling.clear': 'Clear',
 } as const;

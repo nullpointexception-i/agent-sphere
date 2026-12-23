@@ -1,6 +1,7 @@
 package com.buukle.agent.tasks.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.sso.spi.CallerAuth;
 import com.buukle.agent.tasks.dtvo.CreateTaskDTO;
 import com.buukle.agent.tasks.dtvo.TaskArtifactVO;
@@ -11,9 +12,18 @@ import java.time.LocalDateTime;
 public interface AgentTaskService {
     TaskVO submit(CreateTaskDTO dto, CallerAuth auth);
 
-    TaskVO get(Long id, Integer logOffset, Integer toolLogOffset, CallerAuth auth, String tenantCode);
+    TaskVO get(Long id, Integer logOffset, Integer toolLogOffset, CallerAuth auth);
 
-    void stop(Long id, CallerAuth auth, String tenantCode);
+    void stop(Long id, CallerAuth auth);
+
+    /** Current-user task page: fixed created_by + tenant isolation. */
+    PageResult<TaskVO> pageMine(String keyword, String status, Long instanceId,
+                                int page, int size, Long tenantId, String username);
+
+    TaskVO getMine(Long id, Integer logOffset, Integer toolLogOffset,
+                   String username, Long tenantId);
+
+    void stopMine(Long id, String username, Long tenantId);
 
     Page<TaskVO> page(String keyword, String status, LocalDateTime startTime, LocalDateTime endTime, int page, int size);
 

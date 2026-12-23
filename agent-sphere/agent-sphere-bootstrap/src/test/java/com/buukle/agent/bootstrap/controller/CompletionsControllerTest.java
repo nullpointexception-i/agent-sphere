@@ -25,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -60,7 +59,7 @@ class CompletionsControllerTest {
     }
 
     @Test
-    void execute_passesTenantCodeToService() throws Exception {
+    void execute_passesInputToService() throws Exception {
         ChatCompletionsResp resp = new ChatCompletionsResp();
         resp.setContent("ok");
         resp.setModel("gpt-4o");
@@ -70,35 +69,43 @@ class CompletionsControllerTest {
         mockMvc.perform(post("/api/v1/api/completions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                completionsBody("acme", Collections.singletonMap("name", "Alice")))))
+                                completionsBody(null, Collections.singletonMap("name", "Alice")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value("ok"));
 
+        ArgumentCaptor<CallerAuth> authCaptor = ArgumentCaptor.forClass(CallerAuth.class);
         ArgumentCaptor<CompletionsInput> inputCaptor = ArgumentCaptor.forClass(CompletionsInput.class);
-        verify(completionsService).execute(any(CallerAuth.class), inputCaptor.capture());
-        assertEquals("acme", inputCaptor.getValue().getTenantCode());
+        verify(completionsService).execute(authCaptor.capture(), inputCaptor.capture());
+        assertEquals("bole", authCaptor.getValue().code());
+        assertEquals("elvin", authCaptor.getValue().subject());
+        assertEquals("sourcing", authCaptor.getValue().businessType());
         assertEquals("Alice", inputCaptor.getValue().getValues().get("name"));
     }
 
     @Test
-    void execute_missingTenantCode_returns400() throws Exception {
+    void execute_ignoresLegacyTenantCodeField() throws Exception {
+        ChatCompletionsResp resp = new ChatCompletionsResp();
+        resp.setContent("ok");
+        given(completionsService.execute(any(CallerAuth.class), any(CompletionsInput.class)))
+                .willReturn(resp);
+
         mockMvc.perform(post("/api/v1/api/completions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                completionsBody(null, Collections.emptyMap()))))
-                .andExpect(status().isBadRequest());
+                                completionsBody("acme", Collections.emptyMap()))))
+                .andExpect(status().isOk());
 
-        verifyNoInteractions(completionsService);
+        verify(completionsService).execute(any(CallerAuth.class), any(CompletionsInput.class));
     }
 
     @Test
-    void execute_blankTenantCode_returns400() throws Exception {
+    void execute_missingCode_returns400() throws Exception {
+        Map<String, Object> body = completionsBody(null, Collections.emptyMap());
+        body.remove("code");
+
         mockMvc.perform(post("/api/v1/api/completions")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                completionsBody("  ", Collections.emptyMap()))))
+                        .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(completionsService);
     }
 }

@@ -1,18 +1,17 @@
 package com.buukle.agent.bootstrap.controller;
 
 import com.buukle.agent.tasks.dtvo.CreateTaskDTO;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class CreateTaskDtoDeserializationTest {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     @Test
     void configAsString_shouldDeserializeToMap() throws Exception {
@@ -29,10 +28,14 @@ class CreateTaskDtoDeserializationTest {
     }
 
     @Test
-    void tenantCode_shouldDeserialize() throws Exception {
-        String body = "{\"goal\":\"sourcing\",\"businessType\":\"sourcing\",\"tenantCode\":\"acme\"}";
+    void legacyTenantCodeField_shouldBeIgnored() throws Exception {
+        String body = "{\"goal\":\"sourcing\",\"businessType\":\"sourcing\","
+                + "\"code\":\"bole\",\"subject\":\"elvin\",\"tenantCode\":\"acme\"}";
         CreateTaskDTO dto = MAPPER.readValue(body, CreateTaskDTO.class);
-        assertEquals("acme", dto.getTenantCode());
+        assertEquals("sourcing", dto.getGoal());
+        assertEquals("sourcing", dto.getBusinessType());
+        assertEquals("bole", dto.getCode());
+        assertEquals("elvin", dto.getSubject());
     }
 
     @Test

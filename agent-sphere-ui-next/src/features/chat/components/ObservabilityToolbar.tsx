@@ -1,5 +1,6 @@
 import {
   BarChartOutlined,
+  FileTextOutlined,
   HistoryOutlined,
   KeyOutlined,
   ToolOutlined,
@@ -78,6 +79,7 @@ export function ObservabilityToolbar({
       {tabButton('tools', <ToolOutlined />, 'chat.toolsTab')}
       {tabButton('usage', <BarChartOutlined />, 'chat.usageTab')}
       {tabButton('auth', <KeyOutlined />, 'chat.authorizedTab')}
+      {tabButton('documents', <FileTextOutlined />, 'chat.documentsTab')}
       {tabButton('runs', <HistoryOutlined />, 'chat.runsTab')}
       <button
         type="button"

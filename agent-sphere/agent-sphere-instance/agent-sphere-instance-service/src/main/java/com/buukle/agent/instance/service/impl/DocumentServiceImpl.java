@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
 public class DocumentServiceImpl implements DocumentSpi {
 
     private static final int PREVIEW_CHARS = 240;
+    private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_FOLDER_DEPTH = 8;
     private static final String INSTANCE_ROOT_NAME = "分身文档";
     private static final String SYSTEM_KEY_INSTANCE_ROOT = "INSTANCE_ROOT";
@@ -197,6 +198,62 @@ public class DocumentServiceImpl implements DocumentSpi {
                         .orderByDesc(AgentDocument::getUpdatedAt)
         );
         return p.getRecords().stream().map(this::toVo).toList();
+    }
+
+    @Override
+    public PageResult<DocumentSummaryVO> pageByInstanceAndCreator(Long instanceId, String createdBy,
+                                                                  String keyword, int page, int size) {
+        if (instanceId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "instanceId is required");
+        }
+        if (createdBy == null || createdBy.isBlank()) {
+            throw new BizException(CommonErrorCode.UNAUTHORIZED);
+        }
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+        Page<AgentDocument> p = mapper.selectPage(
+                new Page<>(safePage, safeSize),
+                new LambdaQueryWrapper<AgentDocument>()
+                        .eq(AgentDocument::getInstanceId, instanceId)
+                        .eq(AgentDocument::getCreatedBy, createdBy)
+                        .and(keyword != null && !keyword.isBlank(), w -> w
+                                .like(AgentDocument::getTitle, keyword)
+                                .or()
+                                .like(AgentDocument::getContent, keyword))
+                        .orderByDesc(AgentDocument::getUpdatedAt)
+                        .orderByDesc(AgentDocument::getId));
+        List<DocumentSummaryVO> records = p.getRecords().stream().map(this::toSummary).toList();
+        fillCommentCounts(records);
+        return PageResult.of(records, p.getTotal(), safePage, safeSize);
+    }
+
+    @Override
+    public PageResult<DocumentSummaryVO> pageBySession(Long sessionId, String username, String keyword,
+                                                       int page, int size) {
+        if (sessionId == null) {
+            throw new BizException(CommonErrorCode.PARAM_INVALID, "sessionId is required");
+        }
+        if (username == null || username.isBlank()) {
+            throw new BizException(CommonErrorCode.UNAUTHORIZED);
+        }
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+        LambdaQueryWrapper<AgentDocument> query = new LambdaQueryWrapper<AgentDocument>()
+                .eq(AgentDocument::getSessionId, sessionId)
+                .and(keyword != null && !keyword.isBlank(), w -> w
+                        .like(AgentDocument::getTitle, keyword)
+                        .or()
+                        .like(AgentDocument::getContent, keyword))
+                .orderByDesc(AgentDocument::getUpdatedAt)
+                .orderByDesc(AgentDocument::getId);
+        if (!AuthContext.isSuperAdmin()) {
+            query.and(w -> w.eq(AgentDocument::getCreatedBy, username)
+                    .or().in(AgentDocument::getOwnerScope, ResourceScope.sharedScopes()));
+        }
+        Page<AgentDocument> p = mapper.selectPage(new Page<>(safePage, safeSize), query);
+        List<DocumentSummaryVO> records = p.getRecords().stream().map(this::toSummary).toList();
+        fillCommentCounts(records);
+        return PageResult.of(records, p.getTotal(), safePage, safeSize);
     }
 
     @Override

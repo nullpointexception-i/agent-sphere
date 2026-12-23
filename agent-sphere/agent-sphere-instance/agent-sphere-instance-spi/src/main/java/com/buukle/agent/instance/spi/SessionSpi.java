@@ -1,6 +1,7 @@
 package com.buukle.agent.instance.spi;
 
 import com.buukle.agent.common.util.PageResult;
+import com.buukle.agent.common.value.KeyedList;
 import com.buukle.agent.instance.dtvo.dto.CreateSessionDTO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 
@@ -8,6 +9,9 @@ import java.util.Collection;
 import java.util.List;
 
 public interface SessionSpi {
+    /** Display titles for a batch of session ids (single query, no per-row lookups). */
+    KeyedList<Long, String> sessionTitles(Collection<Long> ids);
+
     SessionVO createSession(CreateSessionDTO dto);
 
     SessionVO getSession(Long id);

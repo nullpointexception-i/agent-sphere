@@ -28,6 +28,7 @@ import {
   type ActiveInputMode,
   RUN_MODE,
   type RunMode,
+  SESSION_TYPE,
   SSE_STATUS,
 } from '@/constants/status';
 import { INPUT_WITHDRAW_RESULT, TIMELINE_KIND } from '@/constants/timeline';
@@ -637,7 +638,8 @@ export function SessionChat({
     [routes, modelRouteId, activeInstance?.modelRouteId],
   );
   const maxInputTokens = selectedRoute?.maxInputTokens;
-  const readOnly = Boolean(activeSession?.readOnly);
+  const isTaskSession = activeSession?.sessionType === SESSION_TYPE.TASK;
+  const readOnly = Boolean(activeSession?.readOnly) || isTaskSession;
   const sendBlocked = runtimeState?.canSend === false;
 
   attachmentsRef.current = attachments;
@@ -1783,7 +1785,11 @@ export function SessionChat({
   const showEmptyCanvas =
     !activeSessionId ||
     (!timelineLoading && !visibleRows.length && !streamingActive);
-  const composerElement = (
+  const composerElement = isTaskSession ? (
+    <div className="task-session-readonly-banner" role="status">
+      {intl.formatMessage({ id: 'chat.taskSessionReadOnly' })}
+    </div>
+  ) : (
     <ChatComposer
       input={input}
       onInputChange={setInput}

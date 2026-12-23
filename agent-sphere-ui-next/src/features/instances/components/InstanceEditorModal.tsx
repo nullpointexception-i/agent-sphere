@@ -1,7 +1,7 @@
 import { RobotOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ACTIVE_INPUT_MODE,
   COMPLETION_PROTOCOL,
@@ -9,10 +9,12 @@ import {
 } from '@/constants/status';
 import type { SelectOption } from '@/features/chat/model';
 import {
+  INSTANCE_PURPOSE,
   INSTANCE_ROLE_LABEL_KEYS,
   PERSONAL_INSTANCE_ROLE,
   PERSONAL_INSTANCE_ROLES,
 } from '../constants';
+import { resolveInstancePurpose } from '../model';
 
 interface InstanceEditorModalProps {
   open: boolean;
@@ -33,11 +35,14 @@ export function InstanceEditorModal({
 }: InstanceEditorModalProps) {
   const intl = useIntl();
   const [form] = Form.useForm();
+  const [purpose, setPurpose] = useState<string>(INSTANCE_PURPOSE.ASSISTANT);
 
   useEffect(() => {
     if (!open) return;
     form.resetFields();
     if (editing) {
+      const editingPurpose = resolveInstancePurpose(editing);
+      setPurpose(editingPurpose);
       form.setFieldsValue({
         name: editing.name,
         description: editing.description,
@@ -45,6 +50,7 @@ export function InstanceEditorModal({
         customInstructions: editing.customInstructions,
         modelRouteId: editing.modelRouteId,
         businessType: editing.businessType,
+        instancePurpose: editingPurpose,
         maxLoopCount: editing.maxLoopCount ?? 0,
         completionProtocol:
           editing.completionProtocol || COMPLETION_PROTOCOL.STRICT_FINISH,
@@ -55,7 +61,9 @@ export function InstanceEditorModal({
         config: editing.config,
       });
     } else {
+      setPurpose(INSTANCE_PURPOSE.ASSISTANT);
       form.setFieldsValue({
+        instancePurpose: INSTANCE_PURPOSE.ASSISTANT,
         maxLoopCount: 0,
         completionProtocol: COMPLETION_PROTOCOL.STRICT_FINISH,
         instanceRole: PERSONAL_INSTANCE_ROLE,
@@ -106,7 +114,20 @@ export function InstanceEditorModal({
       width={960}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical" className="instance-editor-form">
+      <Form
+        form={form}
+        layout="vertical"
+        className="instance-editor-form"
+        onValuesChange={(changed) => {
+          if (!('instancePurpose' in changed)) return;
+          const next = String(changed.instancePurpose || '');
+          setPurpose(next);
+          form.setFieldsValue({
+            allowConsoleSession: next !== INSTANCE_PURPOSE.TASK,
+            allowWidgetSession: false,
+          });
+        }}
+      >
         <section className="instance-editor-section instance-editor-basic">
           <div className="instance-editor-section-title">
             <span className="instance-editor-section-mark" />
@@ -130,6 +151,19 @@ export function InstanceEditorModal({
             <Form.Item
               name="businessType"
               label={intl.formatMessage({ id: 'instances.businessType' })}
+              rules={
+                purpose === INSTANCE_PURPOSE.TASK
+                  ? [
+                      {
+                        required: true,
+                        whitespace: true,
+                        message: intl.formatMessage({
+                          id: 'instances.purposeTaskBusinessRequired',
+                        }),
+                      },
+                    ]
+                  : []
+              }
             >
               <Input maxLength={64} />
             </Form.Item>
@@ -150,7 +184,7 @@ export function InstanceEditorModal({
                   {intl.formatMessage({ id: 'instances.sectionRuntime' })}
                 </span>
               </div>
-              <div className="form-grid two">
+              <div className="form-grid three">
                 <Form.Item
                   name="modelRouteId"
                   label={intl.formatMessage({ id: 'instances.modelRoute' })}
@@ -160,6 +194,28 @@ export function InstanceEditorModal({
                     options={routeOptions}
                     showSearch
                     optionFilterProp="label"
+                  />
+                </Form.Item>
+                <Form.Item
+                  name="instancePurpose"
+                  label={intl.formatMessage({ id: 'instances.purpose' })}
+                  extra={intl.formatMessage({ id: 'instances.purposeHint' })}
+                >
+                  <Select
+                    options={[
+                      {
+                        value: INSTANCE_PURPOSE.ASSISTANT,
+                        label: intl.formatMessage({
+                          id: 'instances.purposeAssistant',
+                        }),
+                      },
+                      {
+                        value: INSTANCE_PURPOSE.TASK,
+                        label: intl.formatMessage({
+                          id: 'instances.purposeTask',
+                        }),
+                      },
+                    ]}
                   />
                 </Form.Item>
                 <Form.Item

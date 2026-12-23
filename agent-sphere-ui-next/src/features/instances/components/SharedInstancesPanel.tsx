@@ -1,5 +1,6 @@
+import { EyeOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
-import { Input } from 'antd';
+import { Button, Input } from 'antd';
 import { ResourceScopeBadge } from '@/components/resource/ResourceScopeBadge';
 import { BackendPagination } from '@/components/ui/BackendPagination';
 import { DataTable } from '@/components/ui/DataTable';
@@ -7,13 +8,18 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { COMMON_STATUS } from '@/constants/status';
 import { INSTANCE_ROLE, SHARED_INSTANCE_SCOPE } from '../constants';
-import { instanceRoleLabelKey, resolveRouteById } from '../model';
+import {
+  instanceRoleLabelKey,
+  isTaskBoundInstance,
+  resolveRouteById,
+} from '../model';
 
 const SHARED_INSTANCE_PANEL_COLUMN_WIDTHS = {
   name: 240,
   owner: 220,
   model: 220,
   status: 180,
+  actions: 120,
 } as const;
 const SHARED_INSTANCE_PANEL_SCROLL_X = Object.values(
   SHARED_INSTANCE_PANEL_COLUMN_WIDTHS,
@@ -31,6 +37,7 @@ interface SharedInstancesPanelProps {
   readOnlyInherited: boolean;
   onPageChange: (page: number) => void;
   onSearch: (keyword: string) => void;
+  onView?: (record: any) => void;
 }
 
 export function SharedInstancesPanel({
@@ -45,6 +52,7 @@ export function SharedInstancesPanel({
   readOnlyInherited,
   onPageChange,
   onSearch,
+  onView,
 }: SharedInstancesPanelProps) {
   const intl = useIntl();
 
@@ -92,7 +100,17 @@ export function SharedInstancesPanel({
             render: (value: string, record: any) => (
               <div>
                 <div className="inline-actions">
-                  <strong>{value}</strong>
+                  {onView ? (
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => onView(record)}
+                    >
+                      {value}
+                    </button>
+                  ) : (
+                    <strong>{value}</strong>
+                  )}
                   <TagPill
                     tone={
                       (record.instanceRole || INSTANCE_ROLE.CHAT) ===
@@ -105,10 +123,23 @@ export function SharedInstancesPanel({
                       id: instanceRoleLabelKey(record.instanceRole),
                     })}
                   </TagPill>
+                  {isTaskBoundInstance(record) ? (
+                    <TagPill tone="teal">
+                      {intl.formatMessage({ id: 'instances.taskBoundTag' })}
+                    </TagPill>
+                  ) : null}
                 </div>
                 <div className="faint cell-sub">
                   {record.description || record.businessType || '-'}
                 </div>
+                {isTaskBoundInstance(record) ? (
+                  <div className="faint cell-sub">
+                    {intl.formatMessage(
+                      { id: 'instances.taskBoundBusiness' },
+                      { businessType: record.businessType },
+                    )}
+                  </div>
+                ) : null}
               </div>
             ),
           },
@@ -150,9 +181,7 @@ export function SharedInstancesPanel({
               <div className="inline-actions">
                 <TagPill
                   tone={
-                    record.status === COMMON_STATUS.ACTIVE
-                      ? 'green'
-                      : 'default'
+                    record.status === COMMON_STATUS.ACTIVE ? 'green' : 'default'
                   }
                 >
                   {intl.formatMessage({
@@ -165,6 +194,23 @@ export function SharedInstancesPanel({
               </div>
             ),
           },
+          ...(onView
+            ? [
+                {
+                  title: intl.formatMessage({ id: 'common.actions' }),
+                  width: SHARED_INSTANCE_PANEL_COLUMN_WIDTHS.actions,
+                  render: (_: unknown, record: any) => (
+                    <Button
+                      size="small"
+                      icon={<EyeOutlined />}
+                      onClick={() => onView(record)}
+                    >
+                      {intl.formatMessage({ id: 'instances.viewDetails' })}
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
       <BackendPagination

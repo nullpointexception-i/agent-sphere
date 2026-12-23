@@ -10,6 +10,10 @@ import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchPersonalModelRoutes } from '@/features/instances/chatQueries';
 import { InstanceBindingModal } from '@/features/instances/components/InstanceBindingModal';
+import {
+  InstanceDetailDrawer,
+  type InstanceDetailTab,
+} from '@/features/instances/components/InstanceDetailDrawer';
 import { InstanceEditorModal } from '@/features/instances/components/InstanceEditorModal';
 import { PersonalInstancesTable } from '@/features/instances/components/PersonalInstancesTable';
 import { SharedInstancesPanel } from '@/features/instances/components/SharedInstancesPanel';
@@ -34,6 +38,7 @@ import { useTenantId } from '@/hooks/useTenantId';
 import { instanceApi } from '@/services/agentSphere/instances';
 import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
+import './instances.css';
 
 export function InstancePage() {
   const intl = useIntl();
@@ -51,6 +56,11 @@ export function InstancePage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [bindingTarget, setBindingTarget] = useState<any>(null);
+  const [detailTarget, setDetailTarget] = useState<{
+    record: any;
+    tab: InstanceDetailTab;
+    readonly: boolean;
+  } | null>(null);
 
   const canCreate = hasPermission(permissions, PERMISSIONS.INSTANCE_CREATE);
   const canUpdate = hasPermission(permissions, PERMISSIONS.INSTANCE_UPDATE);
@@ -318,6 +328,13 @@ export function InstancePage() {
             setSharedKeyword(next);
             setSharedPage(PAGINATION.DEFAULT_PAGE);
           }}
+          onView={(record) =>
+            setDetailTarget({
+              record,
+              tab: 'overview',
+              readonly: true,
+            })
+          }
         />
       ) : (
         <PersonalInstancesTable
@@ -329,6 +346,13 @@ export function InstancePage() {
           canUpdate={canUpdate}
           canDelete={canDelete}
           onPageChange={(next) => setPage(next)}
+          onView={(record, tab) =>
+            setDetailTarget({
+              record,
+              tab: tab || 'overview',
+              readonly: false,
+            })
+          }
           onOpenBinding={openBindingModal}
           onEdit={openEditor}
           onDelete={removeInstance}
@@ -352,6 +376,22 @@ export function InstancePage() {
           onChanged={invalidate}
         />
       ) : null}
+
+      <InstanceDetailDrawer
+        open={Boolean(detailTarget)}
+        instanceId={detailTarget?.record?.id}
+        initialTab={detailTarget?.tab || 'overview'}
+        readonly={detailTarget?.readonly || !canUpdate}
+        onClose={() => setDetailTarget(null)}
+        onEdit={
+          canUpdate
+            ? (record) => {
+                setDetailTarget(null);
+                openEditor(record);
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

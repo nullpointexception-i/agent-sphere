@@ -1,12 +1,14 @@
 package com.buukle.agent.tasks.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.constant.SessionTypeCodes;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.security.SessionAccessPolicy;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.SessionSpi;
 import com.buukle.agent.tasks.domain.AgentTaskAutomation;
@@ -108,6 +110,30 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
             query.eq(AgentTaskAutomation::getStatus, status.trim().toUpperCase());
         }
         return automationMapper.selectList(query).stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public PageResult<TaskAutomationVO> page(Long sessionId, String status, Long instanceId,
+                                             String keyword, int page, int size) {
+        String username = requireUsername();
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        LambdaQueryWrapper<AgentTaskAutomation> query = new LambdaQueryWrapper<AgentTaskAutomation>()
+                .eq(AgentTaskAutomation::getCreatedBy, username)
+                .eq(sessionId != null, AgentTaskAutomation::getSessionId, sessionId)
+                .eq(instanceId != null, AgentTaskAutomation::getInstanceId, instanceId)
+                .eq(StringUtils.hasText(status), AgentTaskAutomation::getStatus,
+                        StringUtils.hasText(status) ? status.trim().toUpperCase() : null)
+                .and(StringUtils.hasText(keyword), w -> w
+                        .like(AgentTaskAutomation::getName, keyword)
+                        .or()
+                        .like(AgentTaskAutomation::getPrompt, keyword))
+                .orderByDesc(AgentTaskAutomation::getCreatedAt)
+                .orderByDesc(AgentTaskAutomation::getId);
+        Page<AgentTaskAutomation> result = automationMapper.selectPage(
+                new Page<>(safePage, safeSize), query);
+        List<TaskAutomationVO> records = result.getRecords().stream().map(this::toVO).toList();
+        return PageResult.of(records, result.getTotal(), safePage, safeSize);
     }
 
     @Override

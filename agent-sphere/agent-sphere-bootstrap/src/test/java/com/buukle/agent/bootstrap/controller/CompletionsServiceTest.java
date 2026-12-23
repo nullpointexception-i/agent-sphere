@@ -71,6 +71,7 @@ import static org.mockito.Mockito.verify;
 class CompletionsServiceTest {
 
     private static final CallerAuth AUTH = CallerAuth.of("bole", "elvin", "sourcing");
+    private static final String PROVIDER_CODE = "bole";
     private static final String TENANT_CODE = "acme";
     private static final Long ENTERPRISE_ID = 2L;
     private static final Long ORGANIZATION_ID = 5L;
@@ -114,7 +115,7 @@ class CompletionsServiceTest {
         ReflectionTestUtils.setField(completionsService, "callTimeout", Duration.ofSeconds(60));
         given(ssoIdentitySpi.resolveByCodeSubject("bole", "elvin"))
                 .willReturn(ResolvedIdentityVO.of(1L, "elvin", "Elvin"));
-        lenient().when(externalTenantResolver.resolveForCaller(TENANT_CODE, 1L))
+        lenient().when(externalTenantResolver.resolveForCaller(PROVIDER_CODE, 1L))
                 .thenReturn(new ExternalTenantContext(
                         ENTERPRISE_ID, TENANT_CODE, "Acme", "ENTERPRISE", ENTERPRISE_ID));
     }
@@ -194,14 +195,14 @@ class CompletionsServiceTest {
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(result);
 
         ChatCompletionsResp resp = completionsService.execute(
-                AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map("name", "Alice", "input", "order 123")));
+                AUTH, CompletionsInput.of(TestMaps.map("name", "Alice", "input", "order 123")));
 
         assertNotNull(resp);
         assertEquals("processed", resp.getContent());
         assertEquals("gpt-4o", resp.getModel());
         assertEquals(TestMaps.map("total_tokens", 42), resp.getUsage());
 
-        verify(externalTenantResolver).resolveForCaller(TENANT_CODE, 1L);
+        verify(externalTenantResolver).resolveForCaller(PROVIDER_CODE, 1L);
         ArgumentCaptor<AgentCompletionsCall> callCaptor = ArgumentCaptor.forClass(AgentCompletionsCall.class);
         verify(completionsCallService).record(callCaptor.capture());
         AgentCompletionsCall call = callCaptor.getValue();
@@ -231,7 +232,7 @@ class CompletionsServiceTest {
         given(llmService.invokeSync(anyString(), anyString(), anyString(), anyString(),
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(result);
 
-        completionsService.execute(AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map()));
+        completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map()));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<LambdaQueryWrapper<AgentCompletions>> wrapperCaptor =
@@ -251,41 +252,42 @@ class CompletionsServiceTest {
     }
 
     @Test
-    void execute_missingTenantCode_shouldThrowParamInvalid() {
+    void execute_unavailableProviderTenant_shouldThrowParamInvalid() {
+        given(externalTenantResolver.resolveForCaller(PROVIDER_CODE, 1L)).willReturn(null);
+
         BizException ex = assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of("  ", TestMaps.map())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
         assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), ex.getErrorCode());
-        verify(externalTenantResolver, never()).resolveForCaller(any(), any());
         verify(completionsMapper, never()).selectOne(any());
     }
 
     @Test
-    void execute_unknownOrDisabledTenant_shouldThrow() {
-        given(externalTenantResolver.resolveForCaller("missing", 1L))
+    void execute_unknownOrDisabledProvider_shouldThrow() {
+        given(externalTenantResolver.resolveForCaller(PROVIDER_CODE, 1L))
                 .willThrow(new BizException(CommonErrorCode.PARAM_INVALID,
-                        "Tenant is not found or disabled: missing"));
+                        "Identity provider is not found, disabled, or unbound to a tenant: bole"));
 
         BizException ex = assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of("missing", TestMaps.map())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
         assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), ex.getErrorCode());
         verify(completionsMapper, never()).selectOne(any());
     }
 
     @Test
     void execute_nonMemberTenant_shouldThrowForbidden() {
-        given(externalTenantResolver.resolveForCaller("other", 1L))
+        given(externalTenantResolver.resolveForCaller(PROVIDER_CODE, 1L))
                 .willThrow(new BizException(CommonErrorCode.FORBIDDEN,
-                        "Caller is not an active member of tenant: other"));
+                        "Caller is not an active member of tenant: acme"));
 
         BizException ex = assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of("other", TestMaps.map())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
         assertEquals(CommonErrorCode.FORBIDDEN.getCode(), ex.getErrorCode());
         verify(completionsMapper, never()).selectOne(any());
     }
 
     @Test
     void execute_orgTenant_shouldUseEnterpriseRootForLookupAndExecutionTenantForCall() {
-        given(externalTenantResolver.resolveForCaller("org-a", 1L))
+        given(externalTenantResolver.resolveForCaller(PROVIDER_CODE, 1L))
                 .willReturn(new ExternalTenantContext(
                         ORGANIZATION_ID, "org-a", "Org A", "ORGANIZATION", ENTERPRISE_ID));
         given(tenantScopeSpi.ancestorTenantIds(ORGANIZATION_ID))
@@ -314,7 +316,7 @@ class CompletionsServiceTest {
             return "sk-test";
         }).when(apiKeySpi).getApiKeyValue(99L);
 
-        completionsService.execute(AUTH, CompletionsInput.of("org-a", TestMaps.map()));
+        completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map()));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<LambdaQueryWrapper<AgentCompletions>> wrapperCaptor =
@@ -345,7 +347,7 @@ class CompletionsServiceTest {
         given(completionsMapper.selectOne(any())).willReturn(null);
 
         BizException ex = assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
         assertEquals(CompletionsErrorCode.COMPLETIONS_NOT_FOUND.getCode(), ex.getErrorCode());
     }
 
@@ -354,7 +356,7 @@ class CompletionsServiceTest {
         given(ssoIdentitySpi.resolveByCodeSubject("bole", "elvin")).willReturn(null);
 
         assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
         verify(externalTenantResolver, never()).resolveForCaller(any(), any());
     }
 
@@ -374,7 +376,7 @@ class CompletionsServiceTest {
         given(routeSpi.getRoute(10L)).willReturn(personal);
 
         BizException ex = assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
 
         assertEquals(CompletionsErrorCode.MODEL_ROUTE_NOT_ENTERPRISE_SHARED.getCode(),
                 ex.getErrorCode());
@@ -399,7 +401,7 @@ class CompletionsServiceTest {
         given(routeSpi.getRoute(10L)).willReturn(foreign);
 
         BizException ex = assertThrows(BizException.class,
-                () -> completionsService.execute(AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map())));
+                () -> completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map())));
         assertEquals(CompletionsErrorCode.MODEL_ROUTE_NOT_ENTERPRISE_SHARED.getCode(),
                 ex.getErrorCode());
     }
@@ -432,7 +434,7 @@ class CompletionsServiceTest {
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(failed, ok);
 
         ChatCompletionsResp resp = completionsService.execute(
-                AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map()));
+                AUTH, CompletionsInput.of(TestMaps.map()));
 
         assertEquals("fallback ok", resp.getContent());
         assertEquals("claude-3-5", resp.getModel());
@@ -464,7 +466,7 @@ class CompletionsServiceTest {
                 .willReturn(ok);
 
         ChatCompletionsResp resp = completionsService.execute(
-                AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map()));
+                AUTH, CompletionsInput.of(TestMaps.map()));
 
         assertEquals("second route ok", resp.getContent());
         assertEquals("claude-3-5", resp.getModel());
@@ -489,7 +491,7 @@ class CompletionsServiceTest {
         given(llmService.invokeSync(anyString(), anyString(), anyString(), anyString(),
                 any(), any(LlmInteractionMeta.class), anyLong())).willReturn(result);
 
-        completionsService.execute(AUTH, CompletionsInput.of(TENANT_CODE, TestMaps.map()));
+        completionsService.execute(AUTH, CompletionsInput.of(TestMaps.map()));
 
         ArgumentCaptor<ChatCompletionRequestDTO> reqCaptor = ArgumentCaptor.forClass(ChatCompletionRequestDTO.class);
         verify(llmService).invokeSync(anyString(), anyString(), anyString(), anyString(),
