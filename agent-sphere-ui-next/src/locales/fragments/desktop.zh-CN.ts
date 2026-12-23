@@ -58,12 +58,53 @@ export default {
   'desktop.status.noConnections': '暂无连接',
   'desktop.status.toolAuthorization': '工具全局授权',
   'desktop.status.toolAuthorizationAll': '全部允许',
-  'desktop.status.toolAuthorizationPrompt': '每次确认',
+  'desktop.status.toolAuthorizationPrompt': '逐次确认',
   'desktop.status.toolAuthorizationSaved': '工具授权已更新',
   'desktop.status.toolAuthorizationDescription':
     '开启后，此设备上的本地工具将不再逐次确认（含智能体侧 L2 审批和启动应用），包括 shell、桌面操作和启动应用；其他工具仍按 L2 审批。',
   'desktop.status.refresh': '刷新',
   'desktop.status.none': '尚未检测到任何连接',
+
+  'desktop.localDevices.title': '本地设备与工具',
+  'desktop.localDevices.description':
+    '管理桌面运行时、设备授权、运行时连接、本地工具目录与最近执行。',
+  'desktop.localDevices.desktopOnlyNotice':
+    '本地工具配置与最近执行仅在 AgentSphere 桌面端可用；设备、运行时连接与本地工具目录可在网页端管理。',
+  'desktop.localDevices.devices.title': '设备',
+  'desktop.localDevices.devices.description':
+    '查看已接入的桌面设备、在线状态与全局工具授权。',
+  'desktop.localDevices.devices.loadFailed': '加载设备失败',
+  'desktop.localDevices.devices.empty': '尚未检测到任何桌面设备。',
+  'desktop.localDevices.device.connections': '设备连接',
+  'desktop.localDevices.catalog.description':
+    '服务器下发的本地工具目录，包含风险级别、版本与启用状态。',
+  'desktop.localDevices.catalog.loadFailed': '加载工具目录失败',
+  'desktop.localDevices.catalog.tool': '工具',
+  'desktop.localDevices.catalog.enabled': '已启用',
+  'desktop.localDevices.catalog.disabled': '已停用',
+  'desktop.localDevices.connections.description':
+    '创建、轮换或移除桌面运行时连接。',
+  'desktop.localDevices.connections.loadFailed': '加载运行时连接失败',
+  'desktop.localDevices.connections.empty': '暂无运行时连接。',
+  'desktop.localDevices.connectionKind.OPENCODE': 'OpenCode',
+  'desktop.localDevices.connectionKind.CODEX': 'Codex',
+  'desktop.localDevices.tools.description':
+    '配置本机 shell、桌面控制、媒体工具、凭证与限制。',
+  'desktop.localDevices.runs.noConnection': '绑定桌面连接后即可查看最近执行。',
+  'desktop.localDevices.runs.loadFailed': '加载最近执行失败',
+  'desktop.localDevices.authorization.title': '工具全局授权方式',
+  'desktop.localDevices.authorization.current': '当前',
+  'desktop.localDevices.authorization.promptBadge': '默认 · 更安全',
+  'desktop.localDevices.authorization.promptDesc':
+    '每次运行本地工具前都会在本机弹窗确认，适合日常使用。',
+  'desktop.localDevices.authorization.allowAllBadge': '便捷 · 有风险',
+  'desktop.localDevices.authorization.allowAllDesc':
+    '此设备上的本地工具将不再逐次确认（含智能体侧 L2 审批和启动应用），包括 shell、桌面操作和启动应用；其他工具仍按 L2 审批。',
+  'desktop.localDevices.authorization.confirmTitle': '开启“全部允许”？',
+  'desktop.localDevices.authorization.confirmContent':
+    '开启后，此设备上的 shell、桌面控制与启动应用等本地工具将不再逐次确认，可能带来安全风险。确定继续吗？',
+  'desktop.localDevices.authorization.confirmOk': '开启全部允许',
+  'desktop.localDevices.authorization.updating': '正在更新授权…',
   'desktop.tray.running': '运行中任务：{count}',
   'desktop.approvals.responded': '已提交审批',
 
@@ -193,6 +234,11 @@ export default {
   'desktop.localTools.runs.started': '开始时间',
   'desktop.localTools.runs.cancel': '取消',
   'desktop.localTools.runs.cancelled': '已请求取消',
+  'desktop.localTools.runs.status.QUEUED': '排队中',
+  'desktop.localTools.runs.status.RUNNING': '执行中',
+  'desktop.localTools.runs.status.SUCCEEDED': '已完成',
+  'desktop.localTools.runs.status.FAILED': '失败',
+  'desktop.localTools.runs.status.CANCELLED': '已取消',
   'desktop.localTools.entryTitle': '桌面本地工具',
   'desktop.localTools.entryDesc':
     '配置本机 shell、桌面控制、媒体工具与 MiniMax 密钥。',

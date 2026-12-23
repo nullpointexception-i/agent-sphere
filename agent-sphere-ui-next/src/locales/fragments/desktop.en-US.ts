@@ -66,6 +66,50 @@ export default {
     'When enabled, local tools on this device run without per-step approval, including the agent-side L2 check and application launching (shell, desktop control, launching apps). Other tools still follow L2 approval.',
   'desktop.status.refresh': 'Refresh',
   'desktop.status.none': 'Nothing detected yet',
+
+  'desktop.localDevices.title': 'Local devices & tools',
+  'desktop.localDevices.description':
+    'Manage the desktop runtime, device authorization, runtime connections, local tool catalog, and recent runs.',
+  'desktop.localDevices.desktopOnlyNotice':
+    'Local tool configuration and recent runs are only available in AgentSphere Desktop. Devices, runtime connections, and the local tool catalog can still be managed on the web.',
+  'desktop.localDevices.devices.title': 'Devices',
+  'desktop.localDevices.devices.description':
+    'Review connected desktop devices, online status, and global tool authorization.',
+  'desktop.localDevices.devices.loadFailed': 'Failed to load devices',
+  'desktop.localDevices.devices.empty': 'No desktop devices detected yet.',
+  'desktop.localDevices.device.connections': 'Device connections',
+  'desktop.localDevices.catalog.description':
+    'Local tools published by the server, including risk level, version, and enabled state.',
+  'desktop.localDevices.catalog.loadFailed':
+    'Failed to load the local tool catalog',
+  'desktop.localDevices.catalog.tool': 'Tool',
+  'desktop.localDevices.catalog.enabled': 'Enabled',
+  'desktop.localDevices.catalog.disabled': 'Disabled',
+  'desktop.localDevices.connections.description':
+    'Create, rotate, or remove desktop runtime connections.',
+  'desktop.localDevices.connections.loadFailed':
+    'Failed to load runtime connections',
+  'desktop.localDevices.connections.empty': 'No runtime connections yet.',
+  'desktop.localDevices.connectionKind.OPENCODE': 'OpenCode',
+  'desktop.localDevices.connectionKind.CODEX': 'Codex',
+  'desktop.localDevices.tools.description':
+    'Configure local shell, desktop control, media tools, credentials, and limits.',
+  'desktop.localDevices.runs.noConnection':
+    'Bind a desktop connection to view recent runs.',
+  'desktop.localDevices.runs.loadFailed': 'Failed to load recent runs',
+  'desktop.localDevices.authorization.title': 'Global tool authorization mode',
+  'desktop.localDevices.authorization.current': 'Current',
+  'desktop.localDevices.authorization.promptBadge': 'Default · Safer',
+  'desktop.localDevices.authorization.promptDesc':
+    'Each local tool run asks for confirmation on this computer. Recommended for everyday use.',
+  'desktop.localDevices.authorization.allowAllBadge': 'Convenient · Risky',
+  'desktop.localDevices.authorization.allowAllDesc':
+    'Local tools on this device run without per-step approval, including the agent-side L2 check and application launching (shell, desktop control, launching apps). Other tools still follow L2 approval.',
+  'desktop.localDevices.authorization.confirmTitle': 'Enable "Allow all"?',
+  'desktop.localDevices.authorization.confirmContent':
+    'Shell, desktop control, and application launch tools on this device will run without per-step confirmation. This may increase security risk. Continue?',
+  'desktop.localDevices.authorization.confirmOk': 'Allow all',
+  'desktop.localDevices.authorization.updating': 'Updating authorization…',
   'desktop.tray.running': 'Running tasks: {count}',
   'desktop.approvals.responded': 'Approval submitted',
 
@@ -198,6 +242,11 @@ export default {
   'desktop.localTools.runs.started': 'Started',
   'desktop.localTools.runs.cancel': 'Cancel',
   'desktop.localTools.runs.cancelled': 'Cancellation requested',
+  'desktop.localTools.runs.status.QUEUED': 'Queued',
+  'desktop.localTools.runs.status.RUNNING': 'Running',
+  'desktop.localTools.runs.status.SUCCEEDED': 'Succeeded',
+  'desktop.localTools.runs.status.FAILED': 'Failed',
+  'desktop.localTools.runs.status.CANCELLED': 'Cancelled',
   'desktop.localTools.entryTitle': 'Desktop local tools',
   'desktop.localTools.entryDesc':
     'Configure local shell, desktop control, media tools, and the MiniMax key.',

@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useIntl } from '@umijs/max';
+import { history, useIntl } from '@umijs/max';
 import { App as AntApp, Button, Modal, Spin } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ROUTES } from '@/constants/routes';
 import { instanceQueryKeys } from '@/features/instances/queryKeys';
 import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
@@ -18,6 +19,7 @@ import {
   countSamplingParams,
   instanceConfigFromObject,
   isSceneInstanceDirty,
+  isSceneTrainingAvailable,
   normalizeRepairStatus,
   SCENE_INSTANCE_LIMITS,
   SCENE_INSTANCE_REPAIR_STATUS,
@@ -156,6 +158,21 @@ export function SceneInstanceModal({
     [formValues],
   );
   const dirty = formReady && isSceneInstanceDirty(formValues, initialValues);
+  const trainingAvailable = isSceneTrainingAvailable({
+    bound,
+    instanceId,
+    canBind,
+    appStatus: app?.status,
+    sceneType: scene?.sceneType,
+    sceneStatus: scene?.status,
+  });
+  const trainingDisabled =
+    saving ||
+    repairing ||
+    currentQuery.isLoading ||
+    currentQuery.isError ||
+    currentQuery.isFetching ||
+    !formReady;
   const candidates: ApplicationInstanceCandidateVO[] = Array.isArray(
     candidatesQuery.data,
   )
@@ -181,6 +198,33 @@ export function SceneInstanceModal({
         queryKey: instanceQueryKeys.capabilitiesFull(tenantId, instanceId),
       });
     }
+  };
+
+  const navigateToTraining = () => {
+    if (!app?.appKey || !sceneId) return;
+    onClose();
+    history.push(ROUTES.APP_SCENE_TRAINING(app.appKey, sceneId));
+  };
+
+  const requestTraining = () => {
+    if (trainingDisabled || !trainingAvailable) return;
+    if (!dirty) {
+      navigateToTraining();
+      return;
+    }
+    modal.confirm({
+      title: intl.formatMessage({
+        id: 'apps.sceneInstance.trainingUnsavedTitle',
+      }),
+      content: intl.formatMessage({
+        id: 'apps.sceneInstance.trainingUnsavedContent',
+      }),
+      okText: intl.formatMessage({
+        id: 'apps.sceneInstance.trainingConfirm',
+      }),
+      cancelText: intl.formatMessage({ id: 'apps.sceneInstance.keepEditing' }),
+      onOk: () => navigateToTraining(),
+    });
   };
 
   const requestClose = () => {
@@ -348,6 +392,9 @@ export function SceneInstanceModal({
           refreshing={currentQuery.isFetching && !currentQuery.isLoading}
           refreshDisabled={saving || repairing || currentQuery.isFetching}
           onRefresh={() => void currentQuery.refetch()}
+          showTraining={trainingAvailable}
+          trainingDisabled={trainingDisabled}
+          onTraining={requestTraining}
         />
         {repairFeedback ? (
           <div
@@ -446,6 +493,7 @@ export function SceneInstanceModal({
                   candidates={candidates}
                   candidatesLoading={candidatesQuery.isLoading}
                   candidatesError={candidatesQuery.isError}
+                  onRetryCandidates={() => void candidatesQuery.refetch()}
                 />
               </div>
             )}

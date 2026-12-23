@@ -273,6 +273,12 @@ export default {
   'apps.sceneInstance.applyTemplateCreate': 'Apply template and create',
   'apps.sceneInstance.loading': 'Loading built-in agent...',
   'apps.sceneInstance.refresh': 'Refresh instance details',
+  'apps.sceneInstance.training': 'Train agent',
+  'apps.sceneInstance.trainingUnsavedTitle':
+    'Discard unsaved changes and start training?',
+  'apps.sceneInstance.trainingUnsavedContent':
+    'Your template changes have not been saved. Starting training will discard them.',
+  'apps.sceneInstance.trainingConfirm': 'Start training',
   'apps.sceneInstance.repairConfirmTitle': 'Repair built-in instance',
   'apps.sceneInstance.repairConfirmContent':
     'Re-apply the saved scene template, system prompt, sampling config, and capabilities to the built-in instance?',

@@ -1,6 +1,5 @@
 import {
   ArrowLeftOutlined,
-  ExperimentOutlined,
   MessageOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
@@ -23,7 +22,6 @@ import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { parsePositiveInt } from '@/utils/number';
-import { useApplicationAccess } from './hooks/useApplicationAccess';
 import { fetchApplicationByKey } from './lookup';
 import { sceneTypeLabelKey, statusValueLabelKey } from './model';
 import { applicationQueryKeys } from './queryKeys';
@@ -99,7 +97,6 @@ export function SceneChatPage() {
   });
   const sessions = (sessionsQuery.data?.records ??
     []) as ApplicationSceneSessionVO[];
-  const { canWrite } = useApplicationAccess(app);
 
   const sceneName = scene?.name || scene?.nameKey || scene?.sceneKey || '';
 
@@ -206,16 +203,6 @@ export function SceneChatPage() {
         </div>
       </div>
       <div className="app-scene-topbar-actions">
-        {canWrite ? (
-          <Button
-            icon={<ExperimentOutlined />}
-            onClick={() =>
-              history.push(ROUTES.APP_SCENE_TRAINING(appKey, sceneId as number))
-            }
-          >
-            {intl.formatMessage({ id: 'apps.sceneTraining.entry' })}
-          </Button>
-        ) : null}
         <Button
           type="primary"
           icon={<PlusOutlined />}

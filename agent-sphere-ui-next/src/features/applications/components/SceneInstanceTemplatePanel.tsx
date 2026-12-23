@@ -1,5 +1,5 @@
 import { useIntl } from '@umijs/max';
-import { Input, Select } from 'antd';
+import { Button, Input, Select } from 'antd';
 import {
   SCENE_INSTANCE_LIMITS,
   type SceneInstanceFormAnalysis,
@@ -23,6 +23,7 @@ interface SceneInstanceTemplatePanelProps {
   candidates: ApplicationInstanceCandidateVO[];
   candidatesLoading: boolean;
   candidatesError: boolean;
+  onRetryCandidates: () => void;
 }
 
 function candidateLabel(candidate: ApplicationInstanceCandidateVO): string {
@@ -46,6 +47,7 @@ export function SceneInstanceTemplatePanel({
   candidates,
   candidatesLoading,
   candidatesError,
+  onRetryCandidates,
 }: SceneInstanceTemplatePanelProps) {
   const intl = useIntl();
   const promptChars = values.systemPrompt.length;
@@ -234,11 +236,16 @@ export function SceneInstanceTemplatePanel({
           </span>
         ) : null}
         {candidatesError ? (
-          <span className="scene-agent-field-error" role="alert">
-            {intl.formatMessage({
-              id: 'apps.sceneInstance.templateInstanceLoadFailed',
-            })}
-          </span>
+          <div className="scene-agent-field-error" role="alert">
+            <span>
+              {intl.formatMessage({
+                id: 'apps.sceneInstance.templateInstanceLoadFailed',
+              })}
+            </span>
+            <Button onClick={onRetryCandidates}>
+              {intl.formatMessage({ id: 'common.retry' })}
+            </Button>
+          </div>
         ) : null}
       </section>
     );

@@ -257,6 +257,11 @@ export default {
   'apps.sceneInstance.applyTemplateCreate': '应用模板并创建',
   'apps.sceneInstance.loading': '正在加载内置智能体…',
   'apps.sceneInstance.refresh': '刷新实例信息',
+  'apps.sceneInstance.training': '训练智能体',
+  'apps.sceneInstance.trainingUnsavedTitle': '放弃未保存的修改并进入训练？',
+  'apps.sceneInstance.trainingUnsavedContent':
+    '场景模板修改尚未保存，进入训练后将丢失。',
+  'apps.sceneInstance.trainingConfirm': '进入训练',
   'apps.sceneInstance.repairConfirmTitle': '修复内置实例',
   'apps.sceneInstance.repairConfirmContent':
     '将重新应用已保存的场景模板、系统提示词、采样配置与能力到内置实例，是否继续？',

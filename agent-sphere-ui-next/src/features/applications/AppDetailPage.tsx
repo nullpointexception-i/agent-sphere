@@ -1,6 +1,5 @@
 import {
   ArrowLeftOutlined,
-  ExperimentOutlined,
   MessageOutlined,
   PlayCircleOutlined,
   QuestionCircleOutlined,
@@ -37,7 +36,6 @@ import { toErrorMessage } from '@/services/http';
 import { AppIcon } from './components/AppIcon';
 import { ExternalAppHost } from './components/ExternalAppHost';
 import { SchemaRenderer } from './components/SchemaRenderer';
-import { useApplicationAccess } from './hooks/useApplicationAccess';
 import {
   applicationTypeLabelKey,
   entryModeLabelKey,
@@ -104,7 +102,6 @@ export function AppDetailPage(props: AppDetailPageProps) {
     enabled: Boolean(props.appKey || props.appId),
   });
   const app = appQuery.data;
-  const { canWrite } = useApplicationAccess(app);
 
   const scenesQuery = useQuery({
     queryKey: applicationQueryKeys.detailScenes(tenantId, app?.id),
@@ -173,11 +170,6 @@ export function AppDetailPage(props: AppDetailPageProps) {
     } finally {
       setBusySceneId(null);
     }
-  };
-
-  const openSceneTraining = (scene: ApplicationSceneVO) => {
-    if (!app) return;
-    history.push(ROUTES.APP_SCENE_TRAINING(app.appKey, scene.id));
   };
 
   const runSceneAction = async (scene: ApplicationSceneVO) => {
@@ -443,29 +435,17 @@ export function AppDetailPage(props: AppDetailPageProps) {
                 {scene.welcome ? (
                   <div className="app-scene-welcome">{scene.welcome}</div>
                 ) : null}
-                {actionLabel ||
-                (scene.sceneType === SCENE_TYPE.CHAT && canWrite) ? (
+                {actionLabel ? (
                   <div className="app-scene-actions">
-                    {actionLabel ? (
-                      <Button
-                        type="primary"
-                        icon={sceneActionIcon(scene)}
-                        loading={busy}
-                        disabled={busySceneId !== null && !busy}
-                        onClick={() => void runSceneAction(scene)}
-                      >
-                        {actionLabel}
-                      </Button>
-                    ) : null}
-                    {scene.sceneType === SCENE_TYPE.CHAT && canWrite ? (
-                      <Button
-                        icon={<ExperimentOutlined />}
-                        disabled={busySceneId !== null}
-                        onClick={() => openSceneTraining(scene)}
-                      >
-                        {intl.formatMessage({ id: 'apps.startTraining' })}
-                      </Button>
-                    ) : null}
+                    <Button
+                      type="primary"
+                      icon={sceneActionIcon(scene)}
+                      loading={busy}
+                      disabled={busySceneId !== null && !busy}
+                      onClick={() => void runSceneAction(scene)}
+                    >
+                      {actionLabel}
+                    </Button>
                   </div>
                 ) : null}
               </div>

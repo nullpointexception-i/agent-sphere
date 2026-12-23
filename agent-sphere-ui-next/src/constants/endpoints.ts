@@ -277,6 +277,7 @@ export const API_PATHS = {
     withBase(`/devices/${deviceId}/tool-authorization`),
   DEVICE_TOOLS_CATALOG: withBase('/device-tools/catalog'),
   DEVICE_TOOL_RUNS: withBase('/device-tool-runs'),
+  DEVICE_TOOL_RUN_PAGE: withBase('/device-tool-runs/page'),
   DEVICE_TOOL_RUN_CANCEL: (id: number) =>
     withBase(`/device-tool-runs/${id}/cancel`),
 

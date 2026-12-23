@@ -9,6 +9,7 @@ import com.buukle.agent.capability.builtin.tool.device.spi.LocalToolCatalogSpi;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolConstants;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolVO;
 import com.buukle.agent.common.util.BaseController;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.device.domain.AgentDeviceToolRun;
 import com.buukle.agent.device.dtvo.vo.DeviceToolRunVO;
 import com.buukle.agent.device.service.DeviceConnectionStreamService;
@@ -34,6 +35,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class DeviceToolRunController extends BaseController {
 
+    private static final String DEFAULT_PAGE = "1";
+    private static final String DEFAULT_PAGE_SIZE = "20";
+
     private final DeviceToolRunService runService;
     private final LocalToolCatalogSpi catalogSpi;
     private final DeviceConnectionStreamService streamService;
@@ -42,12 +46,23 @@ public class DeviceToolRunController extends BaseController {
     @GetMapping
     public ResponseEntity<?> list(@RequestParam(required = false) Long sessionId,
                                   @RequestParam(required = false) Long connectionId) {
-        List<AgentDeviceToolRun> rows = runService.list(sessionId, connectionId);
-        Map<Long, String> names = new HashMap<>();
-        List<DeviceToolRunVO> runs = rows.stream()
-                .map(run -> toVO(run, toolName(run.getToolId(), names)))
-                .toList();
-        return ok(runs);
+        return ok(toVOs(runService.list(sessionId, connectionId)));
+    }
+
+    @RequirePermission(PermissionCodes.SUPER_AGENT_READ)
+    @GetMapping("/page")
+    public ResponseEntity<PageResult<DeviceToolRunVO>> page(
+            @RequestParam(required = false) Long sessionId,
+            @RequestParam(required = false) Long connectionId,
+            @RequestParam(defaultValue = DEFAULT_PAGE) int page,
+            @RequestParam(defaultValue = DEFAULT_PAGE_SIZE) int size) {
+        PageResult<AgentDeviceToolRun> result = runService.page(sessionId, connectionId, page, size);
+        List<AgentDeviceToolRun> rows = result == null || result.getRecords() == null
+                ? List.of() : result.getRecords();
+        long total = result == null ? 0L : result.getTotal();
+        long currentPage = result == null ? page : result.getPage();
+        long pageSize = result == null ? size : result.getPageSize();
+        return ok(PageResult.of(toVOs(rows), total, currentPage, pageSize));
     }
 
     @RequirePermission(PermissionCodes.SUPER_AGENT_UPDATE)
@@ -65,6 +80,16 @@ public class DeviceToolRunController extends BaseController {
         }
         runService.cancel(id);
         return ok("cancelled");
+    }
+
+    private List<DeviceToolRunVO> toVOs(List<AgentDeviceToolRun> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, String> names = new HashMap<>();
+        return rows.stream()
+                .map(run -> toVO(run, toolName(run.getToolId(), names)))
+                .toList();
     }
 
     private String toolName(Long toolId, Map<Long, String> cache) {

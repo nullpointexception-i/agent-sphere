@@ -1,8 +1,10 @@
 package com.buukle.agent.device.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolCallbackDTO;
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolConstants;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.device.domain.AgentDeviceToolRun;
 import com.buukle.agent.device.repository.AgentDeviceToolRunMapper;
 import com.buukle.agent.device.service.DeviceToolRunService;
@@ -23,6 +25,9 @@ public class DeviceToolRunServiceImpl implements DeviceToolRunService {
             LocalToolConstants.STATUS_SUCCEEDED,
             LocalToolConstants.STATUS_FAILED,
             LocalToolConstants.STATUS_CANCELLED);
+    private static final int MIN_PAGE = 1;
+    private static final int MIN_PAGE_SIZE = 1;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final AgentDeviceToolRunMapper runMapper;
 
@@ -123,6 +128,21 @@ public class DeviceToolRunServiceImpl implements DeviceToolRunService {
             query.eq(AgentDeviceToolRun::getConnectionId, connectionId);
         }
         return runMapper.selectList(query);
+    }
+
+    @Override
+    public PageResult<AgentDeviceToolRun> page(Long sessionId, Long connectionId, int page, int size) {
+        int safePage = Math.max(page, MIN_PAGE);
+        int safeSize = Math.min(Math.max(size, MIN_PAGE_SIZE), MAX_PAGE_SIZE);
+        var query = Wrappers.<AgentDeviceToolRun>lambdaQuery()
+                .eq(sessionId != null, AgentDeviceToolRun::getSessionId, sessionId)
+                .eq(connectionId != null, AgentDeviceToolRun::getConnectionId, connectionId)
+                .orderByDesc(AgentDeviceToolRun::getId);
+        Page<AgentDeviceToolRun> result = runMapper.selectPage(new Page<>(safePage, safeSize), query);
+        List<AgentDeviceToolRun> records = result == null || result.getRecords() == null
+                ? List.of() : result.getRecords();
+        long total = result == null ? 0L : result.getTotal();
+        return PageResult.of(records, total, safePage, safeSize);
     }
 
     @Override

@@ -27,7 +27,7 @@ export const ROUTES = {
     `/collab?tab=avatars&agentId=${agentId}`,
   TENANT_ADMIN: '/tenant-admin',
   PLATFORM_ADMIN: '/platform-admin',
-  DESKTOP_STATUS: '/account/desktop-status',
+  LOCAL_DEVICES: '/account/devices',
 } as const;
 
 export const TOP_NAV_ITEMS = [

@@ -1,6 +1,7 @@
 package com.buukle.agent.device.service;
 
 import com.buukle.agent.capability.builtin.tool.device.dtvo.LocalToolCallbackDTO;
+import com.buukle.agent.common.util.PageResult;
 import com.buukle.agent.device.domain.AgentDeviceToolRun;
 
 import java.util.List;
@@ -25,4 +26,6 @@ public interface DeviceToolRunService {
     void cancel(Long id);
 
     List<AgentDeviceToolRun> list(Long sessionId, Long connectionId);
+
+    PageResult<AgentDeviceToolRun> page(Long sessionId, Long connectionId, int page, int size);
 }

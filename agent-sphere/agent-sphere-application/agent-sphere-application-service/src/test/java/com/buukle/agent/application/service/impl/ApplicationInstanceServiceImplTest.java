@@ -36,10 +36,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -144,6 +146,118 @@ class ApplicationInstanceServiceImplTest {
         List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
 
         assertEquals(List.of(55L, 57L), candidates.stream().map(ApplicationInstanceCandidateVO::id).toList());
+    }
+
+    @Test
+    void systemApplicationCandidatesLoadWithReadAccess() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID,
+                Set.of(PermissionCodes.APPLICATION_READ));
+        BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
+        app.setAppType("SYSTEM");
+        stubScene(app);
+        InstanceVO enterprise = instance(101L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 131L);
+        InstanceVO personal = instance(102L, "Personal chat", ResourceScope.USER,
+                ENTERPRISE_ID, OWNER_USERNAME, 132L);
+        when(instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null))
+                .thenReturn(List.of(enterprise, personal));
+        when(routeSpi.getRoute(131L)).thenReturn(route(131L, ResourceScope.ENTERPRISE));
+
+        List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
+
+        assertEquals(List.of(101L),
+                candidates.stream().map(ApplicationInstanceCandidateVO::id).toList());
+    }
+
+    @Test
+    void personalCandidatesSurviveOwnerLookupAndScopeFailures() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID, Set.of());
+        AuthContext.setUsername(null);
+        BizApplication app = application(ResourceScope.USER, ENTERPRISE_ID, OWNER_USER_ID, OWNER_USERNAME);
+        stubScene(app);
+        InstanceVO own = instance(55L, "My chat", ResourceScope.USER,
+                ENTERPRISE_ID, OWNER_USERNAME, 12L);
+        InstanceVO shared = instance(57L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 14L);
+        when(userSpi.identityMap(any())).thenThrow(new RuntimeException("identity lookup failed"));
+        when(instanceSpi.listChatInstances(ResourceScope.USER, null)).thenReturn(List.of(own));
+        when(instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null)).thenReturn(List.of(shared));
+        when(instanceSpi.listChatInstances(ResourceScope.ORGANIZATION, null))
+                .thenThrow(new BizException(CommonErrorCode.FORBIDDEN, "unsupported scope"));
+        when(routeSpi.getRoute(14L)).thenReturn(route(14L, ResourceScope.ENTERPRISE));
+
+        List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
+
+        assertEquals(List.of(57L),
+                candidates.stream().map(ApplicationInstanceCandidateVO::id).toList());
+    }
+
+    @Test
+    void candidatesSkipMalformedInstancesAndSurviveRouteFailures() {
+        login(OWNER_USER_ID, ADMIN_USERNAME, ENTERPRISE_ID, Set.of());
+        BizApplication app = application(ResourceScope.ENTERPRISE, ENTERPRISE_ID, null, ADMIN_USERNAME);
+        stubScene(app);
+        InstanceVO noRoute = instance(101L, "No route", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, null);
+        InstanceVO routeFailure = instance(102L, "Route failure", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 132L);
+        InstanceVO valid = instance(103L, "Valid", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 133L);
+        when(instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null))
+                .thenReturn(Arrays.asList(null, noRoute, routeFailure, valid));
+        when(routeSpi.getRoute(132L)).thenThrow(new RuntimeException("route removed"));
+        ModelRouteVO route = route(133L, ResourceScope.ENTERPRISE);
+        route.setModelName("deepseek-flash");
+        when(routeSpi.getRoute(133L)).thenReturn(route);
+
+        List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
+
+        assertEquals(List.of(102L, 103L),
+                candidates.stream().map(ApplicationInstanceCandidateVO::id).toList());
+        assertNull(candidates.getFirst().modelName());
+        assertEquals("deepseek-flash", candidates.get(1).modelName());
+    }
+
+    @Test
+    void organizationApplicationCandidatesIncludeEnterpriseAndOrganizationInstances() {
+        loginOrganization(OWNER_USER_ID, OWNER_USERNAME);
+        BizApplication app = application(ResourceScope.ORGANIZATION, ORGANIZATION_ID, null, OWNER_USERNAME);
+        stubScene(app);
+        InstanceVO enterprise = instance(101L, "Enterprise chat", ResourceScope.ENTERPRISE,
+                ENTERPRISE_ID, ADMIN_USERNAME, 131L);
+        InstanceVO organization = instance(102L, "Org chat", ResourceScope.ORGANIZATION,
+                ORGANIZATION_ID, ADMIN_USERNAME, 132L);
+        InstanceVO personal = instance(103L, "Personal chat", ResourceScope.USER,
+                ENTERPRISE_ID, OWNER_USERNAME, 133L);
+        when(instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null))
+                .thenReturn(List.of(enterprise, personal));
+        when(instanceSpi.listChatInstances(ResourceScope.ORGANIZATION, null))
+                .thenReturn(List.of(organization));
+        when(routeSpi.getRoute(131L)).thenReturn(route(131L, ResourceScope.ENTERPRISE));
+        when(routeSpi.getRoute(132L)).thenReturn(route(132L, ResourceScope.ORGANIZATION));
+
+        List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
+
+        assertEquals(List.of(101L, 102L),
+                candidates.stream().map(ApplicationInstanceCandidateVO::id).toList());
+    }
+
+    @Test
+    void platformApplicationCandidatesIncludePlatformInstances() {
+        loginPlatform(OWNER_USER_ID, OWNER_USERNAME);
+        BizApplication app = application(ResourceScope.PLATFORM, TenantKind.PLATFORM_TENANT_ID,
+                null, OWNER_USERNAME);
+        stubScene(app);
+        InstanceVO platform = instance(101L, "Platform chat", ResourceScope.PLATFORM,
+                TenantKind.PLATFORM_TENANT_ID, ADMIN_USERNAME, 131L);
+        when(instanceSpi.listChatInstances(ResourceScope.PLATFORM, null))
+                .thenReturn(List.of(platform));
+        when(routeSpi.getRoute(131L)).thenReturn(route(131L, ResourceScope.PLATFORM));
+
+        List<ApplicationInstanceCandidateVO> candidates = service.candidates(APP_ID, SCENE_ID);
+
+        assertEquals(List.of(101L),
+                candidates.stream().map(ApplicationInstanceCandidateVO::id).toList());
     }
 
     @Test
@@ -362,5 +476,29 @@ class ApplicationInstanceServiceImplTest {
         TenantScopeHolder.start(new TenantScope(userId, username, tenantId,
                 Set.of(tenantId), false, Set.of(tenantId), true,
                 TenantKind.ENTERPRISE, tenantId, "/1/" + tenantId + "/", 1));
+    }
+
+    private static void loginOrganization(Long userId, String username) {
+        AuthContext.setUserId(userId);
+        AuthContext.setUsername(username);
+        AuthContext.setSuperAdmin(false);
+        AuthContext.setPermissions(Set.of());
+        TenantContext.set(ORGANIZATION_ID);
+        TenantScopeHolder.start(new TenantScope(userId, username, ORGANIZATION_ID,
+                Set.of(ORGANIZATION_ID), false, Set.of(ORGANIZATION_ID), true,
+                TenantKind.ORGANIZATION, ENTERPRISE_ID,
+                "/1/" + ENTERPRISE_ID + "/" + ORGANIZATION_ID + "/", 2));
+    }
+
+    private static void loginPlatform(Long userId, String username) {
+        AuthContext.setUserId(userId);
+        AuthContext.setUsername(username);
+        AuthContext.setSuperAdmin(false);
+        AuthContext.setPermissions(Set.of());
+        TenantContext.set(TenantKind.PLATFORM_TENANT_ID);
+        TenantScopeHolder.start(new TenantScope(userId, username, TenantKind.PLATFORM_TENANT_ID,
+                Set.of(TenantKind.PLATFORM_TENANT_ID), false,
+                Set.of(TenantKind.PLATFORM_TENANT_ID), true,
+                TenantKind.PLATFORM, null, "/1/", 0));
     }
 }

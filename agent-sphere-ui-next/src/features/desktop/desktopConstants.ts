@@ -1,3 +1,6 @@
+import { PAGINATION } from '@/constants/pagination';
+import { DEVICE_CONNECTION_KIND } from '@/constants/status';
+
 export const DESKTOP_SHELL = {
   TAB_BAR_HEIGHT: 38,
   CONTENT_HEIGHT_VAR: '--as-desktop-content-height',
@@ -43,7 +46,33 @@ export const DESKTOP_RUNTIME_TONE: Record<
   PAUSED: 'default',
 };
 
+export const DESKTOP_TOOL_RUN_PAGE_SIZE = PAGINATION.COMPACT_PAGE_SIZE;
+export const DESKTOP_TOOL_RUNS_SCROLL_HEIGHT = 220;
+
+export const DESKTOP_TOOL_RUN_STATUS = {
+  QUEUED: 'QUEUED',
+  RUNNING: 'RUNNING',
+  SUCCEEDED: 'SUCCEEDED',
+  FAILED: 'FAILED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
 export const DESKTOP_TOOL_RUN_ACTIVE_STATUSES = new Set<string>([
-  'QUEUED',
-  'RUNNING',
+  DESKTOP_TOOL_RUN_STATUS.QUEUED,
+  DESKTOP_TOOL_RUN_STATUS.RUNNING,
 ]);
+
+export const DESKTOP_TOOL_RUN_STATUS_LABEL_KEYS: Record<string, string> = {
+  [DESKTOP_TOOL_RUN_STATUS.QUEUED]: 'desktop.localTools.runs.status.QUEUED',
+  [DESKTOP_TOOL_RUN_STATUS.RUNNING]: 'desktop.localTools.runs.status.RUNNING',
+  [DESKTOP_TOOL_RUN_STATUS.SUCCEEDED]: 'desktop.localTools.runs.status.SUCCEEDED',
+  [DESKTOP_TOOL_RUN_STATUS.FAILED]: 'desktop.localTools.runs.status.FAILED',
+  [DESKTOP_TOOL_RUN_STATUS.CANCELLED]:
+    'desktop.localTools.runs.status.CANCELLED',
+};
+
+export const DEVICE_CONNECTION_KIND_LABEL_KEYS: Record<string, string> = {
+  [DEVICE_CONNECTION_KIND.OPENCODE]:
+    'desktop.localDevices.connectionKind.OPENCODE',
+  [DEVICE_CONNECTION_KIND.CODEX]: 'desktop.localDevices.connectionKind.CODEX',
+};

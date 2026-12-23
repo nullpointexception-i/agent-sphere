@@ -1,3 +1,5 @@
+import { APPLICATION_STATUS, SCENE_TYPE } from '@/constants/status';
+
 export const SCENE_INSTANCE_LIMITS = {
   systemPrompt: 20000,
   capabilitySpecs: 8000,
@@ -56,6 +58,28 @@ export function isActiveInstanceStatus(status?: string | null): boolean {
 
 export function isDisabledInstanceStatus(status?: string | null): boolean {
   return SCENE_INSTANCE_DISABLED_STATUSES.has(normalizeStatusCode(status));
+}
+
+export interface SceneTrainingVisibilityInput {
+  bound: boolean;
+  instanceId?: number | null;
+  canBind: boolean;
+  appStatus?: string | null;
+  sceneType?: string | null;
+  sceneStatus?: string | null;
+}
+
+export function isSceneTrainingAvailable(
+  input: SceneTrainingVisibilityInput,
+): boolean {
+  return Boolean(
+    input.bound &&
+      input.instanceId &&
+      input.canBind &&
+      input.appStatus === APPLICATION_STATUS.ACTIVE &&
+      input.sceneType === SCENE_TYPE.CHAT &&
+      input.sceneStatus === APPLICATION_STATUS.ACTIVE,
+  );
 }
 
 export const CAPABILITY_SPEC_TYPE = {

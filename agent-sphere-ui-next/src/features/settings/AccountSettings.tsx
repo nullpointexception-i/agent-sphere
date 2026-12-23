@@ -1,7 +1,15 @@
+import {
+  ApartmentOutlined,
+  ControlOutlined,
+  LockOutlined,
+  SafetyCertificateOutlined,
+  UploadOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Button, Form, Input, Select } from 'antd';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
 import { ACTIVE_INPUT_MODE, TENANT_STATUS } from '@/constants/status';
 import { TENANT_DEFAULT_NAME_IDS } from '@/constants/ui';
@@ -9,8 +17,38 @@ import { useAuth } from '@/contexts/AuthContext';
 import { authApi, tenantApi } from '@/services/agentSphere/auth';
 import { toErrorMessage } from '@/services/http';
 import { localizedKnownText } from '@/utils/i18nDefaults';
+import './accountSettings.css';
 
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
+interface SettingsCardProps {
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}
+
+function SettingsCard({
+  icon,
+  title,
+  description,
+  children,
+}: SettingsCardProps) {
+  return (
+    <section className="account-card">
+      <header className="account-card-head">
+        <span className="account-card-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <div className="account-card-heading">
+          <h4>{title}</h4>
+          {description ? <p>{description}</p> : null}
+        </div>
+      </header>
+      {children}
+    </section>
+  );
+}
 
 export function AccountSettings({ onClose }: { onClose: () => void }) {
   const intl = useIntl();
@@ -19,10 +57,12 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
     useAuth();
   const [profileForm] = Form.useForm();
   const [passwordForm] = Form.useForm();
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [avatar, setAvatar] = useState<string>(user?.avatar || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [savingPreference, setSavingPreference] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
 
   const preferencesQuery = useQuery({
     queryKey: ['auth-preferences'],
@@ -124,6 +164,23 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const logoutAllSessions = async () => {
+    setLoggingOutAll(true);
+    try {
+      await authApi.logoutAll();
+      message.success(intl.formatMessage({ id: 'account.loggedOutAll' }));
+    } catch (error) {
+      message.error(
+        toErrorMessage(
+          error,
+          intl.formatMessage({ id: 'settings.actionFailed' }),
+        ),
+      );
+    } finally {
+      setLoggingOutAll(false);
+    }
+  };
+
   const onAvatarFile = (file?: File) => {
     if (!file) return;
     if (file.size > AVATAR_MAX_BYTES) {
@@ -139,115 +196,155 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
   const effectiveMode = preferencesQuery.data?.activeInputMode || '';
   const defaultMode =
     preferencesQuery.data?.defaultActiveInputMode || ACTIVE_INPUT_MODE.APPEND;
+  const displayName = user?.displayName || user?.username || '-';
+  const avatarInitial = displayName.trim().charAt(0).toUpperCase() || '-';
+  const tenants = tenantsQuery.data || [];
 
   return (
-    <>
-      <div className="settings-sticky-head">
+    <div className="account-settings">
+      <div className="account-settings-head">
         <h3>{intl.formatMessage({ id: 'settings.account' })}</h3>
         <p>{intl.formatMessage({ id: 'settings.accountDesc' })}</p>
       </div>
 
-      <div className="section-title">
-        {intl.formatMessage({ id: 'account.profile' })}
-      </div>
-      <div className="color-card soft">
-        <div className="obs-row">
-          <span>{intl.formatMessage({ id: 'account.username' })}</span>
-          <strong>{user?.username || '-'}</strong>
-        </div>
-        <div className="obs-row">
-          <span>{intl.formatMessage({ id: 'account.tenant' })}</span>
-          <strong>
-            {localizedKnownText(
-              intl,
-              user?.currentTenantName,
-              TENANT_DEFAULT_NAME_IDS,
-            ) || '-'}
-          </strong>
-        </div>
-        <div className="obs-row">
-          <span>{intl.formatMessage({ id: 'account.roles' })}</span>
-          <span className="inline-actions">
-            {(user?.roles || []).length
-              ? (user?.roles || []).map((role) => (
-                  <TagPill key={role} tone="blue">
-                    {role}
-                  </TagPill>
-                ))
-              : '-'}
+      <SettingsCard
+        icon={<UserOutlined />}
+        title={intl.formatMessage({ id: 'account.profile' })}
+        description={intl.formatMessage({ id: 'account.profileDesc' })}
+      >
+        <div className="account-identity">
+          <span className="account-avatar" aria-hidden="true">
+            {avatar ? <img src={avatar} alt="" /> : avatarInitial}
           </span>
-        </div>
-      </div>
-      <Form form={profileForm} layout="vertical" style={{ marginTop: 12 }}>
-        <div className="form-grid two">
-          <Form.Item
-            name="displayName"
-            label={intl.formatMessage({ id: 'account.displayName' })}
-            rules={[
-              {
-                required: true,
-                whitespace: true,
-                message: intl.formatMessage({ id: 'settings.fieldRequired' }),
-              },
-            ]}
-          >
-            <Input maxLength={64} />
-          </Form.Item>
-          <Form.Item
-            name="englishName"
-            label={intl.formatMessage({ id: 'account.englishName' })}
-            rules={[
-              {
-                pattern: /^[A-Za-z\s]*$/,
-                message: intl.formatMessage({ id: 'account.englishNameRule' }),
-              },
-            ]}
-          >
-            <Input maxLength={64} />
-          </Form.Item>
-        </div>
-        <Form.Item label={intl.formatMessage({ id: 'account.avatar' })}>
-          <div className="inline-actions">
-            {avatar ? (
-              <img src={avatar} alt="" className="account-avatar-preview" />
-            ) : null}
+          <div className="account-identity-main">
+            <span className="account-identity-name">{displayName}</span>
+            <span className="account-identity-sub">
+              {user?.username || '-'}
+            </span>
+          </div>
+          <div className="account-avatar-actions">
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => avatarInputRef.current?.click()}
+            >
+              {intl.formatMessage({ id: 'account.changeAvatar' })}
+            </Button>
+            <span className="account-avatar-hint">
+              {intl.formatMessage({ id: 'account.avatarHint' })}
+            </span>
             <input
+              ref={avatarInputRef}
+              className="account-avatar-input"
               type="file"
               accept="image/*"
-              onChange={(event) => onAvatarFile(event.target.files?.[0])}
+              aria-label={intl.formatMessage({ id: 'account.changeAvatar' })}
+              onChange={(event) => {
+                onAvatarFile(event.target.files?.[0]);
+                event.target.value = '';
+              }}
             />
           </div>
-        </Form.Item>
-        <Button
-          type="primary"
-          size="small"
-          loading={savingProfile}
-          onClick={() => void submitProfile()}
-        >
-          {intl.formatMessage({ id: 'account.saveProfile' })}
-        </Button>
-      </Form>
+        </div>
 
-      <div className="section-title">
-        {intl.formatMessage({ id: 'account.preferences' })}
-      </div>
-      <div className="color-card soft">
-        <div className="obs-row">
-          <div>
-            <strong>
+        <div className="account-meta-grid">
+          <div className="account-meta-item">
+            <span className="account-meta-label">
+              {intl.formatMessage({ id: 'account.username' })}
+            </span>
+            <span className="account-meta-value">{user?.username || '-'}</span>
+          </div>
+          <div className="account-meta-item">
+            <span className="account-meta-label">
+              {intl.formatMessage({ id: 'account.tenant' })}
+            </span>
+            <span className="account-meta-value">
+              {localizedKnownText(
+                intl,
+                user?.currentTenantName,
+                TENANT_DEFAULT_NAME_IDS,
+              ) || '-'}
+            </span>
+          </div>
+          <div className="account-meta-item">
+            <span className="account-meta-label">
+              {intl.formatMessage({ id: 'account.roles' })}
+            </span>
+            <span className="account-meta-value">
+              {(user?.roles || []).length
+                ? (user?.roles || []).map((role) => (
+                    <TagPill key={role} tone="blue">
+                      {role}
+                    </TagPill>
+                  ))
+                : '-'}
+            </span>
+          </div>
+        </div>
+
+        <Form form={profileForm} layout="vertical" className="account-form">
+          <div className="account-form-grid two">
+            <Form.Item
+              name="displayName"
+              label={intl.formatMessage({ id: 'account.displayName' })}
+              rules={[
+                {
+                  required: true,
+                  whitespace: true,
+                  message: intl.formatMessage({ id: 'settings.fieldRequired' }),
+                },
+              ]}
+            >
+              <Input maxLength={64} />
+            </Form.Item>
+            <Form.Item
+              name="englishName"
+              label={intl.formatMessage({ id: 'account.englishName' })}
+              rules={[
+                {
+                  pattern: /^[A-Za-z\s]*$/,
+                  message: intl.formatMessage({
+                    id: 'account.englishNameRule',
+                  }),
+                },
+              ]}
+            >
+              <Input maxLength={64} />
+            </Form.Item>
+          </div>
+          <div className="account-form-actions">
+            <Button
+              type="primary"
+              loading={savingProfile}
+              disabled={savingProfile}
+              onClick={() => void submitProfile()}
+            >
+              {intl.formatMessage({ id: 'account.saveProfile' })}
+            </Button>
+          </div>
+        </Form>
+      </SettingsCard>
+
+      <SettingsCard
+        icon={<ControlOutlined />}
+        title={intl.formatMessage({ id: 'account.preferences' })}
+        description={intl.formatMessage({ id: 'account.preferencesDesc' })}
+      >
+        <div className="account-setting-row">
+          <div className="account-setting-copy">
+            <span className="account-setting-title">
               {intl.formatMessage({ id: 'account.activeInputPreference' })}
-            </strong>
-            <div className="faint">
+            </span>
+            <span className="account-setting-desc">
               {intl.formatMessage(
                 { id: 'account.defaultMode' },
                 { mode: defaultMode },
               )}
-            </div>
+            </span>
           </div>
           <Select
-            size="small"
-            style={{ width: 190 }}
+            className="account-select"
             loading={preferencesQuery.isLoading || savingPreference}
+            disabled={preferencesQuery.isLoading || savingPreference}
             value={effectiveMode}
             onChange={(value) => void savePreference(value)}
             options={[
@@ -268,159 +365,178 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
             ]}
           />
         </div>
-      </div>
+      </SettingsCard>
 
-      <div className="section-title">
-        {intl.formatMessage({ id: 'account.tenants' })}
-      </div>
-      <div className="color-card soft">
-        {(tenantsQuery.data || []).map((tenant: any) => (
-          <div className="obs-row" key={tenant.tenantId}>
-            <div>
-              <strong>
-                {localizedKnownText(
-                  intl,
-                  tenant.tenantName,
-                  TENANT_DEFAULT_NAME_IDS,
-                )}
-              </strong>
-              <div className="faint">
-                {tenant.tenantCode}
-                {tenant.tenantStatus &&
-                tenant.tenantStatus !== TENANT_STATUS.ACTIVE
-                  ? ` · ${intl.formatMessage({
-                      id: `status.value.${tenant.tenantStatus}`,
-                    })}`
-                  : ''}
-              </div>
-            </div>
-            {tenant.isCurrent ? (
-              <TagPill tone="green">
-                {intl.formatMessage({ id: 'account.currentTenant' })}
-              </TagPill>
-            ) : (
-              <Button
-                size="small"
-                loading={switchingTenant}
-                disabled={
-                  switchingTenant ||
-                  tenant.tenantStatus !== TENANT_STATUS.ACTIVE
-                }
-                onClick={() => void changeTenant(tenant.tenantId)}
-              >
-                {intl.formatMessage({ id: 'account.switchTenant' })}
-              </Button>
-            )}
+      <SettingsCard
+        icon={<ApartmentOutlined />}
+        title={intl.formatMessage({ id: 'account.tenants' })}
+        description={intl.formatMessage({ id: 'account.tenantsDesc' })}
+      >
+        {tenantsQuery.isLoading ? (
+          <div className="account-empty">
+            {intl.formatMessage({ id: 'common.loading' })}
           </div>
-        ))}
-        {!tenantsQuery.isLoading && !(tenantsQuery.data || []).length ? (
-          <div className="empty-block">
+        ) : tenants.length ? (
+          <div className="account-tenant-list">
+            {tenants.map((tenant: any) => (
+              <div className="account-tenant-row" key={tenant.tenantId}>
+                <div className="account-tenant-main">
+                  <span className="account-tenant-name">
+                    {localizedKnownText(
+                      intl,
+                      tenant.tenantName,
+                      TENANT_DEFAULT_NAME_IDS,
+                    )}
+                  </span>
+                  <span className="account-tenant-meta">
+                    {tenant.tenantCode}
+                    {tenant.tenantStatus &&
+                    tenant.tenantStatus !== TENANT_STATUS.ACTIVE
+                      ? ` · ${intl.formatMessage({
+                          id: `status.value.${tenant.tenantStatus}`,
+                        })}`
+                      : ''}
+                  </span>
+                </div>
+                <div className="account-tenant-action">
+                  {tenant.isCurrent ? (
+                    <TagPill tone="green">
+                      {intl.formatMessage({ id: 'account.currentTenant' })}
+                    </TagPill>
+                  ) : (
+                    <Button
+                      loading={switchingTenant}
+                      disabled={
+                        switchingTenant ||
+                        tenant.tenantStatus !== TENANT_STATUS.ACTIVE
+                      }
+                      onClick={() => void changeTenant(tenant.tenantId)}
+                    >
+                      {intl.formatMessage({ id: 'account.switchTenant' })}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="account-empty">
             {intl.formatMessage({ id: 'common.empty' })}
           </div>
-        ) : null}
-      </div>
+        )}
+      </SettingsCard>
 
-      <div className="section-title">
-        {intl.formatMessage({ id: 'account.changePassword' })}
-      </div>
-      <Form form={passwordForm} layout="vertical">
-        <div className="form-grid three">
-          <Form.Item
-            name="oldPassword"
-            label={intl.formatMessage({ id: 'account.oldPassword' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'settings.fieldRequired' }),
-              },
-            ]}
-          >
-            <Input.Password autoComplete="current-password" />
-          </Form.Item>
-          <Form.Item
-            name="newPassword"
-            label={intl.formatMessage({ id: 'account.newPassword' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'settings.fieldRequired' }),
-              },
-              {
-                min: 6,
-                message: intl.formatMessage({ id: 'account.passwordMin' }),
-              },
-            ]}
-          >
-            <Input.Password autoComplete="new-password" />
-          </Form.Item>
-          <Form.Item
-            name="confirmPassword"
-            label={intl.formatMessage({ id: 'auth.repeatPassword' })}
-            dependencies={['newPassword']}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'settings.fieldRequired' }),
-              },
-              ({ getFieldValue }) => ({
-                validator(_, value) {
-                  if (!value || getFieldValue('newPassword') === value)
-                    return Promise.resolve();
-                  return Promise.reject(
-                    new Error(
-                      intl.formatMessage({ id: 'auth.passwordMismatch' }),
-                    ),
-                  );
+      <SettingsCard
+        icon={<LockOutlined />}
+        title={intl.formatMessage({ id: 'account.changePassword' })}
+        description={intl.formatMessage({ id: 'account.changePasswordDesc' })}
+      >
+        <Form form={passwordForm} layout="vertical" className="account-form">
+          <div className="account-form-grid three">
+            <Form.Item
+              name="oldPassword"
+              label={intl.formatMessage({ id: 'account.oldPassword' })}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'settings.fieldRequired' }),
                 },
-              }),
-            ]}
-          >
-            <Input.Password autoComplete="new-password" />
-          </Form.Item>
-        </div>
-        <Button
-          type="primary"
-          size="small"
-          loading={savingPassword}
-          onClick={() => void submitPassword()}
-        >
-          {intl.formatMessage({ id: 'account.updatePassword' })}
-        </Button>
-      </Form>
+              ]}
+            >
+              <Input.Password autoComplete="current-password" />
+            </Form.Item>
+            <Form.Item
+              name="newPassword"
+              label={intl.formatMessage({ id: 'account.newPassword' })}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'settings.fieldRequired' }),
+                },
+                {
+                  min: 6,
+                  message: intl.formatMessage({ id: 'account.passwordMin' }),
+                },
+              ]}
+            >
+              <Input.Password autoComplete="new-password" />
+            </Form.Item>
+            <Form.Item
+              name="confirmPassword"
+              label={intl.formatMessage({ id: 'auth.repeatPassword' })}
+              dependencies={['newPassword']}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'settings.fieldRequired' }),
+                },
+                ({ getFieldValue }) => ({
+                  validator(_, value) {
+                    if (!value || getFieldValue('newPassword') === value)
+                      return Promise.resolve();
+                    return Promise.reject(
+                      new Error(
+                        intl.formatMessage({ id: 'auth.passwordMismatch' }),
+                      ),
+                    );
+                  },
+                }),
+              ]}
+            >
+              <Input.Password autoComplete="new-password" />
+            </Form.Item>
+          </div>
+          <div className="account-form-actions">
+            <Button
+              type="primary"
+              loading={savingPassword}
+              disabled={savingPassword}
+              onClick={() => void submitPassword()}
+            >
+              {intl.formatMessage({ id: 'account.updatePassword' })}
+            </Button>
+          </div>
+        </Form>
+      </SettingsCard>
 
-      <div className="section-title">
-        {intl.formatMessage({ id: 'account.security' })}
-      </div>
-      <div className="inline-actions">
-        <Button
-          onClick={async () => {
-            try {
-              await authApi.logoutAll();
-              message.success(
-                intl.formatMessage({ id: 'account.loggedOutAll' }),
-              );
-            } catch (error) {
-              message.error(
-                toErrorMessage(
-                  error,
-                  intl.formatMessage({ id: 'settings.actionFailed' }),
-                ),
-              );
-            }
-          }}
-        >
-          {intl.formatMessage({ id: 'account.logoutAll' })}
-        </Button>
-        <Button
-          danger
-          onClick={() => {
-            onClose();
-            void logout();
-          }}
-        >
-          {intl.formatMessage({ id: 'account.logout' })}
-        </Button>
-      </div>
-    </>
+      <SettingsCard
+        icon={<SafetyCertificateOutlined />}
+        title={intl.formatMessage({ id: 'account.security' })}
+        description={intl.formatMessage({ id: 'account.securityDesc' })}
+      >
+        <div className="account-action-list">
+          <div className="account-action-row">
+            <span className="account-action-copy">
+              {intl.formatMessage({ id: 'account.logoutAllDesc' })}
+            </span>
+            <div className="account-action-buttons">
+              <Button
+                loading={loggingOutAll}
+                disabled={loggingOutAll}
+                onClick={() => void logoutAllSessions()}
+              >
+                {intl.formatMessage({ id: 'account.logoutAll' })}
+              </Button>
+            </div>
+          </div>
+          <div className="account-action-row">
+            <span className="account-action-copy">
+              {intl.formatMessage({ id: 'account.logoutDesc' })}
+            </span>
+            <div className="account-action-buttons">
+              <Button
+                danger
+                onClick={() => {
+                  onClose();
+                  void logout();
+                }}
+              >
+                {intl.formatMessage({ id: 'account.logout' })}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </SettingsCard>
+    </div>
   );
 }

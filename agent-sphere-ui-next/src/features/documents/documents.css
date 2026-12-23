@@ -1,18 +1,30 @@
-.documents-page {
+.documents-page,
+.page-surface.documents-page {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
+.documents-page > .page-heading {
+  flex: none;
+}
+
 .documents-workspace {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
   gap: 14px;
   align-items: stretch;
-  min-height: 560px;
 }
 
 .doc-folder-tree {
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px 10px;
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -198,6 +210,9 @@
 
 .documents-main {
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px 16px;
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -224,6 +239,7 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  min-height: 0;
 }
 
 .doc-list-top {
@@ -484,6 +500,13 @@
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+
+.documents-page > .doc-state {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .doc-state.compact {
@@ -1228,6 +1251,7 @@
 @media (max-width: 960px) {
   .documents-workspace {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(120px, 32%) minmax(0, 1fr);
     min-height: 0;
   }
 

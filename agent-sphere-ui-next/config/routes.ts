@@ -32,8 +32,8 @@ export default [
     wrappers: [APP_WRAPPER],
   },
   {
-    path: '/account/desktop-status',
-    component: './account/desktop-status/index',
+    path: '/account/devices',
+    component: './account/devices/index',
     wrappers: [APP_WRAPPER],
   },
   {

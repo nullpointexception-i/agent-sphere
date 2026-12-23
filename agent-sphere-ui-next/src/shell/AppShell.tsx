@@ -4,7 +4,6 @@ import {
   ClusterOutlined,
   DesktopOutlined,
   FileTextOutlined,
-  GlobalOutlined,
   KeyOutlined,
   LogoutOutlined,
   MessageOutlined,
@@ -68,7 +67,6 @@ const SETTINGS_ENTRIES: {
     icon: <KeyOutlined />,
   },
   { key: 'hub', labelId: 'settings.hub', icon: <ClusterOutlined /> },
-  { key: 'devices', labelId: 'settings.devices', icon: <GlobalOutlined /> },
   { key: 'account', labelId: 'settings.account', icon: <UserOutlined /> },
 ];
 
@@ -250,19 +248,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             <CloudServerOutlined />
             {intl.formatMessage({ id: 'desktop.menu.serverSettings' })}
           </button>
-          <button
-            type="button"
-            className={`menu-item ${location.pathname.startsWith(ROUTES.DESKTOP_STATUS) ? 'active' : ''}`}
-            onClick={() => navigate(ROUTES.DESKTOP_STATUS)}
-          >
-            <DesktopOutlined />
-            {intl.formatMessage({ id: 'desktop.menu.deviceStatus' })}
-          </button>
         </>
       ) : null}
       <div className="menu-section-label">
         {intl.formatMessage({ id: 'nav.settingsSection' })}
       </div>
+      <button
+        type="button"
+        className={`menu-item ${location.pathname.startsWith(ROUTES.LOCAL_DEVICES) ? 'active' : ''}`}
+        onClick={() => navigate(ROUTES.LOCAL_DEVICES)}
+      >
+        <DesktopOutlined />
+        {intl.formatMessage({ id: 'settings.devices' })}
+      </button>
       {SETTINGS_ENTRIES.map((entry) => (
         <button
           key={entry.key}

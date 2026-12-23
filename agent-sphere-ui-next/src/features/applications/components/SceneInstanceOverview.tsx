@@ -1,5 +1,10 @@
-import { ReloadOutlined, RobotOutlined } from '@ant-design/icons';
+import {
+  ExperimentOutlined,
+  ReloadOutlined,
+  RobotOutlined,
+} from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
+import { Button } from 'antd';
 import { TagPill } from '@/components/ui/TagPill';
 import { instanceStatusLabelKey } from '../model';
 import { isActiveInstanceStatus } from '../sceneInstanceModel';
@@ -16,6 +21,9 @@ interface SceneInstanceOverviewProps {
   refreshing: boolean;
   refreshDisabled: boolean;
   onRefresh: () => void;
+  showTraining: boolean;
+  trainingDisabled: boolean;
+  onTraining: () => void;
 }
 
 export function SceneInstanceOverview({
@@ -29,6 +37,9 @@ export function SceneInstanceOverview({
   refreshing,
   refreshDisabled,
   onRefresh,
+  showTraining,
+  trainingDisabled,
+  onTraining,
 }: SceneInstanceOverviewProps) {
   const intl = useIntl();
   const instanceId = instance?.instanceId;
@@ -73,6 +84,16 @@ export function SceneInstanceOverview({
           ) : null}
           <p className="scene-agent-overview-hint">{helperText}</p>
         </div>
+        {showTraining ? (
+          <Button
+            className="scene-agent-soft-btn"
+            icon={<ExperimentOutlined />}
+            disabled={trainingDisabled}
+            onClick={onTraining}
+          >
+            {intl.formatMessage({ id: 'apps.sceneInstance.training' })}
+          </Button>
+        ) : null}
         <button
           type="button"
           className={`scene-agent-icon-btn${refreshing ? ' is-refreshing' : ''}`}

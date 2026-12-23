@@ -13,6 +13,7 @@ const mockMessage = {
   info: jest.fn(),
 };
 const mockConfirm = jest.fn();
+const mockHistoryPush = jest.fn();
 const mockManageSceneInstance = jest.fn();
 const mockManageSceneInstanceCandidates = jest.fn();
 const mockManageSaveSceneInstanceTemplate = jest.fn();
@@ -20,6 +21,9 @@ const mockManageRepairSceneInstance = jest.fn();
 const mockCapabilitiesFull = jest.fn();
 
 jest.mock('@umijs/max', () => ({
+  history: {
+    push: (...args: unknown[]) => mockHistoryPush(...args),
+  },
   useIntl: () => ({
     locale: 'en-US',
     formatMessage: ({ id }: { id: string }) => id,
@@ -167,9 +171,16 @@ jest.mock('@/services/agentSphere/instances', () => ({
 
 const { SceneInstanceModal } =
   require('@/features/applications/SceneInstanceModal') as typeof import('@/features/applications/SceneInstanceModal');
+const { ROUTES } = require('@/constants/routes') as typeof import('@/constants/routes');
 
-const APP = { id: 42, appKey: 'demo' };
-const SCENE = { id: 7, applicationId: 42, sceneKey: 'chat' };
+const APP = { id: 42, appKey: 'demo', status: 'ACTIVE' };
+const SCENE = {
+  id: 7,
+  applicationId: 42,
+  sceneKey: 'chat',
+  sceneType: 'CHAT',
+  status: 'ACTIVE',
+};
 
 const BOUND_INSTANCE = {
   applicationId: 42,
@@ -190,12 +201,16 @@ const BOUND_INSTANCE = {
 
 interface ModalTestProps {
   canBind?: boolean;
+  app?: typeof APP | null;
+  scene?: typeof SCENE | null;
   onClose?: jest.Mock;
   onSaved?: jest.Mock;
 }
 
 function renderModal({
   canBind = true,
+  app = APP,
+  scene = SCENE,
   onClose = jest.fn(),
   onSaved = jest.fn(),
 }: ModalTestProps = {}) {
@@ -206,8 +221,8 @@ function renderModal({
     <QueryClientProvider client={queryClient}>
       <SceneInstanceModal
         open
-        app={APP}
-        scene={SCENE}
+        app={app}
+        scene={scene}
         canBind={canBind}
         onClose={onClose}
         onSaved={onSaved}
@@ -223,6 +238,7 @@ describe('SceneInstanceModal', () => {
     mockMessage.error.mockReset();
     mockMessage.info.mockReset();
     mockConfirm.mockReset();
+    mockHistoryPush.mockReset();
     mockManageSceneInstance.mockReset();
     mockManageSceneInstanceCandidates.mockReset();
     mockManageSaveSceneInstanceTemplate.mockReset();
@@ -323,6 +339,10 @@ describe('SceneInstanceModal', () => {
     expect(
       screen.queryByRole('button', { name: 'apps.instanceRepair' }),
     ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'apps.sceneInstance.training' }),
+    ).toBeNull();
+    expect(mockManageSceneInstanceCandidates).not.toHaveBeenCalled();
   });
 
   it('edits structured fields and saves a round-trip payload', async () => {
@@ -563,5 +583,136 @@ describe('SceneInstanceModal', () => {
     expect(
       await screen.findByText('apps.sceneInstance.effectiveEmpty'),
     ).toBeTruthy();
+  });
+
+  it('hides the training action for an unbound scene', async () => {
+    mockManageSceneInstance.mockResolvedValue(null);
+    renderModal();
+
+    expect(
+      await screen.findByText('apps.sceneInstance.unboundHint'),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'apps.sceneInstance.training' }),
+    ).toBeNull();
+  });
+
+  it('hides the training action when the user cannot manage the instance', async () => {
+    renderModal({ canBind: false });
+
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'apps.sceneInstance.training' }),
+    ).toBeNull();
+  });
+
+  it.each([
+    ['a non-chat scene', { scene: { ...SCENE, sceneType: 'QA' } }],
+    ['an inactive scene', { scene: { ...SCENE, status: 'DISABLED' } }],
+    ['an inactive application', { app: { ...APP, status: 'DISABLED' } }],
+  ])('hides the training action for %s', async (_label, overrides) => {
+    renderModal(overrides);
+
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'apps.sceneInstance.training' }),
+    ).toBeNull();
+  });
+
+  it('shows the training action for a bound active chat scene', async () => {
+    renderModal();
+
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'apps.sceneInstance.training' }),
+    ).toBeTruthy();
+  });
+
+  it('closes the modal and navigates directly to training when clean', async () => {
+    const { onClose } = renderModal();
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.sceneInstance.training' }),
+    );
+
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      ROUTES.APP_SCENE_TRAINING('demo', 7),
+    );
+  });
+
+  it('confirms before navigating to training when the form is dirty', async () => {
+    const { onClose } = renderModal();
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('apps.instancePrompt'), {
+      target: { value: 'Dirty prompt' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.sceneInstance.training' }),
+    );
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mockHistoryPush).not.toHaveBeenCalled();
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    const config = mockConfirm.mock.calls[0][0];
+    expect(config.title).toBe('apps.sceneInstance.trainingUnsavedTitle');
+    expect(config.content).toBe('apps.sceneInstance.trainingUnsavedContent');
+    expect(config.okText).toBe('apps.sceneInstance.trainingConfirm');
+    expect(config.cancelText).toBe('apps.sceneInstance.keepEditing');
+
+    config.onOk();
+    expect(onClose).toHaveBeenCalled();
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      ROUTES.APP_SCENE_TRAINING('demo', 7),
+    );
+  });
+
+  it('shows a candidate load error with retry and refetches candidates', async () => {
+    mockManageSceneInstanceCandidates
+      .mockRejectedValueOnce(new Error('Candidates boom'))
+      .mockResolvedValueOnce([{ id: 5, name: 'Candidate agent' }]);
+    renderModal();
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+    expect(
+      await screen.findByText('apps.sceneInstance.templateInstanceLoadFailed'),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }));
+
+    await waitFor(() => {
+      expect(mockManageSceneInstanceCandidates).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText(/Candidate agent/)).toBeTruthy();
+  });
+
+  it('keeps selecting no template and saving available when candidates fail', async () => {
+    mockManageSceneInstanceCandidates.mockRejectedValue(
+      new Error('Candidates boom'),
+    );
+    const { onClose } = renderModal();
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+    expect(
+      await screen.findByText('apps.sceneInstance.templateInstanceLoadFailed'),
+    ).toBeTruthy();
+
+    const select = screen.getByLabelText(
+      'apps.sceneInstance.templateInstance',
+    ) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: '' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.instanceTemplateSave' }),
+    );
+
+    await waitFor(() => {
+      expect(mockManageSaveSceneInstanceTemplate).toHaveBeenCalledWith(
+        42,
+        7,
+        expect.objectContaining({ templateInstanceId: null }),
+      );
+    });
+    expect(onClose).toHaveBeenCalled();
   });
 });

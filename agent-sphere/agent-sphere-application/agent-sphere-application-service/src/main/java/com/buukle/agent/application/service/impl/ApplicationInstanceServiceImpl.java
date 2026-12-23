@@ -158,36 +158,65 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
 
     @Override
     public List<ApplicationInstanceCandidateVO> candidates(Long applicationId, Long sceneId) {
-        BizApplication app = requireWritableApplication(applicationId);
+        BizApplication app = requireReadableApplication(applicationId);
         requireScene(applicationId, sceneId);
         String scope = scopeOf(app);
-        String owner = ResourceScope.USER.equals(scope) ? ownerUsername(app) : null;
+        String owner = ResourceScope.USER.equals(scope) ? safeOwnerUsername(app) : null;
         TenantScope current = ApplicationAccessPolicy.currentScope();
-        List<InstanceVO> instances = listCandidateInstances(app, scope, owner);
+        List<InstanceVO> instances = listCandidateInstances(scope, owner);
         if (instances.isEmpty()) {
             return List.of();
         }
         List<ApplicationInstanceCandidateVO> candidates = new ArrayList<>();
         for (InstanceVO instance : instances) {
-            if (instance == null || instance.getId() == null || instance.getModelRouteId() == null) {
-                continue;
-            }
-            if (!ApplicationAccessPolicy.isInstanceBindableForApp(app, instance, current, owner)) {
-                continue;
-            }
-            ModelRouteVO route = null;
             try {
-                route = routeSpi.getRoute(instance.getModelRouteId());
-            } catch (RuntimeException ignored) {
-                // A removed route must not hide the candidate; it shows without model metadata.
+                ApplicationInstanceCandidateVO candidate = toCandidate(app, instance, current, owner);
+                if (candidate != null) {
+                    candidates.add(candidate);
+                }
+            } catch (RuntimeException e) {
+                log.warn("Skip application instance candidate: app={}, instance={}",
+                        app.getId(), instance == null ? null : instance.getId(), e);
             }
-            candidates.add(new ApplicationInstanceCandidateVO(instance.getId(), instance.getName(),
-                    instance.getOwnerScope(), instance.getModelRouteId(),
-                    route == null ? null : route.getModelName(),
-                    route == null ? null : route.getProviderName(),
-                    instance.getStatus()));
         }
         return candidates;
+    }
+
+    private String safeOwnerUsername(BizApplication app) {
+        try {
+            String owner = ownerUsername(app);
+            if (!StringUtils.hasText(owner)) {
+                log.warn("Application owner username is unavailable: app={}", app.getId());
+                return null;
+            }
+            return owner;
+        } catch (RuntimeException e) {
+            log.warn("Failed to resolve application owner username: app={}", app.getId(), e);
+            return null;
+        }
+    }
+
+    private ApplicationInstanceCandidateVO toCandidate(BizApplication app, InstanceVO instance,
+                                                        TenantScope current, String owner) {
+        if (instance == null || instance.getId() == null || instance.getModelRouteId() == null) {
+            return null;
+        }
+        if (!ApplicationAccessPolicy.isInstanceBindableForApp(app, instance, current, owner)) {
+            return null;
+        }
+        ModelRouteVO route = null;
+        try {
+            route = routeSpi.getRoute(instance.getModelRouteId());
+        } catch (RuntimeException e) {
+            // A removed route must not hide the candidate; it shows without model metadata.
+            log.debug("Model route lookup failed for candidate instance: instance={}, route={}",
+                    instance.getId(), instance.getModelRouteId(), e);
+        }
+        return new ApplicationInstanceCandidateVO(instance.getId(), instance.getName(),
+                instance.getOwnerScope(), instance.getModelRouteId(),
+                route == null ? null : route.getModelName(),
+                route == null ? null : route.getProviderName(),
+                instance.getStatus());
     }
 
     @Override
@@ -780,21 +809,29 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
         return ResourceScope.USER.equals(scope) ? app.getOwnerUserId() : null;
     }
 
-    private List<InstanceVO> listCandidateInstances(BizApplication app, String scope, String owner) {
+    private List<InstanceVO> listCandidateInstances(String scope, String owner) {
         Map<Long, InstanceVO> merged = new LinkedHashMap<>();
         if (ResourceScope.USER.equals(scope)) {
-            addInstances(merged, instanceSpi.listChatInstances(ResourceScope.USER, owner));
-            addInstances(merged, instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null));
-            addInstances(merged, instanceSpi.listChatInstances(ResourceScope.ORGANIZATION, null));
+            addInstancesSafely(merged, ResourceScope.USER, owner);
+            addInstancesSafely(merged, ResourceScope.ENTERPRISE, null);
+            addInstancesSafely(merged, ResourceScope.ORGANIZATION, null);
         } else if (ResourceScope.ENTERPRISE.equals(scope)) {
-            addInstances(merged, instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null));
+            addInstancesSafely(merged, ResourceScope.ENTERPRISE, null);
         } else if (ResourceScope.ORGANIZATION.equals(scope)) {
-            addInstances(merged, instanceSpi.listChatInstances(ResourceScope.ENTERPRISE, null));
-            addInstances(merged, instanceSpi.listChatInstances(ResourceScope.ORGANIZATION, null));
+            addInstancesSafely(merged, ResourceScope.ENTERPRISE, null);
+            addInstancesSafely(merged, ResourceScope.ORGANIZATION, null);
         } else if (ResourceScope.PLATFORM.equals(scope)) {
-            addInstances(merged, instanceSpi.listChatInstances(ResourceScope.PLATFORM, null));
+            addInstancesSafely(merged, ResourceScope.PLATFORM, null);
         }
         return new ArrayList<>(merged.values());
+    }
+
+    private void addInstancesSafely(Map<Long, InstanceVO> target, String scope, String owner) {
+        try {
+            addInstances(target, instanceSpi.listChatInstances(scope, owner));
+        } catch (RuntimeException e) {
+            log.warn("Skipping candidate instance scope {}: {}", scope, e.getMessage());
+        }
     }
 
     private static void addInstances(Map<Long, InstanceVO> target, List<InstanceVO> instances) {

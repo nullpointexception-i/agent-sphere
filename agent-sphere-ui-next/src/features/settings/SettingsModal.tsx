@@ -1,7 +1,6 @@
 import {
   CloseOutlined,
   ClusterOutlined,
-  GlobalOutlined,
   KeyOutlined,
   SettingOutlined,
   UserOutlined,
@@ -11,12 +10,10 @@ import { Modal } from 'antd';
 import type { ReactNode } from 'react';
 import { AccountSettings } from './AccountSettings';
 import { CapabilitiesSettings } from './CapabilitiesSettings';
-import { DevicesSettings } from './DevicesSettings';
 import { HubSettings } from './HubSettings';
 import { ModelsSettings } from './ModelsSettings';
 
-export type SettingsTab =
-  'models' | 'capabilities' | 'hub' | 'devices' | 'account';
+export type SettingsTab = 'models' | 'capabilities' | 'hub' | 'account';
 
 interface SettingsModalProps {
   open: boolean;
@@ -33,7 +30,6 @@ const TABS: { key: SettingsTab; labelId: string; icon: ReactNode }[] = [
     icon: <KeyOutlined />,
   },
   { key: 'hub', labelId: 'settings.hub', icon: <ClusterOutlined /> },
-  { key: 'devices', labelId: 'settings.devices', icon: <GlobalOutlined /> },
   { key: 'account', labelId: 'settings.account', icon: <UserOutlined /> },
 ];
 
@@ -49,7 +45,6 @@ export function SettingsModal({
     if (activeTab === 'models') return <ModelsSettings />;
     if (activeTab === 'capabilities') return <CapabilitiesSettings />;
     if (activeTab === 'hub') return <HubSettings />;
-    if (activeTab === 'devices') return <DevicesSettings />;
     return <AccountSettings onClose={onClose} />;
   };
   return (

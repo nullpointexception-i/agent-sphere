@@ -425,6 +425,26 @@ describe('DocumentsPage', () => {
     });
   });
 
+  it('keeps the page header and toolbar outside the workspace panes', async () => {
+    const { container } = renderPage();
+    await waitFor(() => {
+      expect(screen.getByText('Quarterly plan')).toBeTruthy();
+    });
+    const page = container.querySelector('.documents-page');
+    const header = page?.querySelector(':scope > .page-heading');
+    const workspace = page?.querySelector(':scope > .documents-workspace');
+    expect(header).not.toBeNull();
+    expect(workspace).not.toBeNull();
+    expect(workspace?.contains(header as Node)).toBe(false);
+    expect(header?.querySelector('.doc-toolbar')).not.toBeNull();
+    expect(header?.querySelector('.doc-search-input')).not.toBeNull();
+    expect(workspace?.querySelector('.doc-folder-tree')).not.toBeNull();
+    const main = workspace?.querySelector('.documents-main');
+    expect(main).not.toBeNull();
+    expect(main?.querySelector('.doc-list-pane')).not.toBeNull();
+    expect(main?.querySelector('.pagination-row')).not.toBeNull();
+  });
+
   it('shows read-only UI when write permissions are missing', async () => {
     mockAuth = {
       user: { username: 'alice', superAdmin: false },
