@@ -11,30 +11,45 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The tenant.resource-template seeded by V172 must be a valid JSON array. */
+/** The tenant.resource-template seeded by the consolidated V1 baseline must be a valid JSON array. */
 class TenantResourceTemplateMigrationTest {
 
     @Test
-    void v172TemplateShouldBeValidJson() throws Exception {
-        String sql = new ClassPathResource("db/migration/V172__tenant_resource_template.sql")
+    void v1TenantTemplateShouldBeValidJson() throws Exception {
+        String sql = new ClassPathResource("db/migration/V1__init.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         String stored = extractTemplate(sql);
         assertFalse(stored.contains("\\\\"), "stored template must not contain double backslashes");
 
         JsonNode arr = JsonUtils.getMapper().readTree(stored);
         assertTrue(arr.isArray());
-        assertEquals(3, arr.size());
+        assertEquals(12, arr.size());
 
         JsonNode provider = findBy(arr, "type", "model_provider");
         assertFalse(provider.has("apiKeyId"), "tenant provider must start without an API key");
 
         JsonNode route = findBy(arr, "type", "model_route");
         assertEquals("deepseek", route.path("company").asText());
-        assertFalse(route.path("isDefault").asBoolean());
+        assertTrue(route.path("isDefault").asBoolean());
 
-        JsonNode instance = findBy(arr, "type", "instance");
-        assertEquals("GROUP_ROUTER", instance.path("instanceRole").asText());
-        assertEquals(route.path("modelName").asText(), instance.path("route").asText());
+        JsonNode groupRouter = findBy(arr, "instanceRole", "GROUP_ROUTER");
+        assertEquals(route.path("modelName").asText(), groupRouter.path("route").asText());
+        assertFalse(groupRouter.path("allowConsoleSession").asBoolean());
+
+        JsonNode projectAssistant = findBy(arr, "instanceRole", "PROJECT_ROUTER");
+        assertEquals(route.path("modelName").asText(), projectAssistant.path("route").asText());
+        assertTrue(projectAssistant.path("allowConsoleSession").asBoolean());
+
+        long completions = 0;
+        for (JsonNode item : arr) {
+            if ("completions".equals(item.path("type").asText())) {
+                completions++;
+                assertFalse(item.path("businessType").asText().isBlank());
+                assertFalse(item.path("promptSystem").asText().isBlank());
+                assertFalse(item.path("promptUser").asText().isBlank());
+            }
+        }
+        assertEquals(8, completions);
     }
 
     private static JsonNode findBy(JsonNode arr, String field, String value) {

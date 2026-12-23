@@ -117,8 +117,8 @@ Mandatory guards:
 ### Flyway
 
 - Migrations: `agent-sphere-bootstrap/src/main/resources/db/migration/V<n>__desc.sql`.
-- Current highest: **V194** (verify the directory before adding one; this number drifts).
-- `baseline-on-migrate: true`, baseline 0.
+- Current highest: **V1** consolidated baseline; new migrations start from **V2** (verify the directory before adding one).
+- `baseline-on-migrate: true`, baseline 1, `out-of-order: false`. Existing databases are baselined to V1 during the cutover; an empty database runs `V1__init.sql` directly. Legacy V1–V238 migrations are archived outside the repository.
 - Never edit an applied migration. New migrations use English comments.
 - Backfills must use the real column types. In particular, check `delete_flag` (see above) and boolean vs smallint comparisons before deploying; a mismatch aborts application startup and leaves the previous pods serving.
 

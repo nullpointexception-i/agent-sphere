@@ -7,10 +7,13 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class FlywayConfig {
 
+    private static final String BASELINE_VERSION = "1";
+
     @Bean
     public FlywayConfigurationCustomizer flywayCustomizer() {
         return configuration -> configuration
                 .baselineOnMigrate(true)
-                .baselineVersion("0");
+                .baselineVersion(BASELINE_VERSION)
+                .outOfOrder(false);
     }
 }

@@ -18,11 +18,9 @@ spring:
   flyway:
     enabled: true                                  # Enable Flyway migration
     locations: classpath:db/migration               # Migration scripts location
-    baseline-on-migrate: true                       # Auto-baseline an existing DB
-    baseline-version: 0                             # Baseline version
-    # Allow re-running migrations that were resolved but are missing or out of order in history (for example, recovering from V47/V51 history-row drift in production);
-    # V47 (3-arg normalization) / V51 (setval + IF EXISTS guard) are idempotent, so re-running is safe. Once the history is repaired, consider switching back to false.
-    out-of-order: true
+    baseline-on-migrate: true                       # Auto-baseline an existing DB at the consolidated baseline
+    baseline-version: 1                             # Consolidated baseline version (V1__init.sql)
+    out-of-order: false                             # Disallow out-of-order migrations after the baseline cutover
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss               # JSON date format
     time-zone: Asia/Shanghai                        # Time zone
