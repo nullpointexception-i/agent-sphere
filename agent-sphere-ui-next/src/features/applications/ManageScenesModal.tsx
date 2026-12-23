@@ -38,8 +38,9 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
   const { canWrite } = useApplicationAccess(app);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ApplicationSceneVO | null>(null);
-  const [instanceScene, setInstanceScene] =
-    useState<ApplicationSceneVO | null>(null);
+  const [instanceScene, setInstanceScene] = useState<ApplicationSceneVO | null>(
+    null,
+  );
   const [busySceneId, setBusySceneId] = useState<number | null>(null);
   const appId = app?.id;
   const appName = app?.name || app?.nameKey || app?.appKey || '';
@@ -61,8 +62,7 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
     PERMISSIONS.APPLICATION_READ,
   );
   const canBindInstance =
-    canWrite &&
-    hasPermission(permissions, PERMISSIONS.APPLICATION_UPDATE);
+    canWrite && hasPermission(permissions, PERMISSIONS.APPLICATION_UPDATE);
 
   const scenesQuery = useQuery({
     queryKey: applicationQueryKeys.manageScenes(tenantId, appId),
@@ -201,10 +201,7 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
             render: (_: unknown, record: ApplicationSceneVO) => (
               <div className="table-actions">
                 {record.sceneType === SCENE_TYPE.CHAT && canReadInstance ? (
-                  <Button
-                    size="small"
-                    onClick={() => setInstanceScene(record)}
-                  >
+                  <Button size="small" onClick={() => setInstanceScene(record)}>
                     {intl.formatMessage({
                       id: canBindInstance
                         ? 'apps.bindInstance'
@@ -260,6 +257,7 @@ export function ManageScenesModal({ app, onClose }: ManageScenesModalProps) {
   return (
     <>
       <Modal
+        className="app-scenes-modal c-end-form-modal"
         open={Boolean(app)}
         title={intl.formatMessage(
           { id: 'apps.scenesModalTitle' },

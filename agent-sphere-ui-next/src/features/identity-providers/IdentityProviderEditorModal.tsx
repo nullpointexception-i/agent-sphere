@@ -214,6 +214,7 @@ export function IdentityProviderEditorModal({
 
   return (
     <Modal
+      className="c-end-form-modal identity-provider-modal"
       open={open}
       title={intl.formatMessage({
         id: editing

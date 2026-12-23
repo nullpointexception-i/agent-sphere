@@ -1,9 +1,7 @@
 import { useIntl } from '@umijs/max';
-import { App as AntApp, Select, Tag } from 'antd';
+import { App as AntApp, Select } from 'antd';
 import { useEffect, useState } from 'react';
-import { TagPill } from '@/components/ui/TagPill';
 import {
-  type SuperAgentInstances,
   type SuperAgentRecord,
   superAgentApi,
 } from '@/services/agentSphere/im';
@@ -14,7 +12,6 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const [routes, setRoutes] = useState<any[]>([]);
-  const [instances, setInstances] = useState<SuperAgentInstances | null>(null);
   const [routeId, setRouteId] = useState<number | undefined>();
   const [mixed, setMixed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -31,7 +28,6 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
         ]);
         if (!active) return;
         setRoutes(list ?? []);
-        setInstances(instanceInfo);
         const routerRoute = instanceInfo?.routerInstance?.modelRouteId;
         const workerRoute = instanceInfo?.workerInstance?.modelRouteId;
         const same = routerRoute != null && routerRoute === workerRoute;
@@ -40,7 +36,6 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
       } catch {
         if (active) {
           setRoutes([]);
-          setInstances(null);
           setRouteId(undefined);
           setMixed(false);
         }
@@ -65,19 +60,6 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
       await superAgentApi.setModelRoute(agent.id, value);
       setRouteId(value);
       setMixed(false);
-      setInstances((previous) =>
-        previous
-          ? {
-              ...previous,
-              routerInstance: previous.routerInstance
-                ? { ...previous.routerInstance, modelRouteId: value }
-                : previous.routerInstance,
-              workerInstance: previous.workerInstance
-                ? { ...previous.workerInstance, modelRouteId: value }
-                : previous.workerInstance,
-            }
-          : previous,
-      );
       message.success(intl.formatMessage({ id: 'collab.modelSaved' }));
     } catch (error) {
       message.error(
@@ -87,19 +69,6 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
       setSaving(false);
     }
   };
-
-  const instanceRows = [
-    {
-      key: 'router',
-      label: intl.formatMessage({ id: 'collab.routerInstance' }),
-      instance: instances?.routerInstance,
-    },
-    {
-      key: 'worker',
-      label: intl.formatMessage({ id: 'collab.workerInstance' }),
-      instance: instances?.workerInstance,
-    },
-  ];
 
   return (
     <div className="collab-detail-section">
@@ -120,44 +89,13 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
         options={routes.map((route) => ({
           value: route.id,
           disabled: route.apiKeyConfigured === false,
-          label: `${route.providerName ? `${route.providerName} · ` : ''}${route.modelName || route.name || `#${route.id}`}`,
+          label: `${route.providerName ? `${route.providerName} �� ` : ''}${route.modelName || route.name || `#${route.id}`}`,
         }))}
         showSearch
         optionFilterProp="label"
       />
       <div className="collab-field-hint">
         {intl.formatMessage({ id: 'collab.modelHint' })}
-      </div>
-
-      <div className="collab-detail-label collab-detail-label-gap">
-        {intl.formatMessage({ id: 'collab.instances' })}
-      </div>
-      <div className="collab-instance-list">
-        {instanceRows.map((row) => (
-          <div className="collab-instance-row" key={row.key}>
-            <div className="collab-instance-main">
-              <span className="collab-instance-role">{row.label}</span>
-              <span className="collab-instance-name">
-                {row.instance?.name || `#${row.instance?.id ?? '-'}`}
-              </span>
-              <TagPill tone="blue">
-                {intl.formatMessage({ id: 'collab.builtin' })}
-              </TagPill>
-            </div>
-            <TagPill
-              tone={row.instance?.status === 'ACTIVE' ? 'green' : 'default'}
-            >
-              {row.instance?.status ||
-                intl.formatMessage({ id: 'collab.instanceUnknown' })}
-            </TagPill>
-          </div>
-        ))}
-        {!instances && !loading ? (
-          <Tag>{intl.formatMessage({ id: 'collab.instancesEmpty' })}</Tag>
-        ) : null}
-      </div>
-      <div className="collab-field-hint">
-        {intl.formatMessage({ id: 'collab.builtinHint' })}
       </div>
     </div>
   );

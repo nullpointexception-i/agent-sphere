@@ -7,12 +7,12 @@ import {
   COMPLETION_PROTOCOL,
   COMPLETION_PROTOCOL_OPTIONS,
 } from '@/constants/status';
+import type { SelectOption } from '@/features/chat/model';
 import {
   INSTANCE_ROLE_LABEL_KEYS,
   PERSONAL_INSTANCE_ROLE,
   PERSONAL_INSTANCE_ROLES,
 } from '../constants';
-import type { SelectOption } from '@/features/chat/model';
 
 interface InstanceEditorModalProps {
   open: boolean;
@@ -79,7 +79,7 @@ export function InstanceEditorModal({
     <Modal
       open={open}
       centered
-      className="instance-editor-modal"
+      className="instance-editor-modal c-end-form-modal"
       title={
         <div className="instance-editor-modal-title">
           <span className="instance-editor-modal-title-icon">
@@ -110,9 +110,7 @@ export function InstanceEditorModal({
         <section className="instance-editor-section instance-editor-basic">
           <div className="instance-editor-section-title">
             <span className="instance-editor-section-mark" />
-            <span>
-              {intl.formatMessage({ id: 'instances.sectionBasic' })}
-            </span>
+            <span>{intl.formatMessage({ id: 'instances.sectionBasic' })}</span>
           </div>
           <div className="instance-editor-basic-grid">
             <Form.Item

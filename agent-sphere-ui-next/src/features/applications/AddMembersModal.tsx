@@ -197,6 +197,7 @@ export function AddMembersModal({
 
   return (
     <Modal
+      className="app-add-members-modal c-end-form-modal"
       open={open}
       title={intl.formatMessage({ id: 'apps.memberAddTitle' })}
       onCancel={onClose}

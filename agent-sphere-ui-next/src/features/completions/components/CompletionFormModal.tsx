@@ -144,6 +144,7 @@ export function CompletionFormModal({
 
   return (
     <Modal
+      className="c-end-form-modal completion-form-modal"
       open={open}
       title={intl.formatMessage({
         id: editing

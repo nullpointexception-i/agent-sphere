@@ -364,7 +364,12 @@ export function AvatarActivityPage() {
           </div>
         </div>
         <div className="collab-work-item-actions">
-          <Button size="small" onClick={() => setWorkItemDetail(item)}>
+          <Button
+            size="small"
+            type="text"
+            className="collab-link-btn"
+            onClick={() => setWorkItemDetail(item)}
+          >
             {t('collab.activity.viewDetail')}
           </Button>
         </div>
@@ -499,6 +504,8 @@ export function AvatarActivityPage() {
                         <div className="collab-activity-instance-actions">
                           <Button
                             size="small"
+                            type="text"
+                            className="collab-link-btn"
                             onClick={() =>
                               openInstanceDetail(row.label, row.instance)
                             }

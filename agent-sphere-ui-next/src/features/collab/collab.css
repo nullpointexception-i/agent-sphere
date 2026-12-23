@@ -313,8 +313,54 @@
 .collab-avatar-card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 5px 6px;
   margin-top: 6px;
+}
+
+.collab-avatar-type,
+.collab-avatar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.collab-avatar-type {
+  color: var(--muted);
+}
+
+.collab-avatar-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9aa6b8;
+}
+
+.collab-avatar-status[data-status="ACTIVE"] .collab-avatar-status-dot {
+  background: #16a36a;
+}
+
+.collab-avatar-status[data-status="PAUSED"] .collab-avatar-status-dot {
+  background: #d88a16;
+}
+
+.collab-avatar-meta {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .collab-avatar-card-desc {
@@ -335,11 +381,26 @@
 
 .collab-avatar-card-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px 6px;
+  gap: 6px;
   margin-top: auto;
   padding-top: 2px;
+}
+
+.collab-avatar-card-actions .ant-btn {
+  min-width: 0;
+}
+
+.collab-avatar-card-actions .collab-avatar-chat-btn {
+  flex: 1;
+}
+
+.collab-avatar-card-actions .collab-avatar-icon-btn.ant-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
 }
 
 /* Contacts */
@@ -3988,6 +4049,9 @@
 }
 
 .collab-activity-head {
+  position: sticky;
+  top: 12px;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -4076,6 +4140,23 @@
   display: flex;
   justify-content: flex-end;
   margin-top: 2px;
+}
+
+.collab-link-btn.ant-btn {
+  height: auto;
+  padding: 3px 8px;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--brand);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.collab-link-btn.ant-btn:not(:disabled):hover {
+  background: var(--brand-soft);
+  color: var(--brand-hover);
 }
 
 .collab-instance-drawer {
@@ -4535,4 +4616,19 @@
   height: auto;
   min-height: 320px;
   max-height: none;
+}
+
+/* Avatar card secondary actions stay quiet and borderless. */
+.collab-view .collab-avatar-card-actions .collab-avatar-icon-btn.ant-btn {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+}
+
+.collab-view
+  .collab-avatar-card-actions
+  .collab-avatar-icon-btn.ant-btn:not(:disabled):hover {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
 }

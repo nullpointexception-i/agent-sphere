@@ -7,12 +7,9 @@ import {
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Button } from 'antd';
-import { TagPill } from '@/components/ui/TagPill';
 import {
   AGENT_STATUS_LABEL_KEYS,
-  AGENT_STATUS_TONES,
   AGENT_TYPE_LABEL_KEYS,
-  AGENT_TYPE_TONES,
   AVATAR_BUSY_ACTION,
   type AvatarBusyAction,
   SUPER_AGENT_ACTION,
@@ -63,6 +60,17 @@ export function AvatarCard({
   const statusBusy = busyAction === AVATAR_BUSY_ACTION.STATUS;
   const isLocal = agentType === SUPER_AGENT_TYPE.LOCAL;
   const archived = status === SUPER_AGENT_STATUS.ARCHIVED;
+  const statusLabel = intl.formatMessage({
+    id: AGENT_STATUS_LABEL_KEYS[status] || 'collab.agentStatus.unknown',
+  });
+  const statusActionLabel = statusAction
+    ? intl.formatMessage({
+        id:
+          statusAction === SUPER_AGENT_ACTION.PAUSE
+            ? 'collab.pause'
+            : 'collab.resume',
+      })
+    : undefined;
 
   return (
     <article
@@ -76,25 +84,30 @@ export function AvatarCard({
             {name}
           </div>
           <div className="collab-avatar-card-tags">
-            <TagPill tone={AGENT_TYPE_TONES[agentType] || 'default'}>
+            <span className="collab-avatar-type">
               {intl.formatMessage({
                 id:
                   AGENT_TYPE_LABEL_KEYS[agentType] ||
                   'collab.agentType.unknown',
               })}
-            </TagPill>
-            <TagPill tone={AGENT_STATUS_TONES[status] || 'default'}>
-              {intl.formatMessage({
-                id:
-                  AGENT_STATUS_LABEL_KEYS[status] ||
-                  'collab.agentStatus.unknown',
-              })}
-            </TagPill>
-            {position ? <TagPill tone="purple">{position}</TagPill> : null}
+            </span>
+            <span
+              className="collab-avatar-status"
+              data-status={status}
+              title={statusLabel}
+            >
+              <span className="collab-avatar-status-dot" aria-hidden="true" />
+              {statusLabel}
+            </span>
+            {position ? (
+              <span className="collab-avatar-meta" title={position}>
+                {position}
+              </span>
+            ) : null}
             {agent.publicVisible ? (
-              <TagPill tone="teal">
+              <span className="collab-avatar-meta">
                 {intl.formatMessage({ id: 'collab.publicVisible' })}
-              </TagPill>
+              </span>
             ) : null}
           </div>
         </div>
@@ -108,6 +121,7 @@ export function AvatarCard({
       >
         <Button
           type="primary"
+          className="collab-avatar-chat-btn"
           icon={<MessageOutlined />}
           disabled={chatDisabled}
           title={
@@ -122,6 +136,8 @@ export function AvatarCard({
         </Button>
         {statusAction ? (
           <Button
+            type="text"
+            className="collab-avatar-icon-btn"
             icon={
               statusAction === SUPER_AGENT_ACTION.PAUSE ? (
                 <PauseCircleOutlined />
@@ -130,34 +146,31 @@ export function AvatarCard({
               )
             }
             loading={statusBusy}
+            title={statusActionLabel}
+            aria-label={statusActionLabel}
             onClick={onToggleStatus}
-          >
-            {intl.formatMessage({
-              id:
-                statusAction === SUPER_AGENT_ACTION.PAUSE
-                  ? 'collab.pause'
-                  : 'collab.resume',
-            })}
-          </Button>
+          />
         ) : null}
         {!isLocal ? (
           <Button
+            type="text"
+            className="collab-avatar-icon-btn"
             icon={<ExperimentOutlined />}
             disabled={archived}
             title={intl.formatMessage({ id: 'collab.training.entry' })}
+            aria-label={intl.formatMessage({ id: 'collab.training.entry' })}
             onClick={onTraining}
-          >
-            {intl.formatMessage({ id: 'collab.training.entry' })}
-          </Button>
+          />
         ) : null}
         {isLocal && onTasks ? (
           <Button
+            type="text"
+            className="collab-avatar-icon-btn"
             icon={<OrderedListOutlined />}
             title={intl.formatMessage({ id: 'collab.tasks.open' })}
+            aria-label={intl.formatMessage({ id: 'collab.tasks.open' })}
             onClick={onTasks}
-          >
-            {intl.formatMessage({ id: 'collab.tasks.title' })}
-          </Button>
+          />
         ) : null}
       </div>
     </article>

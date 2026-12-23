@@ -100,7 +100,7 @@ export function ProjectMembersModal({
 
   return (
     <Modal
-      className="project-modal"
+      className="project-modal c-end-form-modal"
       open={open}
       title={`${intl.formatMessage({ id: 'projects.manageMembers' })}${
         project ? ` · ${project.name}` : ''

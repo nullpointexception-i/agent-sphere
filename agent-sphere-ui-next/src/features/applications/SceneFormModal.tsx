@@ -144,6 +144,7 @@ export function SceneFormModal({
 
   return (
     <Modal
+      className="app-scene-form-modal c-end-form-modal"
       open={open}
       title={intl.formatMessage({
         id: scene ? 'apps.editScene' : 'apps.createScene',

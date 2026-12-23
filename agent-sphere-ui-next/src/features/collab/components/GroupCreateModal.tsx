@@ -68,7 +68,7 @@ export function GroupCreateModal({
       open={open}
       title={intl.formatMessage({ id: 'collab.createGroup' })}
       width={COLLAB_UI.GROUP_MODAL_WIDTH}
-      className="collab-group-modal"
+      className="collab-group-modal c-end-form-modal"
       confirmLoading={creating}
       okText={intl.formatMessage({ id: 'collab.createGroup' })}
       cancelText={intl.formatMessage({ id: 'common.cancel' })}

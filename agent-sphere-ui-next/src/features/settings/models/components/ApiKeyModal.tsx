@@ -12,9 +12,9 @@ import { toErrorMessage } from '@/services/http';
 import { API_KEY_FORM_LIMITS, MODAL_WIDTH } from '../models.constants';
 import {
   apiKeysQueryKey,
-  resolveModelPermissions,
   type ModelApiKeyRecord,
   type ModelProviderRecord,
+  resolveModelPermissions,
 } from '../modelsModel';
 
 export interface ApiKeyModalProps {
@@ -190,6 +190,7 @@ export function ApiKeyModal({
 
   return (
     <Modal
+      className="c-end-form-modal api-key-modal"
       open={open}
       title={`${provider?.name || ''} · ${intl.formatMessage({ id: 'settings.apiKeys' })}`}
       onCancel={onClose}

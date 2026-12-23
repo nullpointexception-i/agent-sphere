@@ -1,0 +1,460 @@
+/* Shared C-end form modal visual language. */
+
+.ant-modal-root .ant-modal .ant-modal-content {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 28px 80px rgba(23, 36, 84, 0.18);
+}
+
+.ant-modal-root .ant-modal .ant-modal-header {
+  margin: 0;
+  padding: 22px 26px 10px;
+  border-bottom: none;
+  background: transparent;
+}
+
+.ant-modal-root .ant-modal .ant-modal-title {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ant-modal-root .ant-modal .ant-modal-close {
+  top: 18px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+
+.ant-modal-root .ant-modal .ant-modal-close:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.ant-modal-root .ant-modal .ant-modal-body {
+  max-height: calc(100vh - 210px);
+  padding: 10px 26px 20px;
+  overflow-y: auto;
+}
+
+.ant-modal-root .ant-modal .ant-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 26px 20px;
+  border-top: 1px solid rgba(226, 232, 244, 0.72);
+  background: var(--surface);
+}
+
+.ant-modal-root .ant-modal .ant-modal-footer .ant-btn {
+  height: 38px;
+  padding: 0 20px;
+  border: none !important;
+  border-radius: 12px !important;
+  background: var(--surface-2) !important;
+  color: var(--ink-2) !important;
+  box-shadow: none !important;
+  font-weight: 600;
+}
+
+.ant-modal-root .ant-modal .ant-modal-footer .ant-btn-primary {
+  background: var(--brand) !important;
+  color: #fff !important;
+  box-shadow: 0 8px 18px rgba(85, 102, 245, 0.22) !important;
+}
+
+.ant-modal-root
+  .ant-modal
+  .ant-modal-footer
+  .ant-btn-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+}
+
+.ant-modal-root .ant-modal .ant-modal-footer .ant-btn-dangerous {
+  background: var(--red-soft) !important;
+  color: var(--red) !important;
+}
+
+.ant-modal-root .ant-modal .ant-modal-footer .ant-btn:not(:disabled):hover {
+  background: var(--surface-3) !important;
+  color: var(--ink) !important;
+}
+
+.ant-modal-root
+  .ant-modal
+  .ant-modal-footer
+  .ant-btn-primary:not(:disabled):hover {
+  background: var(--brand-hover) !important;
+  color: #fff !important;
+}
+
+.ant-modal-root
+  .ant-modal
+  .ant-modal-footer
+  .ant-btn-dangerous:not(:disabled):hover {
+  background: #ffe2e5 !important;
+  color: var(--red) !important;
+}
+
+/* C-end form controls inside modals. */
+.ant-modal .ant-form-item {
+  margin-bottom: 14px;
+}
+
+.ant-modal .ant-form-item .ant-form-item-label > label {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ant-modal
+  .ant-form-item
+  .ant-form-item-label
+  > label.ant-form-item-required::before {
+  color: #e07078;
+  font-size: 11px;
+}
+
+.ant-modal-root .ant-modal .ant-form .ant-input,
+.ant-modal-root .ant-modal .ant-form .ant-input.ant-input-outlined,
+.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper,
+.ant-modal-root .ant-modal .ant-form .ant-input-number,
+.ant-modal .ant-form textarea.ant-input,
+.ant-modal-root .ant-modal .ant-form .ant-select:not(.ant-select-borderless) {
+  border: 1px solid transparent !important;
+  border-radius: 10px !important;
+  background: var(--surface-2) !important;
+  box-shadow: none !important;
+  color: var(--ink);
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.ant-modal-root .ant-modal .ant-form .ant-input,
+.ant-modal-root .ant-modal .ant-form .ant-input.ant-input-outlined,
+.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper,
+.ant-modal-root .ant-modal .ant-form .ant-input-number,
+.ant-modal-root .ant-modal .ant-form .ant-select:not(.ant-select-borderless) {
+  min-height: 38px;
+  padding: 6px 11px;
+}
+
+.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper .ant-input {
+  min-height: 0;
+  padding: 0;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.ant-modal .ant-form textarea.ant-input {
+  padding: 9px 11px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless)
+  .ant-select-selector {
+  min-height: 36px;
+  padding: 0;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.ant-modal-root .ant-modal .ant-form .ant-input:hover,
+.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper:hover,
+.ant-modal-root .ant-modal .ant-form .ant-input-number:hover,
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless):hover {
+  border-color: #dce4f5 !important;
+  background: #f3f6fc !important;
+}
+
+.ant-modal-root .ant-modal .ant-form .ant-input:focus,
+.ant-modal-root .ant-modal .ant-form .ant-input-focused,
+.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper:focus-within,
+.ant-modal-root .ant-modal .ant-form .ant-input-number-focused,
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless).ant-select-focused,
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless).ant-select-open {
+  border-color: #b7c4ff !important;
+  background: #fff !important;
+  box-shadow: 0 0 0 3px rgba(85, 102, 245, 0.1) !important;
+}
+
+.ant-modal .ant-form .ant-form-item-explain,
+.ant-modal .ant-form .ant-form-item-extra {
+  margin-top: 5px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ant-modal .ant-form .ant-form-item-explain-error {
+  color: var(--red);
+}
+
+/* Reusable C-end modal title and section layout. */
+.c-end-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.c-end-modal-title-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 16px;
+}
+
+.c-end-modal-title-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.c-end-modal-title-copy strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.c-end-modal-title-copy span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-end-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.c-end-form-section {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+
+.c-end-form-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.c-end-form-section-title::before {
+  content: "";
+  width: 3px;
+  height: 13px;
+  border-radius: 99px;
+  background: var(--brand);
+}
+
+.c-end-form-section .ant-form-item:last-child {
+  margin-bottom: 0;
+}
+
+.c-end-form-section .ant-input,
+.c-end-form-section .ant-input.ant-input-outlined,
+.c-end-form-section .ant-input-affix-wrapper,
+.c-end-form-section .ant-input-number,
+.c-end-form-section textarea.ant-input,
+.c-end-form-section .ant-select:not(.ant-select-borderless) {
+  border-color: rgba(226, 232, 242, 0.9) !important;
+  background: var(--surface) !important;
+}
+
+.c-end-form-section .ant-input:hover,
+.c-end-form-section .ant-input-affix-wrapper:hover,
+.c-end-form-section .ant-input-number:hover,
+.c-end-form-section .ant-select:not(.ant-select-borderless):hover {
+  border-color: #d4ddf0 !important;
+  background: var(--surface) !important;
+}
+
+.c-end-form-section .ant-input:focus,
+.c-end-form-section .ant-input-focused,
+.c-end-form-section .ant-input-affix-wrapper:focus-within,
+.c-end-form-section .ant-input-number-focused,
+.c-end-form-section .ant-select:not(.ant-select-borderless).ant-select-focused,
+.c-end-form-section .ant-select:not(.ant-select-borderless).ant-select-open {
+  border-color: #b7c4ff !important;
+  background: var(--surface) !important;
+  box-shadow: 0 0 0 3px rgba(85, 102, 245, 0.1) !important;
+}
+
+.c-end-form-section .ant-input-affix-wrapper .ant-input {
+  min-height: 0;
+  padding: 0;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.c-end-form-modal .ant-modal-body {
+  background: var(--surface);
+}
+
+.c-end-form-modal .form-grid {
+  gap: 0 14px;
+}
+
+/* Application structured config form. */
+.app-config-legacy-alert {
+  margin-bottom: 12px;
+  border: none;
+  border-radius: 12px;
+}
+
+.app-config-mcp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 10px;
+}
+
+.app-config-mcp-title {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.app-config-mcp-hint {
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.app-config-mcp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.app-config-mcp-card {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(28, 45, 92, 0.05);
+}
+
+.app-config-mcp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) 108px 180px 28px;
+  gap: 10px;
+  align-items: end;
+}
+
+.app-config-mcp-row .ant-form-item {
+  margin-bottom: 10px;
+}
+
+.app-config-mcp-remove {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.app-config-mcp-remove:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.app-config-mcp-empty {
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--faint);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.app-config-mcp-add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-config-mcp-add:hover {
+  background: var(--brand-line);
+}
+
+@media (max-width: 720px) {
+  .ant-modal-root .ant-modal .ant-modal-header {
+    padding: 18px 18px 8px;
+  }
+
+  .ant-modal-root .ant-modal .ant-modal-body {
+    padding: 8px 18px 16px;
+  }
+
+  .ant-modal-root .ant-modal .ant-modal-footer {
+    padding: 12px 18px 16px;
+  }
+
+  .app-config-mcp-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .app-config-mcp-remove {
+    margin-bottom: 12px;
+  }
+}

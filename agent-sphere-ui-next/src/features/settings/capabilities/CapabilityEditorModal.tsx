@@ -1,12 +1,5 @@
 import { useIntl } from '@umijs/max';
-import {
-  App as AntApp,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Switch,
-} from 'antd';
+import { App as AntApp, Form, Input, Modal, Select, Switch } from 'antd';
 import { useEffect } from 'react';
 import {
   ACCESS_MODE_LABEL_KEYS,
@@ -160,6 +153,7 @@ export function CapabilityEditorModal({
 
   return (
     <Modal
+      className="c-end-form-modal capability-editor-modal"
       open={open}
       title={intl.formatMessage({
         id: record ? 'settings.editCapability' : 'settings.createCapability',

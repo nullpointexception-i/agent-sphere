@@ -120,7 +120,10 @@ export function SystemAppMembersModal({
           invalidate();
         } catch (error) {
           message.error(
-            toErrorMessage(error, intl.formatMessage({ id: 'apps.deleteFailed' })),
+            toErrorMessage(
+              error,
+              intl.formatMessage({ id: 'apps.deleteFailed' }),
+            ),
           );
         }
       },
@@ -154,10 +157,7 @@ export function SystemAppMembersModal({
           {
             title: intl.formatMessage({ id: 'common.name' }),
             dataIndex: 'displayName',
-            render: (
-              value: string | undefined,
-              record: ApplicationMemberVO,
-            ) =>
+            render: (value: string | undefined, record: ApplicationMemberVO) =>
               value || record.username || `#${record.userId}`,
           },
           {
@@ -191,7 +191,11 @@ export function SystemAppMembersModal({
             width: 110,
             render: (_: unknown, record) =>
               canMutate ? (
-                <Button size="small" danger onClick={() => removeMember(record)}>
+                <Button
+                  size="small"
+                  danger
+                  onClick={() => removeMember(record)}
+                >
                   {intl.formatMessage({ id: 'common.delete' })}
                 </Button>
               ) : null,
@@ -204,8 +208,12 @@ export function SystemAppMembersModal({
   return (
     <>
       <Modal
+        className="c-end-form-modal system-app-members-modal"
         open={Boolean(app)}
-        title={intl.formatMessage({ id: 'apps.membersModalTitle' }, { name: appName })}
+        title={intl.formatMessage(
+          { id: 'apps.membersModalTitle' },
+          { name: appName },
+        )}
         onCancel={onClose}
         footer={null}
         width={SYSTEM_APP_MEMBERS_MODAL_WIDTH}

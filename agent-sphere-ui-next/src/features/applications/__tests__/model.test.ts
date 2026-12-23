@@ -22,10 +22,12 @@ import {
   isValidConfigJson,
   nextToggleStatus,
   normalizeApplicationOwnerScope,
+  parseApplicationConfig,
   parseJsonObject,
   runStatusLabelKey,
   sceneConfigTemplate,
   sceneTypeLabelKey,
+  serializeApplicationConfig,
   sharedFilterScopes,
   statusValueLabelKey,
 } from '@/features/applications/model';
@@ -112,12 +114,12 @@ describe('application model helpers', () => {
       RESOURCE_SCOPE.ORGANIZATION,
     );
     expect(defaultSharedAppScope(PLATFORM_CONTEXT)).toBeUndefined();
-    expect(
-      creatableSharedScopes(ENTERPRISE_CONTEXT, true),
-    ).toEqual([RESOURCE_SCOPE.ENTERPRISE]);
-    expect(
-      creatableSharedScopes(ORGANIZATION_CONTEXT, true),
-    ).toEqual([RESOURCE_SCOPE.ORGANIZATION]);
+    expect(creatableSharedScopes(ENTERPRISE_CONTEXT, true)).toEqual([
+      RESOURCE_SCOPE.ENTERPRISE,
+    ]);
+    expect(creatableSharedScopes(ORGANIZATION_CONTEXT, true)).toEqual([
+      RESOURCE_SCOPE.ORGANIZATION,
+    ]);
     expect(creatableSharedScopes(ENTERPRISE_CONTEXT, false)).toEqual([]);
     expect(
       isReadOnlyInheritedApplication(
@@ -447,6 +449,81 @@ describe('application model helpers', () => {
       enabled: false,
       runMode: 'READ_ONLY',
     });
+  });
+
+  it('parses and serializes structured application config without losing unknown keys', () => {
+    const parsed = parseApplicationConfig(
+      JSON.stringify({
+        apiBase: '/industry/insight',
+        sceneId: 14,
+        customFlag: true,
+        mcp: {
+          insight: {
+            serverUrl: 'http://insight-api.example/mcp',
+            serverType: 'http',
+            authConfig: { mode: 'AS_USER' },
+            description: 'Insight tools',
+            customSpec: 'keep-me',
+          },
+        },
+      }),
+    );
+
+    expect(parsed.invalid).toBeFalsy();
+    expect(parsed.form).toEqual({
+      apiBase: '/industry/insight',
+      sceneId: 14,
+      mcp: [
+        {
+          key: 'insight',
+          serverUrl: 'http://insight-api.example/mcp',
+          serverType: 'http',
+          authMode: 'AS_USER',
+        },
+      ],
+    });
+
+    const serialized = serializeApplicationConfig(
+      {
+        ...parsed.form,
+        mcp: [
+          ...(parsed.form.mcp ?? []),
+          {
+            key: 'extra',
+            serverUrl: 'http://extra.example/mcp',
+            serverType: 'sse',
+            authMode: 'NONE',
+          },
+        ],
+      },
+      parsed,
+      { includeSceneId: true },
+    );
+    const output = JSON.parse(serialized);
+    expect(output).toMatchObject({
+      apiBase: '/industry/insight',
+      sceneId: 14,
+      customFlag: true,
+      mcp: {
+        insight: {
+          serverUrl: 'http://insight-api.example/mcp',
+          serverType: 'http',
+          authConfig: { mode: 'AS_USER' },
+          description: 'Insight tools',
+          customSpec: 'keep-me',
+        },
+        extra: {
+          serverUrl: 'http://extra.example/mcp',
+          serverType: 'sse',
+        },
+      },
+    });
+  });
+
+  it('marks malformed legacy application config as invalid', () => {
+    const parsed = parseApplicationConfig('{bad');
+    expect(parsed.invalid).toBe(true);
+    expect(parsed.form).toEqual({ apiBase: '', sceneId: null, mcp: [] });
   });
 
   it('extracts uploaded icon file keys', () => {

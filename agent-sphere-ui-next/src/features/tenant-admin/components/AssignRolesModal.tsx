@@ -104,6 +104,7 @@ export function AssignRolesModal({
 
   return (
     <Modal
+      className="c-end-form-modal assign-roles-modal"
       open={open}
       title={intl.formatMessage(
         { id: 'tenantAdmin.members.assignRolesTitle' },

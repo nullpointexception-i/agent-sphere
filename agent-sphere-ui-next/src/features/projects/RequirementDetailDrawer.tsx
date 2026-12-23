@@ -254,17 +254,22 @@ export function RequirementDetailDrawer({
             )}
 
             <div className="project-comment-heading">
-              <Divider style={{ margin: 0, flex: 1 }}>
+              <span className="project-comment-heading-label">
                 {intl.formatMessage({ id: 'projects.comments' })}
-              </Divider>
+              </span>
               <Button
                 type="text"
                 size="small"
+                className="project-comment-refresh"
                 icon={<ReloadOutlined />}
                 onClick={() => void loadComments()}
               >
                 {intl.formatMessage({ id: 'projects.refresh' })}
               </Button>
+              <span
+                className="project-comment-heading-line"
+                aria-hidden="true"
+              />
             </div>
 
             <div className="project-comment-list">

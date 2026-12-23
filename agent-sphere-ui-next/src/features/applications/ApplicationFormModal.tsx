@@ -1,6 +1,19 @@
+import {
+  AppstoreOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+} from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
-import { App as AntApp, Form, Input, InputNumber, Modal, Select } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  App as AntApp,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+} from 'antd';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   APPLICATION_ENTRY_MODE,
   APPLICATION_STATUS,
@@ -21,16 +34,26 @@ import {
   applicationTypeLabelKey,
   buildApplicationPayload,
   CUSTOM_ENTRY_MODE_OPTIONS,
+  createEmptyMcpConfig,
   DEFAULT_SORT_ORDER,
   EXTERNAL_ENTRY_MODE_OPTIONS,
+  emptyApplicationConfigForm,
   entryModeLabelKey,
   FIELD_LIMITS,
-  isValidConfigJson,
+  MCP_AUTH_MODE_OPTIONS,
+  MCP_SERVER_TYPE_OPTIONS,
   normalizeApplicationOwnerScope,
+  type ParsedApplicationConfig,
+  parseApplicationConfig,
   RESERVED_APP_KEY_PREFIX,
+  serializeApplicationConfig,
   statusValueLabelKey,
 } from './model';
-import type { ApplicationFormValues, ApplicationVO } from './types';
+import type {
+  ApplicationConfigFormValues,
+  ApplicationFormValues,
+  ApplicationVO,
+} from './types';
 
 interface ApplicationFormModalProps {
   open: boolean;
@@ -38,6 +61,10 @@ interface ApplicationFormModalProps {
   allowedOwnerScopes: string[];
   onClose: () => void;
   onSaved: () => void;
+}
+
+interface ApplicationFormModalValues extends ApplicationFormValues {
+  configForm?: ApplicationConfigFormValues;
 }
 
 export function ApplicationFormModal({
@@ -51,6 +78,10 @@ export function ApplicationFormModal({
   const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+  const [legacyConfigInvalid, setLegacyConfigInvalid] = useState(false);
+  const parsedConfigRef = useRef<ParsedApplicationConfig>(
+    parseApplicationConfig(null),
+  );
   const watchedAppType = Form.useWatch('appType', form) as string | undefined;
   const currentAppType =
     watchedAppType || app?.appType || APPLICATION_TYPE.CUSTOM;
@@ -79,6 +110,9 @@ export function ApplicationFormModal({
   useEffect(() => {
     if (!open) return;
     form.resetFields();
+    const parsed = parseApplicationConfig(app?.config);
+    parsedConfigRef.current = parsed;
+    setLegacyConfigInvalid(Boolean(parsed.invalid));
     if (app) {
       form.setFieldsValue({
         appKey: app.appKey,
@@ -94,7 +128,7 @@ export function ApplicationFormModal({
         sortOrder: app.sortOrder ?? DEFAULT_SORT_ORDER,
         status: app.status || APPLICATION_STATUS.ACTIVE,
         remark: app.remark,
-        config: app.config ?? '',
+        configForm: parsed.form,
       });
     } else {
       form.setFieldsValue({
@@ -103,19 +137,21 @@ export function ApplicationFormModal({
         ownerScope: defaultOwnerScope,
         sortOrder: DEFAULT_SORT_ORDER,
         status: APPLICATION_STATUS.ACTIVE,
-        config: '{}',
+        configForm: emptyApplicationConfigForm(),
       });
     }
   }, [app, defaultOwnerScope, form, open]);
 
   const submit = async () => {
     try {
-      const values = (await form.validateFields()) as ApplicationFormValues;
-      if (!isValidConfigJson(values.config)) {
-        message.error(intl.formatMessage({ id: 'apps.configInvalid' }));
-        return;
-      }
-      const payload = buildApplicationPayload(values, app);
+      const values =
+        (await form.validateFields()) as ApplicationFormModalValues;
+      const config = serializeApplicationConfig(
+        values.configForm,
+        parsedConfigRef.current,
+        { includeSceneId: Boolean(app) },
+      );
+      const payload = buildApplicationPayload({ ...values, config }, app);
       setSaving(true);
       if (app) {
         await applicationApi.manageUpdate(app.id, payload);
@@ -142,195 +178,106 @@ export function ApplicationFormModal({
     : defaultOwnerScope === RESOURCE_SCOPE.USER && scopeOptions.length <= 1
       ? 'apps.scopePersonalHint'
       : 'apps.scopeSharedHint';
+  const title = intl.formatMessage({
+    id: app ? 'apps.editApp' : 'apps.createApp',
+  });
+  const subtitle = intl.formatMessage({
+    id: app ? 'apps.formSubtitleEdit' : 'apps.formSubtitleCreate',
+  });
 
   return (
     <Modal
       open={open}
-      title={intl.formatMessage({
-        id: app ? 'apps.editApp' : 'apps.createApp',
-      })}
+      title={
+        <div className="c-end-modal-title">
+          <span className="c-end-modal-title-icon">
+            <AppstoreOutlined />
+          </span>
+          <span className="c-end-modal-title-copy">
+            <strong>{title}</strong>
+            <span>{subtitle}</span>
+          </span>
+        </div>
+      }
+      className="c-end-form-modal app-form-modal"
       onCancel={onClose}
       onOk={() => void submit()}
       confirmLoading={saving}
       okText={intl.formatMessage({ id: 'apps.save' })}
       cancelText={intl.formatMessage({ id: 'apps.cancel' })}
-      width={720}
+      width={760}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical">
-        <div className="form-grid two">
-          <Form.Item
-            name="appKey"
-            label={intl.formatMessage({ id: 'apps.appKey' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'apps.fieldRequired' }),
-              },
-              {
-                pattern: APP_KEY_PATTERN,
-                message: intl.formatMessage({ id: 'apps.keyRule' }),
-              },
-              {
-                validator: async (_: unknown, value?: string) => {
-                  if (value?.startsWith(RESERVED_APP_KEY_PREFIX)) {
-                    throw new Error(
-                      intl.formatMessage({ id: 'apps.systemKeyReserved' }),
-                    );
-                  }
-                },
-              },
-            ]}
-          >
-            <Input
-              maxLength={FIELD_LIMITS.appKey}
-              disabled={Boolean(app)}
-              placeholder="insight"
-            />
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label={intl.formatMessage({ id: 'common.name' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'apps.fieldRequired' }),
-              },
-            ]}
-          >
-            <Input maxLength={FIELD_LIMITS.name} />
-          </Form.Item>
-        </div>
-
-        <Form.Item
-          name="description"
-          label={intl.formatMessage({ id: 'common.description' })}
-        >
-          <Input.TextArea rows={2} maxLength={FIELD_LIMITS.description} />
-        </Form.Item>
-
-        <div className="form-grid three">
-          <Form.Item
-            name="appType"
-            label={intl.formatMessage({ id: 'common.type' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'apps.fieldRequired' }),
-              },
-            ]}
-          >
-            <Select
-              disabled={Boolean(app)}
-              onChange={(next: string) => {
-                if (next === APPLICATION_TYPE.EXTERNAL) {
-                  form.setFieldsValue({
-                    entryMode: APPLICATION_ENTRY_MODE.MICRO,
-                  });
-                } else {
-                  form.setFieldsValue({
-                    entryMode: APPLICATION_ENTRY_MODE.WORKBENCH,
-                  });
-                }
-              }}
-              options={APPLICATION_TYPE_OPTIONS.map((item) => ({
-                value: item,
-                label: intl.formatMessage({
-                  id: applicationTypeLabelKey(item),
-                }),
-              }))}
-            />
-          </Form.Item>
-          <Form.Item
-            name="ownerScope"
-            label={intl.formatMessage({ id: 'resources.scope.label' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'apps.fieldRequired' }),
-              },
-            ]}
-            extra={intl.formatMessage({ id: scopeHintId })}
-          >
-            <Select
-              options={scopeOptions}
-              disabled={Boolean(app) || scopeOptions.length <= 1}
-            />
-          </Form.Item>
-          <Form.Item
-            name="sortOrder"
-            label={intl.formatMessage({ id: 'apps.sortOrder' })}
-          >
-            <InputNumber min={0} style={{ width: '100%' }} />
-          </Form.Item>
-        </div>
-
-        {external ? (
-          <>
-            <div className="form-grid two">
-              <Form.Item
-                name="entryMode"
-                label={intl.formatMessage({ id: 'apps.entryMode' })}
-                rules={[
-                  {
-                    required: true,
-                    message: intl.formatMessage({ id: 'apps.fieldRequired' }),
-                  },
-                ]}
-              >
-                <Select options={entryModeOptions} />
-              </Form.Item>
-              <Form.Item
-                name="entryUrl"
-                label={intl.formatMessage({ id: 'apps.entryUrl' })}
-                rules={[
-                  {
-                    required: true,
-                    message: intl.formatMessage({
-                      id: 'apps.entryUrlRequired',
-                    }),
-                  },
-                  {
-                    type: 'url',
-                    message: intl.formatMessage({ id: 'apps.entryUrlInvalid' }),
-                  },
-                ]}
-              >
-                <Input
-                  maxLength={FIELD_LIMITS.entryUrl}
-                  placeholder="https://app.example.com"
-                />
-              </Form.Item>
-            </div>
+      <Form form={form} layout="vertical" className="c-end-form">
+        <section className="c-end-form-section">
+          <div className="c-end-form-section-title">
+            {intl.formatMessage({ id: 'apps.sectionBasic' })}
+          </div>
+          <div className="form-grid two">
             <Form.Item
-              name="activeRule"
-              label={intl.formatMessage({ id: 'apps.activeRule' })}
+              name="appKey"
+              label={intl.formatMessage({ id: 'apps.appKey' })}
               rules={[
                 {
-                  pattern: ACTIVE_RULE_PATTERN,
-                  message: intl.formatMessage({ id: 'apps.activeRuleRule' }),
+                  required: true,
+                  message: intl.formatMessage({ id: 'apps.fieldRequired' }),
+                },
+                {
+                  pattern: APP_KEY_PATTERN,
+                  message: intl.formatMessage({ id: 'apps.keyRule' }),
+                },
+                {
+                  validator: async (_: unknown, value?: string) => {
+                    if (value?.startsWith(RESERVED_APP_KEY_PREFIX)) {
+                      throw new Error(
+                        intl.formatMessage({ id: 'apps.systemKeyReserved' }),
+                      );
+                    }
+                  },
                 },
               ]}
             >
               <Input
-                maxLength={FIELD_LIMITS.activeRule}
-                placeholder="/apps/example"
+                maxLength={FIELD_LIMITS.appKey}
+                disabled={Boolean(app)}
+                placeholder="insight"
               />
             </Form.Item>
-          </>
-        ) : null}
-
-        <div className="form-grid two">
-          <Form.Item
-            name="icon"
-            label={intl.formatMessage({ id: 'apps.icon' })}
-          >
-            <AppIconUpload />
-          </Form.Item>
-          {!app ? (
             <Form.Item
-              name="status"
-              label={intl.formatMessage({ id: 'common.status' })}
+              name="name"
+              label={intl.formatMessage({ id: 'common.name' })}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'apps.fieldRequired' }),
+                },
+              ]}
+            >
+              <Input maxLength={FIELD_LIMITS.name} />
+            </Form.Item>
+          </div>
+          <Form.Item
+            name="description"
+            label={intl.formatMessage({ id: 'common.description' })}
+          >
+            <Input.TextArea
+              rows={2}
+              maxLength={FIELD_LIMITS.description}
+              placeholder={intl.formatMessage({
+                id: 'apps.descriptionPlaceholder',
+              })}
+            />
+          </Form.Item>
+        </section>
+
+        <section className="c-end-form-section">
+          <div className="c-end-form-section-title">
+            {intl.formatMessage({ id: 'apps.sectionEntry' })}
+          </div>
+          <div className="form-grid three">
+            <Form.Item
+              name="appType"
+              label={intl.formatMessage({ id: 'common.type' })}
               rules={[
                 {
                   required: true,
@@ -339,39 +286,283 @@ export function ApplicationFormModal({
               ]}
             >
               <Select
-                options={APPLICATION_STATUS_OPTIONS.map((item) => ({
+                disabled={Boolean(app)}
+                onChange={(next: string) => {
+                  if (next === APPLICATION_TYPE.EXTERNAL) {
+                    form.setFieldsValue({
+                      entryMode: APPLICATION_ENTRY_MODE.MICRO,
+                    });
+                  } else {
+                    form.setFieldsValue({
+                      entryMode: APPLICATION_ENTRY_MODE.WORKBENCH,
+                    });
+                  }
+                }}
+                options={APPLICATION_TYPE_OPTIONS.map((item) => ({
                   value: item,
-                  label: intl.formatMessage({ id: statusValueLabelKey(item) }),
+                  label: intl.formatMessage({
+                    id: applicationTypeLabelKey(item),
+                  }),
                 }))}
               />
             </Form.Item>
+            <Form.Item
+              name="ownerScope"
+              label={intl.formatMessage({ id: 'resources.scope.label' })}
+              rules={[
+                {
+                  required: true,
+                  message: intl.formatMessage({ id: 'apps.fieldRequired' }),
+                },
+              ]}
+              extra={intl.formatMessage({ id: scopeHintId })}
+            >
+              <Select
+                options={scopeOptions}
+                disabled={Boolean(app) || scopeOptions.length <= 1}
+              />
+            </Form.Item>
+            <Form.Item
+              name="sortOrder"
+              label={intl.formatMessage({ id: 'apps.sortOrder' })}
+            >
+              <InputNumber min={0} style={{ width: '100%' }} />
+            </Form.Item>
+          </div>
+
+          {external ? (
+            <>
+              <div className="form-grid two">
+                <Form.Item
+                  name="entryMode"
+                  label={intl.formatMessage({ id: 'apps.entryMode' })}
+                  rules={[
+                    {
+                      required: true,
+                      message: intl.formatMessage({ id: 'apps.fieldRequired' }),
+                    },
+                  ]}
+                >
+                  <Select options={entryModeOptions} />
+                </Form.Item>
+                <Form.Item
+                  name="entryUrl"
+                  label={intl.formatMessage({ id: 'apps.entryUrl' })}
+                >
+                  <Input
+                    maxLength={FIELD_LIMITS.entryUrl}
+                    placeholder={intl.formatMessage({
+                      id: 'apps.entryUrlPlaceholder',
+                    })}
+                  />
+                </Form.Item>
+              </div>
+              <Form.Item
+                name="activeRule"
+                label={intl.formatMessage({ id: 'apps.activeRule' })}
+                rules={[
+                  {
+                    pattern: ACTIVE_RULE_PATTERN,
+                    message: intl.formatMessage({ id: 'apps.activeRuleRule' }),
+                  },
+                ]}
+              >
+                <Input
+                  maxLength={FIELD_LIMITS.activeRule}
+                  placeholder="/apps/example"
+                />
+              </Form.Item>
+            </>
           ) : null}
-        </div>
 
-        <Form.Item
-          name="remark"
-          label={intl.formatMessage({ id: 'apps.remark' })}
-        >
-          <Input maxLength={FIELD_LIMITS.remark} />
-        </Form.Item>
+          <div className="form-grid two">
+            <Form.Item
+              name="icon"
+              label={intl.formatMessage({ id: 'apps.icon' })}
+            >
+              <AppIconUpload />
+            </Form.Item>
+            {!app ? (
+              <Form.Item
+                name="status"
+                label={intl.formatMessage({ id: 'common.status' })}
+                rules={[
+                  {
+                    required: true,
+                    message: intl.formatMessage({ id: 'apps.fieldRequired' }),
+                  },
+                ]}
+              >
+                <Select
+                  options={APPLICATION_STATUS_OPTIONS.map((item) => ({
+                    value: item,
+                    label: intl.formatMessage({
+                      id: statusValueLabelKey(item),
+                    }),
+                  }))}
+                />
+              </Form.Item>
+            ) : null}
+          </div>
+        </section>
 
-        <Form.Item
-          name="config"
-          label={intl.formatMessage({ id: 'apps.config' })}
-          rules={[
-            {
-              validator: async (_: unknown, value?: string) => {
-                if (!isValidConfigJson(value)) {
-                  throw new Error(
-                    intl.formatMessage({ id: 'apps.configInvalid' }),
-                  );
-                }
-              },
-            },
-          ]}
-        >
-          <Input.TextArea rows={4} className="mono-input" />
-        </Form.Item>
+        <section className="c-end-form-section">
+          <div className="c-end-form-section-title">
+            {intl.formatMessage({ id: 'apps.sectionAdvanced' })}
+          </div>
+          <Form.Item
+            name="remark"
+            label={intl.formatMessage({ id: 'apps.remark' })}
+          >
+            <Input maxLength={FIELD_LIMITS.remark} />
+          </Form.Item>
+          {legacyConfigInvalid ? (
+            <Alert
+              className="app-config-legacy-alert"
+              type="warning"
+              showIcon
+              message={intl.formatMessage({ id: 'apps.configLegacyInvalid' })}
+            />
+          ) : null}
+          <div className="form-grid two">
+            <Form.Item
+              name={['configForm', 'apiBase']}
+              label={intl.formatMessage({ id: 'apps.configApiBase' })}
+            >
+              <Input
+                placeholder={intl.formatMessage({
+                  id: 'apps.configApiBasePlaceholder',
+                })}
+              />
+            </Form.Item>
+            {app ? (
+              <Form.Item
+                name={['configForm', 'sceneId']}
+                label={intl.formatMessage({ id: 'apps.configSceneId' })}
+                extra={intl.formatMessage({ id: 'apps.configSceneIdHint' })}
+              >
+                <InputNumber min={1} precision={0} style={{ width: '100%' }} />
+              </Form.Item>
+            ) : null}
+          </div>
+
+          <div className="app-config-mcp-head">
+            <div>
+              <div className="app-config-mcp-title">
+                {intl.formatMessage({ id: 'apps.configMcp' })}
+              </div>
+              <div className="app-config-mcp-hint">
+                {intl.formatMessage({ id: 'apps.configMcpHint' })}
+              </div>
+            </div>
+          </div>
+          <Form.List name={['configForm', 'mcp']}>
+            {(fields, { add, remove }) => (
+              <div className="app-config-mcp-list">
+                {fields.map((field) => (
+                  <div className="app-config-mcp-card" key={field.key}>
+                    <div className="app-config-mcp-row">
+                      <Form.Item
+                        name={[field.name, 'key']}
+                        label={intl.formatMessage({
+                          id: 'apps.configMcpKey',
+                        })}
+                        rules={[
+                          {
+                            required: true,
+                            whitespace: true,
+                            message: intl.formatMessage({
+                              id: 'apps.fieldRequired',
+                            }),
+                          },
+                        ]}
+                      >
+                        <Input placeholder="insight" />
+                      </Form.Item>
+                      <Form.Item
+                        name={[field.name, 'serverType']}
+                        label={intl.formatMessage({
+                          id: 'apps.configMcpServerType',
+                        })}
+                      >
+                        <Select
+                          options={MCP_SERVER_TYPE_OPTIONS.map((value) => ({
+                            value,
+                            label: intl.formatMessage({
+                              id: `apps.configMcpServerType.${value}`,
+                            }),
+                          }))}
+                        />
+                      </Form.Item>
+                      <Form.Item
+                        name={[field.name, 'authMode']}
+                        label={intl.formatMessage({
+                          id: 'apps.configMcpAuthMode',
+                        })}
+                      >
+                        <Select
+                          options={MCP_AUTH_MODE_OPTIONS.map((value) => ({
+                            value,
+                            label: intl.formatMessage({
+                              id: `apps.configMcpAuthMode.${value}`,
+                            }),
+                          }))}
+                        />
+                      </Form.Item>
+                      <button
+                        type="button"
+                        className="app-config-mcp-remove"
+                        aria-label={intl.formatMessage({
+                          id: 'apps.configMcpRemove',
+                        })}
+                        title={intl.formatMessage({
+                          id: 'apps.configMcpRemove',
+                        })}
+                        onClick={() => remove(field.name)}
+                      >
+                        <DeleteOutlined />
+                      </button>
+                    </div>
+                    <Form.Item
+                      name={[field.name, 'serverUrl']}
+                      label={intl.formatMessage({
+                        id: 'apps.configMcpServerUrl',
+                      })}
+                      rules={[
+                        {
+                          required: true,
+                          whitespace: true,
+                          message: intl.formatMessage({
+                            id: 'apps.fieldRequired',
+                          }),
+                        },
+                      ]}
+                    >
+                      <Input
+                        placeholder={intl.formatMessage({
+                          id: 'apps.configMcpServerUrlPlaceholder',
+                        })}
+                      />
+                    </Form.Item>
+                  </div>
+                ))}
+                {!fields.length ? (
+                  <div className="app-config-mcp-empty">
+                    {intl.formatMessage({ id: 'apps.configMcpEmpty' })}
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  className="app-config-mcp-add"
+                  onClick={() => add(createEmptyMcpConfig())}
+                >
+                  <PlusOutlined />
+                  <span>{intl.formatMessage({ id: 'apps.configMcpAdd' })}</span>
+                </button>
+              </div>
+            )}
+          </Form.List>
+        </section>
       </Form>
     </Modal>
   );

@@ -197,6 +197,7 @@ export function ManageMembersModal({ app, onClose }: ManageMembersModalProps) {
 
   return (
     <Modal
+      className="app-members-modal c-end-form-modal"
       open={Boolean(app)}
       title={intl.formatMessage(
         { id: 'apps.membersModalTitle' },

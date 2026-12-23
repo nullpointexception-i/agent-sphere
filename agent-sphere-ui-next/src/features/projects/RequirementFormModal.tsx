@@ -100,7 +100,7 @@ export function RequirementFormModal({
 
   return (
     <Modal
-      className="project-modal requirement-form-modal"
+      className="project-modal requirement-form-modal c-end-form-modal"
       width={PROJECT_WORKSPACE_LIMITS.FORM_MODAL_WIDTH}
       centered
       open={open}

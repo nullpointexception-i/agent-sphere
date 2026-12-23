@@ -8,6 +8,7 @@ import { resolveInitialDesktopLocale } from '@/features/desktop/desktopLocale';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/antd-demo.css';
+import './styles/modals.css';
 import './features/desktop/desktop.css';
 
 const queryClient = new QueryClient({

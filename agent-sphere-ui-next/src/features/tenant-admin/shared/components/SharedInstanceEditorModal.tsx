@@ -95,7 +95,7 @@ export function SharedInstanceEditorModal({
     <Modal
       open={open}
       centered
-      className="instance-editor-modal"
+      className="instance-editor-modal c-end-form-modal"
       title={
         <div className="instance-editor-modal-title">
           <span className="instance-editor-modal-title-icon">

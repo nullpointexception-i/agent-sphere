@@ -68,11 +68,9 @@ export function SceneInstanceModal({
     enabled: Boolean(open && canBind && appId && sceneId),
   });
 
-  const current = currentQuery.data as
-    | ApplicationInstanceVO
-    | null
-    | undefined;
-  const candidates = (candidatesQuery.data ?? []) as ApplicationInstanceCandidateVO[];
+  const current = currentQuery.data as ApplicationInstanceVO | null | undefined;
+  const candidates = (candidatesQuery.data ??
+    []) as ApplicationInstanceCandidateVO[];
 
   useEffect(() => {
     if (!open) {
@@ -161,9 +159,7 @@ export function SceneInstanceModal({
     return (
       <div className="app-instance-current">
         <div className="inline-actions">
-          <strong>
-            {current.instanceName || `#${current.instanceId}`}
-          </strong>
+          <strong>{current.instanceName || `#${current.instanceId}`}</strong>
           {current.instanceStatus ? (
             <TagPill tone="green">
               {intl.formatMessage({
@@ -246,6 +242,7 @@ export function SceneInstanceModal({
 
   return (
     <Modal
+      className="scene-instance-modal c-end-form-modal"
       open={open}
       title={intl.formatMessage(
         { id: 'apps.sceneInstanceTitle' },
@@ -258,16 +255,16 @@ export function SceneInstanceModal({
       cancelText={intl.formatMessage({ id: 'apps.cancel' })}
       okButtonProps={{ disabled: !canBind || selectedId == null }}
       footer={
-        canBind
-          ? undefined
-          : <Button onClick={onClose}>{intl.formatMessage({ id: 'common.close' })}</Button>
+        canBind ? undefined : (
+          <Button onClick={onClose}>
+            {intl.formatMessage({ id: 'common.close' })}
+          </Button>
+        )
       }
       width={620}
       destroyOnHidden
     >
-      <div className="hint-banner">
-        {intl.formatMessage({ id: hintId })}
-      </div>
+      <div className="hint-banner">{intl.formatMessage({ id: hintId })}</div>
       <div className="section-title">
         <span>{intl.formatMessage({ id: 'apps.instanceCurrent' })}</span>
       </div>

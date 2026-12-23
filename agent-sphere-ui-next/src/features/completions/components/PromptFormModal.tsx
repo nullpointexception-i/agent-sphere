@@ -59,6 +59,7 @@ export function PromptFormModal({
 
   return (
     <Modal
+      className="c-end-form-modal prompt-form-modal"
       open={open}
       title={intl.formatMessage({
         id: 'tenantAdmin.completions.addPromptTitle',

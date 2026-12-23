@@ -66,7 +66,7 @@ export function AvatarCreateModal({
       open={open}
       width={AVATAR_CREATE_LIMITS.modalWidth}
       destroyOnHidden
-      className="collab-avatar-create-modal"
+      className="collab-avatar-create-modal c-end-form-modal"
       okText={intl.formatMessage({ id: 'collab.createAvatar' })}
       cancelText={intl.formatMessage({ id: 'common.cancel' })}
       confirmLoading={creating}

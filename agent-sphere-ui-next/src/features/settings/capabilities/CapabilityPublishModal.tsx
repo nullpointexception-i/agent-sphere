@@ -1,12 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
-import {
-  Alert,
-  App as AntApp,
-  Modal,
-  Select,
-  Spin,
-} from 'antd';
+import { Alert, App as AntApp, Modal, Select, Spin } from 'antd';
 import { useEffect, useState } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
 import {
@@ -95,7 +89,10 @@ export function CapabilityPublishModal({
       (supportsStateQuery && publishStateQuery.data?.published),
   );
   const canSubmit =
-    canPublish && targets.length > 0 && Boolean(selectedScope) && Boolean(record);
+    canPublish &&
+    targets.length > 0 &&
+    Boolean(selectedScope) &&
+    Boolean(record);
 
   const submitPublish = async () => {
     if (!record || record.id == null) return;
@@ -138,6 +135,7 @@ export function CapabilityPublishModal({
 
   return (
     <Modal
+      className="c-end-form-modal capability-publish-modal"
       open={open}
       title={intl.formatMessage({ id: 'capabilities.publishModalTitle' })}
       onCancel={onCancel}

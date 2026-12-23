@@ -19,9 +19,9 @@ import { toErrorMessage } from '@/services/http';
 import {
   MODAL_WIDTH,
   MODELS_VIEW,
+  type ModelsView,
   REASONING_LEVEL_OPTIONS,
   ROUTE_FORM_LIMITS,
-  type ModelsView,
 } from '../models.constants';
 import {
   buildRouteFormInitialValues,
@@ -97,6 +97,7 @@ export function RouteFormModal({
 
   return (
     <Modal
+      className="c-end-form-modal route-form-modal"
       open={open}
       title={intl.formatMessage({
         id: route ? 'settings.editRoute' : 'settings.createRoute',
@@ -125,7 +126,11 @@ export function RouteFormModal({
               },
             ]}
           >
-            <Select options={providerOptions} showSearch optionFilterProp="label" />
+            <Select
+              options={providerOptions}
+              showSearch
+              optionFilterProp="label"
+            />
           </Form.Item>
           <Form.Item
             name="modelName"

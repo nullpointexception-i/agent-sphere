@@ -45,15 +45,18 @@ export function SystemAppScenesModal({
   const tenantId = useTenantId();
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ApplicationSceneVO | null>(null);
-  const [instanceScene, setInstanceScene] =
-    useState<ApplicationSceneVO | null>(null);
+  const [instanceScene, setInstanceScene] = useState<ApplicationSceneVO | null>(
+    null,
+  );
   const [busySceneId, setBusySceneId] = useState<number | null>(null);
 
   const appId = app?.id;
   const appName = app?.name || app?.nameKey || app?.appKey || '';
-  const canRead = hasPermission(permissions, PERMISSIONS.APPLICATION_SCENE_READ);
-  const canMutateBase =
-    canManage && Boolean(app) && !isSystemApplication(app);
+  const canRead = hasPermission(
+    permissions,
+    PERMISSIONS.APPLICATION_SCENE_READ,
+  );
+  const canMutateBase = canManage && Boolean(app) && !isSystemApplication(app);
   const canCreate =
     canMutateBase &&
     hasPermission(permissions, PERMISSIONS.APPLICATION_SCENE_CREATE);
@@ -125,7 +128,10 @@ export function SystemAppScenesModal({
           invalidate();
         } catch (error) {
           message.error(
-            toErrorMessage(error, intl.formatMessage({ id: 'apps.deleteFailed' })),
+            toErrorMessage(
+              error,
+              intl.formatMessage({ id: 'apps.deleteFailed' }),
+            ),
           );
         }
       },
@@ -161,10 +167,7 @@ export function SystemAppScenesModal({
           {
             title: intl.formatMessage({ id: 'common.name' }),
             dataIndex: 'name',
-            render: (
-              value: string | undefined,
-              record: ApplicationSceneVO,
-            ) => (
+            render: (value: string | undefined, record: ApplicationSceneVO) => (
               <div>
                 <strong>{value || record.nameKey || record.sceneKey}</strong>
                 <div className="faint cell-sub">
@@ -206,10 +209,7 @@ export function SystemAppScenesModal({
             render: (_: unknown, record) => (
               <div className="table-actions">
                 {record.sceneType === SCENE_TYPE.CHAT && canReadInstance ? (
-                  <Button
-                    size="small"
-                    onClick={() => setInstanceScene(record)}
-                  >
+                  <Button size="small" onClick={() => setInstanceScene(record)}>
                     {intl.formatMessage({
                       id: canBindInstance
                         ? 'apps.bindInstance'
@@ -246,7 +246,11 @@ export function SystemAppScenesModal({
                   </>
                 ) : null}
                 {canDelete ? (
-                  <Button size="small" danger onClick={() => removeScene(record)}>
+                  <Button
+                    size="small"
+                    danger
+                    onClick={() => removeScene(record)}
+                  >
                     {intl.formatMessage({ id: 'common.delete' })}
                   </Button>
                 ) : null}
@@ -261,8 +265,12 @@ export function SystemAppScenesModal({
   return (
     <>
       <Modal
+        className="c-end-form-modal system-app-scenes-modal"
         open={Boolean(app)}
-        title={intl.formatMessage({ id: 'apps.scenesModalTitle' }, { name: appName })}
+        title={intl.formatMessage(
+          { id: 'apps.scenesModalTitle' },
+          { name: appName },
+        )}
         onCancel={onClose}
         footer={null}
         width={SYSTEM_APP_SCENES_MODAL_WIDTH}

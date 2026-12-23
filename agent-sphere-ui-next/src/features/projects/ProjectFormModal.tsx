@@ -59,7 +59,7 @@ export function ProjectFormModal({
 
   return (
     <Modal
-      className="project-modal"
+      className="project-modal c-end-form-modal"
       open={open}
       title={intl.formatMessage({
         id: editing ? 'projects.editProject' : 'projects.create',

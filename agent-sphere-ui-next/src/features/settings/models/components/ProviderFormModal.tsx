@@ -6,8 +6,8 @@ import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
 import {
   MODELS_VIEW,
-  PROVIDER_FORM_LIMITS,
   type ModelsView,
+  PROVIDER_FORM_LIMITS,
 } from '../models.constants';
 import {
   buildProviderPayload,
@@ -89,6 +89,7 @@ export function ProviderFormModal({
 
   return (
     <Modal
+      className="c-end-form-modal provider-form-modal"
       open={open}
       title={intl.formatMessage({
         id: provider ? 'settings.editProvider' : 'settings.createProvider',

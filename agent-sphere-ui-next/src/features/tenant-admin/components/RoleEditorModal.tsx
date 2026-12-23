@@ -95,6 +95,7 @@ export function RoleEditorModal({ open, role, onClose }: RoleEditorModalProps) {
 
   return (
     <Modal
+      className="c-end-form-modal role-editor-modal"
       open={open}
       title={intl.formatMessage({
         id: editing

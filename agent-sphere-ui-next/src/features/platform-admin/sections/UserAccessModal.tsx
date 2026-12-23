@@ -262,6 +262,7 @@ export function UserAccessModal({ user, onClose }: UserAccessModalProps) {
 
   return (
     <Modal
+      className="c-end-form-modal user-access-modal"
       open={Boolean(user)}
       title={intl.formatMessage(
         { id: 'platformAdmin.user.accessTitle' },

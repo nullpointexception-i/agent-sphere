@@ -136,6 +136,19 @@ export interface ApplicationFormValues {
   config?: string;
 }
 
+export interface ApplicationMcpConfigValues {
+  key: string;
+  serverUrl: string;
+  serverType: string;
+  authMode: string;
+}
+
+export interface ApplicationConfigFormValues {
+  apiBase?: string;
+  sceneId?: number | null;
+  mcp?: ApplicationMcpConfigValues[];
+}
+
 export interface SceneFormValues {
   sceneKey: string;
   name?: string;

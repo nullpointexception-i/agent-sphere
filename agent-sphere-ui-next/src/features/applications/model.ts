@@ -10,7 +10,9 @@ import {
   SCENE_TYPE,
 } from '@/constants/status';
 import type {
+  ApplicationConfigFormValues,
   ApplicationFormValues,
+  ApplicationMcpConfigValues,
   ApplicationMemberVO,
   ApplicationSceneVO,
   ApplicationVO,
@@ -139,6 +141,39 @@ export const FIELD_LIMITS = {
   sceneName: 128,
   sceneDescription: 512,
 } as const;
+
+export const APPLICATION_CONFIG_KEY = {
+  API_BASE: 'apiBase',
+  SCENE_ID: 'sceneId',
+  MCP: 'mcp',
+  SERVER_URL: 'serverUrl',
+  SERVER_TYPE: 'serverType',
+  AUTH_CONFIG: 'authConfig',
+  AUTH_MODE: 'mode',
+} as const;
+
+export const MCP_SERVER_TYPE = {
+  HTTP: 'http',
+  SSE: 'sse',
+} as const;
+
+export const MCP_SERVER_TYPE_OPTIONS = [
+  MCP_SERVER_TYPE.HTTP,
+  MCP_SERVER_TYPE.SSE,
+] as const;
+
+export const MCP_AUTH_MODE = {
+  AS_USER: 'AS_USER',
+  NONE: 'NONE',
+} as const;
+
+export const MCP_AUTH_MODE_OPTIONS = [
+  MCP_AUTH_MODE.AS_USER,
+  MCP_AUTH_MODE.NONE,
+] as const;
+
+export const DEFAULT_MCP_SERVER_TYPE = MCP_SERVER_TYPE.HTTP;
+export const DEFAULT_MCP_AUTH_MODE = MCP_AUTH_MODE.AS_USER;
 
 export const SCENE_CONFIG_KEY = {
   WELCOME_KEY: 'welcomeKey',
@@ -450,6 +485,174 @@ export function sceneConfigTemplate(sceneType?: string | null): string {
 function trimToUndefined(value?: string | null): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+export interface ParsedApplicationConfig {
+  form: ApplicationConfigFormValues;
+  rest: Record<string, unknown>;
+  mcpRest: Record<string, Record<string, unknown>>;
+  authRest: Record<string, Record<string, unknown>>;
+  invalid?: boolean;
+  raw?: string;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeMcpServerType(value: unknown): string {
+  const normalized = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  return (MCP_SERVER_TYPE_OPTIONS as readonly string[]).includes(normalized)
+    ? normalized
+    : DEFAULT_MCP_SERVER_TYPE;
+}
+
+function normalizeMcpAuthMode(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .toUpperCase() === MCP_AUTH_MODE.AS_USER
+    ? MCP_AUTH_MODE.AS_USER
+    : MCP_AUTH_MODE.NONE;
+}
+
+function parseAuthConfig(value: unknown): Record<string, unknown> {
+  if (isPlainRecord(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return isPlainRecord(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+export function emptyApplicationConfigForm(): ApplicationConfigFormValues {
+  return { apiBase: '', sceneId: null, mcp: [] };
+}
+
+export function createEmptyMcpConfig(): ApplicationMcpConfigValues {
+  return {
+    key: '',
+    serverUrl: '',
+    serverType: DEFAULT_MCP_SERVER_TYPE,
+    authMode: DEFAULT_MCP_AUTH_MODE,
+  };
+}
+
+export function parseApplicationConfig(
+  raw?: string | null,
+): ParsedApplicationConfig {
+  const empty: ParsedApplicationConfig = {
+    form: emptyApplicationConfigForm(),
+    rest: {},
+    mcpRest: {},
+    authRest: {},
+  };
+  if (!raw?.trim()) return empty;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ...empty, invalid: true, raw };
+  }
+  if (!isPlainRecord(parsed)) {
+    return { ...empty, invalid: true, raw };
+  }
+  const { apiBase, sceneId, mcp, ...rest } = parsed;
+  const entries: ApplicationMcpConfigValues[] = [];
+  const mcpRest: Record<string, Record<string, unknown>> = {};
+  const authRest: Record<string, Record<string, unknown>> = {};
+  if (isPlainRecord(mcp)) {
+    for (const [key, value] of Object.entries(mcp)) {
+      if (!isPlainRecord(value)) continue;
+      const { serverUrl, serverType, authConfig, ...specRest } = value;
+      const auth = parseAuthConfig(authConfig);
+      const { mode, ...authExtras } = auth;
+      entries.push({
+        key,
+        serverUrl: typeof serverUrl === 'string' ? serverUrl : '',
+        serverType: normalizeMcpServerType(serverType),
+        authMode: normalizeMcpAuthMode(mode),
+      });
+      if (Object.keys(specRest).length) {
+        mcpRest[key] = specRest;
+      }
+      if (Object.keys(authExtras).length) {
+        authRest[key] = authExtras;
+      }
+    }
+  }
+  const rawSceneId =
+    typeof sceneId === 'number'
+      ? sceneId
+      : typeof sceneId === 'string' && sceneId.trim()
+        ? Number(sceneId)
+        : null;
+  const normalizedSceneId =
+    rawSceneId != null && Number.isFinite(rawSceneId) && rawSceneId > 0
+      ? Math.trunc(rawSceneId)
+      : null;
+  return {
+    form: {
+      apiBase: typeof apiBase === 'string' ? apiBase : '',
+      sceneId: normalizedSceneId,
+      mcp: entries,
+    },
+    rest,
+    mcpRest,
+    authRest,
+  };
+}
+
+export function serializeApplicationConfig(
+  values: ApplicationConfigFormValues | undefined,
+  parsed: ParsedApplicationConfig,
+  options: { includeSceneId?: boolean } = {},
+): string {
+  const root: Record<string, unknown> = { ...parsed.rest };
+  const form = values ?? emptyApplicationConfigForm();
+  const apiBase = form.apiBase?.trim();
+  if (apiBase) {
+    root[APPLICATION_CONFIG_KEY.API_BASE] = apiBase;
+  }
+  if (
+    options.includeSceneId &&
+    form.sceneId != null &&
+    Number.isFinite(form.sceneId) &&
+    form.sceneId > 0
+  ) {
+    root[APPLICATION_CONFIG_KEY.SCENE_ID] = Math.trunc(form.sceneId);
+  }
+  const mcp: Record<string, unknown> = {};
+  for (const entry of form.mcp ?? []) {
+    const key = entry.key?.trim();
+    if (!key) continue;
+    const spec: Record<string, unknown> = {
+      ...(parsed.mcpRest[key] ?? {}),
+      [APPLICATION_CONFIG_KEY.SERVER_URL]: entry.serverUrl?.trim() ?? '',
+      [APPLICATION_CONFIG_KEY.SERVER_TYPE]: normalizeMcpServerType(
+        entry.serverType,
+      ),
+    };
+    const authMode = normalizeMcpAuthMode(entry.authMode);
+    const authExtras = parsed.authRest[key] ?? {};
+    const authConfig: Record<string, unknown> = { ...authExtras };
+    if (authMode === MCP_AUTH_MODE.AS_USER) {
+      authConfig[APPLICATION_CONFIG_KEY.AUTH_MODE] = MCP_AUTH_MODE.AS_USER;
+    }
+    if (Object.keys(authConfig).length) {
+      spec[APPLICATION_CONFIG_KEY.AUTH_CONFIG] = authConfig;
+    }
+    mcp[key] = spec;
+  }
+  if (Object.keys(mcp).length) {
+    root[APPLICATION_CONFIG_KEY.MCP] = mcp;
+  }
+  return Object.keys(root).length ? JSON.stringify(root) : '';
 }
 
 export function buildApplicationPayload(
