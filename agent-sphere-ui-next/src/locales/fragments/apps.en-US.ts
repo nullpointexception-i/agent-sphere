@@ -300,7 +300,7 @@ export default {
     'System prompt cannot exceed {max} characters.',
   'apps.sceneInstance.capabilityTitle': 'Capability specs',
   'apps.sceneInstance.capabilityHint':
-    'Bind capabilities to the built-in instance by type and capability key or ID.',
+    'Bind capabilities to the built-in instance by selecting a capability for each type.',
   'apps.sceneInstance.capabilityEmpty':
     'No capability specs yet. Add one below.',
   'apps.sceneInstance.capabilityEmptyReadOnly':
@@ -308,11 +308,16 @@ export default {
   'apps.sceneInstance.capabilityAdd': 'Add capability',
   'apps.sceneInstance.capabilityRemove': 'Remove capability',
   'apps.sceneInstance.capabilityType': 'Capability type',
+  'apps.sceneInstance.capabilitySelect': 'Capability',
+  'apps.sceneInstance.capabilitySelectPlaceholder': 'Select a capability',
+  'apps.sceneInstance.capabilitySelectEmpty':
+    'No selectable capabilities for this type yet. Add one in Capabilities first.',
+  'apps.sceneInstance.capabilitySelectLoadFailed':
+    'Failed to load selectable capabilities.',
+  'apps.sceneInstance.capabilityOptionAppMcp': '{key} (app config)',
+  'apps.sceneInstance.capabilityOptionCurrent': '{value} (current)',
   'apps.sceneInstance.capabilityKey': 'Capability key',
-  'apps.sceneInstance.capabilityKeyPlaceholder':
-    'e.g. insight or capability key',
   'apps.sceneInstance.capabilityId': 'Capability ID',
-  'apps.sceneInstance.capabilityIdPlaceholder': 'Optional numeric ID',
   'apps.sceneInstance.capabilityStatus': 'Status',
   'apps.sceneInstance.capabilityEnabled': 'Enabled',
   'apps.sceneInstance.capabilityDisabled': 'Disabled',
@@ -430,6 +435,6 @@ export default {
   'apps.sceneInstance.capabilityName': 'Display name',
   'apps.sceneInstance.capabilityNamePlaceholder': 'Optional display name',
   'apps.sceneInstance.capabilityFieldsInvalid':
-    'Each capability needs a type and either a key or an ID.',
+    'Each capability needs a type and a selected capability.',
   'apps.sceneInstance.sampling.clear': 'Clear',
 } as const;

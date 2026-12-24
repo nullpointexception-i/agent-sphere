@@ -482,6 +482,7 @@ export function SceneInstanceModal({
               >
                 <SceneInstanceTemplatePanel
                   readOnly={!canBind}
+                  appConfig={app?.config}
                   values={formValues}
                   analysis={analysis}
                   promptMax={SCENE_INSTANCE_LIMITS.systemPrompt}

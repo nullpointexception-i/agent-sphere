@@ -450,9 +450,10 @@
 
 .scene-agent-field-grid {
   display: grid;
-  grid-template-columns:
-    minmax(0, 112px) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 104px)
-    minmax(0, 104px);
+  grid-template-columns: minmax(0, 112px) minmax(0, 1.7fr) minmax(0, 1fr) minmax(
+      0,
+      104px
+    );
   gap: 10px;
   align-items: start;
 }

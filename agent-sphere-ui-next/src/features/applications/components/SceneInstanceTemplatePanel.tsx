@@ -12,6 +12,7 @@ import { SceneInstanceSamplingSection } from './SceneInstanceSamplingSection';
 
 interface SceneInstanceTemplatePanelProps {
   readOnly: boolean;
+  appConfig?: string | null;
   values: SceneInstanceFormValues;
   analysis: SceneInstanceFormAnalysis;
   promptMax: number;
@@ -36,6 +37,7 @@ function candidateLabel(candidate: ApplicationInstanceCandidateVO): string {
 
 export function SceneInstanceTemplatePanel({
   readOnly,
+  appConfig,
   values,
   analysis,
   promptMax,
@@ -256,6 +258,7 @@ export function SceneInstanceTemplatePanel({
       {renderPromptSection()}
       <SceneInstanceCapabilitySection
         readOnly={readOnly}
+        appConfig={appConfig}
         parsed={analysis.capabilitySpecs}
         onTextChange={onCapabilitySpecsChange}
       />

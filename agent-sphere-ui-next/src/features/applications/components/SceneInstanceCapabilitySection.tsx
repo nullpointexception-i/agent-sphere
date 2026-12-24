@@ -1,11 +1,29 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { useQueries } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
-import { Button, Input, InputNumber, Select } from 'antd';
-import { useState } from 'react';
+import { Button, Input, Select } from 'antd';
+import { useMemo, useState } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
+import { useTenantId } from '@/hooks/useTenantId';
+import { applicationQueryKeys } from '../queryKeys';
+import {
+  capabilityOptionValueForId,
+  capabilityOptionValueForKey,
+  capabilityRecordLabel,
+  capabilitySelectionValue,
+  changeCapabilitySpecType,
+  fetchSceneCapabilityRecords,
+  isSelectableCapabilityRecord,
+  parseApplicationMcpKeys,
+  parseCapabilityOptionValue,
+  SCENE_CAPABILITY_QUERY_TYPES,
+  type SceneCapabilityOption,
+  selectCapabilitySpecItem,
+} from '../sceneCapabilityModel';
 import {
   CAPABILITY_SPEC_EXAMPLE,
   CAPABILITY_SPEC_FIELD,
+  CAPABILITY_SPEC_TYPE,
   CAPABILITY_SPEC_TYPE_OPTIONS,
   type CapabilitySpecEditableField,
   type CapabilitySpecItem,
@@ -28,6 +46,7 @@ import {
 
 interface SceneInstanceCapabilitySectionProps {
   readOnly: boolean;
+  appConfig?: string | null;
   parsed: CapabilitySpecsParse;
   onTextChange: (text: string) => void;
 }
@@ -37,12 +56,105 @@ const DISABLED_VALUE = 'disabled';
 
 export function SceneInstanceCapabilitySection({
   readOnly,
+  appConfig,
   parsed,
   onTextChange,
 }: SceneInstanceCapabilitySectionProps) {
   const intl = useIntl();
+  const tenantId = useTenantId();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const items = parsed.items;
+  const selectedTypes = useMemo(
+    () =>
+      new Set(
+        items
+          .map((item) => capabilitySpecType(item).trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    [items],
+  );
+  const optionQueries = useQueries({
+    queries: SCENE_CAPABILITY_QUERY_TYPES.map((type) => ({
+      queryKey: applicationQueryKeys.sceneCapabilityOptions(tenantId, type),
+      queryFn: () => fetchSceneCapabilityRecords(type),
+      enabled: !readOnly && selectedTypes.has(type),
+      retry: false,
+    })),
+  });
+  const appMcpKeys = useMemo(
+    () => parseApplicationMcpKeys(appConfig),
+    [appConfig],
+  );
+  const optionQueryByType = new Map<string, (typeof optionQueries)[number]>();
+  SCENE_CAPABILITY_QUERY_TYPES.forEach((type, index) => {
+    optionQueryByType.set(type, optionQueries[index]);
+  });
+  const optionsByType = new Map<string, SceneCapabilityOption[]>();
+
+  const baseOptionsForType = (type: string): SceneCapabilityOption[] => {
+    const cached = optionsByType.get(type);
+    if (cached) return cached;
+    const options: SceneCapabilityOption[] = [];
+    if (type === CAPABILITY_SPEC_TYPE.MCP) {
+      for (const key of appMcpKeys) {
+        options.push({
+          value: capabilityOptionValueForKey(key),
+          label: intl.formatMessage(
+            { id: 'apps.sceneInstance.capabilityOptionAppMcp' },
+            { key },
+          ),
+        });
+      }
+    }
+    const query = optionQueryByType.get(type);
+    const records = Array.isArray(query?.data) ? query.data : [];
+    for (const record of records) {
+      if (!isSelectableCapabilityRecord(type, record)) continue;
+      const value = capabilityOptionValueForId(Number(record.id));
+      if (options.some((option) => option.value === value)) continue;
+      options.push({
+        value,
+        label: capabilityRecordLabel(type, record, intl.locale),
+      });
+    }
+    optionsByType.set(type, options);
+    return options;
+  };
+
+  const currentOptionLabel = (item: CapabilitySpecItem, type: string) => {
+    const id = capabilitySpecId(item);
+    const key = capabilitySpecKey(item).trim();
+    const query = optionQueryByType.get(type);
+    const records = Array.isArray(query?.data) ? query.data : [];
+    if (id != null) {
+      const record = records.find((entry) => Number(entry?.id) === id);
+      return record
+        ? capabilityRecordLabel(type, record, intl.locale)
+        : `#${id}`;
+    }
+    return key;
+  };
+
+  const capabilityOptionsForItem = (
+    item: CapabilitySpecItem,
+    type: string,
+  ): SceneCapabilityOption[] => {
+    const base = baseOptionsForType(type);
+    const value = capabilitySelectionValue(item);
+    if (!value || base.some((option) => option.value === value)) {
+      return base;
+    }
+    return [
+      {
+        value,
+        label: intl.formatMessage(
+          { id: 'apps.sceneInstance.capabilityOptionCurrent' },
+          { value: currentOptionLabel(item, type) },
+        ),
+      },
+      ...base,
+    ];
+  };
 
   const updateItems = (nextItems: CapabilitySpecItem[]) => {
     onTextChange(capabilitySpecsFromItems(nextItems));
@@ -68,6 +180,25 @@ export function SceneInstanceCapabilitySection({
           ? updateCapabilitySpecItem(entry, field, value)
           : entry,
       ),
+    );
+  };
+
+  const replaceItem = (item: CapabilitySpecItem, next: CapabilitySpecItem) => {
+    updateItems(items.map((entry) => (entry.uid === item.uid ? next : entry)));
+  };
+
+  const selectCapabilityType = (item: CapabilitySpecItem, type: string) => {
+    if (type === capabilitySpecType(item)) return;
+    replaceItem(item, changeCapabilitySpecType(item, type));
+  };
+
+  const selectCapability = (
+    item: CapabilitySpecItem,
+    value?: string | null,
+  ) => {
+    replaceItem(
+      item,
+      selectCapabilitySpecItem(item, parseCapabilityOptionValue(value)),
     );
   };
 
@@ -258,16 +389,25 @@ export function SceneInstanceCapabilitySection({
                 <div className="scene-agent-card-list">
                   {items.map((item, index) => {
                     const type = capabilitySpecType(item);
-                    const key = capabilitySpecKey(item);
-                    const id = capabilitySpecId(item);
                     const name = capabilitySpecName(item);
                     const enabled = capabilitySpecEnabled(item);
                     const typeId = `scene-agent-spec-type-${item.uid}`;
+                    const capabilityId = `scene-agent-spec-capability-${item.uid}`;
                     const nameId = `scene-agent-spec-name-${item.uid}`;
-                    const keyId = `scene-agent-spec-key-${item.uid}`;
-                    const idInputId = `scene-agent-spec-id-${item.uid}`;
                     const statusId = `scene-agent-spec-status-${item.uid}`;
                     const itemValid = isCapabilitySpecItemValid(item);
+                    const capabilityValue = capabilitySelectionValue(item);
+                    const capabilityOptions = capabilityOptionsForItem(
+                      item,
+                      type,
+                    );
+                    const capabilityQuery = optionQueryByType.get(type);
+                    const capabilityLoading = Boolean(
+                      capabilityQuery?.isLoading,
+                    );
+                    const capabilityError = Boolean(capabilityQuery?.isError);
+                    const hasSelectableOptions =
+                      baseOptionsForType(type).length > 0;
                     return (
                       <div
                         className={`scene-agent-edit-card${itemValid ? '' : ' is-invalid'}`}
@@ -312,13 +452,55 @@ export function SceneInstanceCapabilitySection({
                               value={type || DEFAULT_CAPABILITY_SPEC_TYPE}
                               options={renderTypeOptions(type)}
                               onChange={(value: string) =>
-                                updateItem(
-                                  item,
-                                  CAPABILITY_SPEC_FIELD.TYPE,
-                                  value,
-                                )
+                                selectCapabilityType(item, value)
                               }
                             />
+                          </label>
+                          <label
+                            className="scene-agent-field scene-agent-capability-field"
+                            htmlFor={capabilityId}
+                          >
+                            <span className="scene-agent-field-label">
+                              {intl.formatMessage({
+                                id: 'apps.sceneInstance.capabilitySelect',
+                              })}
+                            </span>
+                            <Select
+                              id={capabilityId}
+                              className="scene-agent-select"
+                              value={capabilityValue || undefined}
+                              options={capabilityOptions}
+                              loading={capabilityLoading}
+                              showSearch
+                              allowClear
+                              optionFilterProp="label"
+                              popupMatchSelectWidth={false}
+                              placeholder={intl.formatMessage({
+                                id: 'apps.sceneInstance.capabilitySelectPlaceholder',
+                              })}
+                              onChange={(value?: string) =>
+                                selectCapability(item, value)
+                              }
+                            />
+                            {capabilityError ? (
+                              <span
+                                className="scene-agent-field-error"
+                                role="alert"
+                              >
+                                {intl.formatMessage({
+                                  id: 'apps.sceneInstance.capabilitySelectLoadFailed',
+                                })}
+                              </span>
+                            ) : null}
+                            {!capabilityLoading &&
+                            !capabilityError &&
+                            !hasSelectableOptions ? (
+                              <span className="scene-agent-field-hint">
+                                {intl.formatMessage({
+                                  id: 'apps.sceneInstance.capabilitySelectEmpty',
+                                })}
+                              </span>
+                            ) : null}
                           </label>
                           <label className="scene-agent-field" htmlFor={nameId}>
                             <span className="scene-agent-field-label">
@@ -338,53 +520,6 @@ export function SceneInstanceCapabilitySection({
                                   item,
                                   CAPABILITY_SPEC_FIELD.NAME,
                                   event.target.value,
-                                )
-                              }
-                            />
-                          </label>
-                          <label className="scene-agent-field" htmlFor={keyId}>
-                            <span className="scene-agent-field-label">
-                              {intl.formatMessage({
-                                id: 'apps.sceneInstance.capabilityKey',
-                              })}
-                            </span>
-                            <Input
-                              id={keyId}
-                              className="scene-agent-input"
-                              value={key}
-                              placeholder={intl.formatMessage({
-                                id: 'apps.sceneInstance.capabilityKeyPlaceholder',
-                              })}
-                              onChange={(event) =>
-                                updateItem(
-                                  item,
-                                  CAPABILITY_SPEC_FIELD.KEY,
-                                  event.target.value,
-                                )
-                              }
-                            />
-                          </label>
-                          <label
-                            className="scene-agent-field"
-                            htmlFor={idInputId}
-                          >
-                            <span className="scene-agent-field-label">
-                              {intl.formatMessage({
-                                id: 'apps.sceneInstance.capabilityId',
-                              })}
-                            </span>
-                            <InputNumber
-                              id={idInputId}
-                              className="scene-agent-input-number"
-                              value={id ?? undefined}
-                              placeholder={intl.formatMessage({
-                                id: 'apps.sceneInstance.capabilityIdPlaceholder',
-                              })}
-                              onChange={(value: number | null) =>
-                                updateItem(
-                                  item,
-                                  CAPABILITY_SPEC_FIELD.ID,
-                                  value,
                                 )
                               }
                             />

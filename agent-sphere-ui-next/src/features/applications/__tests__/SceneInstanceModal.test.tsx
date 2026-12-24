@@ -19,6 +19,12 @@ const mockManageSceneInstanceCandidates = jest.fn();
 const mockManageSaveSceneInstanceTemplate = jest.fn();
 const mockManageRepairSceneInstance = jest.fn();
 const mockCapabilitiesFull = jest.fn();
+const mockMcpPage = jest.fn();
+const mockMcpHub = jest.fn();
+const mockSkillPage = jest.fn();
+const mockSkillHub = jest.fn();
+const mockCliPage = jest.fn();
+const mockBuiltinList = jest.fn();
 
 jest.mock('@umijs/max', () => ({
   history: {
@@ -120,11 +126,23 @@ jest.mock('antd', () => {
     options = [],
     value,
     onChange,
+    allowClear,
+    showSearch,
+    optionFilterProp,
+    popupMatchSelectWidth,
+    loading,
+    placeholder,
     ...rest
   }: {
     options?: Array<{ value: string; label: React.ReactNode }>;
     value?: string;
     onChange?: (value: string) => void;
+    allowClear?: boolean;
+    showSearch?: boolean;
+    optionFilterProp?: string;
+    popupMatchSelectWidth?: boolean | number;
+    loading?: boolean;
+    placeholder?: string;
     [key: string]: unknown;
   }) =>
     React.createElement(
@@ -168,12 +186,33 @@ jest.mock('@/services/agentSphere/instances', () => ({
     capabilitiesFull: (...args: unknown[]) => mockCapabilitiesFull(...args),
   },
 }));
+jest.mock('@/services/agentSphere/capabilities', () => ({
+  capabilityApi: {
+    mcpPage: (...args: unknown[]) => mockMcpPage(...args),
+    mcpHub: (...args: unknown[]) => mockMcpHub(...args),
+    skillPage: (...args: unknown[]) => mockSkillPage(...args),
+    skillHub: (...args: unknown[]) => mockSkillHub(...args),
+    cliPage: (...args: unknown[]) => mockCliPage(...args),
+    builtinList: () => mockBuiltinList(),
+  },
+}));
 
 const { SceneInstanceModal } =
   require('@/features/applications/SceneInstanceModal') as typeof import('@/features/applications/SceneInstanceModal');
-const { ROUTES } = require('@/constants/routes') as typeof import('@/constants/routes');
+const { ROUTES } =
+  require('@/constants/routes') as typeof import('@/constants/routes');
 
-const APP = { id: 42, appKey: 'demo', status: 'ACTIVE' };
+const APP = {
+  id: 42,
+  appKey: 'demo',
+  status: 'ACTIVE',
+  config: JSON.stringify({
+    mcp: {
+      insight: { serverUrl: 'https://insight.example.com/mcp' },
+      'insight-2': { serverUrl: 'https://insight-2.example.com/mcp' },
+    },
+  }),
+};
 const SCENE = {
   id: 7,
   applicationId: 42,
@@ -244,12 +283,28 @@ describe('SceneInstanceModal', () => {
     mockManageSaveSceneInstanceTemplate.mockReset();
     mockManageRepairSceneInstance.mockReset();
     mockCapabilitiesFull.mockReset();
+    mockMcpPage.mockReset();
+    mockMcpHub.mockReset();
+    mockSkillPage.mockReset();
+    mockSkillHub.mockReset();
+    mockCliPage.mockReset();
+    mockBuiltinList.mockReset();
 
     mockManageSceneInstance.mockResolvedValue(BOUND_INSTANCE);
     mockManageSceneInstanceCandidates.mockResolvedValue([]);
     mockManageSaveSceneInstanceTemplate.mockResolvedValue(BOUND_INSTANCE);
     mockManageRepairSceneInstance.mockResolvedValue({ status: 'REPAIRED' });
     mockCapabilitiesFull.mockResolvedValue([]);
+    mockMcpPage.mockResolvedValue({
+      records: [{ id: 5, name: 'Insight MCP', capabilityKey: 'insight' }],
+    });
+    mockMcpHub.mockResolvedValue({ records: [] });
+    mockSkillPage.mockResolvedValue({
+      records: [{ id: 9, name: 'Research Skill' }],
+    });
+    mockSkillHub.mockResolvedValue({ records: [] });
+    mockCliPage.mockResolvedValue({ records: [] });
+    mockBuiltinList.mockResolvedValue([]);
   });
 
   it('shows loading state while the scene instance request is pending', () => {
@@ -353,10 +408,12 @@ describe('SceneInstanceModal', () => {
       target: { value: 'Updated prompt' },
     });
 
-    const keyInput = container.querySelector(
-      '#scene-agent-spec-key-spec-0',
-    ) as HTMLInputElement;
-    fireEvent.change(keyInput, { target: { value: 'insight-2' } });
+    const capabilitySelect = container.querySelector(
+      '#scene-agent-spec-capability-spec-0',
+    ) as HTMLSelectElement;
+    fireEvent.change(capabilitySelect, {
+      target: { value: 'key:insight-2' },
+    });
 
     const temperatureInput = container.querySelector(
       '#scene-agent-sampling-temperature',
@@ -428,10 +485,10 @@ describe('SceneInstanceModal', () => {
     const { container } = renderModal();
     expect(await screen.findByText('Demo scene agent')).toBeTruthy();
 
-    const keyInput = container.querySelector(
-      '#scene-agent-spec-key-spec-0',
-    ) as HTMLInputElement;
-    fireEvent.change(keyInput, { target: { value: '' } });
+    const capabilitySelect = container.querySelector(
+      '#scene-agent-spec-capability-spec-0',
+    ) as HTMLSelectElement;
+    fireEvent.change(capabilitySelect, { target: { value: '' } });
 
     expect(
       screen.getByText('apps.sceneInstance.capabilityFieldsInvalid'),
@@ -445,6 +502,103 @@ describe('SceneInstanceModal', () => {
     expect(mockMessage.error).toHaveBeenCalledWith(
       'apps.sceneInstance.validationFailed',
     );
+  });
+
+  it('selects an existing MCP capability from options and stores its ID', async () => {
+    const { container } = renderModal();
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+
+    await waitFor(() => {
+      expect(mockMcpPage).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(
+        container.querySelector(
+          '#scene-agent-spec-capability-spec-0 option[value="id:5"]',
+        ),
+      ).toBeTruthy();
+    });
+    const capabilitySelect = container.querySelector(
+      '#scene-agent-spec-capability-spec-0',
+    ) as HTMLSelectElement;
+    fireEvent.change(capabilitySelect, { target: { value: 'id:5' } });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.instanceTemplateSave' }),
+    );
+    await waitFor(() => {
+      expect(mockManageSaveSceneInstanceTemplate).toHaveBeenCalledTimes(1);
+    });
+    const payload = mockManageSaveSceneInstanceTemplate.mock.calls[0][2];
+    expect(JSON.parse(payload.capabilitySpecs)).toEqual([
+      {
+        type: 'mcp',
+        id: 5,
+        extra: { keep: true },
+        enabled: true,
+      },
+    ]);
+  });
+
+  it('clears the capability when switching type and requires a new selection', async () => {
+    const { container } = renderModal();
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+
+    const typeSelect = container.querySelector(
+      '#scene-agent-spec-type-spec-0',
+    ) as HTMLSelectElement;
+    fireEvent.change(typeSelect, { target: { value: 'skill' } });
+
+    expect(
+      screen.getByText('apps.sceneInstance.capabilityFieldsInvalid'),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.instanceTemplateSave' }),
+    );
+    expect(mockManageSaveSceneInstanceTemplate).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(mockSkillPage).toHaveBeenCalled();
+      expect(
+        container.querySelector(
+          '#scene-agent-spec-capability-spec-0 option[value="id:9"]',
+        ),
+      ).toBeTruthy();
+    });
+    const capabilitySelect = container.querySelector(
+      '#scene-agent-spec-capability-spec-0',
+    ) as HTMLSelectElement;
+    fireEvent.change(capabilitySelect, { target: { value: 'id:9' } });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.instanceTemplateSave' }),
+    );
+    await waitFor(() => {
+      expect(mockManageSaveSceneInstanceTemplate).toHaveBeenCalledTimes(1);
+    });
+    const payload = mockManageSaveSceneInstanceTemplate.mock.calls[0][2];
+    expect(JSON.parse(payload.capabilitySpecs)).toEqual([
+      {
+        type: 'skill',
+        id: 9,
+        extra: { keep: true },
+        enabled: true,
+      },
+    ]);
+  });
+
+  it('shows a load failure hint but keeps the saved capability selectable', async () => {
+    mockMcpPage.mockRejectedValue(new Error('options down'));
+    const { container } = renderModal();
+    expect(await screen.findByText('Demo scene agent')).toBeTruthy();
+
+    expect(
+      await screen.findByText('apps.sceneInstance.capabilitySelectLoadFailed'),
+    ).toBeTruthy();
+    const capabilitySelect = container.querySelector(
+      '#scene-agent-spec-capability-spec-0',
+    ) as HTMLSelectElement;
+    expect(capabilitySelect.value).toBe('key:insight');
   });
 
   it('confirms repair and shows inline and toast feedback', async () => {

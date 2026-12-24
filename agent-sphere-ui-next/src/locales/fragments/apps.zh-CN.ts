@@ -281,16 +281,21 @@ export default {
   'apps.sceneInstance.promptTooLong': '系统提示词不能超过 {max} 个字符。',
   'apps.sceneInstance.capabilityTitle': '能力规格',
   'apps.sceneInstance.capabilityHint':
-    '为内置实例绑定能力，可按类型与能力标识或 ID 指定。',
+    '为内置实例绑定能力，按类型从已有能力中选择。',
   'apps.sceneInstance.capabilityEmpty': '暂无能力规格，点击下方按钮添加。',
   'apps.sceneInstance.capabilityEmptyReadOnly': '尚未配置能力规格。',
   'apps.sceneInstance.capabilityAdd': '添加能力',
   'apps.sceneInstance.capabilityRemove': '移除能力',
   'apps.sceneInstance.capabilityType': '能力类型',
+  'apps.sceneInstance.capabilitySelect': '选择能力',
+  'apps.sceneInstance.capabilitySelectPlaceholder': '请选择能力',
+  'apps.sceneInstance.capabilitySelectEmpty':
+    '当前类型暂无可选能力，请先在能力管理中添加。',
+  'apps.sceneInstance.capabilitySelectLoadFailed': '加载可选能力失败。',
+  'apps.sceneInstance.capabilityOptionAppMcp': '{key}（应用配置）',
+  'apps.sceneInstance.capabilityOptionCurrent': '{value}（当前）',
   'apps.sceneInstance.capabilityKey': '能力标识',
-  'apps.sceneInstance.capabilityKeyPlaceholder': '例如 insight 或能力标识',
   'apps.sceneInstance.capabilityId': '能力 ID',
-  'apps.sceneInstance.capabilityIdPlaceholder': '可选数字 ID',
   'apps.sceneInstance.capabilityStatus': '状态',
   'apps.sceneInstance.capabilityEnabled': '启用',
   'apps.sceneInstance.capabilityDisabled': '停用',
@@ -396,6 +401,6 @@ export default {
   'apps.sceneInstance.capabilityName': '能力名称',
   'apps.sceneInstance.capabilityNamePlaceholder': '可选展示名称',
   'apps.sceneInstance.capabilityFieldsInvalid':
-    '每项能力都需要选择类型，并填写能力标识或 ID。',
+    '每项能力都需要选择类型并选择能力。',
   'apps.sceneInstance.sampling.clear': '清除',
 } as const;

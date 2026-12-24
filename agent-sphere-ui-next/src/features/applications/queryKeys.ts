@@ -79,6 +79,10 @@ export const applicationQueryKeys = {
     sceneId?: number,
   ) =>
     tenantQueryKey(tenantId, 'app-scene-instance-candidates', appId, sceneId),
+  sceneCapabilityOptions: (
+    tenantId: number | null | undefined,
+    type?: string,
+  ) => tenantQueryKey(tenantId, 'scene-capability-options', type),
   memberRoles: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'app-member-roles'),
   memberCandidates: (
