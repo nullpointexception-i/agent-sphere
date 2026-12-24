@@ -2,15 +2,17 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
+  ExportOutlined,
   FolderOutlined,
   ShareAltOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useIntl } from '@umijs/max';
+import { history, useIntl } from '@umijs/max';
 import { App as AntApp, Button, Drawer } from 'antd';
 import { useMemo, useRef, useState } from 'react';
 import { Markdown } from '@/components/ui/Markdown';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
+import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTenantId } from '@/hooks/useTenantId';
 import {
@@ -20,6 +22,7 @@ import {
 } from '@/services/agentSphere/documents';
 import { isSuperAdminUser } from '@/services/auth';
 import { toErrorMessage } from '@/services/http';
+import { DOCUMENT_DEEP_LINK_PARAM } from '../constants';
 import {
   canWriteDocument,
   documentDownloadName,
@@ -44,6 +47,7 @@ export interface DocumentPreviewDrawerProps {
   onMove?: (document: DocumentSummaryVO) => void;
   onDelete?: (document: DocumentSummaryVO) => void;
   onCommentsChanged?: () => void;
+  onOpenInCenter?: () => void;
 }
 
 function detailFromProps(
@@ -138,8 +142,24 @@ export function DocumentPreviewDrawer(props: DocumentPreviewDrawerProps) {
     props.document?.title ||
     intl.formatMessage({ id: 'documents.untitled' });
 
+  const openInCenter = () => {
+    if (props.onOpenInCenter) {
+      props.onOpenInCenter();
+    } else if (resolvedId != null) {
+      history.push(
+        `${ROUTES.DOCUMENTS}?${DOCUMENT_DEEP_LINK_PARAM}=${resolvedId}`,
+      );
+    }
+    props.onClose();
+  };
+
   const footer = (
     <div className="doc-preview-actions">
+      {resolvedId != null ? (
+        <Button icon={<ExportOutlined />} onClick={openInCenter}>
+          {intl.formatMessage({ id: 'documents.actions.openInCenter' })}
+        </Button>
+      ) : null}
       {canUpdate && props.onMove ? (
         <Button
           icon={<FolderOutlined />}

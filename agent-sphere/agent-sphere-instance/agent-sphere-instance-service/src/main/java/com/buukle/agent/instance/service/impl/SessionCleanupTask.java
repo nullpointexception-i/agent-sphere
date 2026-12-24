@@ -87,7 +87,8 @@ public class SessionCleanupTask extends AbstractRecordedTask<SessionCleanupRepor
 
     /** Buckets where session artifacts are stored (screenshots/attachments), cleaned independently by time. */
     private static final List<String> CLEANUP_BIZ_KEYS =
-            List.of(FileStoreBizKeys.BROWSER_SCREENSHOT, FileStoreBizKeys.CHAT_ATTACHMENT);
+            List.of(FileStoreBizKeys.BROWSER_SCREENSHOT, FileStoreBizKeys.CHAT_ATTACHMENT,
+                    FileStoreBizKeys.TIMELINE_IMAGE);
 
     /**
      * A hard delete only returns space for reuse inside PG; the data files do not shrink

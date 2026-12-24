@@ -19,7 +19,8 @@ import {
   isRunningBackgroundJob,
 } from '@/features/chat/backgroundJobModel';
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
-import type { TimelineRow } from '@/models/timeline';
+import { dedupeTimelineImages } from '@/features/chat/timelineImageModel';
+import { rowImages, type TimelineRow } from '@/models/timeline';
 
 interface BackgroundJobCardProps {
   row: TimelineRow;
@@ -61,7 +62,10 @@ export function BackgroundJobCard(props: BackgroundJobCardProps) {
   const elapsed = formatBackgroundJobDuration(
     backgroundJobElapsedMs({ ...content, status }, nowMs),
   );
-  const images = backgroundJobScreenshotImages(content);
+  const images = dedupeTimelineImages([
+    ...rowImages(props.row),
+    ...backgroundJobScreenshotImages(content),
+  ]);
   const statusLabel = intl.formatMessage({
     id: backgroundJobStatusLabelKey(status),
   });
@@ -105,9 +109,10 @@ export function BackgroundJobCard(props: BackgroundJobCardProps) {
         <div className="chat-tool-attachments">
           {images.map((image, index) => (
             <AttachmentImage
-              key={image.fileKey || index}
+              key={image.fileKey || image.url || index}
               fileKey={image.fileKey}
               contentType={image.contentType}
+              url={image.url}
             />
           ))}
         </div>

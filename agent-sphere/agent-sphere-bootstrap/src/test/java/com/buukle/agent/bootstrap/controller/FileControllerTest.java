@@ -117,6 +117,21 @@ class FileControllerTest {
     }
 
     @Test
+    void download_fallsBackToTimelineImage() throws Exception {
+        given(attachmentFileService.load("img-1")).willReturn(null);
+        given(screenshotFileService.load("img-1")).willReturn(null);
+        given(commentAttachmentService.load("img-1")).willReturn(null);
+        given(genericFileService.get(FileStoreBizKeys.TIMELINE_IMAGE, "img-1"))
+                .willReturn(new StoredFile(FileStoreBizKeys.TIMELINE_IMAGE, "img-1",
+                        "img-1.png", "image/png", 3L, new byte[]{1, 1, 1}));
+
+        mockMvc.perform(get("/api/v1/files/img-1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(content().bytes(new byte[]{1, 1, 1}));
+    }
+
+    @Test
     void download_returns404WhenEmptyContent() throws Exception {
         given(attachmentFileService.load("key-1")).willReturn(new StoredFile(
                 "chat-attachment", "key-1", "a.png", "image/png", 0L, new byte[]{}));

@@ -37,7 +37,11 @@ import {
 } from '@/features/chat/toolModel';
 import { DocumentToolResultCard } from '@/features/documents/components/DocumentToolResultCard';
 import { extractDocWriteView } from '@/features/documents/docwriteModel';
-import { rowState, type TimelineRow } from '@/models/timeline';
+import {
+  rowState,
+  type TimelineImageRef,
+  type TimelineRow,
+} from '@/models/timeline';
 import { formatTokens } from '@/utils/format';
 
 interface ToolCardProps {
@@ -46,7 +50,7 @@ interface ToolCardProps {
   title: string;
   stateText: string;
   body: string;
-  images: Array<{ fileKey: string; contentType?: string }>;
+  images: TimelineImageRef[];
   onBackgroundTool?: (row: TimelineRow) => Promise<void> | void;
 }
 
@@ -195,9 +199,10 @@ export function ToolCard(props: ToolCardProps) {
         <div className="chat-tool-attachments">
           {props.images.map((image, index) => (
             <AttachmentImage
-              key={image.fileKey || index}
+              key={image.fileKey || image.url || index}
               fileKey={image.fileKey}
               contentType={image.contentType}
+              url={image.url}
             />
           ))}
         </div>

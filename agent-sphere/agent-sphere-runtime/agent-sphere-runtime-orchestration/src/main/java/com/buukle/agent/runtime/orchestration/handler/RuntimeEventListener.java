@@ -11,6 +11,7 @@ import com.buukle.agent.infrastructure.eventbus.RedisEventBus;
 import com.buukle.agent.instance.dtvo.vo.AgentToolCallRecordVO;
 import com.buukle.agent.instance.dtvo.vo.AgentUserInLoopRecordVO;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
+import com.buukle.agent.common.file.ToolResultImageNormalizer;
 import com.buukle.agent.instance.dtvo.enums.TimelineKind;
 import com.buukle.agent.instance.dtvo.enums.TimelineState;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
@@ -55,6 +56,7 @@ public class RuntimeEventListener {
     private final ReasoningBufferStore reasoningBufferStore;
     private final TimelineRecorder timelineRecorder;
     private final ToolApprovalSpi toolApprovalSpi;
+    private final ToolResultImageNormalizer toolResultImageNormalizer;
 
     private static RuntimeEventVO transformForFrontend(RuntimeEventVO event, RuntimeEventDataVO data) {
         EventType type = event.getEventType();
@@ -176,7 +178,7 @@ public class RuntimeEventListener {
 
         switch (eventType) {
             case RunStatus r -> data = handleRunLifecycle(data, r);
-            case ToolCallStatus s -> handleToolCallLifecycle(data, s);
+            case ToolCallStatus s -> data = handleToolCallLifecycle(data, s);
             case UserInLoopRecordStatus s -> handleUserInLoopLifecycle(data, s);
             case CompactionStatus s -> data = handleCompaction(data, s);
             case SessionEventType s -> handleSessionLifecycle(data, s);
@@ -436,8 +438,8 @@ public class RuntimeEventListener {
         return Boolean.TRUE.equals(data.getBackgroundTask());
     }
 
-    private void handleToolCallLifecycle(RuntimeEventDataVO data, ToolCallStatus status) {
-        if (data.getRunId() == null) return;
+    private RuntimeEventDataVO handleToolCallLifecycle(RuntimeEventDataVO data, ToolCallStatus status) {
+        if (data.getRunId() == null) return data;
         // Use publishId hash as stepId so each tool call maps to its own record.
         // Previously all tool calls in the same turn used runId as stepId, causing
         // concurrent tool results to overwrite each other's records.
@@ -478,7 +480,8 @@ public class RuntimeEventListener {
             }
             case SUCCEEDED -> {
                 AgentToolCallRecordVO vo = toolCallRecordSpi.getLatestByStepId(stepId);
-                if (vo == null) return;
+                if (vo == null) return data;
+                data = normalizeArtifactImages(data);
                 String raw = data.getArtifact();
                 String compressed = null;
                 if (Boolean.TRUE.equals(data.getCompressEnabled())) {
@@ -502,7 +505,8 @@ public class RuntimeEventListener {
             }
             case FAILED -> {
                 AgentToolCallRecordVO vo = toolCallRecordSpi.getLatestByStepId(stepId);
-                if (vo == null) return;
+                if (vo == null) return data;
+                data = normalizeArtifactImages(data);
                 String errorMsg = data.getErrorMessage() != null ? data.getErrorMessage() : "Unknown error";
                 String errorJson = "{\"error\":\"" + errorMsg + "\"}";
                 String compressed = ToolResultCompressor.compress(errorJson, RunnerConstants.TOOL_RESULT_MAX_CHARS);
@@ -521,6 +525,20 @@ public class RuntimeEventListener {
                 }
             }
         }
+        return data;
+    }
+
+    /** Persists inline tool-result images to the file store before DB persistence and SSE fan-out. */
+    private RuntimeEventDataVO normalizeArtifactImages(RuntimeEventDataVO data) {
+        if (toolResultImageNormalizer == null) {
+            return data;
+        }
+        String raw = data.getArtifact();
+        String normalized = toolResultImageNormalizer.normalize(raw);
+        if (normalized == null || normalized.equals(raw)) {
+            return data;
+        }
+        return data.toBuilder().artifact(normalized).build();
     }
 
     private void handleUserInLoopLifecycle(RuntimeEventDataVO data, UserInLoopRecordStatus status) {

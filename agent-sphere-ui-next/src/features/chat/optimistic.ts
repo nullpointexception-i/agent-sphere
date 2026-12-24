@@ -38,9 +38,11 @@ function finiteSeq(row: TimelineRow | null | undefined): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-function attachmentSignature(items: OptimisticAttachment[]): string {
+function attachmentSignature(
+  items: Array<{ fileKey?: string; url?: string }>,
+): string {
   return items
-    .map((item) => item.fileKey)
+    .map((item) => item.fileKey || item.url || '')
     .sort()
     .join('|');
 }

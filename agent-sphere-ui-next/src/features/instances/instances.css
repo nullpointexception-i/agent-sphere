@@ -281,3 +281,11 @@
     justify-content: space-between;
   }
 }
+
+.instance-editor-route-field {
+  min-width: 0;
+}
+
+.instance-editor-route-field .ant-select {
+  width: 100%;
+}

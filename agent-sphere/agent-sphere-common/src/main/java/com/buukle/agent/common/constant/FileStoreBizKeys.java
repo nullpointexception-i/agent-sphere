@@ -26,5 +26,8 @@ public final class FileStoreBizKeys {
     /** Desktop local-tool artifact (screenshots first; video/audio later via object storage). */
     public static final String LOCAL_TOOL_ARTIFACT = "local-tool-artifact";
 
+    /** Timeline image produced by tools or agents (screenshots, generated images, MCP image content). */
+    public static final String TIMELINE_IMAGE = "timeline-image";
+
     private FileStoreBizKeys() {}
 }

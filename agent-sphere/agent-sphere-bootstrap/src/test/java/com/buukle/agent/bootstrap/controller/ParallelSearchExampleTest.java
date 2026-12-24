@@ -137,7 +137,7 @@ class ParallelSearchExampleTest {
                 new com.buukle.agent.capability.mcp.service.mcp.McpAuthContext(),
                 mock(com.buukle.agent.capability.mcp.repository.McpHubMapper.class),
                 mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class),
-                new AgentRuntimeProperties()));
+                new AgentRuntimeProperties(), raw -> raw));
         doAnswer(call -> {
             CapabilityMcp capability = call.getArgument(0);
             capability.setId(MCP_ID);

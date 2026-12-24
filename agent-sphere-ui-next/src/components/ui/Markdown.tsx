@@ -1,6 +1,56 @@
 import { marked } from 'marked';
-import { createElement, type ReactNode, useMemo } from 'react';
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useContext,
+  useMemo,
+} from 'react';
 import './markdown.css';
+
+export interface MarkdownImageInfo {
+  src: string;
+  alt: string;
+  title: string;
+}
+
+interface MarkdownInteractionValue {
+  renderInlineText?: (text: string) => ReactNode;
+  renderImage?: (image: MarkdownImageInfo) => ReactNode;
+}
+
+const MarkdownInteractionContext = createContext<MarkdownInteractionValue>({});
+
+function MarkdownTextContent({
+  text,
+  allowInlineText,
+}: {
+  text: string;
+  allowInlineText: boolean;
+}) {
+  const interaction = useContext(MarkdownInteractionContext);
+  if (allowInlineText && interaction.renderInlineText) {
+    return <>{interaction.renderInlineText(text)}</>;
+  }
+  return <>{text}</>;
+}
+
+function MarkdownImage({ src, alt, title }: MarkdownImageInfo) {
+  const interaction = useContext(MarkdownInteractionContext);
+  const rendered = interaction.renderImage?.({ src, alt, title });
+  if (rendered !== undefined && rendered !== null) {
+    return <>{rendered}</>;
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      title={title}
+      loading="lazy"
+      className="ui-md-img"
+    />
+  );
+}
 
 const SAFE_URL_PATTERN = /^(https?:|mailto:|tel:|\/|#)/i;
 const URL_PROTOCOL_PATTERN = /^[a-z][a-z0-9+.-]*:/i;
@@ -15,7 +65,7 @@ function safeUrl(value: unknown): string | undefined {
   return raw;
 }
 
-function renderInlineTokens(tokens: any[]): ReactNode {
+function renderInlineTokens(tokens: any[], allowInlineText = true): ReactNode {
   const nodes: ReactNode[] = [];
   for (const token of tokens) {
     const key = `${token.type}-${nodes.length}`;
@@ -24,23 +74,36 @@ function renderInlineTokens(tokens: any[]): ReactNode {
       case 'escape':
         nodes.push(
           <span key={key}>
-            {Array.isArray(token.tokens) && token.tokens.length
-              ? renderInlineTokens(token.tokens)
-              : token.text}
+            {Array.isArray(token.tokens) && token.tokens.length ? (
+              renderInlineTokens(token.tokens, allowInlineText)
+            ) : (
+              <MarkdownTextContent
+                text={token.text ?? ''}
+                allowInlineText={allowInlineText}
+              />
+            )}
           </span>,
         );
         break;
       case 'strong':
         nodes.push(
-          <strong key={key}>{renderInlineTokens(token.tokens ?? [])}</strong>,
+          <strong key={key}>
+            {renderInlineTokens(token.tokens ?? [], allowInlineText)}
+          </strong>,
         );
         break;
       case 'em':
-        nodes.push(<em key={key}>{renderInlineTokens(token.tokens ?? [])}</em>);
+        nodes.push(
+          <em key={key}>
+            {renderInlineTokens(token.tokens ?? [], allowInlineText)}
+          </em>,
+        );
         break;
       case 'del':
         nodes.push(
-          <del key={key}>{renderInlineTokens(token.tokens ?? [])}</del>,
+          <del key={key}>
+            {renderInlineTokens(token.tokens ?? [], allowInlineText)}
+          </del>,
         );
         break;
       case 'codespan':
@@ -57,6 +120,7 @@ function renderInlineTokens(tokens: any[]): ReactNode {
         const href = safeUrl(token.href);
         const content = renderInlineTokens(
           token.tokens ?? [{ type: 'text', text: token.text ?? '' }],
+          false,
         );
         if (!href) {
           nodes.push(<span key={key}>{content}</span>);
@@ -83,13 +147,11 @@ function renderInlineTokens(tokens: any[]): ReactNode {
           break;
         }
         nodes.push(
-          <img
+          <MarkdownImage
             key={key}
             src={src}
             alt={token.text || ''}
             title={token.title || ''}
-            loading="lazy"
-            className="ui-md-img"
           />,
         );
         break;
@@ -283,6 +345,8 @@ function TableBlock({ token }: { token: any }) {
 interface MarkdownProps {
   text: string;
   className?: string;
+  renderInlineText?: (text: string) => ReactNode;
+  renderImage?: (image: MarkdownImageInfo) => ReactNode;
 }
 
 export function Markdown(props: MarkdownProps) {
@@ -290,9 +354,18 @@ export function Markdown(props: MarkdownProps) {
     () => marked.lexer(props.text ?? '', { gfm: true, breaks: true }) as any[],
     [props.text],
   );
+  const interaction = useMemo<MarkdownInteractionValue>(
+    () => ({
+      renderInlineText: props.renderInlineText,
+      renderImage: props.renderImage,
+    }),
+    [props.renderInlineText, props.renderImage],
+  );
   return (
-    <div className={props.className ? `ui-md ${props.className}` : 'ui-md'}>
-      {renderChildren(tokens)}
-    </div>
+    <MarkdownInteractionContext.Provider value={interaction}>
+      <div className={props.className ? `ui-md ${props.className}` : 'ui-md'}>
+        {renderChildren(tokens)}
+      </div>
+    </MarkdownInteractionContext.Provider>
   );
 }

@@ -83,7 +83,7 @@ class BackgroundJobServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new BackgroundJobServiceImpl(jobMapper, notificationMapper, timelineSpi,
-                toolCallRecordSpi, eventPublisher, redissonClient, eventBusRedissonClient);
+                toolCallRecordSpi, eventPublisher, redissonClient, eventBusRedissonClient, raw -> raw);
         lenient().when(eventBusRedissonClient.getTopic(anyString(), any())).thenReturn(mock(RTopic.class));
         lenient().when(eventBusRedissonClient.getConfig()).thenReturn(null);
     }

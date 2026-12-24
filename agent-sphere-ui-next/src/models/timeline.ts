@@ -71,26 +71,44 @@ export function rowText(row: any): string {
   }
 }
 
-export function rowImages(
-  row: any,
-): Array<{ fileKey: string; contentType?: string }> {
+export interface TimelineImageRef {
+  fileKey?: string;
+  contentType?: string;
+  url?: string;
+}
+
+export function rowImages(row: any): TimelineImageRef[] {
   const images = row?.content?.images;
   if (!Array.isArray(images)) return [];
-  const result: Array<{ fileKey: string; contentType?: string }> = [];
+  const result: TimelineImageRef[] = [];
   for (const image of images) {
     if (typeof image === 'string' && image) {
-      result.push({ fileKey: image });
-    } else if (
-      image &&
-      typeof image === 'object' &&
-      typeof image.fileKey === 'string' &&
-      image.fileKey
-    ) {
-      result.push({
-        fileKey: image.fileKey,
-        contentType:
-          typeof image.contentType === 'string' ? image.contentType : undefined,
-      });
+      if (/^https?:\/\//i.test(image)) {
+        result.push({ url: image });
+      } else {
+        result.push({ fileKey: image });
+      }
+    } else if (image && typeof image === 'object') {
+      const fileKey =
+        typeof image.fileKey === 'string' && image.fileKey
+          ? image.fileKey
+          : undefined;
+      const url =
+        typeof image.url === 'string' && image.url ? image.url : undefined;
+      const contentType =
+        typeof image.contentType === 'string' ? image.contentType : undefined;
+      if (fileKey) {
+        result.push({
+          fileKey,
+          contentType,
+          ...(url ? { url } : {}),
+        });
+      } else if (url) {
+        result.push({
+          url,
+          ...(contentType ? { contentType } : {}),
+        });
+      }
     }
   }
   return result;

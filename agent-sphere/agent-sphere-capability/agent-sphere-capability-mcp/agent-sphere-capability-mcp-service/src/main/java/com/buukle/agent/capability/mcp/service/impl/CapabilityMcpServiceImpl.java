@@ -24,6 +24,7 @@ import com.buukle.agent.capability.mcp.spi.McpCallerIdentity;
 import com.buukle.agent.capability.mcp.spi.McpHubSpi;
 import com.buukle.agent.common.constant.HttpHeaders;
 import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.file.ToolResultImageNormalizer;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
@@ -60,13 +61,15 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     private final McpHubSpi mcpHubSpi;
     private final Duration directReadTimeout;
     private final Duration directConnectTimeout;
+    private final ToolResultImageNormalizer toolResultImageNormalizer;
 
     public CapabilityMcpServiceImpl(CapabilityMcpConverter capabilityMcpConverter,
                                     McpTransportFactory mcpTransportFactory,
                                     McpAuthContext mcpAuthContext,
                                     McpHubMapper mcpHubMapper,
                                     McpHubSpi mcpHubSpi,
-                                    AgentRuntimeProperties properties) {
+                                    AgentRuntimeProperties properties,
+                                    ToolResultImageNormalizer toolResultImageNormalizer) {
         this.capabilityMcpConverter = capabilityMcpConverter;
         this.mcpTransportFactory = mcpTransportFactory;
         this.mcpAuthContext = mcpAuthContext;
@@ -74,6 +77,7 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
         this.mcpHubSpi = mcpHubSpi;
         this.directReadTimeout = properties.getMcp().getDirectReadTimeout();
         this.directConnectTimeout = properties.getMcp().getDirectConnectTimeout();
+        this.toolResultImageNormalizer = toolResultImageNormalizer;
     }
 
     @Override
@@ -302,12 +306,12 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
             if (mcpAuthContext.isDynamic(mcp.getAuthConfig())) {
                 try (McpTransportClient client = mcpTransportFactory.createEphemeralClient(
                         mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), context)) {
-                    return client.callTool(toolName, argumentsJson, context);
+                    return normalizeToolResult(client.callTool(toolName, argumentsJson, context));
                 }
             }
             McpTransportClient client = mcpTransportFactory.getOrCreateClient(
                     mcpId, mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), context);
-            return client.callTool(toolName, argumentsJson);
+            return normalizeToolResult(client.callTool(toolName, argumentsJson));
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
@@ -407,12 +411,12 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
             if (mcpAuthContext.isDynamic(mcp.getAuthConfig())) {
                 try (McpTransportClient client = mcpTransportFactory.createEphemeralClient(
                         mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), callContext)) {
-                    return client.callTool(toolName, argumentsJson, callContext);
+                    return normalizeToolResult(client.callTool(toolName, argumentsJson, callContext));
                 }
             }
             McpTransportClient client = mcpTransportFactory.getOrCreateClient(
                     mcp.getId(), mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), callContext);
-            return client.callTool(toolName, argumentsJson, callContext);
+            return normalizeToolResult(client.callTool(toolName, argumentsJson, callContext));
         } catch (BizException e) {
             // Configuration errors (such as an invalid authConfig) must be rethrown as-is: the
             // direct-HTTP fallback targets a different URL and carries no auth, so falling back
@@ -441,12 +445,12 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
             if (mcpAuthContext.isDynamic(hub.getAuthConfig())) {
                 try (McpTransportClient client = mcpTransportFactory.createEphemeralClient(
                         hub.getServerUrl(), hub.getServerType(), hub.getAuthConfig(), callContext)) {
-                    return client.callTool(toolName, argumentsJson, callContext);
+                    return normalizeToolResult(client.callTool(toolName, argumentsJson, callContext));
                 }
             }
             McpTransportClient client = mcpTransportFactory.getOrCreateClient(
                     -hub.getId(), hub.getServerUrl(), hub.getServerType(), hub.getAuthConfig(), callContext);
-            return client.callTool(toolName, argumentsJson, callContext);
+            return normalizeToolResult(client.callTool(toolName, argumentsJson, callContext));
         } catch (BizException e) {
             if (CapabilityMcpErrorCode.MCP_AUTH_CONFIG_INVALID.getCode().equals(e.getErrorCode())) {
                 throw e;
@@ -487,13 +491,21 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
                 log.error("MCP direct HTTP error: status={}, body={}", response.statusCode(), response.body());
                 throw new BizException(CapabilityMcpErrorCode.MCP_EXECUTE_FAILED);
             }
-            return response.body();
+            return normalizeToolResult(response.body());
         } catch (BizException e) {
             throw e;
         } catch (Exception e) {
             log.error("MCP direct HTTP call failed: serverUrl={}, toolName={}", serverUrl, toolName, e);
             throw new BizException(CapabilityMcpErrorCode.MCP_EXECUTE_FAILED, e.getMessage());
         }
+    }
+
+    /** Normalizes inline image payloads in MCP tool results into file references before returning to the runtime. */
+    private String normalizeToolResult(String raw) {
+        if (raw == null || toolResultImageNormalizer == null) {
+            return raw;
+        }
+        return toolResultImageNormalizer.normalize(raw);
     }
 
     /**

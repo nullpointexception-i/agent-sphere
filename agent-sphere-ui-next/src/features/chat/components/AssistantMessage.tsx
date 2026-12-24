@@ -10,10 +10,22 @@ import {
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { App as AntApp } from 'antd';
-import { useEffect, useRef, useState } from 'react';
-import { Markdown } from '@/components/ui/Markdown';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Markdown, type MarkdownImageInfo } from '@/components/ui/Markdown';
 import { FEEDBACK_VALUE } from '@/constants/status';
 import { TIMING } from '@/constants/timing';
+import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
+import {
+  dedupeTimelineImages,
+  isExternalImageUrl,
+  replyReferencesImage,
+  resolveFileKeyFromUrl,
+  timelineImageKey,
+} from '@/features/chat/timelineImageModel';
+import { DocumentRefChip } from '@/features/documents/components/DocumentRefChip';
+import { useDocumentPreviewOptional } from '@/features/documents/DocumentPreviewContext';
+import { splitDocumentRefs } from '@/features/documents/documentRef';
+import { rowImages, type TimelineImageRef } from '@/models/timeline';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
 import { copyPlainText } from '@/utils/clipboard';
@@ -27,16 +39,53 @@ interface AssistantMessageProps {
   reply: string;
   streaming?: boolean;
   readOnly?: boolean;
+  images?: TimelineImageRef[];
 }
 
 export function AssistantMessage(props: AssistantMessageProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
+  const previewContext = useDocumentPreviewOptional();
   const content = props.row?.content || {};
   const thinking = props.thinking.trim();
   const reply = props.reply.trim();
   const hasThinking = Boolean(thinking);
   const hasReply = Boolean(reply);
+  const galleryImages = useMemo(() => {
+    const merged = dedupeTimelineImages([
+      ...rowImages(props.row),
+      ...(props.images ?? []),
+    ]);
+    return merged.filter((image) => !replyReferencesImage(reply, image));
+  }, [props.row, props.images, reply]);
+  const renderInlineText = useCallback(
+    (text: string) => {
+      if (props.streaming || !previewContext) return text;
+      const segments = splitDocumentRefs(text);
+      if (segments.length === 1 && segments[0].type === 'text') return text;
+      let refIndex = 0;
+      return segments.map((segment) =>
+        segment.type === 'documentRef' ? (
+          <DocumentRefChip
+            key={`doc-ref-${segment.documentId}-${refIndex++}`}
+            documentRef={segment}
+            onOpen={previewContext.openDocumentPreview}
+          />
+        ) : (
+          segment.text
+        ),
+      );
+    },
+    [previewContext, props.streaming],
+  );
+  const renderImage = useCallback((image: MarkdownImageInfo) => {
+    const fileKey = resolveFileKeyFromUrl(image.src);
+    if (fileKey) return <AttachmentImage fileKey={fileKey} />;
+    if (isExternalImageUrl(image.src)) {
+      return <AttachmentImage url={image.src} />;
+    }
+    return undefined;
+  }, []);
   const [reasoningOpen, setReasoningOpen] = useState(
     Boolean(props.streaming) && !hasReply && hasThinking,
   );
@@ -156,7 +205,23 @@ export function AssistantMessage(props: AssistantMessageProps) {
       ) : null}
       {hasReply ? (
         <div className="assistant-body">
-          <Markdown text={reply} />
+          <Markdown
+            text={reply}
+            renderInlineText={renderInlineText}
+            renderImage={renderImage}
+          />
+        </div>
+      ) : null}
+      {galleryImages.length ? (
+        <div className="chat-tool-attachments assistant-attachments">
+          {galleryImages.map((image, index) => (
+            <AttachmentImage
+              key={timelineImageKey(image) || index}
+              fileKey={image.fileKey}
+              contentType={image.contentType}
+              url={image.url}
+            />
+          ))}
         </div>
       ) : null}
       {canFeedback || hasReply ? (

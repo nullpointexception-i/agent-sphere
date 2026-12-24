@@ -26,6 +26,11 @@ export default {
   'documents.actions.move': '移动',
   'documents.actions.export': '导出文本',
   'documents.actions.copyShareLink': '复制分享链接',
+  'documents.actions.openInCenter': '在文档中心打开',
+
+  'documents.inlineRef.label': '文档 #{id}',
+  'documents.inlineRef.labelWithVersion': '文档 #{id} · v{version}',
+  'documents.inlineRef.openHint': '预览文档 #{id}',
 
   'documents.folder.all': '全部文档',
   'documents.folder.unfiled': '未归档',

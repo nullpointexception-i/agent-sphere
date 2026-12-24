@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ROUTES } from '@/constants/routes';
 import type { DocumentVO } from '@/services/agentSphere/documents';
 import { DOCUMENT_DEEP_LINK_PARAM } from '../constants';
+import { useDocumentPreviewOptional } from '../DocumentPreviewContext';
 import { documentPreviewText, documentUpdatedAt } from '../documentModel';
 import { type DocWriteView, docWriteActionLabelKey } from '../docwriteModel';
 import { DocumentPreviewDrawer } from './DocumentPreviewDrawer';
@@ -16,6 +17,7 @@ interface DocumentToolResultCardProps {
 
 export function DocumentToolResultCard({ view }: DocumentToolResultCardProps) {
   const intl = useIntl();
+  const previewContext = useDocumentPreviewOptional();
   const [previewOpen, setPreviewOpen] = useState(false);
   const actionKey = view.action && docWriteActionLabelKey(view.action);
   const title =
@@ -28,7 +30,11 @@ export function DocumentToolResultCard({ view }: DocumentToolResultCardProps) {
 
   const openPrimary = () => {
     if (hasDocumentId) {
-      setPreviewOpen(true);
+      if (previewContext) {
+        previewContext.openDocumentPreview(Number(view.documentId));
+      } else {
+        setPreviewOpen(true);
+      }
     } else if (canOpen) {
       history.push(ROUTES.DOCUMENTS);
     }
@@ -112,7 +118,7 @@ export function DocumentToolResultCard({ view }: DocumentToolResultCardProps) {
           />
         </span>
       </div>
-      {previewOpen && view.documentId != null ? (
+      {!previewContext && previewOpen && view.documentId != null ? (
         <DocumentPreviewDrawer
           open={previewOpen}
           documentId={view.documentId}

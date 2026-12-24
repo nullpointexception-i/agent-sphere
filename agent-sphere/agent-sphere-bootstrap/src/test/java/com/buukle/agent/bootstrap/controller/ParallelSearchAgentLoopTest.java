@@ -175,7 +175,8 @@ class ParallelSearchAgentLoopTest {
             CapabilityMcpServiceImpl mcp = new CapabilityMcpServiceImpl(new CapabilityMcpConverter(), factory,
                     new com.buukle.agent.capability.mcp.service.mcp.McpAuthContext(),
                     mock(com.buukle.agent.capability.mcp.repository.McpHubMapper.class),
-                    mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class), properties);
+                    mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class), properties,
+                    raw -> raw);
             ReflectionTestUtils.setField(mcp, "baseMapper", mcpMapper);
             ReflectionTestUtils.setField(mcp, "entityClass", CapabilityMcp.class);
             ReflectionTestUtils.setField(mcp, "mapperClass", McpMapper.class);

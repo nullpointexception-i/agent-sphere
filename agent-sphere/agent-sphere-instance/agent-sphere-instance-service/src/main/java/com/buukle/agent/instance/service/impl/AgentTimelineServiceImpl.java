@@ -38,7 +38,7 @@ import com.buukle.agent.instance.repository.AgentToolApprovalMapper;
 import com.buukle.agent.instance.repository.AgentToolCallRecordMapper;
 import com.buukle.agent.instance.repository.RunMapper;
 import com.buukle.agent.instance.service.MessageFeedbackService;
-import com.buukle.agent.instance.service.util.ScreenshotRefParser;
+import com.buukle.agent.instance.service.util.TimelineImageRefExtractor;
 import com.buukle.agent.instance.service.util.ToolMetaResolver;
 import com.buukle.agent.instance.spi.AgentTimelineSpi;
 import lombok.RequiredArgsConstructor;
@@ -659,7 +659,7 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                             if (rec.getArtifact() != null) {
                                 content.put(TimelineContentKey.ARTIFACT.getCode(), cap(rec.getCompressedArtifact() != null ? rec.getCompressedArtifact() : rec.getArtifact(), CONTENT_CAP));
                                 // Browser screenshot: the tool result contains data.screenshot → the main panel tool card shows the image
-                                List<RunAttachment> images = ScreenshotRefParser.extractScreenshotImages(rec.getArtifact());
+                                List<RunAttachment> images = TimelineImageRefExtractor.extract(rec.getArtifact());
                                 if (!images.isEmpty()) {
                                     content.put(TimelineContentKey.IMAGES.getCode(), images);
                                 }
@@ -774,6 +774,10 @@ public class AgentTimelineServiceImpl extends ServiceImpl<AgentTimelineMapper, A
                             }
                             if (job.getResultJson() != null && !job.getResultJson().isBlank()) {
                                 content.put(TimelineContentKey.ARTIFACT.getCode(), cap(job.getResultJson(), CONTENT_CAP));
+                                List<RunAttachment> images = TimelineImageRefExtractor.extract(job.getResultJson());
+                                if (!images.isEmpty()) {
+                                    content.put(TimelineContentKey.IMAGES.getCode(), images);
+                                }
                             }
                             if (job.getErrorCode() != null) {
                                 content.put(TimelineContentKey.ERROR_CODE.getCode(), job.getErrorCode());

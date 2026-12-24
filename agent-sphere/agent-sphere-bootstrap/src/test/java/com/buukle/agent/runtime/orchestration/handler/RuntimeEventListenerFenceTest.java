@@ -46,6 +46,8 @@ class RuntimeEventListenerFenceTest {
     TimelineRecorder timelineRecorder;
     @Mock
     ToolApprovalSpi toolApprovalSpi;
+    @Mock
+    com.buukle.agent.common.file.ToolResultImageNormalizer toolResultImageNormalizer;
 
     RuntimeEventListener listener;
 
@@ -53,7 +55,7 @@ class RuntimeEventListenerFenceTest {
     void setUp() {
         listener = new RuntimeEventListener(eventCache, eventBus, runSpi, hitlRecordSpi,
                 toolCallRecordSpi, sessionSpi, runtimeProperties, reasoningBufferStore,
-                timelineRecorder, toolApprovalSpi);
+                timelineRecorder, toolApprovalSpi, toolResultImageNormalizer);
     }
 
     @Test

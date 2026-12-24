@@ -78,6 +78,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
     private final ApplicationEventPublisher eventPublisher;
     private final RedissonClient redissonClient;
     private final RedissonClient eventBusRedissonClient;
+    private final com.buukle.agent.common.file.ToolResultImageNormalizer toolResultImageNormalizer;
 
     public BackgroundJobServiceImpl(AgentBackgroundJobMapper jobMapper,
                                     AgentSessionNotificationMapper notificationMapper,
@@ -85,7 +86,8 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
                                     AgentToolCallRecordSpi toolCallRecordSpi,
                                     ApplicationEventPublisher eventPublisher,
                                     RedissonClient redissonClient,
-                                    @Qualifier("eventBusRedissonClient") RedissonClient eventBusRedissonClient) {
+                                    @Qualifier("eventBusRedissonClient") RedissonClient eventBusRedissonClient,
+                                    com.buukle.agent.common.file.ToolResultImageNormalizer toolResultImageNormalizer) {
         this.jobMapper = jobMapper;
         this.notificationMapper = notificationMapper;
         this.timelineSpi = timelineSpi;
@@ -93,6 +95,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         this.eventPublisher = eventPublisher;
         this.redissonClient = redissonClient;
         this.eventBusRedissonClient = eventBusRedissonClient;
+        this.toolResultImageNormalizer = toolResultImageNormalizer;
     }
 
     private final ConcurrentHashMap<String, List<CompletableFuture<Void>>> waiters = new ConcurrentHashMap<>();
@@ -367,11 +370,14 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
         LocalDateTime finished = LocalDateTime.now();
         boolean backgroundMode = !BackgroundJobConstants.DELIVERY_MODE_SYNC.equals(job.getDeliveryMode());
         String notificationId = backgroundMode && notifies(status) ? UUID.randomUUID().toString() : null;
+        String normalizedResultJson = toolResultImageNormalizer == null
+                ? result.getResultJson()
+                : toolResultImageNormalizer.normalize(result.getResultJson());
         int updated = jobMapper.update(null, new LambdaUpdateWrapper<AgentBackgroundJob>()
                 .eq(AgentBackgroundJob::getJobId, job.getJobId())
                 .eq(AgentBackgroundJob::getStatus, BackgroundJobStatus.RUNNING.name())
                 .set(AgentBackgroundJob::getStatus, status)
-                .set(result.getResultJson() != null, AgentBackgroundJob::getResultJson, result.getResultJson())
+                .set(normalizedResultJson != null, AgentBackgroundJob::getResultJson, normalizedResultJson)
                 .set(result.getResultSummary() != null, AgentBackgroundJob::getResultSummary, result.getResultSummary())
                 .set(result.getErrorCode() != null, AgentBackgroundJob::getErrorCode, result.getErrorCode())
                 .set(result.getErrorMessage() != null, AgentBackgroundJob::getErrorMessage, result.getErrorMessage())
@@ -382,7 +388,7 @@ public class BackgroundJobServiceImpl implements BackgroundJobSpi {
             return false;
         }
         job.setStatus(status);
-        job.setResultJson(result.getResultJson());
+        job.setResultJson(normalizedResultJson);
         job.setResultSummary(result.getResultSummary());
         job.setErrorCode(result.getErrorCode());
         job.setErrorMessage(result.getErrorMessage());

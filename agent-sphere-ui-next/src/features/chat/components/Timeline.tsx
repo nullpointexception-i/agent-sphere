@@ -40,6 +40,8 @@ import {
   resolveMessageNavActiveKey,
 } from '@/features/chat/messageNav';
 import { localizedToolName } from '@/features/chat/model';
+import { assistantRunImageGallery } from '@/features/chat/timelineImageModel';
+import { DocumentPreviewProvider } from '@/features/documents/DocumentPreviewContext';
 import {
   parseStreamKey,
   type StreamingDeltaMap,
@@ -156,6 +158,10 @@ export function Timeline(props: TimelineProps) {
   });
 
   const rows = useMemo(() => visibleTimelineRows(props.rows), [props.rows]);
+  const assistantGallery = useMemo(
+    () => assistantRunImageGallery(rows),
+    [rows],
+  );
   const rowSeqs = useMemo(() => {
     const seqs = new Set<number>();
     for (const row of rows) {
@@ -363,176 +369,189 @@ export function Timeline(props: TimelineProps) {
   const assistantName =
     props.instanceName || intl.formatMessage({ id: 'chat.assistant' });
 
-  return renderShell(
-    <div className="timeline-inner">
-      {props.hasEarlier ? (
-        <div className="timeline-earlier">
-          <button
-            type="button"
-            className="timeline-load-earlier"
-            disabled={props.loadingEarlier}
-            onClick={handleLoadEarlier}
-          >
-            {props.loadingEarlier ? (
-              <LoadingOutlined spin />
-            ) : (
-              <HistoryOutlined />
-            )}
-            <span>{intl.formatMessage({ id: 'chat.loadEarlier' })}</span>
-          </button>
-        </div>
-      ) : null}
-      {rows.map((row, index) => {
-        const kind = rowKind(row);
-        const key = timelineRowKey(row, index);
-        const navKey = messageNavTurnKey(row, index);
-        const state = rowState(row);
-        const text = rowText(row);
-        const content = row?.content || {};
-        const images = rowImages(row);
-        if (kind === TIMELINE_KIND.USER) {
-          if (!text && !images.length) return null;
-          return (
-            <div
-              className="msg user"
-              key={key}
-              data-nav-turn-key={navKey}
-              data-nav-turn-kind="user"
-            >
-              <UserMessage
-                row={row}
-                onWithdrawPendingInput={props.onWithdrawPendingInput}
-                readOnly={props.readOnly}
-              />
-              <UserAvatar
-                src={user?.avatar}
-                name={user?.displayName || user?.username}
-                className="msg-user-avatar"
-              />
+  return (
+    <DocumentPreviewProvider>
+      {renderShell(
+        <div className="timeline-inner">
+          {props.hasEarlier ? (
+            <div className="timeline-earlier">
+              <button
+                type="button"
+                className="timeline-load-earlier"
+                disabled={props.loadingEarlier}
+                onClick={handleLoadEarlier}
+              >
+                {props.loadingEarlier ? (
+                  <LoadingOutlined spin />
+                ) : (
+                  <HistoryOutlined />
+                )}
+                <span>{intl.formatMessage({ id: 'chat.loadEarlier' })}</span>
+              </button>
             </div>
-          );
-        }
-        if (kind === TIMELINE_KIND.ASSISTANT) {
-          const streamKey = streamKeyForSeq(row?.seq);
-          const streamEntry = streamKey
-            ? props.streaming[streamKey]
-            : undefined;
-          const baseText = text;
-          const baseThinking =
-            typeof content.thinking === 'string' ? content.thinking : '';
-          const reply = baseText || streamEntry?.reply || '';
-          const thinking = baseThinking || streamEntry?.thinking || '';
-          if (!reply && !thinking) return null;
-          return (
-            <div
-              className="msg assistant"
-              key={key}
-              data-nav-turn-key={navKey}
-              data-nav-turn-kind="assistant"
-            >
-              <AiAvatar />
-              <div className="msg-main">
-                <AssistantMessage
-                  row={row}
-                  sessionId={props.sessionId}
-                  assistantName={assistantName}
-                  modelName={props.modelName}
-                  thinking={thinking}
-                  reply={reply}
-                  streaming={Boolean(streamEntry)}
-                  readOnly={props.readOnly}
-                />
+          ) : null}
+          {rows.map((row, index) => {
+            const kind = rowKind(row);
+            const key = timelineRowKey(row, index);
+            const navKey = messageNavTurnKey(row, index);
+            const state = rowState(row);
+            const text = rowText(row);
+            const content = row?.content || {};
+            const images = rowImages(row);
+            if (kind === TIMELINE_KIND.USER) {
+              if (!text && !images.length) return null;
+              return (
+                <div
+                  className="msg user"
+                  key={key}
+                  data-nav-turn-key={navKey}
+                  data-nav-turn-kind="user"
+                >
+                  <UserMessage
+                    row={row}
+                    onWithdrawPendingInput={props.onWithdrawPendingInput}
+                    readOnly={props.readOnly}
+                  />
+                  <UserAvatar
+                    src={user?.avatar}
+                    name={user?.displayName || user?.username}
+                    className="msg-user-avatar"
+                  />
+                </div>
+              );
+            }
+            if (kind === TIMELINE_KIND.ASSISTANT) {
+              const streamKey = streamKeyForSeq(row?.seq);
+              const streamEntry = streamKey
+                ? props.streaming[streamKey]
+                : undefined;
+              const baseText = text;
+              const baseThinking =
+                typeof content.thinking === 'string' ? content.thinking : '';
+              const reply = baseText || streamEntry?.reply || '';
+              const thinking = baseThinking || streamEntry?.thinking || '';
+              if (!reply && !thinking) return null;
+              const galleryImages =
+                row?.seq != null
+                  ? assistantGallery.get(Number(row.seq))
+                  : undefined;
+              return (
+                <div
+                  className="msg assistant"
+                  key={key}
+                  data-nav-turn-key={navKey}
+                  data-nav-turn-kind="assistant"
+                >
+                  <AiAvatar />
+                  <div className="msg-main">
+                    <AssistantMessage
+                      row={row}
+                      sessionId={props.sessionId}
+                      assistantName={assistantName}
+                      modelName={props.modelName}
+                      thinking={thinking}
+                      reply={reply}
+                      streaming={Boolean(streamEntry)}
+                      readOnly={props.readOnly}
+                      images={galleryImages}
+                    />
+                  </div>
+                </div>
+              );
+            }
+            const title = rowTitle(intl, row, kind);
+            const stateText = state ? stateLabel(intl, state) : '';
+            const body = rowBody(row, kind);
+            const withNav = (node: ReactNode) => (
+              <div
+                key={key}
+                className="timeline-nav-row"
+                data-nav-turn-key={navKey}
+                data-nav-turn-kind={kind || 'row'}
+              >
+                {node}
               </div>
-            </div>
-          );
-        }
-        const title = rowTitle(intl, row, kind);
-        const stateText = state ? stateLabel(intl, state) : '';
-        const body = rowBody(row, kind);
-        const withNav = (node: ReactNode) => (
-          <div
-            key={key}
-            className="timeline-nav-row"
-            data-nav-turn-key={navKey}
-            data-nav-turn-kind={kind || 'row'}
-          >
-            {node}
-          </div>
-        );
-        if (kind === TIMELINE_KIND.COMPACTION) {
-          return withNav(
-            <CompactionCard row={row} title={title} stateText={stateText} />,
-          );
-        }
-        if (kind === TIMELINE_KIND.TOOL_APPROVAL) {
-          return withNav(
-            <ApprovalCard
-              row={row}
-              title={title}
-              onResolve={
-                props.onResolveApproval
-                  ? (decisions) => props.onResolveApproval?.(row, decisions)
-                  : undefined
-              }
-            />,
-          );
-        }
-        if (kind === TIMELINE_KIND.BACKGROUND_JOB) {
-          const jobId = String(content.jobId ?? row?.refJobId ?? '');
-          return withNav(
-            <BackgroundJobCard
-              row={row}
-              title={title}
-              stopping={Boolean(props.stoppingBackgroundJobIds?.[jobId])}
-              onStop={props.onStopBackgroundJob}
-            />,
-          );
-        }
-        if (kind === TIMELINE_KIND.CLARIFICATION) {
-          return withNav(<ClarificationCard row={row} title={title} />);
-        }
-        return withNav(
-          <ToolCard
-            row={row}
-            kind={kind}
-            title={title}
-            stateText={stateText}
-            body={body}
-            images={images}
-            onBackgroundTool={props.onBackgroundTool}
-          />,
-        );
-      })}
-      {standaloneStreaming.map(([key, entry]) => {
-        const reply = entry.reply || '';
-        const thinking = entry.thinking || '';
-        if (!reply && !thinking) return null;
-        const streamSeq = parseStreamKey(key);
-        return (
-          <div
-            className="msg assistant"
-            key={streamSeq != null ? key : `stream-${key}`}
-          >
-            <AiAvatar />
-            <div className="msg-main">
-              <AssistantMessage
-                sessionId={props.sessionId}
-                assistantName={assistantName}
-                modelName={props.modelName}
-                thinking={thinking}
-                reply={reply}
-                streaming
-                readOnly={props.readOnly}
-              />
-            </div>
-          </div>
-        );
-      })}
-    </div>,
-    <MessageNavigationLadder
-      turns={navTurns}
-      activeKey={navActiveKey}
-      onJump={handleJumpToTurn}
-    />,
+            );
+            if (kind === TIMELINE_KIND.COMPACTION) {
+              return withNav(
+                <CompactionCard
+                  row={row}
+                  title={title}
+                  stateText={stateText}
+                />,
+              );
+            }
+            if (kind === TIMELINE_KIND.TOOL_APPROVAL) {
+              return withNav(
+                <ApprovalCard
+                  row={row}
+                  title={title}
+                  onResolve={
+                    props.onResolveApproval
+                      ? (decisions) => props.onResolveApproval?.(row, decisions)
+                      : undefined
+                  }
+                />,
+              );
+            }
+            if (kind === TIMELINE_KIND.BACKGROUND_JOB) {
+              const jobId = String(content.jobId ?? row?.refJobId ?? '');
+              return withNav(
+                <BackgroundJobCard
+                  row={row}
+                  title={title}
+                  stopping={Boolean(props.stoppingBackgroundJobIds?.[jobId])}
+                  onStop={props.onStopBackgroundJob}
+                />,
+              );
+            }
+            if (kind === TIMELINE_KIND.CLARIFICATION) {
+              return withNav(<ClarificationCard row={row} title={title} />);
+            }
+            return withNav(
+              <ToolCard
+                row={row}
+                kind={kind}
+                title={title}
+                stateText={stateText}
+                body={body}
+                images={images}
+                onBackgroundTool={props.onBackgroundTool}
+              />,
+            );
+          })}
+          {standaloneStreaming.map(([key, entry]) => {
+            const reply = entry.reply || '';
+            const thinking = entry.thinking || '';
+            if (!reply && !thinking) return null;
+            const streamSeq = parseStreamKey(key);
+            return (
+              <div
+                className="msg assistant"
+                key={streamSeq != null ? key : `stream-${key}`}
+              >
+                <AiAvatar />
+                <div className="msg-main">
+                  <AssistantMessage
+                    sessionId={props.sessionId}
+                    assistantName={assistantName}
+                    modelName={props.modelName}
+                    thinking={thinking}
+                    reply={reply}
+                    streaming
+                    readOnly={props.readOnly}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>,
+        <MessageNavigationLadder
+          turns={navTurns}
+          activeKey={navActiveKey}
+          onJump={handleJumpToTurn}
+        />,
+      )}
+    </DocumentPreviewProvider>
   );
 }

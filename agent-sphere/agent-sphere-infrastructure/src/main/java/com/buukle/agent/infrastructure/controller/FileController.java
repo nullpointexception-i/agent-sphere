@@ -61,6 +61,9 @@ public class FileController extends BaseController {
             stored = commentAttachmentService.load(fileKey);
         }
         if (stored == null) {
+            stored = genericFileService.get(FileStoreBizKeys.TIMELINE_IMAGE, fileKey);
+        }
+        if (stored == null) {
             stored = genericFileService.getByFileKeyPrefix(
                     FileStoreBizKeys.LOCAL_TOOL_ARTIFACT + ":", fileKey);
         }

@@ -20,11 +20,15 @@ import {
   toolCallReason,
   waitPhase,
 } from '@/features/chat/toolModel';
-import { rowState, type TimelineRow } from '@/models/timeline';
+import {
+  rowState,
+  type TimelineImageRef,
+  type TimelineRow,
+} from '@/models/timeline';
 
 interface WaitToolCardProps {
   row: TimelineRow;
-  images: Array<{ fileKey: string; contentType?: string }>;
+  images: TimelineImageRef[];
 }
 
 export function WaitToolCard(props: WaitToolCardProps) {
@@ -185,9 +189,10 @@ export function WaitToolCard(props: WaitToolCardProps) {
         <div className="chat-tool-attachments">
           {props.images.map((image, index) => (
             <AttachmentImage
-              key={image.fileKey || index}
+              key={image.fileKey || image.url || index}
               fileKey={image.fileKey}
               contentType={image.contentType}
+              url={image.url}
             />
           ))}
         </div>

@@ -27,6 +27,11 @@ export default {
   'documents.actions.move': 'Move',
   'documents.actions.export': 'Export text',
   'documents.actions.copyShareLink': 'Copy share link',
+  'documents.actions.openInCenter': 'Open in document center',
+
+  'documents.inlineRef.label': 'Document #{id}',
+  'documents.inlineRef.labelWithVersion': 'Document #{id} · v{version}',
+  'documents.inlineRef.openHint': 'Preview document #{id}',
 
   'documents.folder.all': 'All documents',
   'documents.folder.unfiled': 'Unfiled',

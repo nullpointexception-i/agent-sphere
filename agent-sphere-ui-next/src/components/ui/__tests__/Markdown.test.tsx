@@ -54,4 +54,27 @@ describe('Markdown', () => {
     expect(container.textContent).toContain('<script>alert(1)</script>');
     expect(container.querySelector('a')).toBeNull();
   });
+
+  it('supports custom inline text and image rendering without touching code blocks', () => {
+    const { container } = render(
+      <Markdown
+        text={
+          'See documentId: 256\n\n![demo](/api/v1/files/k1)\n\n```\ndocumentId: 999\n```'
+        }
+        renderInlineText={(text) => `[ref:${text}]`}
+        renderImage={({ src, alt }) => (
+          <span data-custom-image={src}>{alt}</span>
+        )}
+      />,
+    );
+
+    expect(container.textContent).toContain('[ref:See documentId: 256]');
+    expect(
+      container.querySelector('[data-custom-image="/api/v1/files/k1"]'),
+    ).toBeTruthy();
+    expect(container.querySelector('pre code')?.textContent).toContain(
+      'documentId: 999',
+    );
+    expect(container.textContent).not.toContain('[ref:documentId: 999]');
+  });
 });

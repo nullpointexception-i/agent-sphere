@@ -45,7 +45,8 @@ class CapabilityMcpServerUrlTest {
                 new com.buukle.agent.capability.mcp.service.mcp.McpAuthContext(),
                 mcpHubMapper,
                 mock(com.buukle.agent.capability.mcp.spi.McpHubSpi.class),
-                new com.buukle.agent.common.config.AgentRuntimeProperties());
+                new com.buukle.agent.common.config.AgentRuntimeProperties(),
+                raw -> raw);
         java.lang.reflect.Field f =
                 com.baomidou.mybatisplus.extension.repository.CrudRepository.class.getDeclaredField("baseMapper");
         f.setAccessible(true);

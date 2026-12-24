@@ -3,38 +3,48 @@ import { useEffect, useState } from 'react';
 import { ImageLightbox } from '@/components/ui/ImageLightbox';
 import { AUTH_HEADER, BEARER_PREFIX } from '@/constants/api';
 import { API_PATHS } from '@/constants/endpoints';
+import {
+  isExternalImageUrl,
+  resolveFileKeyFromUrl,
+} from '@/features/chat/timelineImageModel';
 import { getToken } from '@/services/auth';
 import { resolveApiUrl } from '@/utils/runtimeEnv';
 
 interface AttachmentImageProps {
   fileKey?: string | null;
   contentType?: string | null;
+  url?: string | null;
 }
 
 export function AttachmentImage({
   fileKey,
   contentType,
+  url,
 }: AttachmentImageProps) {
   const intl = useIntl();
-  const [url, setUrl] = useState<string>();
+  const resolvedFileKey = fileKey || resolveFileKeyFromUrl(url);
+  const externalUrl =
+    !resolvedFileKey && isExternalImageUrl(url)
+      ? (url as string).trim()
+      : undefined;
+  const [blobUrl, setBlobUrl] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
-    if (!fileKey) {
-      setUrl(undefined);
-      setFailed(false);
+    setFailed(false);
+    if (!resolvedFileKey) {
+      setBlobUrl(undefined);
       return;
     }
     let active = true;
     let objectUrl: string | undefined;
-    setUrl(undefined);
-    setFailed(false);
+    setBlobUrl(undefined);
     const token = getToken();
     const headers: Record<string, string> = token
       ? { [AUTH_HEADER]: `${BEARER_PREFIX}${token}` }
       : {};
-    fetch(resolveApiUrl(API_PATHS.FILE_DETAIL(fileKey)), {
+    fetch(resolveApiUrl(API_PATHS.FILE_DETAIL(resolvedFileKey)), {
       headers,
       cache: 'no-store',
     })
@@ -48,7 +58,7 @@ export function AttachmentImage({
         objectUrl = URL.createObjectURL(
           blobType ? new Blob([blob], { type: blobType }) : blob,
         );
-        setUrl(objectUrl);
+        setBlobUrl(objectUrl);
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -57,9 +67,9 @@ export function AttachmentImage({
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [fileKey, contentType]);
+  }, [resolvedFileKey, contentType, externalUrl]);
 
-  if (!fileKey) return null;
+  if (!resolvedFileKey && !externalUrl) return null;
   if (failed) {
     return (
       <span className="attachment-chip">
@@ -67,7 +77,8 @@ export function AttachmentImage({
       </span>
     );
   }
-  if (!url) {
+  const displayUrl = resolvedFileKey ? blobUrl : externalUrl;
+  if (!displayUrl) {
     return (
       <span className="attachment-chip">
         {intl.formatMessage({ id: 'chat.attachmentLoading' })}
@@ -84,11 +95,18 @@ export function AttachmentImage({
         aria-label={intl.formatMessage({ id: 'chat.viewImage' })}
         onClick={() => setPreviewOpen(true)}
       >
-        <img className="chat-attachment-image" src={url} alt={alt} />
+        <img
+          className="chat-attachment-image"
+          src={displayUrl}
+          alt={alt}
+          onError={() => {
+            if (!resolvedFileKey) setFailed(true);
+          }}
+        />
       </button>
       <ImageLightbox
         open={previewOpen}
-        src={url}
+        src={displayUrl}
         alt={alt}
         onClose={() => setPreviewOpen(false)}
       />

@@ -71,6 +71,8 @@ class RuntimeEventListenerStateTest {
     TimelineRecorder timelineRecorder;
     @Mock
     ToolApprovalSpi toolApprovalSpi;
+    @Mock
+    com.buukle.agent.common.file.ToolResultImageNormalizer toolResultImageNormalizer;
 
     RuntimeEventListener listener;
 
@@ -78,7 +80,7 @@ class RuntimeEventListenerStateTest {
     void setUp() {
         listener = new RuntimeEventListener(eventCache, eventBus, runSpi, hitlRecordSpi,
                 toolCallRecordSpi, sessionSpi, runtimeProperties, reasoningBufferStore,
-                timelineRecorder, toolApprovalSpi);
+                timelineRecorder, toolApprovalSpi, toolResultImageNormalizer);
     }
 
     private static RunVO run(long id) {

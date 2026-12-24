@@ -2401,3 +2401,7 @@
   font-weight: 600;
   text-align: center;
 }
+
+.assistant-attachments {
+  margin-top: 8px;
+}

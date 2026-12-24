@@ -184,18 +184,20 @@ export function InstanceEditorModal({
                   {intl.formatMessage({ id: 'instances.sectionRuntime' })}
                 </span>
               </div>
-              <div className="form-grid three">
-                <Form.Item
-                  name="modelRouteId"
-                  label={intl.formatMessage({ id: 'instances.modelRoute' })}
-                >
-                  <Select
-                    allowClear
-                    options={routeOptions}
-                    showSearch
-                    optionFilterProp="label"
-                  />
-                </Form.Item>
+              <Form.Item
+                name="modelRouteId"
+                label={intl.formatMessage({ id: 'instances.modelRoute' })}
+                className="instance-editor-route-field"
+              >
+                <Select
+                  allowClear
+                  options={routeOptions}
+                  showSearch
+                  optionFilterProp="label"
+                  popupMatchSelectWidth={false}
+                />
+              </Form.Item>
+              <div className="form-grid two">
                 <Form.Item
                   name="instancePurpose"
                   label={intl.formatMessage({ id: 'instances.purpose' })}

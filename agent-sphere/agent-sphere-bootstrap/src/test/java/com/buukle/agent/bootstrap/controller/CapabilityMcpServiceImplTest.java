@@ -62,7 +62,7 @@ class CapabilityMcpServiceImplTest {
                 CapabilityMcp.class);
         service = new CapabilityMcpServiceImpl(
                 new CapabilityMcpConverter(), mcpTransportFactory, new McpAuthContext(),
-                mcpHubMapper, mcpHubSpi, new AgentRuntimeProperties());
+                mcpHubMapper, mcpHubSpi, new AgentRuntimeProperties(), raw -> raw);
         java.lang.reflect.Field f =
                 com.baomidou.mybatisplus.extension.repository.CrudRepository.class.getDeclaredField("baseMapper");
         f.setAccessible(true);
