@@ -1,6 +1,8 @@
-graph LR
-    UI["Web / Widget / Workspace / 桌面端"] --> API["Controller"]
-    API --> SVC["应用服务"]
+flowchart LR
+    UI["Web 控制台 / Widget / 协作 / 桌面端"] --> API["Controller"]
+    EXT["Chrome 扩展"] -->|"任务 SSE + 回调"| API
+    API --> AUTH["AuthInterceptor / 租户与组织范围 / 权限"]
+    AUTH --> SVC["应用服务"]
     SVC --> ORCH["运行时编排"]
     ORCH --> KERNEL["SessionRunner"]
     KERNEL --> LLM["KernelLlmService"]
@@ -12,7 +14,8 @@ graph LR
     STREAM --> DESKTOP["桌面端运行时 / LocalToolExecutor"]
     DESKTOP -->|"心跳 + 工具结果"| API
     LLM --> PROVIDERS["LLM 供应商"]
-    ORCH --> SSE["SseManager"]
+    ORCH --> BUS["RedisEventBus"]
+    BUS --> SSE["SseManager / SseEventCache"]
     SSE --> UI
     SVC --> DB[("PostgreSQL")]
-    KERNEL --> REDIS[("Redis")]
+    ORCH --> REDIS[("Redis")]

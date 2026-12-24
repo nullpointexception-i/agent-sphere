@@ -1,13 +1,17 @@
 flowchart TB
-    IN["Ingress<br/>console / widget hosts"]
-    IN --> FE["frontend Deployment x1 :80"]
-    IN --> BE["backend Deployment x2 :8080"]
-    IN --> WGS["widget Deployment x1 :80"]
+    IN["Ingress + TLS<br/>console host"] --> FE["frontend (UI Next) x1 :80"]
+    IN --> BE["backend x2 :8080"]
+    IN --> WGI["Ingress + TLS<br/>widget host"]
+    WGI --> WGS["widget x1 :80"]
+    WGS -.->|"IIFE assets"| EMB["Embedded widget / browser"]
+    EMB -->|"REST + SSE"| IN
+    IN --> BE
 
-    BE --> PG[("PostgreSQL StatefulSet x1<br/>PVC 20Gi")]
-    BE --> RD[("Redis Deployment x1")]
-    BE -.->|"images"| ACR["Aliyun ACR"]
+    BE --> PG[("PostgreSQL 16 StatefulSet x1<br/>PVC 20Gi local-path")]
+    BE --> RD[("Redis 7 Deployment x1")]
+    BE -.->|"image tags"| ACR["Aliyun ACR"]
 
     FE -.->|"COMMIT_HASH"| VER["version display"]
     DTOP["AgentSphere Desktop"] -->|"device-api + SSE"| IN
-    EXT["Chrome extension"] -->|"HTTPS + Bearer"| IN
+    EXT["Chrome extension"] -->|"HTTPS + Bearer + SSE"| IN
+    LOGS["logging namespace<br/>Alloy DaemonSet -> Loki PVC -> Grafana"] -.->|"scrapes pod logs"| BE

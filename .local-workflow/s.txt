@@ -1,0 +1,397 @@
+=== ApplicationController.java 203L
+@RestController
+@WithTenant
+@RequestMapping(ApiPrefix.V1 + "/application/apps")
+@RequiredArgsConstructor
+public class ApplicationController extends BaseController {
+    @GetMapping
+    public ResponseEntity<PageResult<ApplicationVO>> page(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+    @PostMapping
+    public ResponseEntity<Long> create(@Valid @RequestBody CreateApplicationDTO dto) {
+    @GetMapping("/{id}")
+    public ResponseEntity<ApplicationVO> detail(@PathVariable Long id) {
+    @PutMapping("/{id}")
+    public ResponseEntity<?> update(@PathVariable Long id, @Valid @RequestBody CreateApplicationDTO dto) {
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> disable(@PathVariable Long id) {
+    @GetMapping("/{id}/scenes")
+    public ResponseEntity<List<ApplicationSceneVO>> scenes(@PathVariable Long id) {
+    @PostMapping("/{id}/scenes")
+    public ResponseEntity<Long> createScene(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateApplicationSceneDTO dto) {
+    @PutMapping("/scenes/{sceneId}")
+    public ResponseEntity<?> updateScene(
+            @PathVariable Long sceneId,
+            @Valid @RequestBody CreateApplicationSceneDTO dto) {
+    @GetMapping("/{id}/members")
+    public ResponseEntity<List<ApplicationMemberVO>> members(@PathVariable Long id) {
+    @PostMapping("/{id}/members")
+    public ResponseEntity<?> addMember(
+            @PathVariable Long id,
+            @Valid @RequestBody AddApplicationMemberDTO dto) {
+    @DeleteMapping("/{id}/members/{userId}")
+    public ResponseEntity<?> removeMember(
+            @PathVariable Long id,
+            @PathVariable Long userId) {
+    @GetMapping("/scenes/{sceneId}")
+    public ResponseEntity<ApplicationSceneVO> scene(@PathVariable Long sceneId) {
+    @GetMapping("/scenes/{sceneId}/instance")
+    public ResponseEntity<ApplicationInstanceVO> sceneInstance(@PathVariable Long sceneId) {
+    @GetMapping("/scenes/{sceneId}/sessions")
+    public ResponseEntity<PageResult<ApplicationSceneSessionVO>> sceneSessions(
+            @PathVariable Long sceneId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+    @PostMapping("/scenes/{sceneId}/chat-session")
+    public ResponseEntity<ChatSessionVO> createChatSession(@PathVariab
+
+=== GroupRouterPrompt.java 23L
+/**
+ * Default system prompt of the tenant Group Router instance.
+ *
+ * <p>It is used both by the instance converter (to echo the effective prompt in the UI and in the
+ * runtime) and as the fallback whenever a Group Router instance has no explicit prompt.
+ */
+public final class GroupRouterPrompt {
+    public static final String DEFAULT = """
+    public static boolean isDefault(String value) {
+
+=== TenantContext.java 31L
+/**
+ * Numeric tenant id for new Super-Agent/IM rows.
+ *
+ * <p>{@link TenantUtil} keeps the username used by the created_by data-permission
+ * filter; this context carries the real tenant id so inserts can be isolated.
+ */
+public final class TenantContext {
+    public static void set(Long tenantId) {
+    public static Long get() {
+    public static void clear() {
+
+=== TenantScopeHolder.java 83L
+/**
+ * Request/task scoped holder for {@link TenantScope}.
+ *
+ * <p>Kept separate from the legacy {@link TenantUtil} (which stores the
+ * {@code created_by} username) so existing audit code can keep working while
+ * tenant isolation is introduced incrementally.
+ */
+public final class TenantScopeHolder {
+    public static void start(TenantScope scope) {
+    public static TenantScope get() {
+    public static Long currentTenantId() {
+    public static String currentUsername() {
+    /**
+     * Scope used by the SQL interceptor. When a background task only set the
+     * legacy numeric tenant context, derive a tenant-only scope so it still
+     * filters out other tenants instead of silently bypassing isolation.
+     */
+    public static TenantScope currentOrFallback() {
+    public static <T> T withoutTenantScope(Supplier<T> supplier) {
+    public static void clear() {
+
+=== TenantUtil.java 17L
+public class TenantUtil {
+    public static void start(String value) {
+    public static String get() {
+    public static void stop() {
+
+=== AuditLogAspect.java 150L
+@Aspect
+@Component
+public class AuditLogAspect {
+    public AuditLogAspect(ApplicationEventPublisher eventPublisher, ObjectMapper objectMapper) {
+    @Around("@annotation(auditLog)")
+    public Object audit(ProceedingJoinPoint pjp, AuditLog auditLog) throws Throwable {
+
+=== ControllerLogAspect.java 145L
+@Aspect
+@Component
+public class ControllerLogAspect {
+    @Value("${buukle.agent.controller-log.max-param-length:200}")
+    @Value("${buukle.agent.controller-log.max-result-length:300}")
+    @Value("${buukle.agent.controller-log.full-prefixes:}")
+    @Value("${buukle.agent.controller-log.slow-ms:2000}")
+    @Around("execution(* com.buukle.agent..*Controller.*(..))")
+    public Object logController(ProceedingJoinPoint pjp) throws Throwable {
+
+=== PermissionAspect.java 48L
+@Aspect
+@Component
+public class PermissionAspect {
+    @Before("@within(requirePermission) || @annotation(requirePermission)")
+    public void checkPermission(JoinPoint jp, RequirePermission requirePermission) {
+
+=== TraceIdFilter.java 38L
+@Component
+@Order(0)
+public class TraceIdFilter extends OncePerRequestFilter {
+    @Override
+
+=== ContextCompositionServiceImpl.java 334L
+/**
+ * Derives the context window composition from the latest main Agent LLM request body.
+ *
+ * <p>Requests persist the exact messages/tools sent to the model, so the category estimates use the
+ * same character/image heuristics as {@link CompactionService}, then scale proportionally to the
+ * latest real {@code prompt_tokens} so all categories add up to the actual current context size.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ContextCompositionServiceImpl implements ContextCompositionService {
+    /** Main Agent question/answer turn (matches the persisted value of kernel LlmInteractionType.CHAT_REPLY). */
+    public static final String KEY_SYSTEM = "system";
+    public static final String KEY_TOOLS = "tools";
+    public static final String KEY_CONTEXT_RULES = "contextRules";
+    public static final String KEY_MESSAGES = "messages";
+    public static final String KEY_TOOL_RESULTS = "toolResults";
+    public static final String KEY_SUMMARY = "summary";
+    public static final String KEY_THINKING = "thinking";
+    public static final String KEY_IMAGES = "images";
+    @Override
+    public ContextCompositionVO compose(Long sessionId) {
+    /** Parses messages/tools into raw category token estimates; null when the request body is not valid JSON. */
+    /** Text of a message content (plain string or multimodal text parts). */
+    /** Scales raw estimates to the real prompt_tokens; largest remainder keeps the sum exact. */
+    /** Holds raw category estimates by fixed CATEGORY_ORDER index (no untyped map passed around). */
+
+=== SessionRunCoordinator.java 169L
+/**
+ * Session run coordinator (distributed):
+ * - state machine (IDLE / RUNNING / RUNNING_WITH_PENDING) and owner lease live in Redis, so replicas are interchangeable;
+ * - run execution is anchored to a single replica (owner), which renews the lease every 60s;
+ * - the in-flight loop's transient state stays on the executing replica (decision A); input queue/cancel semantics survive and can be taken over.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class SessionRunCoordinator {
+    public void wake(Long sessionId, KernelContext ctx, Long runId) {
+    public void wake(Long sessionId) {
+    /**
+     * Whether the session loop must be restarted right after it exits.
+     *
+     * <p>Only a real wake counts: it writes the pending-run pointer (and a fresh kernel context).
+     * A non-empty input queue is not enough — background-result notifications are queued while a run
+     * is parked, and restarting for them would create a run without tools.
+     */
+    public static boolean isRunningState(String state) {
+    enum State {
+
+=== LlmContextValidator.java 312L
+@Slf4j
+@Component
+public class LlmContextValidator {
+    public LlmContextValidator(AgentRuntimeProperties properties) {
+    @PostConstruct
+    public void validate() {
+
+=== CompactionPromptConstant.java 59L
+public final class CompactionPromptConstant {
+    /** When the summary exceeds the target budget, feed the previous summary back in and compress again. */
+    public static String buildReducePrompt(String existingSummary, long maxSummaryTokens) {
+    public static String getSystemPrompt() {
+    public static String buildPrompt(String existingSummary, String messagesText, long maxSummaryTokens) {
+
+=== CompactionService.java 1715L
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class CompactionService {
+    public static final String COMPACTED_SENTINEL = "__COMPACTED__";
+    /** Estimation safety factor: Chinese/JSON character density varies a lot, so keep a 10% margin to avoid "estimate below the threshold but actually over the context". */
+    /** Tool schemas / pure JSON are mostly ASCII, with a much higher chars/token than Chinese prose; using 1.8 would badly over-estimate. */
+    public static final double JSON_TOKEN_ESTIMATE_DIVISOR = 3.5;
+    /**
+     * Reasoning text is mostly English/code even in Chinese sessions: production DeepSeek reasoning
+     * measured ~3.0 chars/token (48,276 chars = 16,000 tokens). Using the Chinese prose divisor 1.8
+     * over-estimates reasoning by ~1.7x and can trigger false output exhaustion.
+     */
+    /** Conservative token cost of a single image (base64 is not parsed; estimated at the high end for common multimodal routes). */
+    public static final long IMAGE_PART_TOKENS = 1000L;
+    /** Minimum margin reserved for output within the input budget (tokens). */
+    /** Margin ratio reserved for output within the input budget (of max_input). */
+    /** Budget floor (of max_input): even if the output quota config is abnormal, the budget is not squeezed to the point of not working. */
+    /** Safety margin when calibrated with real prompt_tokens. */
+    /** Minimum tokens the adaptive target must leave for the tail (fallback lower bound of the min-tail-tokens config). */
+    /** Minimum margin between target and trigger budget, so compaction does not retrigger immediately. */
+    /** Max characters of a single run's user/assistant body in the compaction input (excess is marked as omitted). */
+    /** Max characters of a single run's tool arguments in the compaction input. */
+    /** Persistence cap for the run-local tail (characters). */
+    /** Cap on the full un-summarized tail while suspended for wait/clarification; above it the tail is emptied and HistoryLoader falls back to DB reconstruction. */
+    /** Per-message persistence cap for the run-local tail (characters). */
+    /** Per-message / per-tool-result cap for run-local compaction input. */
+    /** Targeted in-memory reclaim limits (last-resort fallback when output space is exhausted). */
+    /** Result of one compaction model call (finish_reason/error used to judge whether the summary is complete). */
+    /** Actual prompt_tokens / character-estimate ratio for a route (EWMA). */
+ 
+
+=== ContextPreparer.java 759L
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ContextPreparer {
+    /**
+     * Hub MCP ids share a sequence with local MCP ids in a tenant, so the LLM-facing tool name
+     * offsets hub ids to avoid collisions. Runtime capabilityType stays "mcp" for ToolExecutor.
+     */
+    /** Tools the tenant project assistant always receives, even if the DB binding is missing. */
+    /** Session owner token store for user-scoped MCP discovery. */
+    /** Optional: local tools are only present when desktop runtimes are configured. */
+    @Autowired(required = false)
+    /**
+     * Preview the tools an instance would receive, for Router → Worker feasibility checks.
+     * Mirrors the Worker dispatch context: no clarification tool and no run-mode filtering.
+     */
+    public List<RuntimeTool> previewTools(InstanceVO instance) {
+    public KernelContext prepare(RunVO run, ValidationResult validated, String message) {
+    /** Resolves tools bound to the instance capabilities (MCP / CLI / builtin). */
+    /** Builtin tools that every instance gets without an explicit DB binding. */
+    /**
+     * The project assistant must keep working even when its capability rows were not created
+     * (tenant upgrade edge case). Bindings are a fast path, not the only path.
+     */
+    /** Single execution entry for delegated work (inline main loop or isolated sub-agent). */
+    /** ask_clarification is omitted for autonomous tasks so the model cannot ask the user questions. */
+    /** wait is global: suspend-resume needs no user presence, hence no noClarification exemption. */
+    /** read_tool_result reads back historical tool results omitted by the context budget. */
+    /** progress reports intermediate progress explicitly instead of disguising it as plain text. */
+    /**
+     * finish is the only legal way to end an agentic run.
+     *
+     * <p>The contract requires it unconditionally for STRICT_FINISH runs: a resume path once
+     * missed finish because noClarification was lost, leaving the worker spinning.
+     */
+    /** READ_ONLY runs only keep READ tools plus the explicitly allowed control tools. */
+    /**
+     * A critical local tool still needs the server-side L2 approval unless the
+     * run's device is explicitly authorized to run local tools unattended.
+     */
+    /** Hub MCPs use an offset id for the LLM tool name so they never collide with local MCP ids. */
+
+=== AgentRouterScheduler.java 787L
+/**
+ * Agent Router consumer.
+ *
+ * <p>Each IM thread gets its own Router session. The legacy JSON decision mode and the
+ * per-agent guardian session have been retired.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AgentRouterScheduler {
+    /** Metric tag value for deliveries terminally failed because nothing can consume them. */
+    @Qualifier("runtimeAsyncExecutor")
+    @Value("${buukle.agent.super-agent.enabled:false}")
+    @Value("${buukle.agent.super-agent.agent-router.enabled:false}")
+    @Value("${buukle.agent.super-agent.agent-router.batch-per-group:20}")
+    @Value("${buukle.agent.super-agent.agent-router.groups-per-scan:50}")
+    @Value("${buukle.agent.super-agent.agent-router.kick-debounce-ms:200}")
+    @Value("${buukle.agent.super-agent.agent-router.claim-timeout-seconds:120}")
+    @Value("${buukle.agent.super-agent.agent-router.fork.enabled:false}")
+    @Value("${buukle.agent.super-agent.agent-router.fork.max-per-agent:2}")
+    /**
+     * Hot path: a producer (mention ingest / group router) just committed deliveries for one
+     * (agent, thread). Coalesce bursts briefly, then dispatch that group directly instead of
+     * scanning the whole table.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onDeliveryReady(AgentDeliveryReadyEvent event) {
+    @Scheduled(fixedDelayString = "${buukle.agent.super-agent.agent-router.interval-ms:3000}")
+    public void run() {
+    /**
+     * Dispatches one (agent, thread) group. The realtime kick and the compensation scan both call
+     * this method; the group lock keeps the same conversation serial without blocking other groups.
+     */
+    /** Local avatars do not have router sessions: the dispatcher persists a task instead. */
+    /**
+     * Runs the batch in a soft-forked session while the parent is busy. The reply is captured and
+     * merged later in event-sequence order; it never posts to the group directly.
+     */
+    /**
+     * Terminally fails a delivery its target can never consume. A later recovery
+     * (archive undone, router instance bound) re-runs the ingest pipeline with a
+     * new event, so keeping the row pending forever only makes every fallback
+     * poll spend its batch on dead rows — the exact busy loop this method ends.
+     */
+    /** One Router session per (thread, agent); different avatars in one group must not share it. */
+    /**
+     * A Router session belongs to the avatar's owner, not t
+
+=== GroupRouterScheduler.java 583L
+/**
+ * Group-level dispatch: fetches unprocessed events in batches per thread, calls the Group Router, and
+ * decides in one pass which digital employees to deliver to.
+ *
+ * <p>Threads are serialized with a Redis lock; the Group Router only dispatches, it does not execute tasks.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class GroupRouterScheduler {
+    /** Covers the synchronous run wait (default 60s) plus processing; prevents lock expiry mid-batch. */
+    /** Rough per-event prompt overhead (id/seq/kind/separators) used by the batch budget. */
+    /** Always allow at least one event, even when the fixed prompt is already large. */
+    @Value("${buukle.agent.super-agent.enabled:false}")
+    @Value("${buukle.agent.super-agent.group-router.enabled:false}")
+    @Value("${buukle.agent.super-agent.group-router.batch.max-events:20}")
+    @Value("${buukle.agent.super-agent.group-router.batch.max-chars:12000}")
+    @Value("${buukle.agent.super-agent.group-router.batch.max-wait-ms:3000}")
+    @Value("${buukle.agent.super-agent.group-router.summary.max-chars:2000}")
+    @Value("${buukle.agent.super-agent.group-router.retry.max-attempts:5}")
+    @Value("${buukle.agent.super-agent.group-router.retry.base-backoff-ms:3000}")
+    @Scheduled(fixedDelayString = "${buukle.agent.super-agent.group-router.batch.interval-ms:3000}")
+    public void run() {
+    /** Wait for a small batch window before calling the router. */
+    /** Processes one batch immediately (real-time wake); the caller must hold the thread lock. */
+    /** Used by the realtime debouncer to skip a wake when another path already consumed the events. */
+    /**
+     * Fits events into the prompt character budget. Events that do not fit stay unprocessed for the
+     * next batch: the router must never decide on events it did not receive.
+     */
+
+=== WorkerScheduler.java 338L
+/**
+ * Worker scheduler.
+ *
+ * <p>Claims QUEUED work items with CAS, starts a Worker run through
+ * {@link WorkerDispatchPort}, and leaves terminal state updates to the report port.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class WorkerScheduler {
+    @Qualifier("runtimeAsyncExecutor")
+    @Value("${buukle.agent.super-agent.enabled:false}")
+    @Value("${buukle.agent.super-agent.worker.enabled:false}")
+    @Value("${buukle.agent.super-agent.worker.max-concurrent:5}")
+    @Value("${buukle.agent.super-agent.worker.max-active-per-agent:8}")
+    @Value("${buukle.agent.super-agent.worker.queue-capacity:200}")
+    @Value("${buukle.agent.super-agent.worker.batch-size:5}")
+    @Value("${buukle.agent.super-agent.worker.dispatch-timeout-minutes:10}")
+    @Value("${buukle.agent.super-agent.worker.max-concurrent-scope:REPLICA}")
+    /** Event-driven wake: QUEUED work items are dispatched within milliseconds; polling is a fallback. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onWorkItemQueued(WorkerWorkItemQueuedEvent event) {
+    @Scheduled(fixedDelayString = "${buukle.agent.super-agent.worker.interval-ms:3000}")
+    public void run() {
+    /**
+     * Recover rows stuck in DISPATCHING after a process crash.
+     * A bound Worker session is treated as RUNNING; otherwise the item is failed.
+     */
+
+=== AgentRouterPrompt.java 27L
+/** Built-in system prompt used when the global router prompt is not configured. */
+public final class AgentRouterPrompt {
+    public static final String DEFAULT = """
+
+=== WorkerDispatchCommand.java 18L
+/** Command to start a Worker Run. */
+public record WorkerDispatchCommand(
+

@@ -1,12 +1,21 @@
-flowchart LR
-    T["git tag v*"] --> GHA["GitHub Actions deploy.yml"]
-    GHA --> B1["build backend"]
-    GHA --> B2["build frontend<br/>COMMIT_HASH"]
-    GHA --> B3["build widget"]
-    B1 --> PUSH["push to ACR"]
-    B2 --> PUSH
-    B3 --> PUSH
-    PUSH --> RW["rewrite k8s image tags"]
+﻿flowchart LR
+    PR["push main / pull request"] --> CI["CI ci.yml<br/>backend mvn test"]
+
+    TAG["v* tag / manual dispatch"] --> DEP["Deploy deploy.yml"]
+    DEP --> VERIFY["verify commit reachable from main"]
+    VERIFY --> TEST["backend mvn test"]
+    TEST --> B1["build / push backend"]
+    TEST --> B2["build / push UI Next frontend"]
+    TEST --> B3["build / push widget"]
+    B1 --> ACR["Aliyun ACR"]
+    B2 --> ACR
+    B3 --> ACR
+    ACR --> RW["rewrite k8s/05, 06, 08 image tags"]
     RW --> CM["commit to main"]
     CM --> FLEET["Fleet syncs k3s"]
-    GHA --> REL["extension zip + Release"]
+    DEP --> REL["package extension zip<br/>GitHub Release"]
+
+    TAG --> DESK["Desktop desktop.yml"]
+    DESK --> DUI["build UI Next desktop renderer"]
+    DUI --> DPKG["typecheck + package Electron<br/>Windows x64 / macOS x64 + arm64"]
+    DPKG --> REL

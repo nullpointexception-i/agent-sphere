@@ -5,7 +5,8 @@
  * Requirements:
  *   - Node.js >= 22 (uses the built-in fetch + WebSocket)
  *   - Google Chrome (set CHROME_PATH if it is not in the default location)
- *   - mermaid installed somewhere (default: ../../agent-sphere-ui/node_modules/mermaid)
+ *   - mermaid installed somewhere (default: ../../agent-sphere-ui-next/node_modules/mermaid;
+ *     override with MERMAID_JS if it is not installed in the UI Next project)
  *
  * Usage (from the repository root):
  *   node agent-sphere-readme/diagrams/render.mjs                  # render en + zh
@@ -37,7 +38,7 @@ const langs = langArg ? [langArg] : ["en", "zh"];
 
 const mermaidJs =
   process.env.MERMAID_JS ??
-  path.resolve(here, "../../agent-sphere-ui/node_modules/mermaid/dist/mermaid.min.js");
+  path.resolve(here, "../../agent-sphere-ui-next/node_modules/mermaid/dist/mermaid.min.js");
 
 const chrome = findChrome();
 if (!fs.existsSync(mermaidJs)) fail(`mermaid bundle not found: ${mermaidJs}`);

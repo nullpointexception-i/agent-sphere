@@ -1,30 +1,34 @@
-flowchart TB
+flowchart LR
     subgraph clients["客户端 / 入口"]
-        UI["Web 控制台<br/>Umi Max + React 19"]
-        WS["Workspace<br/>Super Agent 产品"]
-        WG["嵌入 widget<br/>IIFE + Shadow DOM"]
-        DTOP["AgentSphere Desktop<br/>Electron + 本地工具运行时"]
-        EXT["Chrome 扩展<br/>MV3，无服务端"]
-        BIZ["外部业务系统"]
+        UI["Web 控制台（UI Next）<br/>对话 / 应用 / 协作 / 管理"]
+        WG["嵌入 Widget<br/>IIFE + Shadow DOM"]
+        EXT["Chrome 扩展<br/>MV3 浏览器控制"]
+        DTOP["AgentSphere Desktop<br/>Electron + 本地运行时"]
+        EXTAPP["外部应用<br/>微应用 / iframe / 新标签页"]
+        BIZ["外部业务系统<br/>任务 / 补全"]
         CH["IM / webhook 渠道"]
+        INT["受信内部服务<br/>令牌内省"]
     end
 
     subgraph k3s["k3s 命名空间 agent-sphere"]
-        FE["frontend :80 x1"]
+        FE["frontend（UI Next）:80 x1"]
         BE["backend :8080 x2"]
         WGS["widget :80 x1"]
         PG[("PostgreSQL 16<br/>StatefulSet 20Gi")]
         RD[("Redis 7<br/>Deployment x1")]
+        OBS["logging 命名空间<br/>Alloy -> Loki -> Grafana"]
     end
 
     UI -->|"/api/v1 + SSE"| FE
-    WS -->|"/api/v1 + SSE"| FE
     FE -->|"反向代理"| BE
-    BIZ -->|"code + subject"| BE
+    WG -->|"加载脚本"| WGS
+    WG -->|"REST + SSE + X-Client-Surface"| BE
+    UI -->|"qiankun / iframe / 打开"| EXTAPP
+    BIZ -->|"code + subject + businessType"| BE
     CH -->|"webhook / IM 事件"| BE
-    WGS --> WG
-    WG -->|"/api/v1 + SSE"| BE
+    INT -->|"服务令牌 + HMAC"| BE
     DTOP -->|"device-api + 心跳 + SSE"| BE
-    EXT -->|"Bearer + SSE"| BE
+    EXT -->|"Bearer + 任务 SSE + 回调"| BE
     BE --> PG
     BE --> RD
+    OBS -.->|"采集 Pod 日志"| BE

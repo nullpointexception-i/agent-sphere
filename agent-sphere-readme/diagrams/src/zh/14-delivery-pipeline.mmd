@@ -1,12 +1,21 @@
-flowchart LR
-    T["git tag v*"] --> GHA["GitHub Actions deploy.yml"]
-    GHA --> B1["构建 backend"]
-    GHA --> B2["构建 frontend<br/>COMMIT_HASH"]
-    GHA --> B3["构建 widget"]
-    B1 --> PUSH["推送 ACR"]
-    B2 --> PUSH
-    B3 --> PUSH
-    PUSH --> RW["改写 k8s 镜像 tag"]
+﻿flowchart LR
+    PR["push main / pull request"] --> CI["CI ci.yml<br/>后端 mvn test"]
+
+    TAG["v* tag / 手动触发"] --> DEP["部署 deploy.yml"]
+    DEP --> VERIFY["校验提交可从 main 到达"]
+    VERIFY --> TEST["后端 mvn test"]
+    TEST --> B1["构建 / 推送 backend"]
+    TEST --> B2["构建 / 推送 UI Next frontend"]
+    TEST --> B3["构建 / 推送 widget"]
+    B1 --> ACR["阿里云 ACR"]
+    B2 --> ACR
+    B3 --> ACR
+    ACR --> RW["改写 k8s/05、06、08 镜像 tag"]
     RW --> CM["提交 main"]
     CM --> FLEET["Fleet 同步 k3s"]
-    GHA --> REL["扩展 zip + Release"]
+    DEP --> REL["打包扩展 zip<br/>GitHub Release"]
+
+    TAG --> DESK["桌面端 desktop.yml"]
+    DESK --> DUI["构建 UI Next 桌面渲染器"]
+    DUI --> DPKG["类型检查 + 打包 Electron<br/>Windows x64 / macOS x64 + arm64"]
+    DPKG --> REL

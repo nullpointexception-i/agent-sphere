@@ -38,8 +38,9 @@ diagrams/
 
 ## Re-render
 
-Requirements: Node.js >= 22 and Google Chrome. The mermaid UMD bundle is reused from the admin UI
-dependency (`agent-sphere-ui/node_modules/mermaid`); run `npm install` there once if it is missing.
+Requirements: Node.js >= 22 and Google Chrome. A mermaid UMD bundle is expected at
+`agent-sphere-ui-next/node_modules/mermaid/dist/mermaid.min.js` by default; if it is not installed
+there, point `MERMAID_JS` at any local `mermaid.min.js` build.
 
 ```bash
 # from the repository root
@@ -53,7 +54,7 @@ Override the defaults with environment variables:
 | Variable | Default | Meaning |
 |---|---|---|
 | `CHROME_PATH` | auto-detected Chrome/Edge | Browser used for rendering |
-| `MERMAID_JS` | `agent-sphere-ui/node_modules/mermaid/dist/mermaid.min.js` | mermaid UMD bundle |
+| `MERMAID_JS` | `agent-sphere-ui-next/node_modules/mermaid/dist/mermaid.min.js` | mermaid UMD bundle |
 | `RENDER_SCALE` | `2` | Device pixel ratio |
 | `RENDER_MAX_WIDTH` | `2400` | Max output width in CSS px; wider diagrams are scaled down |
 

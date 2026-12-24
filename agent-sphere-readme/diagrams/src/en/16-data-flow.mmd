@@ -6,20 +6,24 @@ flowchart LR
     SUB["agent_sub_agent_run<br/>sub agents"]
 
     U["User message"] --> R
+    INP["agent_input_message<br/>active-run guidance"] -->|"safe boundary"| R
     R --> TL
     R --> TC
     R --> LLM
     R --> SUB
     TC --> TL
     SUB --> TL
+    R -->|"events"| SC["Redis SSE cache + runtime.events"]
+    SC --> FE["Frontend timeline"]
+    TL -->|"afterSeq paging"| FE
 
-    TL -->|"afterSeq paging"| FE["Frontend timeline"]
-    LLM -->|"over threshold"| CP["Compaction → summary"]
+    LLM -->|"over threshold"| CP["Compaction -> summary"]
     CP --> SES["agent_session.summary"]
 
     CL["SessionCleanupTask"] -->|"hard delete in FK order"| R
     CL --> TL
     CL --> LLM
+    CL --> FS["agent_file_store buckets"]
     CL --> RUNS["agent_session_cleanup_run"]
 
     EV["agent_event"] --> DEL["agent_event_delivery"]
@@ -30,7 +34,8 @@ flowchart LR
 
     IMC["im_conversation"] --> IMM["im_message"]
     IMM --> IMR["im_read_cursor"]
-    IMM --> R
+    IMM --> SI["agent_session_input"]
+    SI --> R
 
     R --> DT["agent_device_task<br/>lease + dispatch"]
     DT -->|"SSE"| DTOP["Desktop runtime"]
@@ -42,6 +47,25 @@ flowchart LR
 
     COMP["agent_completions"] --> CCALL["agent_completions_call"]
     CCALL --> LLM
+
     APP["biz_application"] --> APSCENE["biz_application_scene"]
-    APP --> APRUN["biz_application_run"]
-    APRUN --> R
+    APP --> APINST["biz_application_instance<br/>usage_kind=SCENE"]
+    APSECTION["scene binding"] --> APINST
+    APSCENE --> APRUN["biz_application_run"]
+    APRUN --> WI
+    APSCENE -->|"scene chat / training"| R
+
+    TASK["agent_task"] --> R
+    TASK --> ART["agent_task_artifact"]
+    AUTO["agent_task_automation"] --> ALOG["agent_task_automation_log"]
+    AUTO --> TASK
+
+    DOC["agent_document"] --> DF["agent_document_folder"]
+    DOC --> DC["agent_document_comment"]
+    DOC --> SH["agent_chat_share / share_token"]
+    DOC --> FS
+
+    PROJ["pm_project"] --> REQ["pm_requirement / comments"]
+    PROJ --> CTX["pm_project_context_event"]
+    PROJ --> PASS["pm_project_assistant_session"]
+    PASS --> R

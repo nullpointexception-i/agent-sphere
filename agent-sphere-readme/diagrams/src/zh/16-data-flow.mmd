@@ -6,20 +6,24 @@ flowchart LR
     SUB["agent_sub_agent_run<br/>子 Agent"]
 
     U["用户消息"] --> R
+    INP["agent_input_message<br/>运行中引导"] -->|"安全边界"| R
     R --> TL
     R --> TC
     R --> LLM
     R --> SUB
     TC --> TL
     SUB --> TL
+    R -->|"事件"| SC["Redis SSE 缓存 + runtime.events"]
+    SC --> FE["前端时间线"]
+    TL -->|"afterSeq 分页"| FE
 
-    TL -->|"afterSeq 分页"| FE["前端时间线"]
-    LLM -->|"超阈值"| CP["压缩 → 摘要"]
+    LLM -->|"超阈值"| CP["压缩 -> 摘要"]
     CP --> SES["agent_session.summary"]
 
-    CL["SessionCleanupTask"] -->|"按 FK 顺序硬删除"| R
+    CL["SessionCleanupTask"] -->|"按 FK 顺序硬删"| R
     CL --> TL
     CL --> LLM
+    CL --> FS["agent_file_store 文件桶"]
     CL --> RUNS["agent_session_cleanup_run"]
 
     EV["agent_event"] --> DEL["agent_event_delivery"]
@@ -30,7 +34,8 @@ flowchart LR
 
     IMC["im_conversation"] --> IMM["im_message"]
     IMM --> IMR["im_read_cursor"]
-    IMM --> R
+    IMM --> SI["agent_session_input"]
+    SI --> R
 
     R --> DT["agent_device_task<br/>领取 + 下发"]
     DT -->|"SSE"| DTOP["桌面端运行时"]
@@ -42,6 +47,25 @@ flowchart LR
 
     COMP["agent_completions"] --> CCALL["agent_completions_call"]
     CCALL --> LLM
+
     APP["biz_application"] --> APSCENE["biz_application_scene"]
-    APP --> APRUN["biz_application_run"]
-    APRUN --> R
+    APP --> APINST["biz_application_instance<br/>usage_kind=SCENE"]
+    APBIND["场景绑定"] --> APINST
+    APSCENE --> APRUN["biz_application_run"]
+    APRUN --> WI
+    APSCENE -->|"场景对话 / 训练"| R
+
+    TASK["agent_task"] --> R
+    TASK --> ART["agent_task_artifact"]
+    AUTO["agent_task_automation"] --> ALOG["agent_task_automation_log"]
+    AUTO --> TASK
+
+    DOC["agent_document"] --> DF["agent_document_folder"]
+    DOC --> DC["agent_document_comment"]
+    DOC --> SH["agent_chat_share / share_token"]
+    DOC --> FS
+
+    PROJ["pm_project"] --> REQ["pm_requirement / 评论"]
+    PROJ --> CTX["pm_project_context_event"]
+    PROJ --> PASS["pm_project_assistant_session"]
+    PASS --> R

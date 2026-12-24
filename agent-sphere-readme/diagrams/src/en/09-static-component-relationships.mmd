@@ -1,6 +1,8 @@
-graph LR
-    UI["Web / Widget / Workspace / Desktop"] --> API["Controllers"]
-    API --> SVC["Application services"]
+flowchart LR
+    UI["Web console / Widget / Collab / Desktop"] --> API["Controllers"]
+    EXT["Chrome extension"] -->|"task SSE + callback"| API
+    API --> AUTH["AuthInterceptor / tenant + org scope / permission"]
+    AUTH --> SVC["Application services"]
     SVC --> ORCH["Runtime orchestrator"]
     ORCH --> KERNEL["SessionRunner"]
     KERNEL --> LLM["KernelLlmService"]
@@ -12,7 +14,8 @@ graph LR
     STREAM --> DESKTOP["Desktop runtime / LocalToolExecutor"]
     DESKTOP -->|"heartbeat + tool result"| API
     LLM --> PROVIDERS["LLM providers"]
-    ORCH --> SSE["SseManager"]
+    ORCH --> BUS["RedisEventBus"]
+    BUS --> SSE["SseManager / SseEventCache"]
     SSE --> UI
     SVC --> DB[("PostgreSQL")]
-    KERNEL --> REDIS[("Redis")]
+    ORCH --> REDIS[("Redis")]
