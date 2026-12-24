@@ -1,16 +1,28 @@
-flowchart LR
+flowchart TB
     subgraph clients["Clients / entry points"]
-        UI["Web console (UI Next)<br/>chat / apps / collab / admin"]
-        WG["Embedded widget<br/>IIFE + Shadow DOM"]
-        EXT["Chrome extension<br/>MV3 browser control"]
-        DTOP["AgentSphere Desktop<br/>Electron + local runtimes"]
-        EXTAPP["External apps<br/>micro-app / iframe / new tab"]
-        BIZ["External business systems<br/>tasks / completions"]
-        CH["IM / webhook channels"]
-        INT["Trusted internal services<br/>token introspection"]
+        direction TB
+        subgraph row1[" "]
+            direction LR
+            UI["Web console (UI Next)<br/>chat / apps / collab / admin"]
+            WG["Embedded widget<br/>IIFE + Shadow DOM"]
+            EXT["Chrome extension<br/>MV3 browser control"]
+        end
+        subgraph row2[" "]
+            direction LR
+            DTOP["AgentSphere Desktop<br/>Electron + local runtimes"]
+            EXTAPP["External apps<br/>micro-app / iframe / new tab"]
+            PUB["Public share viewer<br/>chat / document share token"]
+        end
+        subgraph row3[" "]
+            direction LR
+            BIZ["External business systems<br/>tasks / completions"]
+            CH["IM / webhook channels"]
+            INT["Trusted internal services<br/>token introspection"]
+        end
     end
 
     subgraph k3s["k3s namespace agent-sphere"]
+        direction LR
         FE["frontend (UI Next) :80 x1"]
         BE["backend :8080 x2"]
         WGS["widget :80 x1"]
@@ -24,6 +36,7 @@ flowchart LR
     WG -->|"loads bundle"| WGS
     WG -->|"REST + SSE + X-Client-Surface"| BE
     UI -->|"qiankun / iframe / open"| EXTAPP
+    PUB -->|"share page + images"| FE
     BIZ -->|"code + subject + businessType"| BE
     CH -->|"webhook / IM events"| BE
     INT -->|"service token + HMAC"| BE
