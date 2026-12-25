@@ -12,6 +12,7 @@ public enum ModelProviderCompany {
     ORCAROUTER("OrcaRouter", "OrcaRouter", "orcarouter"),
     CHEAPERINFERENCE("Cheaper Inference", "Cheaper Inference", "cheaperinference"),
     UBERLLM("UberLLM", "UberLLM", "uberllm"),
+    TRUSTEDROUTER("TrustedRouter", "TrustedRouter", "trustedrouter"),
     QWEN("Qwen", "通义千问", "qwen"),
     ;
 
