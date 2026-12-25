@@ -56,7 +56,7 @@ public class CapabilityBuiltinToolChrome implements CapabilityBuiltinToolSpi, Ch
             9. upload(selector|ref, fileName, fileBase64, fileType?)
             10. Waiting: use the global `wait` tool or getContent(mode=ready, selectors, waitMs). Chrome has NO wait action.
             11. closeDialogs
-            12. executeJS - LAST RESORT (strict CSP may block). READ-ONLY ONLY; must return small JSON. Navigation writes are rejected (js_navigation_blocked). Some embedded browser executors disable executeJS and return invalid_request; fall back to getContent/click/type. Do not retry csp_blocked/detached - re-read snapshot and use click/type.
+            12. executeJS - LAST RESORT (strict CSP may block). READ-ONLY ONLY; must return small JSON. Navigation writes are rejected (js_navigation_blocked). Older embedded browser clients may disable executeJS and return invalid_request; fall back to getContent/click/type. Do not retry csp_blocked/detached - re-read snapshot and use click/type.
               NEVER use executeJS for long-running loops, polling, sleeps, delays, or waiting.
               - Need to wait: call the global `wait` tool.
               - Need to process many items: split into small steps; each executeJS is one short single-purpose read.
