@@ -1,6 +1,6 @@
 {
   "name": "agent-sphere-desktop",
-  "version": "1.0.334",
+  "version": "1.0.335",
   "private": true,
   "description": "AgentSphere desktop client and local agent runtime connector",
   "type": "module",
