@@ -236,7 +236,7 @@ A builtin tool = one Maven module + `@Component implements CapabilityBuiltinTool
 
 ### Provider strategies
 
-- `ProviderStrategy`: `getCompany` / `adaptRequest` / `adaptResponse` / `extractToolCallsFromContent`.
+- `ProviderStrategy`: `getCompany` / `adaptRequest` / `extraHeaders` (optional, fixed values only) / `adaptResponse` / `extractToolCallsFromContent`.
 - `ProviderStrategyFactory` selects by `ModelProviderCompany` only; no model-name fallback.
 - `ChatMessageDTO` is class-level `@JsonInclude(NON_NULL)`: setting a field to null omits the key. Use empty strings when the provider requires the key.
 - Qwen: must be selected explicitly as `qwen`; leading system messages are merged; trailing system messages are downgraded to user in place; never mutate the runner's shared message objects.

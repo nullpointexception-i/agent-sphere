@@ -9,6 +9,8 @@ import com.buukle.agent.model.service.stream.ToolStream;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
+
 @Component
 public class TrustedRouterProviderStrategy implements ProviderStrategy {
 
@@ -24,6 +26,11 @@ public class TrustedRouterProviderStrategy implements ProviderStrategy {
         request.setThinking(null);
         request.setToolStream(null);
         request.setEnableThinking(null);
+    }
+
+    @Override
+    public Map<String, String> extraHeaders() {
+        return Map.of("X-Title", "AgentSphere");
     }
 
     @Override
