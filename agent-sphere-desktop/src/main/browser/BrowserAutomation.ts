@@ -930,6 +930,25 @@ export class BrowserAutomation {
     });
   }
 
+  /**
+   * Runs page-provided executeJS code in the MAIN world. DOM helpers stay isolated in evalPage;
+   * executeJS must see the same page globals and JS state as the Chrome extension path.
+   */
+  private evalMainWorld<T>(wc: WebContents, expression: string, timeoutMs = CDP_OP_TIMEOUT_MS): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    return Promise.race([
+      wc.executeJavaScript(expression, true) as Promise<T>,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`executeJS (MAIN world) timed out after ${timeoutMs}ms`)),
+          timeoutMs,
+        );
+      }),
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
   private async ensurePageAgent(wc: WebContents): Promise<void> {
     const installed = await this.evalPage<boolean>(
       wc,
@@ -1520,12 +1539,84 @@ export class BrowserAutomation {
     return fail(String(result?.error || 'getContent failed'), String(result?.errorCategory || ERROR_UNKNOWN));
   }
 
-  private async executeJs(_wc: WebContents, _command: BrowserCommand): Promise<BrowserResult> {
-    return fail(
-      'executeJS is disabled in the embedded browser; use getContent, click, type, select, scroll, or navigate instead',
-      ERROR_INVALID_REQUEST,
-      { method: 'scripting' },
-    );
+  private async executeJs(wc: WebContents, command: BrowserCommand): Promise<BrowserResult> {
+    const code = command.code || '';
+    if (!code.trim()) {
+      return fail('code is required for executeJS action', ERROR_INVALID_REQUEST, { method: 'scripting' });
+    }
+    const timeoutMs = command.timeout && command.timeout > 0
+      ? Math.max(2_000, Math.min(27_000, command.timeout * 1_000))
+      : 27_000;
+    const wrapped = `(async () => { const __asR = await (async () => { ${code}\n })(); return { __asV: __asR === void 0 ? "__AS_VOID__" : __asR, __asT: (typeof document !== "undefined" ? document.title : "") }; })()`;
+    const startedAt = Date.now();
+    try {
+      const result = await this.evalMainWorld<{ __asV?: unknown; __asT?: string } | unknown>(wc, wrapped, timeoutMs);
+      const value = isRecord(result) && Object.prototype.hasOwnProperty.call(result, '__asV')
+        ? (result as { __asV?: unknown }).__asV
+        : result;
+      if (value === '__AS_VOID__' || value === undefined) {
+        return ok('__NO_RETURN__', 'scripting', {
+          resultType: 'void',
+          warning: 'evaluation succeeded but returned no value (__NO_RETURN__ is expected)',
+        });
+      }
+      return ok(value, 'scripting', { resultType: typeof value });
+    } catch (firstError) {
+      const firstMessage = firstError instanceof Error ? firstError.message : String(firstError);
+      const remainingMs = timeoutMs - (Date.now() - startedAt);
+      if (remainingMs <= 500 || /timed out|timeout/i.test(firstMessage)) {
+        return fail(firstMessage, ERROR_TIMEOUT, { method: 'scripting' });
+      }
+      try {
+        const response = await this.send(wc, 'Runtime.evaluate', {
+          expression: wrapped,
+          returnByValue: true,
+          awaitPromise: true,
+          userGesture: true,
+        }, undefined, remainingMs) as {
+          result?: { type?: string; value?: unknown; unserializableValue?: string };
+          exceptionDetails?: { text?: string; exception?: { description?: string; value?: unknown } };
+        };
+        if (response?.exceptionDetails) {
+          const ex = response.exceptionDetails;
+          return fail(ex.exception?.description || ex.text || 'executeJS runtime error', ERROR_UNKNOWN, { method: 'debugger' });
+        }
+        const remote = response?.result;
+        if (remote?.unserializableValue) {
+          return ok(`<unserializable:${remote.type || 'object'}>`, 'debugger', {
+            resultType: remote.type || 'object',
+            warning: 'evaluation succeeded but the value is not serializable',
+          });
+        }
+        const rawValue = remote?.value;
+        if (isRecord(rawValue) && Object.prototype.hasOwnProperty.call(rawValue, '__asV')) {
+          const inner = rawValue as { __asV?: unknown; __asT?: string };
+          if (inner.__asV === '__AS_VOID__' || inner.__asV === undefined) {
+            return ok('__NO_RETURN__', 'debugger', {
+              resultType: 'void',
+              warning: 'evaluation succeeded but did not return a value (__NO_RETURN__ is expected)',
+            });
+          }
+          return ok(inner.__asV, 'debugger', { resultType: typeof inner.__asV });
+        }
+        if (rawValue === undefined || rawValue === '__AS_VOID__') {
+          return ok('__NO_RETURN__', 'debugger', {
+            resultType: 'void',
+            warning: 'evaluation succeeded but did not return a value (__NO_RETURN__ is expected)',
+          });
+        }
+        return ok(rawValue, 'debugger', { resultType: typeof rawValue });
+      } catch (secondError) {
+        const message = secondError instanceof Error ? secondError.message : String(secondError);
+        if (/timed out|timeout/i.test(message)) {
+          return fail(message, ERROR_TIMEOUT, { method: 'debugger' });
+        }
+        if (/not attached|detached|destroyed|target closed|session closed/i.test(message)) {
+          return fail(message, ERROR_DETACHED, { method: 'debugger' });
+        }
+        return fail(message, ERROR_CSP, { method: 'debugger' });
+      }
+    }
   }
 
   private async axTree(wc: WebContents): Promise<BrowserResult> {
