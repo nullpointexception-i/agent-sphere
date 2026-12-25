@@ -132,7 +132,7 @@ class SessionSubRunnerTest {
 
     @Test
     void singleTurn_returnsContent() {
-        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        given(apiKeySpi.getApiKeyValueForRuntime(any(), any(), any())).willReturn("test-key");
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
             onEvent.accept(new LLMEvent.TextDelta("final answer"));
@@ -150,7 +150,7 @@ class SessionSubRunnerTest {
 
     @Test
     void singleTurn_longOutputIsReturnedUntruncated() {
-        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        given(apiKeySpi.getApiKeyValueForRuntime(any(), any(), any())).willReturn("test-key");
         String longText = "x".repeat(12000);
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
@@ -169,7 +169,7 @@ class SessionSubRunnerTest {
 
     @Test
     void markdownWithoutJson_isCompleted() {
-        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        given(apiKeySpi.getApiKeyValueForRuntime(any(), any(), any())).willReturn("test-key");
         String markdown = "## Summary\n- item 1\n- item 2";
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
@@ -188,7 +188,7 @@ class SessionSubRunnerTest {
 
     @Test
     void systemPrompt_isPrependedWhenAgentRefProvidesOne() {
-        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        given(apiKeySpi.getApiKeyValueForRuntime(any(), any(), any())).willReturn("test-key");
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
             ChatCompletionRequestDTO request = inv.getArgument(4);
@@ -225,7 +225,7 @@ class SessionSubRunnerTest {
 
     @Test
     void start_writesParentRunIdFromOwner() {
-        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        given(apiKeySpi.getApiKeyValueForRuntime(any(), any(), any())).willReturn("test-key");
         AgentSubAgentRunVO vo = new AgentSubAgentRunVO();
         vo.setId(1000L);
         given(subAgentRunSpi.start(any(), any(), any(), any(), anyString(), anyString(), anyString()))
@@ -256,7 +256,7 @@ class SessionSubRunnerTest {
 
     @Test
     void reasoning_eventsCarryAgentMarker() {
-        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        given(apiKeySpi.getApiKeyValueForRuntime(any(), any(), any())).willReturn("test-key");
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
             onEvent.accept(new LLMEvent.ReasoningDelta("reasoning step"));
@@ -291,7 +291,7 @@ class SessionSubRunnerTest {
 
     @Test
     void contactEnvelope_isAppendedAfterRenderedGoal() {
-        given(apiKeySpi.getApiKeyValue(any())).willReturn("test-key");
+        given(apiKeySpi.getApiKeyValueForRuntime(any(), any(), any())).willReturn("test-key");
         doAnswer(inv -> {
             Consumer<LLMEvent> onEvent = inv.getArgument(5);
             ChatCompletionRequestDTO request = inv.getArgument(4);

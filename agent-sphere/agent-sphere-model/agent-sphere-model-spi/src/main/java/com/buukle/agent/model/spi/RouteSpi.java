@@ -11,6 +11,12 @@ public interface RouteSpi {
     ModelRouteVO getRoute(Long id);
 
     /**
+     * Internal/runtime route lookup that bypasses personal-owner matching after the caller has
+     * validated the session/instance. Still tenant-scoped. UI/admin paths must use {@link #getRoute(Long)}.
+     */
+    ModelRouteVO getRouteForRuntime(Long id);
+
+    /**
      * Personal default route for the current user, falling back to the enterprise default
      * route when no personal default exists.
      */

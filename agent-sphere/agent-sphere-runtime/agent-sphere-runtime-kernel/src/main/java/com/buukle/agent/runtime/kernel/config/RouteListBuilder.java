@@ -63,14 +63,14 @@ public class RouteListBuilder {
 
     private List<ModelRouteFullVO> fromRouteIdShared(Long modelRouteId) {
         List<ModelRouteFullVO> routes = new ArrayList<>();
-        ModelRouteVO primary = routeSpi.getRoute(modelRouteId);
+        ModelRouteVO primary = routeSpi.getRouteForRuntime(modelRouteId);
         if (primary != null) {
             routes.add(toFull(primary));
             if (primary.getFallbackIds() != null && !primary.getFallbackIds().isBlank()) {
                 for (String idStr : primary.getFallbackIds().split(",")) {
                     try {
                         Long fallbackId = Long.parseLong(idStr.trim());
-                        ModelRouteVO fb = routeSpi.getRoute(fallbackId);
+                        ModelRouteVO fb = routeSpi.getRouteForRuntime(fallbackId);
                         if (fb != null) routes.add(toFull(fb));
                     } catch (NumberFormatException ignored) {
                     }
@@ -82,6 +82,9 @@ public class RouteListBuilder {
 
     private ModelRouteFullVO toFull(ModelRouteVO route) {
         ModelRouteFullVO full = new ModelRouteFullVO();
+        full.setOwnerScope(route.getOwnerScope());
+        full.setTenantId(route.getTenantId());
+        full.setCreatedBy(route.getCreatedBy());
         full.setId(route.getId());
         full.setProviderId(route.getProviderId());
         full.setModelName(route.getModelName());
@@ -95,7 +98,7 @@ public class RouteListBuilder {
         full.setCompletionProtocol(route.getCompletionProtocol());
         if (route.getProviderId() != null) {
             try {
-                ModelProviderVO provider = modelProviderSpi.getProvider(route.getProviderId());
+                ModelProviderVO provider = modelProviderSpi.getProviderForRuntime(route.getProviderId());
                 if (provider != null) {
                     full.setProviderName(provider.getName());
                     full.setBaseUrl(provider.getBaseUrl());

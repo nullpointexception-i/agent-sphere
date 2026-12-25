@@ -1,5 +1,6 @@
 package com.buukle.agent.runtime.orchestration.pipeline;
 
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.InstanceSpi;
@@ -15,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +61,62 @@ class RuntimeValidatorTest {
     }
 
     @Test
+    void runtimeRouteCanUseInstanceOwnersPersonalRouteInSameTenant() {
+        InstanceVO instance = new InstanceVO();
+        instance.setId(104L);
+        instance.setTenantId(2L);
+        instance.setCreatedBy("elvin");
+        instance.setModelRouteId(4L);
+        SessionVO session = new SessionVO();
+        session.setAgentInstanceId(104L);
+        ModelRouteVO route = route(4L, 20_000L, 384_000L);
+        route.setOwnerScope(ResourceScope.USER);
+        route.setTenantId(2L);
+        route.setCreatedBy("elvin");
+        ModelProviderVO provider = new ModelProviderVO();
+        provider.setId(81L);
+        provider.setName("deepseek");
+        provider.setBaseUrl("https://api.deepseek.com/v1");
+        provider.setApiKeyId(1L);
+        provider.setOwnerScope(ResourceScope.USER);
+        provider.setTenantId(2L);
+        provider.setCreatedBy("elvin");
+
+        when(sessionSpi.getSession(1L)).thenReturn(session);
+        when(instanceSpi.getInstanceShared(104L)).thenReturn(instance);
+        when(routeSpi.getRouteForRuntime(4L)).thenReturn(route);
+        when(providerSpi.getProviderForRuntime(81L)).thenReturn(provider);
+
+        ValidationResult result = validator.validate(1L, null);
+
+        assertEquals(2L, result.getModelRoute().getTenantId());
+        assertEquals("elvin", result.getModelRoute().getCreatedBy());
+        assertEquals("https://api.deepseek.com/v1", result.getModelRoute().getBaseUrl());
+    }
+
+    @Test
+    void runtimeRouteRejectsAnotherUsersPersonalRoute() {
+        InstanceVO instance = new InstanceVO();
+        instance.setId(104L);
+        instance.setTenantId(2L);
+        instance.setCreatedBy("elvin");
+        instance.setModelRouteId(4L);
+        SessionVO session = new SessionVO();
+        session.setAgentInstanceId(104L);
+        ModelRouteVO route = route(4L, 20_000L, 384_000L);
+        route.setOwnerScope(ResourceScope.USER);
+        route.setTenantId(2L);
+        route.setCreatedBy("bob");
+
+        when(sessionSpi.getSession(1L)).thenReturn(session);
+        when(instanceSpi.getInstanceShared(104L)).thenReturn(instance);
+        when(routeSpi.getRouteForRuntime(4L)).thenReturn(route);
+
+        assertThrows(com.buukle.agent.common.exception.BizException.class,
+                () -> validator.validate(1L, null));
+    }
+
+    @Test
     void validate_preservesMaxTokensForPrimaryAndFallbackRoutes() {
         SessionVO session = new SessionVO();
         session.setAgentInstanceId(2L);
@@ -71,14 +129,14 @@ class RuntimeValidatorTest {
 
         when(sessionSpi.getSession(1L)).thenReturn(session);
         when(instanceSpi.getInstanceShared(2L)).thenReturn(instance);
-        when(routeSpi.getRoute(4L)).thenReturn(primary);
-        lenient().when(routeSpi.getRoute(3L)).thenReturn(fallback);
+        when(routeSpi.getRouteForRuntime(4L)).thenReturn(primary);
+        lenient().when(routeSpi.getRouteForRuntime(3L)).thenReturn(fallback);
         ModelProviderVO provider = new ModelProviderVO();
         provider.setId(81L);
         provider.setName("deepseek");
         provider.setBaseUrl("https://api.deepseek.com/v1");
         provider.setApiKeyId(1L);
-        lenient().when(providerSpi.getProvider(81L)).thenReturn(provider);
+        lenient().when(providerSpi.getProviderForRuntime(81L)).thenReturn(provider);
 
         ValidationResult result = validator.validate(1L, null);
 

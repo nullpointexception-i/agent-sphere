@@ -335,6 +335,24 @@ class InstanceOwnershipScopeTest {
     }
 
     @Test
+    void sharedInstanceReadAllowsSameTenantMemberWhileStrictReadStaysPrivate() {
+        login("celine");
+        TenantScopeHolder.start(new TenantScope(
+                USER_ID, "celine", ENTERPRISE_ID, Set.of(ENTERPRISE_ID), true,
+                Set.of(ENTERPRISE_ID), true, TenantKind.ENTERPRISE, ENTERPRISE_ID,
+                "/1/2/", 1));
+        AgentInstance ownerInstance = instance(104L, ResourceScope.USER,
+                ENTERPRISE_ID, BOB);
+        given(instanceMapper.selectById(104L)).willReturn(ownerInstance);
+
+        InstanceVO shared = service.getInstanceShared(104L);
+
+        assertNotNull(shared);
+        assertEquals(104L, shared.getId());
+        assertThrows(BizException.class, () -> service.getInstance(104L));
+    }
+
+    @Test
     void personalCreateForbidsGroupRouterAndProjectRouter() {
         login(ALICE);
         startEnterpriseScope(ALICE);

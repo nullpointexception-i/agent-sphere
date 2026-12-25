@@ -15,6 +15,9 @@ public interface CapabilitySkillSpi {
 
     SkillVO getSkill(Long id);
 
+    /** Internal/runtime skill lookup for an instance capability in the current tenant. */
+    SkillVO getSkillForRuntime(Long id);
+
     List<SkillVO> listSkills(String keyword, LocalDateTime startTime, LocalDateTime endTime);
 
     IPage<SkillVO> pageSkills(int page, int size, String keyword, LocalDateTime startTime, LocalDateTime endTime);

@@ -77,6 +77,14 @@ public class RouteServiceImpl extends ServiceImpl<RouteMapper, AgentModelRoute> 
     }
 
     @Override
+    public ModelRouteVO getRouteForRuntime(Long id) {
+        AgentModelRoute route = requireRoute(id);
+        ModelResourceScopeSupport.requireSupportedOwnerScope(route.getOwnerScope());
+        AgentModelProvider provider = requireMatchingProviderForRoute(route, true);
+        return toRouteVO(route, provider);
+    }
+
+    @Override
     @Transactional
     public ModelRouteVO setDefault(Long id) {
         AgentModelRoute route = requireRoute(id);

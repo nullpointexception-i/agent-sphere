@@ -24,6 +24,9 @@ import com.buukle.agent.capability.mcp.spi.McpCallerIdentity;
 import com.buukle.agent.capability.mcp.spi.McpHubSpi;
 import com.buukle.agent.common.constant.HttpHeaders;
 import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.context.ResourceScopeContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.file.ToolResultImageNormalizer;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.error.CommonErrorCode;
@@ -40,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -95,6 +99,11 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     @Override
     public McpVO getMcp(Long id) {
         return capabilityMcpConverter.toVO(requireOwnedMcp(id));
+    }
+
+    @Override
+    public McpVO getMcpForRuntime(Long id) {
+        return capabilityMcpConverter.toVO(requireMcpForRuntime(id));
     }
 
     @Override
@@ -242,6 +251,33 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
         return mcp;
     }
 
+    /** Internal runtime lookup: keep tenant isolation, skip personal creator matching. */
+    private CapabilityMcp requireMcpForRuntime(Long id) {
+        CapabilityMcp mcp = withSharedRead(() -> id == null ? null : getById(id));
+        if (mcp == null) {
+            throw new BizException(CapabilityMcpErrorCode.MCP_NOT_FOUND);
+        }
+        return mcp;
+    }
+
+    private static <T> T withSharedRead(Supplier<T> supplier) {
+        TenantScope previous = TenantScopeHolder.get();
+        TenantScope widened = ResourceScopeContext.widenForSharedRead(
+                TenantScopeHolder.currentOrFallback());
+        if (widened != null) {
+            TenantScopeHolder.start(widened);
+        }
+        try {
+            return supplier.get();
+        } finally {
+            if (previous == null) {
+                TenantScopeHolder.clear();
+            } else {
+                TenantScopeHolder.start(previous);
+            }
+        }
+    }
+
     @Override
     public List<McpToolInfoVO> listMcpTools(Long mcpId) {
         return listMcpTools(mcpId, McpCallerIdentity.none());
@@ -250,6 +286,12 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     @Override
     public List<McpToolInfoVO> listMcpTools(Long mcpId, McpCallerIdentity caller) {
         McpVO mcp = getMcp(mcpId);
+        return listMcpToolsInternal(mcp, mcpId, resolveCaller(caller));
+    }
+
+    @Override
+    public List<McpToolInfoVO> listMcpToolsForRuntime(Long mcpId, McpCallerIdentity caller) {
+        McpVO mcp = getMcpForRuntime(mcpId);
         return listMcpToolsInternal(mcp, mcpId, resolveCaller(caller));
     }
 
@@ -381,6 +423,14 @@ public class CapabilityMcpServiceImpl extends ServiceImpl<McpMapper, CapabilityM
     public String executeToolById(Long mcpId, String toolName, String argumentsJson,
                                   String taskMcpCredential, McpCallerIdentity caller) {
         CapabilityMcp mcp = requireOwnedMcp(mcpId);
+        return executeLocalMcp(mcp, toolName, argumentsJson,
+                McpCallContext.ofTaskCredential(taskMcpCredential), caller);
+    }
+
+    @Override
+    public String executeToolByIdForRuntime(Long mcpId, String toolName, String argumentsJson,
+                                            String taskMcpCredential, McpCallerIdentity caller) {
+        CapabilityMcp mcp = requireMcpForRuntime(mcpId);
         return executeLocalMcp(mcp, toolName, argumentsJson,
                 McpCallContext.ofTaskCredential(taskMcpCredential), caller);
     }

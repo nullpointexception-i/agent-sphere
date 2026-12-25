@@ -12,6 +12,7 @@ import com.buukle.agent.capability.skill.repository.SkillMapper;
 import com.buukle.agent.capability.skill.service.CapabilitySkillService;
 import com.buukle.agent.capability.skill.service.converter.CapabilitySkillConverter;
 import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
@@ -31,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -69,6 +71,15 @@ public class CapabilitySkillServiceImpl extends ServiceImpl<SkillMapper, Capabil
     @Override
     public SkillVO getSkill(Long id) {
         return capabilitySkillConverter.toVO(requireOwnedSkill(id));
+    }
+
+    @Override
+    public SkillVO getSkillForRuntime(Long id) {
+        CapabilitySkill skill = withSharedRead(() -> id == null ? null : getById(id));
+        if (skill == null) {
+            throw new BizException(CapabilitySkillErrorCode.SKILL_NOT_FOUND);
+        }
+        return capabilitySkillConverter.toVO(skill);
     }
 
     @Override
@@ -318,6 +329,24 @@ public class CapabilitySkillServiceImpl extends ServiceImpl<SkillMapper, Capabil
             throw new BizException(CapabilitySkillErrorCode.SKILL_FORBIDDEN, deniedMessage);
         }
         return actor;
+    }
+
+    private static <T> T withSharedRead(Supplier<T> supplier) {
+        TenantScope previous = TenantScopeHolder.get();
+        TenantScope widened = ResourceScopeContext.widenForSharedRead(
+                TenantScopeHolder.currentOrFallback());
+        if (widened != null) {
+            TenantScopeHolder.start(widened);
+        }
+        try {
+            return supplier.get();
+        } finally {
+            if (previous == null) {
+                TenantScopeHolder.clear();
+            } else {
+                TenantScopeHolder.start(previous);
+            }
+        }
     }
 
     private CapabilitySkill requireOwnedSkill(Long id) {

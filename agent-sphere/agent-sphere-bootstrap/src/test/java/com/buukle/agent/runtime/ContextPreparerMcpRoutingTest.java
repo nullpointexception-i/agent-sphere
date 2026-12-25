@@ -78,8 +78,8 @@ class ContextPreparerMcpRoutingTest {
         mcp.setToolDefinitions("{}");
         mcp.setStatus("ENABLED");
         CapabilityMcpSpi mcpSpi = mock(CapabilityMcpSpi.class);
-        when(mcpSpi.getMcp(capabilityId)).thenReturn(mcp);
-        when(mcpSpi.listMcpTools(org.mockito.ArgumentMatchers.eq(capabilityId), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(tool()));
+        when(mcpSpi.getMcpForRuntime(capabilityId)).thenReturn(mcp);
+        when(mcpSpi.listMcpToolsForRuntime(org.mockito.ArgumentMatchers.eq(capabilityId), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(tool()));
 
         McpHubSpi hubSpi = mock(McpHubSpi.class);
         when(hubSpi.getHubMcp(capabilityId)).thenReturn(mcp);

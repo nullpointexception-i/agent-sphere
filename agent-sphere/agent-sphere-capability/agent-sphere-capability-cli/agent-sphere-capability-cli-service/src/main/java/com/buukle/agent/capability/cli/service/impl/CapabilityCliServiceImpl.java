@@ -19,6 +19,9 @@ import com.buukle.agent.capability.cli.repository.CliMapper;
 import com.buukle.agent.capability.cli.service.CapabilityCliService;
 import com.buukle.agent.capability.cli.service.converter.CapabilityCliConverter;
 import com.buukle.agent.common.constant.ResourceScope;
+import com.buukle.agent.common.context.ResourceScopeContext;
+import com.buukle.agent.common.context.TenantScope;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.resource.PersonalScope;
 import com.buukle.agent.common.resource.ResourceAccessPolicy;
@@ -33,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -70,6 +74,17 @@ public class CapabilityCliServiceImpl extends ServiceImpl<CliMapper, CapabilityC
     @Override
     public CliVO getCli(Long id) {
         CapabilityCli cli = requireOwnedCli(id);
+        CliVO vo = capabilityCliConverter.toVO(cli);
+        attachHubState(List.of(cli), List.of(vo));
+        return vo;
+    }
+
+    @Override
+    public CliVO getCliForRuntime(Long id) {
+        CapabilityCli cli = withSharedRead(() -> id == null ? null : getById(id));
+        if (cli == null) {
+            throw new BizException(CapabilityCliErrorCode.CLI_NOT_FOUND);
+        }
         CliVO vo = capabilityCliConverter.toVO(cli);
         attachHubState(List.of(cli), List.of(vo));
         return vo;
@@ -295,6 +310,24 @@ public class CapabilityCliServiceImpl extends ServiceImpl<CliMapper, CapabilityC
             vo.setHubVersion(hub.getVersion());
             vo.setPublishedVersion(hub.getSourceVersion());
             vo.setHasUnpublished(versionOf(clis.get(i).getVersion()) > versionOf(hub.getSourceVersion()));
+        }
+    }
+
+    private static <T> T withSharedRead(Supplier<T> supplier) {
+        TenantScope previous = TenantScopeHolder.get();
+        TenantScope widened = ResourceScopeContext.widenForSharedRead(
+                TenantScopeHolder.currentOrFallback());
+        if (widened != null) {
+            TenantScopeHolder.start(widened);
+        }
+        try {
+            return supplier.get();
+        } finally {
+            if (previous == null) {
+                TenantScopeHolder.clear();
+            } else {
+                TenantScopeHolder.start(previous);
+            }
         }
     }
 

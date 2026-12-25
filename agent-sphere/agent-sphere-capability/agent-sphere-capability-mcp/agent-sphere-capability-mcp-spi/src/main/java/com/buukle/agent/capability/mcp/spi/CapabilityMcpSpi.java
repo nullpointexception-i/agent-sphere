@@ -14,6 +14,13 @@ public interface CapabilityMcpSpi {
 
     McpVO getMcp(Long id);
 
+    /**
+     * Internal/runtime MCP lookup for an instance capability after the session/instance has been
+     * validated. Reads the current tenant's MCP definitions regardless of the creator. UI/admin
+     * paths must use {@link #getMcp(Long)}.
+     */
+    McpVO getMcpForRuntime(Long id);
+
     List<McpVO> listMcps(String keyword, LocalDateTime startTime, LocalDateTime endTime);
 
     IPage<McpVO> pageMcps(int page, int size, String keyword, LocalDateTime startTime, LocalDateTime endTime);
@@ -74,6 +81,12 @@ public interface CapabilityMcpSpi {
         return executeToolById(mcpId, toolName, argumentsJson, taskMcpCredential);
     }
 
+    /** Internal/runtime execution for an MCP bound to the validated instance. */
+    default String executeToolByIdForRuntime(Long mcpId, String toolName, String argumentsJson,
+                                             String taskMcpCredential, McpCallerIdentity caller) {
+        return executeToolById(mcpId, toolName, argumentsJson, taskMcpCredential, caller);
+    }
+
     /**
      * Executes a followed hub MCP by hub id using the hub's current shared auth config.
      */
@@ -100,6 +113,11 @@ public interface CapabilityMcpSpi {
      */
     default List<McpToolInfoVO> listMcpTools(Long mcpId, McpCallerIdentity caller) {
         return listMcpTools(mcpId);
+    }
+
+    /** Internal/runtime tool discovery for an MCP bound to the validated instance. */
+    default List<McpToolInfoVO> listMcpToolsForRuntime(Long mcpId, McpCallerIdentity caller) {
+        return listMcpTools(mcpId, caller);
     }
 
     /**

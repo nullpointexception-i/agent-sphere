@@ -20,4 +20,12 @@ public interface ApiKeySpi {
      * Returns the raw (unmasked) API key value for LLM calls.
      */
     String getApiKeyValue(Long id);
+
+    /**
+     * Internal/runtime raw key lookup for a validated route/provider. Personal keys are allowed
+     * when owned by the validated resource owner in the same tenant.
+     */
+    default String getApiKeyValueForRuntime(Long id, String resourceOwner, Long tenantId) {
+        return getApiKeyValue(id);
+    }
 }

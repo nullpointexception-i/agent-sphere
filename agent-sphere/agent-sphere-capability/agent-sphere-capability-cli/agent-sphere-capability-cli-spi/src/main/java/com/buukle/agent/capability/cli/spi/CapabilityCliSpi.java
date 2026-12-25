@@ -12,6 +12,9 @@ public interface CapabilityCliSpi {
 
     CliVO getCli(Long id);
 
+    /** Internal/runtime CLI lookup for an instance capability in the current tenant. */
+    CliVO getCliForRuntime(Long id);
+
     List<CliVO> listClis(String keyword, LocalDateTime startTime, LocalDateTime endTime);
 
     IPage<CliVO> pageClis(int page, int size, String keyword, LocalDateTime startTime, LocalDateTime endTime);

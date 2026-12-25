@@ -98,13 +98,13 @@ class ToolExecutorMcpCredentialTest {
     @Test
     void credentialFromSessionStoreIsForwardedToMcpSpi() {
         org.mockito.Mockito.when(credentialStore.get(SESSION_ID)).thenReturn(CREDENTIAL);
-        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), anyString(), any()))
+        org.mockito.Mockito.when(mcpSpi.executeToolByIdForRuntime(anyLong(), anyString(), anyString(), anyString(), any()))
                 .thenReturn("{\"suggestion\":\"PROCEED\"}");
 
         toolExecutor.execute(new TurnToolCall("t1", "check_candidate_history", "{}"),
                 SESSION_ID, 1L, mcpTool());
 
-        verify(mcpSpi).executeToolById(eq(101L),
+        verify(mcpSpi).executeToolByIdForRuntime(eq(101L),
                 eq("check_candidate_history"), eq("{}"), eq(CREDENTIAL), any());
         verify(mcpSpi, never()).executeTool(anyString(), anyString(), anyString(), anyString());
     }
@@ -134,7 +134,7 @@ class ToolExecutorMcpCredentialTest {
     @Test
     void callReasonIsStrippedBeforeMcpForwarding() {
         org.mockito.Mockito.when(credentialStore.get(SESSION_ID)).thenReturn(null);
-        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), any(), any()))
+        org.mockito.Mockito.when(mcpSpi.executeToolByIdForRuntime(anyLong(), anyString(), anyString(), any(), any()))
                 .thenReturn("{}");
 
         toolExecutor.execute(new TurnToolCall("t1", "check_candidate_history",
@@ -142,7 +142,7 @@ class ToolExecutorMcpCredentialTest {
                 SESSION_ID, 1L, mcpTool());
 
         ArgumentCaptor<String> args = ArgumentCaptor.forClass(String.class);
-        verify(mcpSpi).executeToolById(anyLong(), anyString(), args.capture(), any(), any());
+        verify(mcpSpi).executeToolByIdForRuntime(anyLong(), anyString(), args.capture(), any(), any());
         assertFalse(args.getValue().contains("_reason"),
                 "保留参数不能发给 MCP server");
         assertTrue(args.getValue().contains("candidateId"));
@@ -153,14 +153,14 @@ class ToolExecutorMcpCredentialTest {
         // With no credential in Redis, null must be passed: an empty string makes the server receive a present-but-invalid credential header,
         // masking the fact that "the credential chain is broken".
         org.mockito.Mockito.when(credentialStore.get(SESSION_ID)).thenReturn(null);
-        org.mockito.Mockito.when(mcpSpi.executeToolById(anyLong(), anyString(), anyString(), any(), any()))
+        org.mockito.Mockito.when(mcpSpi.executeToolByIdForRuntime(anyLong(), anyString(), anyString(), any(), any()))
                 .thenReturn("{}");
 
         toolExecutor.execute(new TurnToolCall("t1", "check_candidate_history", "{}"),
                 SESSION_ID, 1L, mcpTool());
 
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-        verify(mcpSpi).executeToolById(anyLong(), anyString(), anyString(), captor.capture(), any());
+        verify(mcpSpi).executeToolByIdForRuntime(anyLong(), anyString(), anyString(), captor.capture(), any());
         assertNull(captor.getValue());
     }
 

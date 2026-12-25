@@ -30,7 +30,10 @@ public interface InstanceSpi {
 
     InstanceVO getInstance(Long id);
 
-    /** Cross-user read of a tenant-owned instance (project assistant canonical/fork). */
+    /**
+     * Internal cross-user read within the caller's tenant scope. Used by runtime/application
+     * paths after caller/app membership has been validated (project assistant, scene instances).
+     */
     InstanceVO getInstanceShared(Long id);
 
     InstanceVO updateInstance(Long id, CreateInstanceDTO dto);

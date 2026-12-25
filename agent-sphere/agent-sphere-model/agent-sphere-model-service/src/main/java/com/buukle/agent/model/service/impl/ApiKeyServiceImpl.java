@@ -124,6 +124,28 @@ public class ApiKeyServiceImpl extends ServiceImpl<ApiKeyMapper, AgentApiKey> im
         }
     }
 
+    @Override
+    public String getApiKeyValueForRuntime(Long id, String resourceOwner, Long tenantId) {
+        AgentApiKey entity = id == null ? null
+                : ModelResourceScopeSupport.withSharedRead(() -> getById(id));
+        if (entity == null) {
+            return null;
+        }
+        if (tenantId != null && !Objects.equals(entity.getTenantId(), tenantId)) {
+            throw new BizException(CommonErrorCode.FORBIDDEN);
+        }
+        String scope = ModelResourceScopeSupport.requireSupportedOwnerScope(entity.getOwnerScope());
+        if (ResourceScope.USER.equals(scope)
+                && (resourceOwner == null || !Objects.equals(entity.getCreatedBy(), resourceOwner))) {
+            throw new BizException(CommonErrorCode.FORBIDDEN);
+        }
+        try {
+            return cryptoService.decrypt(entity.getKeyValue());
+        } catch (Exception e) {
+            return entity.getKeyValue();
+        }
+    }
+
     private AgentApiKey requireApiKey(Long id) {
         AgentApiKey apiKey = ModelResourceScopeSupport.withSharedRead(() -> getById(id));
         if (apiKey == null) {

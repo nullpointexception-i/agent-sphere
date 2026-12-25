@@ -243,6 +243,20 @@ class ApiKeyServiceImplTest {
     }
 
     @Test
+    void runtimeKey_allowsMatchingOwnerInSameTenantOnly() {
+        startScope(1L, "celine", 2L, TenantKind.ENTERPRISE, 2L, "/1/2/", 1, true);
+        AuthContext.setUsername("celine");
+        when(apiKeyMapper.selectById(300L)).thenReturn(
+                key(300L, 7L, ResourceScope.USER, 2L, "elvin"));
+
+        assertEquals("secret", service.getApiKeyValueForRuntime(300L, "elvin", 2L));
+        assertThrows(BizException.class,
+                () -> service.getApiKeyValueForRuntime(300L, "celine", 2L));
+        assertThrows(BizException.class,
+                () -> service.getApiKeyValueForRuntime(300L, "elvin", 3L));
+    }
+
+    @Test
     void enterpriseKey_crossEnterprisePlaintextReadIsRejected() {
         startScope(1L, "other-admin", 3L, TenantKind.ENTERPRISE, 3L, "/1/3/", 1, false);
         AuthContext.setUsername("other-admin");

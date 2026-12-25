@@ -189,7 +189,7 @@ public class ContextPreparer {
             try {
                 switch (cap.getCapabilityType()) {
                     case CAPABILITY_TYPE_MCP -> {
-                        McpVO mcp = mcpSpi.getMcp(cap.getCapabilityId());
+                        McpVO mcp = mcpSpi.getMcpForRuntime(cap.getCapabilityId());
                         if (mcp != null) result.add(buildFull(cap, mcp.getName(), mcp.getDescription(),
                                 mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), mcp.getToolDefinitions()));
                     }
@@ -200,7 +200,7 @@ public class ContextPreparer {
                                 mcp.getServerUrl(), mcp.getServerType(), mcp.getAuthConfig(), mcp.getToolDefinitions()));
                     }
                     case CAPABILITY_TYPE_SKILL -> {
-                        SkillVO skill = skillSpi.getSkill(cap.getCapabilityId());
+                        SkillVO skill = skillSpi.getSkillForRuntime(cap.getCapabilityId());
                         if (skill != null) result.add(buildFull(cap, skill.getName(), skill.getDescription(),
                                 null, null, null, skill.getDefinition()));
                     }
@@ -211,7 +211,7 @@ public class ContextPreparer {
                                 null, null, null, skill.getDefinition()));
                     }
                     case CAPABILITY_TYPE_CLI -> {
-                        CliVO cli = cliSpi.getCli(cap.getCapabilityId());
+                        CliVO cli = cliSpi.getCliForRuntime(cap.getCapabilityId());
                         if (cli != null) result.add(buildFull(cap, cli.getName(), null,
                                 cli.getWorkingDir(), null, null, cli.getParamSchema()));
                     }
@@ -333,7 +333,7 @@ public class ContextPreparer {
             try {
                 switch (cap.getCapabilityType()) {
                     case CAPABILITY_TYPE_MCP -> {
-                        McpVO mcp = mcpSpi.getMcp(cap.getCapabilityId());
+                        McpVO mcp = mcpSpi.getMcpForRuntime(cap.getCapabilityId());
                         if (mcp != null) resolveMcpTools(mcp, cap, result, identity);
                     }
                     case CAPABILITY_TYPE_MCP_HUB -> {
@@ -341,7 +341,7 @@ public class ContextPreparer {
                         if (mcp != null) resolveMcpHubTools(mcp, cap, result, identity);
                     }
                     case CAPABILITY_TYPE_CLI -> {
-                        CliVO cli = cliSpi.getCli(cap.getCapabilityId());
+                        CliVO cli = cliSpi.getCliForRuntime(cap.getCapabilityId());
                         if (cli != null) resolveCliTool(cli, cap, result);
                     }
                     case CAPABILITY_TYPE_BUILTIN -> resolveBuiltinTool(cap, result);
@@ -704,7 +704,7 @@ public class ContextPreparer {
         try {
             List<McpToolInfoVO> tools = fromHub
                     ? mcpHubSpi.listHubTools(mcp.getId())
-                    : mcpSpi.listMcpTools(mcp.getId(), identity);
+                    : mcpSpi.listMcpToolsForRuntime(mcp.getId(), identity);
             if (tools != null && !tools.isEmpty()) {
                 for (int i = 0; i < tools.size(); i++) {
                     McpToolInfoVO tool = tools.get(i);

@@ -734,7 +734,7 @@ public class ApplicationInstanceServiceImpl implements ApplicationInstanceServic
         ModelRouteVO route = null;
         if (instance != null && instance.getModelRouteId() != null) {
             try {
-                route = routeSpi.getRoute(instance.getModelRouteId());
+                route = routeSpi.getRouteForRuntime(instance.getModelRouteId());
             } catch (RuntimeException ignored) {
                 // A removed route must not break scene inspection.
             }

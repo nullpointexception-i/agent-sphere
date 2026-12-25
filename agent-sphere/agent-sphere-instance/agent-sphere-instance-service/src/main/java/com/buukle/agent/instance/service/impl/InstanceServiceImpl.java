@@ -9,6 +9,7 @@ import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ProjectRouterPrompt;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.ResourceScopeContext;
 import com.buukle.agent.common.context.TenantScope;
 import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
@@ -632,7 +633,28 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
 
     @Override
     public InstanceVO getInstanceShared(Long id) {
-        return getInstance(id);
+        // Internal cross-user read within the current tenant scope. Public reads go through
+        // getInstance(id), which enforces personal/shared ownership.
+        TenantScope previous = TenantScopeHolder.get();
+        try {
+            TenantScope widened = ResourceScopeContext.widenForSharedRead(previous);
+            if (widened != null) {
+                TenantScopeHolder.start(widened);
+            } else {
+                TenantScopeHolder.clear();
+            }
+            AgentInstance instance = id == null ? null : getById(id);
+            if (instance == null) {
+                throw new BizException(InstanceErrorCode.INSTANCE_NOT_FOUND);
+            }
+            return instanceConverter.toVO(instance);
+        } finally {
+            if (previous == null) {
+                TenantScopeHolder.clear();
+            } else {
+                TenantScopeHolder.start(previous);
+            }
+        }
     }
 
     @Override

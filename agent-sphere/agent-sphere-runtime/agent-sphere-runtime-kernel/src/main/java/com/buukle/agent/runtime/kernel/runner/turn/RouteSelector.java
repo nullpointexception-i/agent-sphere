@@ -73,7 +73,8 @@ public class RouteSelector {
     public String resolveApiKey(ModelRouteFullVO route) {
         if (route.getApiKeyId() == null) return "";
         try {
-            return apiKeySpi.getApiKeyValue(route.getApiKeyId());
+            return apiKeySpi.getApiKeyValueForRuntime(route.getApiKeyId(),
+                    route.getCreatedBy(), route.getTenantId());
         } catch (Exception e) {
             log.warn("Failed to resolve API key id={}", route.getApiKeyId(), e);
             return "";

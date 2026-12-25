@@ -133,6 +133,13 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
     }
 
     @Override
+    public ModelProviderVO getProviderForRuntime(Long id) {
+        AgentModelProvider provider = requireProvider(id);
+        ModelResourceScopeSupport.requireSupportedOwnerScope(provider.getOwnerScope());
+        return modelProviderConverter.toVO(provider);
+    }
+
+    @Override
     public List<ModelProviderVO> listProviders(String keyword) {
         List<AgentModelProvider> providers = baseMapper.selectList(
                 Wrappers.<AgentModelProvider>lambdaQuery()

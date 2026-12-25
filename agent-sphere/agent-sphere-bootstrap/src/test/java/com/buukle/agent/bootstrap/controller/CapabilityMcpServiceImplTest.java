@@ -169,6 +169,16 @@ class CapabilityMcpServiceImplTest {
     }
 
     @Test
+    void getMcpForRuntime_readsOtherUsersPersonalInSameTenant() {
+        given(mcpMapper.selectById(1L)).willReturn(mcp(1L, "m", "bob"));
+
+        McpVO runtime = service.getMcpForRuntime(1L);
+
+        assertEquals("m", runtime.getName());
+        assertThrows(BizException.class, () -> service.getMcp(1L));
+    }
+
+    @Test
     void updateMcp_otherUsers_forbidden() {
         given(mcpMapper.selectById(1L)).willReturn(mcp(1L, "m", "bob"));
 

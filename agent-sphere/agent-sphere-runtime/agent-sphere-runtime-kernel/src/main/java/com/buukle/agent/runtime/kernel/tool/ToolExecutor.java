@@ -127,7 +127,7 @@ public class ToolExecutor {
                 String taskMcpCredential = resolveTaskMcpCredential(sessionId);
                 Long mcpId = tool.getCapabilityId();
                 if (mcpId != null) {
-                    return mcpSpis.get(0).executeToolById(mcpId, nativeToolName, args,
+                    return mcpSpis.get(0).executeToolByIdForRuntime(mcpId, nativeToolName, args,
                             taskMcpCredential, callerIdentity(ctx));
                 }
                 return mcpSpis.get(0).executeTool(serverUrl, nativeToolName, args,

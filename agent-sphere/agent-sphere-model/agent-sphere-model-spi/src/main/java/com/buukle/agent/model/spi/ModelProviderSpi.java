@@ -15,6 +15,12 @@ public interface ModelProviderSpi {
     ModelProviderVO getProvider(Long id);
 
     /**
+     * Internal/runtime provider lookup that bypasses personal-owner matching after the caller has
+     * validated the route/instance. Still tenant-scoped. UI/admin paths must use {@link #getProvider(Long)}.
+     */
+    ModelProviderVO getProviderForRuntime(Long id);
+
+    /**
      * Internal/runtime provider lookup without personal-page scoping. Personal UI dropdowns
      * must use the explicit scope query on the service instead.
      */

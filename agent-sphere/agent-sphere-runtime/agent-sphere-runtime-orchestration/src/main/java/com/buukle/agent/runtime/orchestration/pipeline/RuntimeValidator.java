@@ -1,5 +1,6 @@
 package com.buukle.agent.runtime.orchestration.pipeline;
 
+import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Component
@@ -62,13 +64,13 @@ public class RuntimeValidator {
             throw new BizException(OrchestrationErrorCode.MODEL_ROUTE_NOT_FOUND);
         }
         if (primaryRoute.getApiKeyConfigured() != null && !primaryRoute.getApiKeyConfigured()) {
-            ModelProviderVO provider = getProviderShared(primaryRoute.getProviderId());
+            ModelProviderVO provider = getProviderShared(primaryRoute.getProviderId(), agentInstance, primaryRoute);
             String name = provider != null ? provider.getName() : String.valueOf(primaryRoute.getProviderId());
             throw new BizException(OrchestrationErrorCode.MODEL_ROUTE_NO_API_KEY,
                     "Provider [" + name + "] has no API key configured");
         }
 
-        ModelRouteFullVO modelRoute = toFull(primaryRoute);
+        ModelRouteFullVO modelRoute = toFull(primaryRoute, agentInstance);
         if (modelRoute.getBaseUrl() == null || modelRoute.getBaseUrl().isBlank()) {
             throw new BizException(OrchestrationErrorCode.MODEL_ROUTE_NOT_READY,
                     "Provider baseUrl is missing for route " + primaryRoute.getId());
@@ -85,9 +87,9 @@ public class RuntimeValidator {
             for (String idStr : primaryRoute.getFallbackIds().split(",")) {
                 try {
                     Long fbId = Long.parseLong(idStr.trim());
-                    ModelRouteVO fbRoute = getRouteShared(fbId);
+                    ModelRouteVO fbRoute = loadRuntimeRoute(fbId, agentInstance);
                     if (fbRoute != null && (fbRoute.getApiKeyConfigured() == null || fbRoute.getApiKeyConfigured())) {
-                        fallbackRoutes.add(toFull(fbRoute));
+                        fallbackRoutes.add(toFull(fbRoute, agentInstance));
                     }
                 } catch (Exception e) {
                     // skip invalid fallback id
@@ -107,14 +109,14 @@ public class RuntimeValidator {
         return withSharedTenant(() -> {
             // User-specified override takes priority
             if (overrideRouteId != null) {
-                ModelRouteVO route = routeSpi.getRoute(overrideRouteId);
+                ModelRouteVO route = loadRuntimeRoute(overrideRouteId, agentInstance);
                 if (route != null) return route;
                 // The route pinned on the run was deleted/disabled: fall back to the instance's current config so the run does not get stuck
                 log.warn("Pinned model route {} no longer exists; falling back to instance route", overrideRouteId);
             }
             // If instance has a specific modelRouteId, use it directly
             if (agentInstance.getModelRouteId() != null) {
-                return routeSpi.getRoute(agentInstance.getModelRouteId());
+                return loadRuntimeRoute(agentInstance.getModelRouteId(), agentInstance);
             }
             // No specific route assigned — pick one by weight from all routes
             List<ModelRouteVO> allRoutes = routeSpi.listRoutesByProvider(null, null);
@@ -123,12 +125,36 @@ public class RuntimeValidator {
         });
     }
 
-    private ModelRouteVO getRouteShared(Long routeId) {
-        return withSharedTenant(() -> routeSpi.getRoute(routeId));
+    /** Loads a route for runtime and restricts personal routes to the session instance owner/tenant. */
+    private ModelRouteVO loadRuntimeRoute(Long routeId, InstanceVO agentInstance) {
+        if (routeId == null) {
+            return null;
+        }
+        ModelRouteVO route = routeSpi.getRouteForRuntime(routeId);
+        if (route == null) {
+            return null;
+        }
+        if (ResourceScope.USER.equalsIgnoreCase(route.getOwnerScope())
+                && (!Objects.equals(route.getTenantId(), agentInstance.getTenantId())
+                || !Objects.equals(route.getCreatedBy(), agentInstance.getCreatedBy()))) {
+            throw new BizException(OrchestrationErrorCode.MODEL_ROUTE_NOT_FOUND);
+        }
+        return route;
     }
 
-    private ModelProviderVO getProviderShared(Long providerId) {
-        return withSharedTenant(() -> providerSpi.getProvider(providerId));
+    private ModelProviderVO getProviderShared(Long providerId, InstanceVO agentInstance, ModelRouteVO route) {
+        return withSharedTenant(() -> {
+            ModelProviderVO provider = providerSpi.getProviderForRuntime(providerId);
+            if (provider != null && ResourceScope.USER.equalsIgnoreCase(provider.getOwnerScope())) {
+                String expectedOwner = ResourceScope.USER.equalsIgnoreCase(route.getOwnerScope())
+                        ? route.getCreatedBy() : agentInstance.getCreatedBy();
+                if (!Objects.equals(provider.getTenantId(), agentInstance.getTenantId())
+                        || !Objects.equals(provider.getCreatedBy(), expectedOwner)) {
+                    return null;
+                }
+            }
+            return provider;
+        });
     }
 
     /** Tenant-owned resources may be created by another admin/system user. */
@@ -147,8 +173,11 @@ public class RuntimeValidator {
         }
     }
 
-    private ModelRouteFullVO toFull(ModelRouteVO route) {
+    private ModelRouteFullVO toFull(ModelRouteVO route, InstanceVO agentInstance) {
         ModelRouteFullVO full = new ModelRouteFullVO();
+        full.setOwnerScope(route.getOwnerScope());
+        full.setTenantId(route.getTenantId());
+        full.setCreatedBy(route.getCreatedBy());
         full.setId(route.getId());
         full.setProviderId(route.getProviderId());
         full.setModelName(route.getModelName());
@@ -169,7 +198,7 @@ public class RuntimeValidator {
 
         if (route.getProviderId() != null) {
             try {
-                ModelProviderVO provider = getProviderShared(route.getProviderId());
+                ModelProviderVO provider = getProviderShared(route.getProviderId(), agentInstance, route);
                 if (provider != null) {
                     full.setProviderName(provider.getName());
                     full.setBaseUrl(provider.getBaseUrl());

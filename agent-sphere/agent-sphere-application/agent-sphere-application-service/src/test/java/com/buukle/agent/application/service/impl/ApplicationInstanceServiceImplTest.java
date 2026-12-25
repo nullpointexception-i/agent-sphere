@@ -345,7 +345,7 @@ class ApplicationInstanceServiceImplTest {
         InstanceVO shared = instance(88L, "Enterprise chat", ResourceScope.ENTERPRISE,
                 ENTERPRISE_ID, ADMIN_USERNAME, 7L);
         when(instanceSpi.getInstanceShared(88L)).thenReturn(shared);
-        when(routeSpi.getRoute(7L)).thenReturn(route(7L, ResourceScope.ENTERPRISE));
+        when(routeSpi.getRouteForRuntime(7L)).thenReturn(route(7L, ResourceScope.ENTERPRISE));
         when(sharedResourceResolverProvider.getIfAvailable()).thenReturn(sharedResourceResolver);
         when(sharedResourceResolver.resolveSharedInstanceForRuntime(88L))
                 .thenReturn(new SharedResourceRef(SharedResourceType.INSTANCE, 88L,
