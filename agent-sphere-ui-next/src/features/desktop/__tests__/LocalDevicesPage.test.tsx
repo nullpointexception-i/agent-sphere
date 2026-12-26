@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let mockIsDesktop = false;
 let mockBridge: Record<string, unknown> | undefined;
@@ -6,6 +6,15 @@ const mockMessage = { info: jest.fn(), success: jest.fn(), error: jest.fn() };
 const mockUseDeviceInventory = jest.fn();
 const mockUseDesktopBridgeSettings = jest.fn();
 const mockUseDesktopRuntimeStatus = jest.fn();
+const mockEnsureRegistration = jest.fn();
+let mockRegistration: {
+  registering: boolean;
+  error?: unknown;
+  ensureRegistration: () => Promise<void>;
+} = {
+  registering: false,
+  ensureRegistration: mockEnsureRegistration,
+};
 
 jest.mock('@umijs/max', () => ({
   useIntl: () => ({
@@ -23,8 +32,24 @@ jest.mock('antd', () => {
       useApp: () => ({ message: mockMessage }),
     },
   );
-  const Alert = ({ title }: { title?: React.ReactNode }) =>
-    React.createElement('div', { 'data-testid': 'alert' }, title);
+  const Alert = ({
+    title,
+    description,
+    action,
+  }: {
+    title?: React.ReactNode;
+    description?: React.ReactNode;
+    action?: React.ReactNode;
+  }) =>
+    React.createElement(
+      'div',
+      { 'data-testid': 'alert' },
+      title != null ? React.createElement('span', null, title) : null,
+      description != null
+        ? React.createElement('span', null, description)
+        : null,
+      action,
+    );
   const Button = ({
     children,
     onClick,
@@ -46,6 +71,9 @@ jest.mock('@/utils/runtimeEnv', () => ({
 jest.mock('@/utils/desktopBridge', () => ({
   getDesktopBridge: () => mockBridge,
 }));
+jest.mock('@/features/desktop/DesktopRegistrationProvider', () => ({
+  useDesktopRegistration: () => mockRegistration,
+}));
 jest.mock('@/features/desktop/useLocalDevices', () => ({
   useDeviceInventory: () => mockUseDeviceInventory(),
   useDesktopBridgeSettings: () => mockUseDesktopBridgeSettings(),
@@ -63,11 +91,9 @@ jest.mock('@/features/desktop/DeviceCatalogSection', () => ({
   ),
 }));
 jest.mock('@/features/desktop/RuntimeConnectionsSection', () => ({
-  RuntimeConnectionsSection: ({
-    connections,
-  }: {
-    connections: unknown[];
-  }) => <div data-testid="runtime-connections">{connections.length}</div>,
+  RuntimeConnectionsSection: ({ connections }: { connections: unknown[] }) => (
+    <div data-testid="runtime-connections">{connections.length}</div>
+  ),
 }));
 jest.mock('@/features/desktop/LocalToolsConfigSection', () => ({
   LocalToolsConfigSection: () => <div data-testid="local-tools-config" />,
@@ -76,9 +102,8 @@ jest.mock('@/features/desktop/LocalToolRunsTable', () => ({
   LocalToolRunsTable: () => <div data-testid="local-tool-runs" />,
 }));
 
-const { LocalDevicesPage } = require(
-  '@/features/desktop/LocalDevicesPage',
-) as typeof import('@/features/desktop/LocalDevicesPage');
+const { LocalDevicesPage } =
+  require('@/features/desktop/LocalDevicesPage') as typeof import('@/features/desktop/LocalDevicesPage');
 
 const mockDevice = {
   id: 1,
@@ -106,6 +131,12 @@ describe('LocalDevicesPage local section gating', () => {
     mockMessage.info.mockReset();
     mockMessage.success.mockReset();
     mockMessage.error.mockReset();
+    mockEnsureRegistration.mockReset();
+    mockEnsureRegistration.mockResolvedValue(undefined);
+    mockRegistration = {
+      registering: false,
+      ensureRegistration: mockEnsureRegistration,
+    };
     mockUseDeviceInventory.mockReturnValue({
       devices: [mockDevice],
       catalog: [
@@ -175,5 +206,60 @@ describe('LocalDevicesPage local section gating', () => {
     expect(screen.getByText('Studio PC')).toBeTruthy();
     expect(screen.getByTestId('tool-catalog').textContent).toBe('1');
     expect(screen.getByTestId('runtime-connections').textContent).toBe('1');
+  });
+
+  it('shows a registration warning with retry action', async () => {
+    mockIsDesktop = true;
+    mockBridge = { settings: {} };
+    mockRegistration = {
+      registering: false,
+      error: new Error('network down'),
+      ensureRegistration: mockEnsureRegistration,
+    };
+
+    render(<LocalDevicesPage />);
+
+    expect(screen.getByText('desktop.registration.failed')).toBeTruthy();
+    expect(screen.getByText('network down')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'desktop.registration.retry' }),
+    );
+
+    await waitFor(() =>
+      expect(mockEnsureRegistration).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  it('registers the device before reconnecting the runtime', async () => {
+    mockIsDesktop = true;
+    const order: string[] = [];
+    mockEnsureRegistration.mockImplementation(async () => {
+      order.push('register');
+    });
+    mockBridge = {
+      settings: {
+        get: jest.fn(async () => ({
+          serverUrl: 'https://as.example.com',
+          webOrigin: 'https://as.example.com',
+          deviceKey: 'device-key',
+          runtimeName: 'runtime',
+          language: 'system',
+        })),
+      },
+      runtime: {
+        reconnect: jest.fn(async () => {
+          order.push('reconnect');
+          return {};
+        }),
+      },
+    };
+
+    render(<LocalDevicesPage />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'desktop.status.reconnect' }),
+    );
+
+    await waitFor(() => expect(order).toEqual(['register', 'reconnect']));
   });
 });

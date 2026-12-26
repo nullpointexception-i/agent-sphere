@@ -30,6 +30,8 @@ export interface DesktopSettings {
   deviceKey: string;
   /** Device id issued by the backend at registration. */
   deviceId?: number;
+  /** User that owns the active device binding. */
+  ownerUserId?: number;
   /** Legacy single-runtime id; new builds keep one binding per server origin. */
   connectionId?: number;
   /** Runtime id per normalized server origin, so local and online keep their own binding. */
@@ -89,6 +91,7 @@ export interface LocalToolSecretsStatus {
 export interface DesktopEnvironment {
   deviceId?: number;
   connectionId?: number;
+  ownerUserId?: number;
 }
 
 export interface AgentProfile {
@@ -221,7 +224,10 @@ export interface DesktopInfo {
   arch: string;
   serverUrl: string;
   connectionId?: number;
+  ownerUserId?: number;
   configured: boolean;
+  deviceConfigured: boolean;
+  connectionConfigured: boolean;
 }
 
 export interface BootstrapConfig {
@@ -242,6 +248,7 @@ export interface RuntimeConfigureInput {
   connectionId?: number;
   connectionToken?: string;
   runtimeName?: string;
+  ownerUserId?: number;
 }
 
 export interface ConnectionTestResult {

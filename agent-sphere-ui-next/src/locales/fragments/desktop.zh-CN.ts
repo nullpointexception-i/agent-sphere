@@ -65,6 +65,15 @@ export default {
   'desktop.status.refresh': '刷新',
   'desktop.status.none': '尚未检测到任何连接',
 
+  'desktop.registration.failed': '设备尚未完成绑定',
+  'desktop.registration.registering': '正在绑定此设备…',
+  'desktop.registration.failedHint':
+    '请检查网络后点击“重试绑定”，将自动完成设备注册并恢复在线状态。',
+  'desktop.registration.bridgeUnavailable': '当前不在桌面端，无法绑定设备',
+  'desktop.registration.sessionRequired': '请先登录后再绑定此设备',
+  'desktop.registration.invalidResponse': '设备注册返回异常，请稍后重试',
+  'desktop.registration.retry': '重试绑定',
+
   'desktop.localDevices.title': '本地设备与工具',
   'desktop.localDevices.description':
     '管理桌面运行时、设备授权、运行时连接、本地工具目录与最近执行。',

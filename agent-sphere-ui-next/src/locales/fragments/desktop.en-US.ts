@@ -67,6 +67,17 @@ export default {
   'desktop.status.refresh': 'Refresh',
   'desktop.status.none': 'Nothing detected yet',
 
+  'desktop.registration.failed': 'This device is not bound yet',
+  'desktop.registration.registering': 'Binding this device…',
+  'desktop.registration.failedHint':
+    'Check the network and choose Retry binding to finish registering this device.',
+  'desktop.registration.bridgeUnavailable':
+    'Device binding is only available in AgentSphere Desktop',
+  'desktop.registration.sessionRequired': 'Sign in before binding this device',
+  'desktop.registration.invalidResponse':
+    'Unexpected device registration response; try again later',
+  'desktop.registration.retry': 'Retry binding',
+
   'desktop.localDevices.title': 'Local devices & tools',
   'desktop.localDevices.description':
     'Manage the desktop runtime, device authorization, runtime connections, local tool catalog, and recent runs.',

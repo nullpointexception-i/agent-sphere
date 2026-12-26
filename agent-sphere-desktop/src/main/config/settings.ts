@@ -16,6 +16,17 @@ export interface DesktopSecrets {
   minimaxApiKey?: string;
 }
 
+interface LegacyDesktopEnvironment extends DesktopEnvironment {
+  /** Pre-device-model runtime id; migrated into connectionId. */
+  runtimeId?: number;
+}
+
+type LegacyDesktopSettings = Partial<DesktopSettings> & {
+  /** Pre-device-model runtime id; migrated into connectionId. */
+  runtimeId?: number;
+  environments?: Record<string, LegacyDesktopEnvironment>;
+};
+
 export const DEFAULT_SERVER_URL =
   process.env.AS_DEFAULT_SERVER_URL || 'https://as.buukle.top';
 
@@ -103,14 +114,33 @@ export class SettingsStore {
 
   async load(): Promise<void> {
     let storedDeviceKey: string | undefined;
+    let legacySettingsMigrated = false;
     try {
-      const raw = JSON.parse(await readFile(paths.settingsFile(), 'utf8')) as Partial<DesktopSettings>;
+      const raw = JSON.parse(await readFile(paths.settingsFile(), 'utf8')) as LegacyDesktopSettings;
+      const {
+        runtimeId: legacyRuntimeId,
+        environments: rawEnvironments,
+        ...rawRest
+      } = raw;
       storedDeviceKey = raw.deviceKey;
       const defaults = defaultSettings();
+      const environments: Record<string, DesktopEnvironment> = {};
+      for (const [origin, environment] of Object.entries(rawEnvironments ?? {})) {
+        const { runtimeId: environmentRuntimeId, ...rest } = environment ?? {};
+        const connectionId = rest.connectionId ?? environmentRuntimeId;
+        if (environmentRuntimeId !== undefined) legacySettingsMigrated = true;
+        environments[origin] = {
+          ...rest,
+          ...(connectionId !== undefined ? { connectionId } : {}),
+        };
+      }
+      const connectionId = raw.connectionId ?? legacyRuntimeId;
+      if (legacyRuntimeId !== undefined) legacySettingsMigrated = true;
       this.settings = {
         ...defaults,
-        ...raw,
-        environments: { ...(raw.environments ?? {}) },
+        ...rawRest,
+        ...(connectionId !== undefined ? { connectionId } : {}),
+        environments,
         recentServers: [...(raw.recentServers ?? defaults.recentServers ?? [])],
         autoApprove: {
           ...defaults.autoApprove,
@@ -138,6 +168,8 @@ export class SettingsStore {
     if (!storedDeviceKey) {
       this.settings.deviceKey = randomUUID();
       await atomicWrite(paths.settingsFile(), JSON.stringify(this.settings, null, 2));
+    } else if (legacySettingsMigrated) {
+      await atomicWrite(paths.settingsFile(), JSON.stringify(this.settings, null, 2));
     }
 
     try {
@@ -163,10 +195,25 @@ export class SettingsStore {
     let settingsChanged = false;
     let secretsChanged = false;
 
-    if (this.settings.connectionId && !this.settings.environments?.[origin]?.connectionId) {
+    const current: DesktopEnvironment = this.settings.environments?.[origin] ?? {};
+    const next: DesktopEnvironment = { ...current };
+    if (next.connectionId === undefined && this.settings.connectionId !== undefined) {
+      next.connectionId = this.settings.connectionId;
+    }
+    if (next.deviceId === undefined && this.settings.deviceId !== undefined) {
+      next.deviceId = this.settings.deviceId;
+    }
+    if (next.ownerUserId === undefined && this.settings.ownerUserId !== undefined) {
+      next.ownerUserId = this.settings.ownerUserId;
+    }
+    if (
+      next.connectionId !== current.connectionId ||
+      next.deviceId !== current.deviceId ||
+      next.ownerUserId !== current.ownerUserId
+    ) {
       this.settings.environments = {
         ...(this.settings.environments ?? {}),
-        [origin]: { connectionId: this.settings.connectionId },
+        [origin]: next,
       };
       settingsChanged = true;
     }
@@ -177,12 +224,14 @@ export class SettingsStore {
       );
       settingsChanged = true;
     }
-    if (this.secrets.connectionToken && !this.secrets.connectionTokens?.[origin]) {
-      this.secrets.connectionTokens = {
-        ...(this.secrets.connectionTokens ?? {}),
-        [origin]: this.secrets.connectionToken,
-      };
-      this.secrets.connectionToken = undefined;
+    if (this.secrets.connectionToken) {
+      if (!this.secrets.connectionTokens?.[origin]) {
+        this.secrets.connectionTokens = {
+          ...(this.secrets.connectionTokens ?? {}),
+          [origin]: this.secrets.connectionToken,
+        };
+      }
+      delete this.secrets.connectionToken;
       secretsChanged = true;
     }
 
@@ -222,6 +271,12 @@ export class SettingsStore {
     return origin === this.activeOrigin() ? this.settings.deviceId : undefined;
   }
 
+  getOwnerUserId(origin: string = this.activeOrigin()): number | undefined {
+    const scoped = this.settings.environments?.[origin]?.ownerUserId;
+    if (scoped !== undefined) return scoped;
+    return origin === this.activeOrigin() ? this.settings.ownerUserId : undefined;
+  }
+
   getConnectionToken(origin: string = this.activeOrigin()): string | undefined {
     return this.secrets.connectionTokens?.[origin];
   }
@@ -232,6 +287,12 @@ export class SettingsStore {
 
   recentServers(): string[] {
     return this.settings.recentServers ?? [];
+  }
+
+  isConnectionConfigured(): boolean {
+    return Boolean(
+      this.settings.serverUrl && this.getConnectionId() && this.getConnectionToken(),
+    );
   }
 
   isDeviceConfigured(): boolean {
@@ -274,6 +335,7 @@ export class SettingsStore {
       next.recentServers = pushRecentServer(origin, next.recentServers);
       next.deviceId = next.environments?.[origin]?.deviceId;
       next.connectionId = next.environments?.[origin]?.connectionId;
+      next.ownerUserId = next.environments?.[origin]?.ownerUserId;
     } else if (patch.webOrigin) {
       next.webOrigin = normalizeServerUrl(patch.webOrigin);
     }
@@ -293,15 +355,26 @@ export class SettingsStore {
     connectionId: number,
     connectionToken: string,
     origin: string = this.activeOrigin(),
+    ownerUserId?: number,
   ): Promise<void> {
+    const resolvedOwnerUserId = ownerUserId ?? this.getOwnerUserId(origin);
     const environments: Record<string, DesktopEnvironment> = {
       ...(this.settings.environments ?? {}),
-      [origin]: { deviceId, connectionId },
+      [origin]: {
+        deviceId,
+        connectionId,
+        ...(resolvedOwnerUserId !== undefined
+          ? { ownerUserId: resolvedOwnerUserId }
+          : {}),
+      },
     };
     this.settings = {
       ...this.settings,
       deviceId,
       connectionId,
+      ...(resolvedOwnerUserId !== undefined
+        ? { ownerUserId: resolvedOwnerUserId }
+        : {}),
       environments,
       recentServers: pushRecentServer(origin, this.settings.recentServers),
     };

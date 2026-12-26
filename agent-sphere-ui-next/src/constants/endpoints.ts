@@ -270,6 +270,7 @@ export const API_PATHS = {
   BUILTIN: withBase('/capability/builtin'),
 
   DEVICES: withBase('/devices'),
+  DEVICE_REGISTER: withBase('/devices/register'),
   DEVICES_SUMMARY: withBase('/devices/summary'),
   DEVICE_DETAIL: (id: number) => withBase(`/devices/${id}`),
   DEVICE_TOKEN: (id: number) => withBase(`/devices/${id}/token`),

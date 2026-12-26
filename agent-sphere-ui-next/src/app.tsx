@@ -3,6 +3,7 @@ import { getIntl, setLocale } from '@umijs/max';
 import { App as AntApp, ConfigProvider } from 'antd';
 import { type ReactNode, useEffect } from 'react';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { DesktopRegistrationProvider } from '@/features/desktop/DesktopRegistrationProvider';
 import { DesktopTabShell } from '@/features/desktop/DesktopTabShell';
 import { resolveInitialDesktopLocale } from '@/features/desktop/desktopLocale';
 import './styles/tokens.css';
@@ -44,7 +45,9 @@ export function rootContainer(container: ReactNode) {
         <AntApp>
           <DesktopLocaleBootstrapper />
           <AuthProvider>
-            <DesktopTabShell>{container}</DesktopTabShell>
+            <DesktopRegistrationProvider>
+              <DesktopTabShell>{container}</DesktopTabShell>
+            </DesktopRegistrationProvider>
           </AuthProvider>
         </AntApp>
       </ConfigProvider>

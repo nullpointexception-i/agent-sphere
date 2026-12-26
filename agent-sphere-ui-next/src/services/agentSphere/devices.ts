@@ -43,7 +43,29 @@ export interface DeviceToolRunPageParams {
   size?: number;
 }
 
+export interface RegisterDevicePayload {
+  deviceKey: string;
+  name?: string;
+  os?: string;
+  arch?: string;
+  appVersion?: string;
+}
+
+export interface RegisteredDevice {
+  deviceId: number;
+  deviceName: string;
+  deviceToken: string;
+  connectionId: number;
+  connectionToken: string;
+  connectionKind?: string;
+}
+
 export const deviceApi = {
+  register: (data: RegisterDevicePayload) =>
+    request<RegisteredDevice>(API_PATHS.DEVICE_REGISTER, {
+      method: 'POST',
+      data,
+    }),
   list: (options?: RequestOptions) =>
     request<DeviceConnection[]>(API_PATHS.DEVICES, options),
   summary: (options?: RequestOptions) =>

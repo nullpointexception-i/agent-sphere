@@ -26,6 +26,20 @@ export interface DesktopBridgeStatus {
 export interface DesktopEnvironmentBinding {
   deviceId?: number;
   connectionId?: number;
+  ownerUserId?: number;
+}
+
+export interface DesktopBridgeInfo {
+  appVersion: string;
+  electronVersion: string;
+  platform: string;
+  arch: string;
+  serverUrl: string;
+  connectionId?: number;
+  ownerUserId?: number;
+  configured: boolean;
+  deviceConfigured: boolean;
+  connectionConfigured: boolean;
 }
 
 export interface DesktopBridgeLocalTools {
@@ -54,6 +68,7 @@ export interface DesktopBridgeSettings {
   webOrigin: string;
   deviceKey: string;
   deviceId?: number;
+  ownerUserId?: number;
   connectionId?: number;
   environments?: Record<string, DesktopEnvironmentBinding>;
   recentServers?: string[];
@@ -295,6 +310,7 @@ export interface DesktopBridge {
     test(serverUrl: string): Promise<DesktopConnectionTestResult>;
     pickDirectory(): Promise<string | null>;
   };
+  info(): Promise<DesktopBridgeInfo>;
   localTools: {
     openWorkspace(): Promise<string>;
     listApplications?(): Promise<
@@ -318,6 +334,7 @@ export interface DesktopBridge {
       connectionId?: number;
       connectionToken?: string;
       runtimeName?: string;
+      ownerUserId?: number;
     }): Promise<DesktopBridgeStatus>;
     reconnect?(): Promise<DesktopBridgeStatus>;
     pause(): Promise<void>;

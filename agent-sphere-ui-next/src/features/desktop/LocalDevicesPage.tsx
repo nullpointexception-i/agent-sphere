@@ -13,17 +13,19 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { toErrorMessage } from '@/services/http';
 import { getDesktopBridge } from '@/utils/desktopBridge';
 import { isDesktop } from '@/utils/runtimeEnv';
+import { useDesktopRegistration } from './DesktopRegistrationProvider';
 import { DesktopRuntimeStatusCard } from './DesktopRuntimeStatusCard';
 import { DeviceCatalogSection } from './DeviceCatalogSection';
+import { desktopRegistrationErrorKey } from './desktopRegistrationModel';
 import { LocalDeviceCard } from './LocalDeviceCard';
-import { LocalToolsConfigSection } from './LocalToolsConfigSection';
 import { LocalToolRunsTable } from './LocalToolRunsTable';
-import { RuntimeConnectionsSection } from './RuntimeConnectionsSection';
-import { ServerSettingsModal } from './ServerSettingsModal';
+import { LocalToolsConfigSection } from './LocalToolsConfigSection';
 import {
   flattenDeviceConnections,
   resolveBridgeConnectionId,
 } from './localDevicesModel';
+import { RuntimeConnectionsSection } from './RuntimeConnectionsSection';
+import { ServerSettingsModal } from './ServerSettingsModal';
 import {
   useDesktopBridgeSettings,
   useDesktopRuntimeStatus,
@@ -54,6 +56,29 @@ export function LocalDevicesPage() {
     loading: settingsLoading,
   } = useDesktopBridgeSettings(desktop ? bridge : undefined);
   const runtime = useDesktopRuntimeStatus(desktop ? bridge : undefined);
+  const {
+    registering,
+    error: registrationError,
+    ensureRegistration,
+  } = useDesktopRegistration();
+  const registrationErrorKey = desktopRegistrationErrorKey(registrationError);
+  const registrationErrorText = registrationError
+    ? registrationErrorKey
+      ? intl.formatMessage({ id: registrationErrorKey })
+      : toErrorMessage(
+          registrationError,
+          intl.formatMessage({ id: 'desktop.registration.failedHint' }),
+        )
+    : undefined;
+
+  const retryRegistration = async () => {
+    try {
+      await ensureRegistration();
+      await refreshDevices();
+    } catch {
+      // The provider keeps the failure visible in the registration alert.
+    }
+  };
 
   const connections = flattenDeviceConnections(devices);
   const connectionId = resolveBridgeConnectionId(settings);
@@ -87,13 +112,19 @@ export function LocalDevicesPage() {
       return;
     }
     try {
+      await ensureRegistration();
       await bridge.runtime.reconnect();
+      setSettings(await bridge.settings.get());
+      await refreshDevices();
     } catch (error) {
+      const key = desktopRegistrationErrorKey(error);
       message.error(
-        toErrorMessage(
-          error,
-          intl.formatMessage({ id: 'desktop.common.actionFailed' }),
-        ),
+        key
+          ? intl.formatMessage({ id: key })
+          : toErrorMessage(
+              error,
+              intl.formatMessage({ id: 'desktop.common.actionFailed' }),
+            ),
       );
     }
   };
@@ -130,6 +161,7 @@ export function LocalDevicesPage() {
                 </Button>
                 <Button
                   icon={<SyncOutlined />}
+                  loading={registering}
                   onClick={() => void reconnect()}
                 >
                   {intl.formatMessage({ id: 'desktop.status.reconnect' })}
@@ -156,6 +188,29 @@ export function LocalDevicesPage() {
           type="info"
           showIcon
           title={intl.formatMessage({ id: 'desktop.status.noBridge' })}
+        />
+      ) : null}
+
+      {desktop && bridge && registrationError ? (
+        <Alert
+          className="local-devices-desktop-notice"
+          type="warning"
+          showIcon
+          title={intl.formatMessage({ id: 'desktop.registration.failed' })}
+          description={
+            registering
+              ? intl.formatMessage({ id: 'desktop.registration.registering' })
+              : registrationErrorText
+          }
+          action={
+            <Button
+              size="small"
+              loading={registering}
+              onClick={() => void retryRegistration()}
+            >
+              {intl.formatMessage({ id: 'desktop.registration.retry' })}
+            </Button>
+          }
         />
       ) : null}
 

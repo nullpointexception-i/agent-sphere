@@ -211,7 +211,10 @@ export class AppController {
       arch: process.arch,
       serverUrl: settings.serverUrl,
       connectionId: this.settings.getConnectionId(),
+      ownerUserId: this.settings.getOwnerUserId(),
       configured: this.settings.isConfigured(),
+      deviceConfigured: this.settings.isDeviceConfigured(),
+      connectionConfigured: this.settings.isConnectionConfigured(),
     };
   }
 

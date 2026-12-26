@@ -16,6 +16,8 @@ import {
 } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PAGINATION } from '@/constants/pagination';
+import { useDesktopRegistration } from '@/features/desktop/DesktopRegistrationProvider';
+import { desktopRegistrationErrorKey } from '@/features/desktop/desktopRegistrationModel';
 import { deviceConnectionApi } from '@/services/agentSphere/deviceConnections';
 import {
   type SuperAgentRecord,
@@ -64,6 +66,7 @@ export function LocalAvatarPanel({
   const t = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
   const { message } = AntApp.useApp();
   const bridge = getDesktopBridge();
+  const { ensureRegistration } = useDesktopRegistration();
   const [connections, setConnections] = useState<
     Awaited<ReturnType<typeof deviceConnectionApi.list>>
   >([]);
@@ -234,6 +237,7 @@ export function LocalAvatarPanel({
     setConnectError(undefined);
     try {
       const settings = await bridge.settings.get();
+      await ensureRegistration();
       const issued = await createConnection(kind, settings.deviceKey);
       const bound = await superAgentApi.updateDeviceConnection(
         agent.id,
@@ -266,8 +270,13 @@ export function LocalAvatarPanel({
       await reloadConnections();
       message.success(t('collab.runtimeConnected'));
     } catch (reason) {
+      const errorKey = desktopRegistrationErrorKey(reason);
       setConnectError(
-        reason instanceof Error ? reason.message : String(reason),
+        errorKey
+          ? t(errorKey)
+          : reason instanceof Error
+            ? reason.message
+            : String(reason),
       );
       await reloadConnections();
     } finally {

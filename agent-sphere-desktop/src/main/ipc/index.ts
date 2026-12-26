@@ -75,6 +75,7 @@ const configureSchema = z.object({
   connectionId: z.number().int().positive().optional(),
   connectionToken: z.string().min(1).optional(),
   runtimeName: z.string().min(1).optional(),
+  ownerUserId: z.number().int().positive().optional(),
 });
 
 const CONNECTIVITY_TIMEOUT_MS = 5_000;
@@ -197,12 +198,14 @@ export function registerIpc(deps: IpcDependencies): void {
       webOrigin: serverUrl,
       ...(input.runtimeName ? { runtimeName: input.runtimeName } : {}),
     });
+    const connectionId = input.connectionId;
+    const connectionToken = input.connectionToken;
+    if (!connectionId || !connectionToken) {
+      throw new Error('connection credentials are required');
+    }
     const deviceId = input.deviceId ?? deps.settings.getDeviceId(serverUrl);
     const deviceToken = input.deviceToken ?? deps.settings.getDeviceToken(serverUrl);
-    const connectionId = input.connectionId ?? deps.settings.getConnectionId(serverUrl);
-    const connectionToken =
-      input.connectionToken ?? deps.settings.getConnectionToken(serverUrl);
-    if (!deviceId || !deviceToken || !connectionId || !connectionToken) {
+    if (!deviceId || !deviceToken) {
       throw new Error('device and connection credentials are required');
     }
     await deps.settings.setRuntimeBinding(
@@ -211,6 +214,7 @@ export function registerIpc(deps: IpcDependencies): void {
       connectionId,
       connectionToken,
       serverUrl,
+      input.ownerUserId,
     );
     await deps.runtime.restart();
     await deps.tabs.restart().catch(() => undefined);
