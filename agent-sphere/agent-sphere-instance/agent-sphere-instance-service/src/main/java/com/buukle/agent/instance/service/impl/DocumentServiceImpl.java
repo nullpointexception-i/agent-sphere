@@ -189,13 +189,13 @@ public class DocumentServiceImpl implements DocumentSpi {
         if (root == null) {
             return null;
         }
-        AgentDocumentFolder folder = findInstanceFolder(userId, instanceId);
+        AgentDocumentFolder folder = findInstanceFolder(userId, instanceId, tenantId);
         if (folder != null) {
             return folder.getId();
         }
         folderMapper.insertInstanceFolder(tenantId, userId, root.getId(),
                 instanceName(instanceId), instanceId, username);
-        AgentDocumentFolder created = findInstanceFolder(userId, instanceId);
+        AgentDocumentFolder created = findInstanceFolder(userId, instanceId, tenantId);
         if (created == null) {
             log.warn("Instance folder was not visible after creation: ownerUserId={}, instanceId={}",
                     userId, instanceId);
@@ -205,22 +205,23 @@ public class DocumentServiceImpl implements DocumentSpi {
     }
 
     private AgentDocumentFolder ensureInstanceRoot(Long userId, Long tenantId, String username) {
-        AgentDocumentFolder root = findRoot(userId);
+        AgentDocumentFolder root = findRoot(userId, tenantId);
         if (root != null) {
             return root;
         }
         folderMapper.insertInstanceRoot(tenantId, userId, INSTANCE_ROOT_NAME, username);
-        AgentDocumentFolder created = findRoot(userId);
+        AgentDocumentFolder created = findRoot(userId, tenantId);
         if (created == null) {
             log.warn("Instance root folder was not visible after creation: ownerUserId={}", userId);
         }
         return created;
     }
 
-    private AgentDocumentFolder findInstanceFolder(Long userId, Long instanceId) {
+    private AgentDocumentFolder findInstanceFolder(Long userId, Long instanceId, Long tenantId) {
         return folderMapper.selectOne(
                 new LambdaQueryWrapper<AgentDocumentFolder>()
                         .eq(AgentDocumentFolder::getOwnerUserId, userId)
+                        .eq(tenantId != null, AgentDocumentFolder::getTenantId, tenantId)
                         .eq(AgentDocumentFolder::getInstanceId, instanceId)
                         .last("LIMIT 1"));
     }
@@ -238,9 +239,10 @@ public class DocumentServiceImpl implements DocumentSpi {
         return "实例 " + instanceId;
     }
 
-    private AgentDocumentFolder findRoot(Long userId) {
+    private AgentDocumentFolder findRoot(Long userId, Long tenantId) {
         return folderMapper.selectOne(new LambdaQueryWrapper<AgentDocumentFolder>()
                 .eq(AgentDocumentFolder::getOwnerUserId, userId)
+                .eq(tenantId != null, AgentDocumentFolder::getTenantId, tenantId)
                 .eq(AgentDocumentFolder::getSystemKey, SYSTEM_KEY_INSTANCE_ROOT)
                 .last("LIMIT 1"));
     }
@@ -540,13 +542,25 @@ public class DocumentServiceImpl implements DocumentSpi {
     @Override
     public List<DocumentFolderVO> listFolders(String username, Long tenantId) {
         Long ownerId = requireOwnerId();
+        Long effectiveTenantId = tenantId != null ? tenantId : TenantScopeHolder.currentTenantId();
         List<AgentDocumentFolder> folders = folderMapper.selectList(
                 new LambdaQueryWrapper<AgentDocumentFolder>()
                         .eq(AgentDocumentFolder::getOwnerUserId, ownerId)
+                        .eq(effectiveTenantId != null, AgentDocumentFolder::getTenantId, effectiveTenantId)
                         .orderByAsc(AgentDocumentFolder::getSortOrder)
                         .orderByAsc(AgentDocumentFolder::getId));
+        Set<Long> ids = folders.stream().map(AgentDocumentFolder::getId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
         KeyedList<Long, Long> counts = documentCounts(username);
-        return folders.stream().map(folder -> toFolderVo(folder, counts)).toList();
+        return folders.stream().map(folder -> {
+            DocumentFolderVO vo = toFolderVo(folder, counts);
+            // Legacy cross-tenant links are detached so the folder remains visible as a root
+            // inside its own tenant instead of disappearing with its hidden parent.
+            if (vo.getParentId() != null && !ids.contains(vo.getParentId())) {
+                vo.setParentId(null);
+            }
+            return vo;
+        }).toList();
     }
 
     @Override
@@ -563,7 +577,7 @@ public class DocumentServiceImpl implements DocumentSpi {
                     "folder depth must not exceed " + MAX_FOLDER_DEPTH);
         }
         AgentDocumentFolder folder = new AgentDocumentFolder();
-        folder.setTenantId(tenantId);
+        folder.setTenantId(tenantId != null ? tenantId : TenantScopeHolder.currentTenantId());
         folder.setOwnerUserId(ownerId);
         folder.setParentId(parentId);
         folder.setName(name);
@@ -679,6 +693,11 @@ public class DocumentServiceImpl implements DocumentSpi {
         if (folder == null || !Objects.equals(folder.getOwnerUserId(), ownerId)) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "folder not found");
         }
+        Long currentTenantId = TenantScopeHolder.currentTenantId();
+        if (currentTenantId != null && folder.getTenantId() != null
+                && !Objects.equals(currentTenantId, folder.getTenantId())) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "folder not found");
+        }
         return folder;
     }
 
@@ -694,8 +713,10 @@ public class DocumentServiceImpl implements DocumentSpi {
 
     private void assertFolderNameAvailable(Long ownerId, Long parentId, String name,
                                            Long excludeFolderId) {
+        Long currentTenantId = TenantScopeHolder.currentTenantId();
         Long count = folderMapper.selectCount(new LambdaQueryWrapper<AgentDocumentFolder>()
                 .eq(AgentDocumentFolder::getOwnerUserId, ownerId)
+                .eq(currentTenantId != null, AgentDocumentFolder::getTenantId, currentTenantId)
                 .eq(parentId != null, AgentDocumentFolder::getParentId, parentId)
                 .isNull(parentId == null, AgentDocumentFolder::getParentId)
                 .eq(AgentDocumentFolder::getName, name)
@@ -888,6 +909,11 @@ public class DocumentServiceImpl implements DocumentSpi {
     private AgentDocumentComment requireComment(Long commentId) {
         AgentDocumentComment comment = commentMapper.selectById(commentId);
         if (comment == null) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "comment not found");
+        }
+        Long currentTenantId = TenantScopeHolder.currentTenantId();
+        if (currentTenantId != null && comment.getTenantId() != null
+                && !Objects.equals(currentTenantId, comment.getTenantId())) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "comment not found");
         }
         return comment;

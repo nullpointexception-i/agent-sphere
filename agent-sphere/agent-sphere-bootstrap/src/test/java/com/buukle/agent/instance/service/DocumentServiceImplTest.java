@@ -278,6 +278,61 @@ class DocumentServiceImplTest {
     }
 
     @Test
+    void listFoldersScopesToTenantAndDetachesHiddenParent() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUserId(2L);
+        TenantContext.set(3L);
+        AgentDocumentFolder folder = folder(44L, 2L, 3L, "Headhunter Assist", null);
+        folder.setTenantId(3L);
+        when(folderMapper.selectList(any())).thenReturn(List.of(folder));
+        when(mapper.selectList(any())).thenReturn(List.of());
+
+        var folders = service.listFolders("elvin", 3L);
+
+        assertEquals(1, folders.size());
+        assertNull(folders.get(0).getParentId());
+        ArgumentCaptor<Wrapper> captor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(folderMapper).selectList(captor.capture());
+        assertTrue(captor.getValue().getSqlSegment().contains("tenant_id"));
+        Collection<Object> params = ((AbstractWrapper<?, ?, ?>) captor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(params.contains(3L));
+    }
+
+    @Test
+    void crossTenantFolderCannotBeUsedAsParent() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUserId(2L);
+        TenantContext.set(3L);
+        AgentDocumentFolder foreign = folder(3L, 2L, null, "分身文档", "INSTANCE_ROOT");
+        foreign.setTenantId(2L);
+        when(folderMapper.selectById(3L)).thenReturn(foreign);
+        CreateDocumentFolderDTO dto = new CreateDocumentFolderDTO();
+        dto.setName("new folder");
+        dto.setParentId(3L);
+
+        assertThrows(BizException.class,
+                () -> service.createFolder("elvin", 3L, dto));
+        verify(folderMapper, never()).insert(any(AgentDocumentFolder.class));
+    }
+
+    @Test
+    void crossTenantCommentCannotBeEdited() {
+        DocumentServiceImpl service = service();
+        AuthContext.setUserId(2L);
+        AuthContext.setUsername("elvin");
+        TenantContext.set(3L);
+        AgentDocumentComment foreign = comment(5L, 10L, "elvin");
+        foreign.setTenantId(2L);
+        when(commentMapper.selectById(5L)).thenReturn(foreign);
+        UpdateDocumentCommentDTO dto = new UpdateDocumentCommentDTO();
+        dto.setContent("hacked");
+
+        assertThrows(BizException.class, () -> service.updateComment(5L, dto));
+        verify(commentMapper, never()).updateById(any(AgentDocumentComment.class));
+    }
+
+    @Test
     void teamPageCanBeCommentedByAnotherTenantMember() {
         DocumentServiceImpl service = service();
         AuthContext.setUserId(2L);
@@ -492,6 +547,14 @@ class DocumentServiceImplTest {
         verify(folderMapper).insertInstanceFolder(7L, 99L, 100L, "我的分身", 21L, "alice");
         verify(instanceSpi, never()).getInstance(any());
         verify(instanceSpi, never()).getInstanceShared(any());
+        ArgumentCaptor<Wrapper> folderQueryCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(folderMapper, org.mockito.Mockito.times(4)).selectOne(folderQueryCaptor.capture());
+        for (Wrapper query : folderQueryCaptor.getAllValues()) {
+            assertTrue(query.getSqlSegment().contains("tenant_id"));
+            Collection<Object> folderParams = ((AbstractWrapper<?, ?, ?>) query)
+                    .getParamNameValuePairs().values();
+            assertTrue(folderParams.contains(7L));
+        }
     }
 
     @Test

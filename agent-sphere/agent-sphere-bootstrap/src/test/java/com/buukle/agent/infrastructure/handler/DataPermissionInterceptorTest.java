@@ -65,6 +65,26 @@ class DataPermissionInterceptorTest {
     }
 
     @Test
+    void documentFolderGetsTenantAndCreatorConditions() {
+        TenantScope scope = new TenantScope(
+                7L, "alice", 3L, Set.of(3L), true, Set.of(3L));
+        String sql = interceptor.rewriteForTest("SELECT * FROM agent_document_folder", scope);
+        assertTrue(sql.toLowerCase().contains("tenant_id in"));
+        assertTrue(sql.contains("3"));
+        assertTrue(sql.contains("created_by = 'alice'"));
+    }
+
+    @Test
+    void documentCommentGetsTenantConditionOnlySoTeamCommentsStayVisible() {
+        TenantScope scope = new TenantScope(
+                7L, "alice", 3L, Set.of(3L), true, Set.of(3L));
+        String sql = interceptor.rewriteForTest("SELECT * FROM agent_document_comment", scope);
+        assertTrue(sql.toLowerCase().contains("tenant_id in"));
+        assertTrue(sql.contains("3"));
+        assertFalse(sql.contains("created_by"));
+    }
+
+    @Test
     void sharedTableIsNotRewritten() {
         TenantScope scope = new TenantScope(
                 7L, "alice", 2L, Set.of(2L), false, Set.of(2L));

@@ -88,6 +88,7 @@ public class DataPermissionInterceptor implements InnerInterceptor {
             "agent_sub_agent_run",
             "agent_timeline",
             "agent_document",
+            "agent_document_folder",
             "agent_pending_wait",
             "agent_tool_approval",
             "agent_tool_approval_grant",
@@ -102,6 +103,7 @@ public class DataPermissionInterceptor implements InnerInterceptor {
      */
     private static final Set<String> TENANT_ONLY_TABLES = Set.of(
             "agent_pending_clarification",
+            "agent_document_comment",
             "agent_task_automation_log",
             "sys_audit_log",
             "agent_super_agent",
