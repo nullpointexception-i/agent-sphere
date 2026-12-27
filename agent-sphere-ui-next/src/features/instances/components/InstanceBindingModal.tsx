@@ -18,7 +18,6 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import {
   ACCESS_MODE_LABEL_KEYS,
-  CAPABILITY_LABEL_KEYS,
   SECURITY_LEVEL_LABEL_KEYS,
 } from '@/constants/status';
 import { instanceQueryKeys } from '@/features/instances/queryKeys';
@@ -29,12 +28,10 @@ import { instanceApi } from '@/services/agentSphere/instances';
 import { toErrorMessage } from '@/services/http';
 import {
   ACCESS_MODE_FALLBACK_LABEL_KEY,
-  BINDABLE_TYPES,
   BINDING_CATEGORY_ORDER,
   BINDING_TYPE,
-  BINDING_TYPE_BY_CAPABILITY,
-  BINDING_TYPE_LABEL_KEYS,
   BUILTIN_BINDING_TYPE,
+  HUB_BINDING_TYPES,
   SECURITY_LEVEL_FALLBACK_LABEL_KEY,
 } from '../constants';
 import {
@@ -125,12 +122,28 @@ export function InstanceBindingModal({
           ),
         );
       }
+      if (bindingType === BINDING_TYPE.MCP_HUB) {
+        const rows = await capabilityApi.mcpHubFollowed();
+        return (rows || []).map((item: any) =>
+          withDetails(
+            { ...item, description: item.description || item.serverUrl },
+            String(item.id),
+            item.name,
+          ),
+        );
+      }
       if (bindingType === BINDING_TYPE.SKILL) {
         const pageData = await capabilityApi.skillPage({
           page: PAGINATION.DEFAULT_PAGE,
           size: PAGINATION.SELECTOR_LIMIT,
         });
         return (pageData.records || []).map((item: any) =>
+          withDetails(item, String(item.id), item.name),
+        );
+      }
+      if (bindingType === BINDING_TYPE.SKILL_HUB) {
+        const rows = await capabilityApi.skillHubFollowed();
+        return (rows || []).map((item: any) =>
           withDetails(item, String(item.id), item.name),
         );
       }
@@ -271,19 +284,15 @@ export function InstanceBindingModal({
   );
 
   const bindingTypeOptions = useMemo(
-    () => [
-      ...BINDABLE_TYPES.map((item) => ({
-        value: BINDING_TYPE_BY_CAPABILITY[item],
-        label: intl.formatMessage({ id: CAPABILITY_LABEL_KEYS[item] }),
+    () =>
+      BINDING_CATEGORY_ORDER.map((type) => ({
+        value: type,
+        label: intl.formatMessage({ id: bindingTypeLabelKey(type) }),
       })),
-      {
-        value: BINDING_TYPE.LOCAL_TOOL,
-        label: intl.formatMessage({
-          id: BINDING_TYPE_LABEL_KEYS[BINDING_TYPE.LOCAL_TOOL],
-        }),
-      },
-    ],
     [intl],
+  );
+  const isHubBindingType = HUB_BINDING_TYPES.includes(
+    bindingType as (typeof HUB_BINDING_TYPES)[number],
   );
 
   const togglePendingBinding = (option: any) => {
@@ -655,6 +664,11 @@ export function InstanceBindingModal({
                     </button>
                   ))}
                 </div>
+                {isHubBindingType ? (
+                  <div className="binding-hub-hint faint">
+                    {intl.formatMessage({ id: 'instances.followedHubHint' })}
+                  </div>
+                ) : null}
                 <Input
                   allowClear
                   prefix={<SearchOutlined />}
@@ -758,7 +772,9 @@ export function InstanceBindingModal({
                         {intl.formatMessage({
                           id: availableOptions.length
                             ? 'instances.noMatchedCapabilities'
-                            : 'instances.noAvailableCapabilities',
+                            : isHubBindingType
+                              ? 'instances.followedHubEmpty'
+                              : 'instances.noAvailableCapabilities',
                         })}
                       </span>
                     </div>

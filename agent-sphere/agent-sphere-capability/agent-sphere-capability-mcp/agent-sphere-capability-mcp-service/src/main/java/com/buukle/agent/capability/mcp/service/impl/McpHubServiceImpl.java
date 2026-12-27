@@ -382,6 +382,33 @@ public class McpHubServiceImpl implements McpHubService, McpHubSpi {
     }
 
     @Override
+    public boolean isFollowedOrInstalled(Long hubId) {
+        if (hubId == null) {
+            return false;
+        }
+        Long userId = AuthContext.getUserId();
+        if (userId != null) {
+            Long followed = followMapper.selectCount(Wrappers.<CapabilityMcpFollow>lambdaQuery()
+                    .eq(CapabilityMcpFollow::getUserId, userId)
+                    .eq(CapabilityMcpFollow::getHubMcpId, hubId));
+            if (followed != null && followed > 0) {
+                return true;
+            }
+        }
+        String username = AuthContext.getUsername();
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        Long tenantId = scope == null ? null : scope.currentTenantId();
+        if (username == null || username.isBlank() || tenantId == null) {
+            return false;
+        }
+        Long installed = mcpMapper.selectCount(Wrappers.<CapabilityMcp>lambdaQuery()
+                .eq(CapabilityMcp::getCreatedBy, username)
+                .eq(CapabilityMcp::getTenantId, tenantId)
+                .eq(CapabilityMcp::getHubMcpId, hubId));
+        return installed != null && installed > 0;
+    }
+
+    @Override
     public List<McpToolInfoVO> listHubTools(Long hubId) {
         McpVO hub = getHubMcp(hubId);
         if (hub == null) {

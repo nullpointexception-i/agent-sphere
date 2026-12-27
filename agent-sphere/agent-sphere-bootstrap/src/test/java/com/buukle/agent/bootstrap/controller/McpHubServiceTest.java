@@ -507,6 +507,26 @@ class McpHubServiceTest {
     }
 
     @Test
+    void isFollowedOrInstalled_acceptsFollowOrOwnedCopy() {
+        given(followMapper.selectCount(any())).willReturn(1L);
+
+        assertTrue(service.isFollowedOrInstalled(5L));
+
+        given(followMapper.selectCount(any())).willReturn(0L);
+        given(mcpMapper.selectCount(any())).willReturn(1L);
+
+        assertTrue(service.isFollowedOrInstalled(5L));
+    }
+
+    @Test
+    void isFollowedOrInstalled_rejectsWhenNeitherFollowedNorInstalled() {
+        given(followMapper.selectCount(any())).willReturn(0L);
+        given(mcpMapper.selectCount(any())).willReturn(0L);
+
+        assertFalse(service.isFollowedOrInstalled(5L));
+    }
+
+    @Test
     void runtimeHub_crossEnterpriseReturnsNullAndPlatformIsVisible() {
         CapabilityMcpHub platformHub = hub(5L, 1);
         platformHub.setScopeKind(ResourceScope.PLATFORM);

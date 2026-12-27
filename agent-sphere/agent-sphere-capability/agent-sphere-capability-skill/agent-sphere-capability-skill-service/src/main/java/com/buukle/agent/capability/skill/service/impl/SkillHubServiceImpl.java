@@ -401,6 +401,32 @@ public class SkillHubServiceImpl implements SkillHubService, SkillHubSpi {
         return toSkillVO(hub);
     }
 
+    @Override
+    public boolean isFollowedOrInstalled(Long hubId) {
+        if (hubId == null) {
+            return false;
+        }
+        Long userId = AuthContext.getUserId();
+        if (userId != null) {
+            Long followed = followMapper.selectCount(Wrappers.<CapabilitySkillFollow>lambdaQuery()
+                    .eq(CapabilitySkillFollow::getUserId, userId)
+                    .eq(CapabilitySkillFollow::getHubSkillId, hubId));
+            if (followed != null && followed > 0) {
+                return true;
+            }
+        }
+        String username = AuthContext.getUsername();
+        TenantScope scope = TenantScopeHolder.currentOrFallback();
+        Long tenantId = scope == null ? null : scope.currentTenantId();
+        if (username == null || username.isBlank() || tenantId == null) {
+            return false;
+        }
+        return skillService.count(Wrappers.<CapabilitySkill>lambdaQuery()
+                .eq(CapabilitySkill::getCreatedBy, username)
+                .eq(CapabilitySkill::getTenantId, tenantId)
+                .eq(CapabilitySkill::getHubSkillId, hubId)) > 0;
+    }
+
     // ==================== helpers ====================
 
     private void assertPersonalOwnership(CapabilitySkill skill) {

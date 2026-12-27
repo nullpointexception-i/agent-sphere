@@ -255,11 +255,17 @@ public class InstanceCapabilityController extends BaseController {
                 if (mcpHubSpi.getHubMcp(id) == null) {
                     throw forbidden("MCP hub capability is not accessible");
                 }
+                if (!mcpHubSpi.isFollowedOrInstalled(id)) {
+                    throw forbidden("Follow or install the MCP hub capability before binding");
+                }
             }
             case InstanceCapabilityEnum.CAPABILITY_TYPE_SKILL_HUB -> {
                 Long id = requireCapabilityId(capabilityId);
                 if (skillHubSpi.getHubSkill(id) == null) {
                     throw forbidden("Skill hub capability is not accessible");
+                }
+                if (!skillHubSpi.isFollowedOrInstalled(id)) {
+                    throw forbidden("Follow or install the skill hub capability before binding");
                 }
             }
             case InstanceCapabilityEnum.CAPABILITY_TYPE_BUILTIN -> requireCapabilityId(capabilityId);

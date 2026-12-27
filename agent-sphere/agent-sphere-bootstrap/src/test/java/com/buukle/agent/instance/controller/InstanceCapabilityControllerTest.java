@@ -154,6 +154,68 @@ class InstanceCapabilityControllerTest {
     }
 
     @Test
+    void createRejectsUnfollowedHubMcp() {
+        given(instanceService.getWritableInstance(INSTANCE_ID)).willReturn(instance());
+        McpVO hub = new McpVO();
+        hub.setId(CAPABILITY_ID);
+        given(mcpHubSpi.getHubMcp(CAPABILITY_ID)).willReturn(hub);
+        given(mcpHubSpi.isFollowedOrInstalled(CAPABILITY_ID)).willReturn(false);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> controller.create(capability(InstanceCapabilityEnum.CAPABILITY_TYPE_MCP_HUB)));
+
+        assertEquals(CommonErrorCode.FORBIDDEN.getCode(), ex.getErrorCode());
+        verify(instanceCapabilityService, never()).createCapability(any());
+    }
+
+    @Test
+    void createAcceptsFollowedHubMcp() {
+        given(instanceService.getWritableInstance(INSTANCE_ID)).willReturn(instance());
+        McpVO hub = new McpVO();
+        hub.setId(CAPABILITY_ID);
+        given(mcpHubSpi.getHubMcp(CAPABILITY_ID)).willReturn(hub);
+        given(mcpHubSpi.isFollowedOrInstalled(CAPABILITY_ID)).willReturn(true);
+        CreateInstanceCapabilityDTO dto = capability(InstanceCapabilityEnum.CAPABILITY_TYPE_MCP_HUB);
+        given(instanceCapabilityService.createCapability(dto)).willReturn(new CapabilityVO());
+
+        ResponseEntity<?> response = controller.create(dto);
+
+        assertEquals(201, response.getStatusCode().value());
+        verify(instanceCapabilityService).createCapability(dto);
+    }
+
+    @Test
+    void createRejectsUnfollowedHubSkill() {
+        given(instanceService.getWritableInstance(INSTANCE_ID)).willReturn(instance());
+        SkillVO hub = new SkillVO();
+        hub.setId(CAPABILITY_ID);
+        given(skillHubSpi.getHubSkill(CAPABILITY_ID)).willReturn(hub);
+        given(skillHubSpi.isFollowedOrInstalled(CAPABILITY_ID)).willReturn(false);
+
+        BizException ex = assertThrows(BizException.class,
+                () -> controller.create(capability(InstanceCapabilityEnum.CAPABILITY_TYPE_SKILL_HUB)));
+
+        assertEquals(CommonErrorCode.FORBIDDEN.getCode(), ex.getErrorCode());
+        verify(instanceCapabilityService, never()).createCapability(any());
+    }
+
+    @Test
+    void createAcceptsInstalledHubSkill() {
+        given(instanceService.getWritableInstance(INSTANCE_ID)).willReturn(instance());
+        SkillVO hub = new SkillVO();
+        hub.setId(CAPABILITY_ID);
+        given(skillHubSpi.getHubSkill(CAPABILITY_ID)).willReturn(hub);
+        given(skillHubSpi.isFollowedOrInstalled(CAPABILITY_ID)).willReturn(true);
+        CreateInstanceCapabilityDTO dto = capability(InstanceCapabilityEnum.CAPABILITY_TYPE_SKILL_HUB);
+        given(instanceCapabilityService.createCapability(dto)).willReturn(new CapabilityVO());
+
+        ResponseEntity<?> response = controller.create(dto);
+
+        assertEquals(201, response.getStatusCode().value());
+        verify(instanceCapabilityService).createCapability(dto);
+    }
+
+    @Test
     void createRejectsAnotherUsersCli() {
         given(instanceService.getWritableInstance(INSTANCE_ID)).willReturn(instance());
         CliVO cli = new CliVO();

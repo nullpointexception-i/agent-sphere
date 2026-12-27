@@ -52,7 +52,9 @@ export const INSTANCE_ROLE_FALLBACK_LABEL_KEY = 'instances.role.CHAT';
 
 export const BINDING_TYPE = {
   MCP: 'mcp',
+  MCP_HUB: 'mcp_hub',
   SKILL: 'skill',
+  SKILL_HUB: 'skill_hub',
   CLI: 'cli',
   BUILTIN: 'builtin',
   LOCAL_TOOL: 'local_tool',
@@ -79,15 +81,24 @@ export const BUILTIN_BINDING_TYPE =
 
 export const BINDING_CATEGORY_ORDER = [
   BINDING_TYPE.MCP,
+  BINDING_TYPE.MCP_HUB,
   BINDING_TYPE.SKILL,
+  BINDING_TYPE.SKILL_HUB,
   BINDING_TYPE.CLI,
   BINDING_TYPE.BUILTIN,
   BINDING_TYPE.LOCAL_TOOL,
 ] as const;
 
+export const HUB_BINDING_TYPES = [
+  BINDING_TYPE.MCP_HUB,
+  BINDING_TYPE.SKILL_HUB,
+] as const;
+
 export const BINDING_TYPE_LABEL_KEYS: Record<string, string> = {
   [BINDING_TYPE.MCP]: 'capabilities.bindingType.mcp',
+  [BINDING_TYPE.MCP_HUB]: 'capabilities.bindingType.mcp_hub',
   [BINDING_TYPE.SKILL]: 'capabilities.bindingType.skill',
+  [BINDING_TYPE.SKILL_HUB]: 'capabilities.bindingType.skill_hub',
   [BINDING_TYPE.CLI]: 'capabilities.bindingType.cli',
   [BINDING_TYPE.BUILTIN]: 'capabilities.bindingType.builtin',
   [BINDING_TYPE.LOCAL_TOOL]: 'capabilities.bindingType.localTool',

@@ -18,6 +18,10 @@ export default {
     'Task execution instances require a business key',
   'instances.taskBoundTag': 'Task',
   'instances.taskBoundBusiness': 'Business: {businessType}',
+  'instances.followedHubHint':
+    'Only followed Hub entries are shown here. Runs always use the latest tenant Hub version; you can also install a copy from the Hub and bind it from the MCP / Skill tabs.',
+  'instances.followedHubEmpty':
+    'No followed Hub entries yet. Follow entries from the Capability Hub first.',
   'instances.viewDetails': 'View',
   'instances.documents': 'Documents',
   'instances.detail.title': 'Instance details',

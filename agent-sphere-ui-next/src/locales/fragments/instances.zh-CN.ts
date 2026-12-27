@@ -17,6 +17,9 @@ export default {
   'instances.purposeTaskBusinessRequired': '任务执行实例需要填写业务标识',
   'instances.taskBoundTag': '任务型',
   'instances.taskBoundBusiness': '业务：{businessType}',
+  'instances.followedHubHint':
+    '这里只显示已关注的 Hub 条目，运行时始终使用租户 Hub 的最新版本；也可以先从 Hub 安装副本，再到 MCP / Skill 页签绑定。',
+  'instances.followedHubEmpty': '暂无关注的 Hub 条目，请先在能力 Hub 中关注。',
   'instances.viewDetails': '查看',
   'instances.documents': '文档',
   'instances.detail.title': '实例详情',

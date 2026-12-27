@@ -17,4 +17,10 @@ public interface SkillHubSpi {
 
     /** One hub entry, or null when it no longer exists. */
     SkillVO getHubSkill(Long hubId);
+
+    /**
+     * Whether the current user may bind this hub entry to an instance directly. The user must
+     * either follow the hub entry or have installed a local copy of it.
+     */
+    boolean isFollowedOrInstalled(Long hubId);
 }

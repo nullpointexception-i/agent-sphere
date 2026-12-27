@@ -18,4 +18,10 @@ public interface McpHubSpi {
 
     /** Visible hub entry by server URL, used when executing a followed hub MCP. */
     McpVO findHubByServerUrl(String serverUrl);
+
+    /**
+     * Whether the current user may bind this hub entry to an instance directly. The user must
+     * either follow the hub entry or have installed a local copy of it.
+     */
+    boolean isFollowedOrInstalled(Long hubId);
 }
