@@ -53,6 +53,12 @@ public class InstanceController extends BaseController {
         return ok(instanceService.listInstances(null, null, null));
     }
 
+    /** Chat instances available to the current user in the embedded widget (personal + enterprise shared). */
+    @GetMapping("/chat-available")
+    public ResponseEntity<?> listChatAvailable() {
+        return ok(instanceService.listAccessibleChatInstances());
+    }
+
     @GetMapping("/latest/{n}")
     public ResponseEntity<?> listLatest(@PathVariable int n) {
         return ok(instanceService.listLatestNInstances(n));

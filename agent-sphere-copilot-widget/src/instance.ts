@@ -1,4 +1,4 @@
-import type { InstanceVO } from './types';
+import type { InstanceVO, SessionVO } from './types';
 
 /**
  * Whether this instance allows starting/continuing a session from the **widget**.
@@ -22,4 +22,25 @@ export function allowsWidgetSession(instance: InstanceVO | null | undefined): bo
  */
 export function businessTypeOf(instance: InstanceVO | null | undefined): string {
   return instance?.businessType?.trim() ?? '';
+}
+
+/**
+ * Picks the initial widget instance after the first session page loads.
+ *
+ * <p>Keep the current instance when it owns a session; otherwise prefer the first instance that
+ * owns one. This lets task sessions on an enterprise shared instance surface even when a legacy
+ * personal instance is listed first.
+ */
+export function resolveInitialAgentId(
+  instances: InstanceVO[],
+  sessions: SessionVO[],
+  currentAgentId: number | null,
+): number | null {
+  if (currentAgentId !== null && sessions.some((s) => s.agentInstanceId === currentAgentId)) {
+    return currentAgentId;
+  }
+  const firstAccessible = sessions.find((s) =>
+    instances.some((i) => i.id === s.agentInstanceId),
+  );
+  return firstAccessible?.agentInstanceId ?? currentAgentId;
 }

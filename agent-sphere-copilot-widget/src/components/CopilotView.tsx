@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { UIEvent } from 'react';
 import { ApiError, createApi, stopSession } from '../api';
 import { clearFileCache } from '../fileCache';
-import { allowsWidgetSession, businessTypeOf } from '../instance';
+import { allowsWidgetSession, businessTypeOf, resolveInitialAgentId } from '../instance';
 import type { WidgetConfig } from '../config';
 import type { InstanceVO, SessionVO, UsageData, UserVO } from '../types';
 import { useTimelineStream } from '../useTimelineStream';
@@ -13,7 +13,6 @@ import { WidgetClarificationDrawer } from './WidgetClarificationDrawer';
 import { WidgetToolApprovalDrawer } from './WidgetToolApprovalDrawer';
 import { cacheHitRate, formatTokens } from './Usage';
 
-const AGENT_PAGE_SIZE = 5;
 const SESSION_PAGE_SIZE = 5;
 const SCROLL_END_THRESHOLD = 20;
 const CHAT_STICK_THRESHOLD = 160;
@@ -99,6 +98,8 @@ export function CopilotView({ config, user }: CopilotViewProps) {
 
   const attachmentRef = useRef(attachment);
   attachmentRef.current = attachment;
+  const instancesRef = useRef<InstanceVO[]>(instances);
+  instancesRef.current = instances;
 
   /** Release the current attachment preview objectURL and clear the attachment (called on send / remove / replace). */
   const discardAttachment = useCallback(() => {
@@ -188,10 +189,10 @@ export function CopilotView({ config, user }: CopilotViewProps) {
     async (page: number) => {
       setLoadingAgents(true);
       try {
-        const res = await api.listInstancesPage(page, AGENT_PAGE_SIZE);
-        const active = (res.records ?? []).filter((i) => i.status === 'ENABLED');
+        const res = await api.listChatInstances();
+        const active = (Array.isArray(res) ? res : []).filter((i) => i.status === 'ENABLED');
         setInstances((prev) => mergeById(prev, active));
-        setHasMoreAgents(res.current < res.pages);
+        setHasMoreAgents(false);
         setAgentPage(page + 1);
         setSelectedAgentId((prev) => prev ?? active[0]?.id ?? null);
       } catch (err) {
@@ -236,6 +237,19 @@ export function CopilotView({ config, user }: CopilotViewProps) {
         setSessions((prev) => mergeById(prev, list));
         setHasMoreSessions(list.length >= SESSION_PAGE_SIZE);
         setSessionOffset(offset + list.length);
+        if (offset === 0) {
+          // Task sessions live on the enterprise shared instance while the widget's first
+          // personal instance may have none. Prefer an accessible instance that owns a session.
+          const nextAgentId = resolveInitialAgentId(
+            instancesRef.current,
+            list,
+            selectedAgentId,
+          );
+          if (nextAgentId !== selectedAgentId) {
+            setSelectedAgentId(nextAgentId);
+            return;
+          }
+        }
         setSelectedSessionId((prev) => {
           if (prev) {
             return prev;

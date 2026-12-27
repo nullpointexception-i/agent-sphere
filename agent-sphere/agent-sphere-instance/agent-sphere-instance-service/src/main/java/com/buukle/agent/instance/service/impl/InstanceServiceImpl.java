@@ -41,8 +41,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 @Slf4j
@@ -760,6 +762,30 @@ public class InstanceServiceImpl extends ServiceImpl<InstanceMapper, AgentInstan
             return value;
         }
         throw forbidden("Unsupported instance scope: " + value);
+    }
+
+    @Override
+    public List<InstanceVO> listAccessibleChatInstances() {
+        Map<Long, InstanceVO> merged = new LinkedHashMap<>();
+        addChatInstancesSafely(merged, ResourceScope.USER, null);
+        addChatInstancesSafely(merged, ResourceScope.ENTERPRISE, null);
+        return new ArrayList<>(merged.values());
+    }
+
+    private void addChatInstancesSafely(Map<Long, InstanceVO> target, String scope, String owner) {
+        try {
+            List<InstanceVO> instances = listChatInstances(scope, owner);
+            if (instances == null) {
+                return;
+            }
+            for (InstanceVO instance : instances) {
+                if (instance != null && instance.getId() != null) {
+                    target.putIfAbsent(instance.getId(), instance);
+                }
+            }
+        } catch (BizException e) {
+            log.debug("Skipping chat instance scope {} for current context: {}", scope, e.getMessage());
+        }
     }
 
     @Override

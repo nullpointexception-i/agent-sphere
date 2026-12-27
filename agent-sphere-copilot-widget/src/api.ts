@@ -8,7 +8,7 @@ import {
   type WidgetConfig,
 } from './config';
 import type {
-  InstancePageVO,
+  InstanceVO,
   SessionTimelinePageVO,
   SessionVO,
   SsoIdentityVO,
@@ -177,14 +177,8 @@ export function ssoMe(base: string): Promise<SsoIdentityVO> {
   return request<SsoIdentityVO>(base, '/sso/me');
 }
 
-export function listInstancesPage(
-  base: string,
-  page = 1,
-  size = 20,
-): Promise<InstancePageVO> {
-  return request(base, '/instance/instances', {
-    params: { page: String(page), size: String(size) },
-  });
+export function listChatInstances(base: string): Promise<InstanceVO[]> {
+  return request(base, '/instance/instances/chat-available');
 }
 
 export function listSessions(
@@ -390,7 +384,7 @@ export interface ApiClient {
   publicConfig: (keys: string[]) => Promise<Record<string, string>>;
   stopSession: (sessionId: number) => Promise<void>;
   sessionUsage: (sessionId: number) => Promise<UsageData>;
-  listInstancesPage: (page?: number, size?: number) => Promise<InstancePageVO>;
+  listChatInstances: () => Promise<InstanceVO[]>;
   subAgentTimeline: (subAgentRunId: number) => Promise<SubAgentTimelineItemVO[]>;
   getTimeline: (sessionId: number, query?: TimelineQuery) => Promise<SessionTimelinePageVO>;
   getRuntimeState: (sessionId: number) => Promise<RuntimeStateVO>;
@@ -436,7 +430,7 @@ export function createApi(config: WidgetConfig): ApiClient {
     publicConfig: (keys) => publicConfig(base, keys),
     stopSession: (sessionId) => stopSession(base, sessionId),
     sessionUsage: (sessionId) => sessionUsage(base, sessionId),
-    listInstancesPage: (page, size) => listInstancesPage(base, page, size),
+    listChatInstances: () => listChatInstances(base),
     subAgentTimeline: (subAgentRunId) => subAgentTimeline(base, subAgentRunId),
     getTimeline: (sessionId, query) => getTimeline(base, sessionId, query),
     getRuntimeState: (sessionId) => getRuntimeState(base, sessionId),

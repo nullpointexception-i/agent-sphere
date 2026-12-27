@@ -79,13 +79,6 @@ export interface InstanceVO {
   updatedAt: string;
 }
 
-export interface InstancePageVO {
-  records: InstanceVO[];
-  total: number;
-  current: number;
-  pages: number;
-}
-
 export interface SessionVO {
   id: number;
   title: string;

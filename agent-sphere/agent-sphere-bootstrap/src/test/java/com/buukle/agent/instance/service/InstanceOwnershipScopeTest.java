@@ -162,6 +162,23 @@ class InstanceOwnershipScopeTest {
     }
 
     @Test
+    void listAccessibleChatInstancesMergesPersonalAndEnterpriseWithoutDuplicates() {
+        InstanceServiceImpl spy = org.mockito.Mockito.spy(service);
+        InstanceVO personal = new InstanceVO();
+        personal.setId(20L);
+        InstanceVO shared = new InstanceVO();
+        shared.setId(123L);
+        org.mockito.Mockito.doReturn(List.of(personal, shared))
+                .when(spy).listChatInstances(ResourceScope.USER, null);
+        org.mockito.Mockito.doReturn(List.of(shared))
+                .when(spy).listChatInstances(ResourceScope.ENTERPRISE, null);
+
+        List<InstanceVO> result = spy.listAccessibleChatInstances();
+
+        assertEquals(List.of(20L, 123L), result.stream().map(InstanceVO::getId).toList());
+    }
+
+    @Test
     void listChatInstancesExcludesApplicationBusinessType() {
         login(ALICE);
         startEnterpriseScope(ALICE);

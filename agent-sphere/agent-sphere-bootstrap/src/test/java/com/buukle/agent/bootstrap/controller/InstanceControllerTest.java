@@ -13,6 +13,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.List;
+
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -33,6 +35,25 @@ class InstanceControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(instanceController).build();
+    }
+
+    @Test
+    void listChatAvailable_shouldReturnPersonalAndSharedInstances() throws Exception {
+        InstanceVO personal = new InstanceVO();
+        personal.setId(20L);
+        personal.setName("Headhunter Assist");
+        personal.setStatus("ENABLED");
+        InstanceVO shared = new InstanceVO();
+        shared.setId(123L);
+        shared.setName("hunter assist");
+        shared.setStatus("ENABLED");
+        given(instanceService.listAccessibleChatInstances()).willReturn(List.of(personal, shared));
+
+        mockMvc.perform(get("/api/v1/instance/instances/chat-available"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(20L))
+                .andExpect(jsonPath("$[1].id").value(123L))
+                .andExpect(jsonPath("$[1].name").value("hunter assist"));
     }
 
     @Test

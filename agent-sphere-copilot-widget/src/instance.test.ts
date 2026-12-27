@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { allowsWidgetSession, businessTypeOf } from './instance';
-import type { InstanceVO } from './types';
+import { allowsWidgetSession, businessTypeOf, resolveInitialAgentId } from './instance';
+import type { InstanceVO, SessionVO } from './types';
 
 /**
  * Regression: the widget-side session gate only looks at the instance switch `allowWidgetSession`.
@@ -59,5 +59,39 @@ describe('businessTypeOf', () => {
   it('无业务域时返回空串', () => {
     expect(businessTypeOf(instance({ businessType: null }))).toBe('');
     expect(businessTypeOf(null)).toBe('');
+  });
+});
+
+function session(agentInstanceId: number, id = 1): SessionVO {
+  return {
+    id,
+    title: 'Task session',
+    agentInstanceId,
+    status: 'ACTIVE',
+    createdAt: '',
+    updatedAt: '',
+  };
+}
+
+describe('resolveInitialAgentId', () => {
+  it('keeps the current instance when it owns a session', () => {
+    const personal = instance({ id: 20 });
+    const shared = instance({ id: 123 });
+    expect(resolveInitialAgentId([personal, shared], [session(20)], 20)).toBe(20);
+  });
+
+  it('switches to an accessible shared instance that owns a task session', () => {
+    const personal = instance({ id: 20 });
+    const shared = instance({ id: 123 });
+    expect(resolveInitialAgentId([personal, shared], [session(123)], 20)).toBe(123);
+  });
+
+  it('ignores sessions whose instance is not accessible', () => {
+    const personal = instance({ id: 20 });
+    expect(resolveInitialAgentId([personal], [session(999)], 20)).toBe(20);
+  });
+
+  it('keeps the current instance when the session list is empty', () => {
+    expect(resolveInitialAgentId([instance({ id: 20 })], [], 20)).toBe(20);
   });
 });
