@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.buukle.agent.common.constant.SessionTypeCodes;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
+import com.buukle.agent.common.context.TenantScopeHolder;
 import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.security.SessionAccessPolicy;
@@ -100,8 +101,10 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
     @Override
     public List<TaskAutomationVO> list(Long sessionId, String status) {
         String username = requireUsername();
+        Long tenantId = TenantScopeHolder.currentTenantId();
         LambdaQueryWrapper<AgentTaskAutomation> query = new LambdaQueryWrapper<AgentTaskAutomation>()
                 .eq(AgentTaskAutomation::getCreatedBy, username)
+                .eq(tenantId != null, AgentTaskAutomation::getTenantId, tenantId)
                 .orderByDesc(AgentTaskAutomation::getCreatedAt);
         if (sessionId != null) {
             query.eq(AgentTaskAutomation::getSessionId, sessionId);
@@ -116,10 +119,12 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
     public PageResult<TaskAutomationVO> page(Long sessionId, String status, Long instanceId,
                                              String keyword, int page, int size) {
         String username = requireUsername();
+        Long tenantId = TenantScopeHolder.currentTenantId();
         int safePage = Math.max(1, page);
         int safeSize = Math.max(1, Math.min(size, 100));
         LambdaQueryWrapper<AgentTaskAutomation> query = new LambdaQueryWrapper<AgentTaskAutomation>()
                 .eq(AgentTaskAutomation::getCreatedBy, username)
+                .eq(tenantId != null, AgentTaskAutomation::getTenantId, tenantId)
                 .eq(sessionId != null, AgentTaskAutomation::getSessionId, sessionId)
                 .eq(instanceId != null, AgentTaskAutomation::getInstanceId, instanceId)
                 .eq(StringUtils.hasText(status), AgentTaskAutomation::getStatus,
@@ -298,6 +303,11 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
         if (session == null) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "Session not found");
         }
+        Long tenantId = TenantScopeHolder.currentTenantId();
+        if (tenantId != null && session.getTenantId() != null
+                && !Objects.equals(tenantId, session.getTenantId())) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "Session not found");
+        }
         if (!SessionAccessPolicy.canWrite(session.getTenantId(), session.getCreatedBy(),
                 session.getSessionType(), session.getParentSessionId())) {
             throw new BizException(CommonErrorCode.FORBIDDEN, "You do not own this session");
@@ -323,6 +333,11 @@ public class TaskAutomationServiceImpl implements TaskAutomationService {
         String username = requireUsername();
         AgentTaskAutomation automation = automationMapper.selectById(automationId);
         if (automation == null) {
+            throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "Automation not found");
+        }
+        Long tenantId = TenantScopeHolder.currentTenantId();
+        if (tenantId != null && automation.getTenantId() != null
+                && !Objects.equals(tenantId, automation.getTenantId())) {
             throw new BizException(CommonErrorCode.RESOURCE_NOT_FOUND, "Automation not found");
         }
         if (!AuthContext.isSuperAdmin() && !Objects.equals(username, automation.getCreatedBy())) {

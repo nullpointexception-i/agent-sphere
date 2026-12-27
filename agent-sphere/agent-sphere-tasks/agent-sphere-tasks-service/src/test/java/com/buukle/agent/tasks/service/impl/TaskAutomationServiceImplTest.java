@@ -1,6 +1,7 @@
 package com.buukle.agent.tasks.service.impl;
 
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.instance.spi.SessionSpi;
@@ -101,6 +102,7 @@ class TaskAutomationServiceImplTest {
     @AfterEach
     void tearDown() {
         AuthContext.clear();
+        TenantContext.clear();
     }
 
     @Test
@@ -148,6 +150,62 @@ class TaskAutomationServiceImplTest {
                 () -> service.update(null, 7L, new UpdateTaskAutomationDTO()));
         assertThrows(BizException.class, () -> service.cancel(null, 7L));
         verify(automationMapper, never()).updateById(any(AgentTaskAutomation.class));
+    }
+
+    @Test
+    void crossTenantAutomationCannotBeReadOrMutated() {
+        TenantContext.set(3L);
+        AgentTaskAutomation otherTenant = automation(21L, TaskAutomationConstants.STATUS_PAUSED);
+        otherTenant.setTenantId(2L);
+        when(automationMapper.selectById(21L)).thenReturn(otherTenant);
+
+        assertThrows(BizException.class, () -> service.get(21L));
+        assertThrows(BizException.class, () -> service.pause(null, 21L));
+        assertThrows(BizException.class, () -> service.resume(null, 21L));
+        assertThrows(BizException.class, () -> service.cancel(null, 21L));
+        verify(automationMapper, never()).updateById(any(AgentTaskAutomation.class));
+        verify(logMapper, never()).selectList(any());
+    }
+
+    @Test
+    void crossTenantSessionCannotCreateAutomation() {
+        TenantContext.set(3L);
+        when(sessionSpi.getSession(SESSION_ID)).thenReturn(session());
+
+        CreateTaskAutomationDTO dto = new CreateTaskAutomationDTO();
+        dto.setPrompt("daily report");
+        dto.setCron("0 0 9 * * *");
+
+        assertThrows(BizException.class, () -> service.create(SESSION_ID, dto));
+        verify(automationMapper, never()).insert(any(AgentTaskAutomation.class));
+    }
+
+    @Test
+    void listAndPageFilterByCurrentTenant() {
+        TenantContext.set(3L);
+        when(automationMapper.selectList(any())).thenReturn(List.of());
+        Page<AgentTaskAutomation> mpPage = new Page<>(1, 20, 0);
+        mpPage.setRecords(List.of());
+        when(automationMapper.selectPage(any(Page.class), any(Wrapper.class))).thenReturn(mpPage);
+
+        service.list(null, null);
+        service.page(null, null, null, null, 1, 20);
+
+        ArgumentCaptor<Wrapper> listCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(automationMapper).selectList(listCaptor.capture());
+        String listSql = listCaptor.getValue().getSqlSegment();
+        Collection<Object> listParams = ((AbstractWrapper<?, ?, ?>) listCaptor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(listSql.contains("tenant_id"));
+        assertTrue(listParams.contains(3L));
+
+        ArgumentCaptor<Wrapper> pageCaptor = ArgumentCaptor.forClass(Wrapper.class);
+        verify(automationMapper).selectPage(any(Page.class), pageCaptor.capture());
+        String pageSql = pageCaptor.getValue().getSqlSegment();
+        Collection<Object> pageParams = ((AbstractWrapper<?, ?, ?>) pageCaptor.getValue())
+                .getParamNameValuePairs().values();
+        assertTrue(pageSql.contains("tenant_id"));
+        assertTrue(pageParams.contains(3L));
     }
 
     @Test
