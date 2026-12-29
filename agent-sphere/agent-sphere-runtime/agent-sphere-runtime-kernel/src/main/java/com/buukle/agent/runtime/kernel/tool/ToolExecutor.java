@@ -81,6 +81,10 @@ public class ToolExecutor {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LocalToolCapabilitySpi localToolCapability;
 
+    /** Optional transaction manager: keeps clarification row + wait condition atomic. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     /** Main-loop tool entry point: executes with the root context (the main agent has no parent restriction). */
     public String execute(TurnToolCall tc, Long sessionId, Long runId, List<RuntimeTool> tools) {
         return execute(tc, SubRunExecutionContext.root(sessionId, runId, null), tools);
@@ -189,11 +193,14 @@ public class ToolExecutor {
                         expiresAt = java.time.LocalDateTime.now().plusHours(hours);
                     }
                     String clarificationId = java.util.UUID.randomUUID().toString().substring(0, CLARIFICATION_ID_LENGTH);
-                    // Create the DB row first, then emit the PENDING event: Timeline needs lookupClarificationRef to find the record when building the clarification row,
-                    // otherwise the row has refClarificationId=null and after a refresh resolveContent cannot get response/options (leaving only "answered").
-                    clarificationSpi.createPending(sessionId, runId, runId, title, clarifyType,
-                            multiple, optionsJson, description, clarificationId, targetUserId, expiresAt);
-                    pendingWaitSpi.createClarificationCondition(sessionId, runId, tc.id(), clarificationId);
+                    java.time.LocalDateTime resolvedExpiresAt = expiresAt;
+                    // Create the clarification row and its suspension condition in one transaction. A failure
+                    // must not leave an orphan pending clarification that can never be answered.
+                    createClarificationAtomically(() -> {
+                        clarificationSpi.createPending(sessionId, runId, runId, title, clarifyType,
+                                multiple, optionsJson, description, clarificationId, targetUserId, resolvedExpiresAt);
+                        pendingWaitSpi.createClarificationCondition(sessionId, runId, tc.id(), clarificationId);
+                    });
                     eventPublisher.publishEvent(new RuntimeEventVO(
                             ClarificationStatus.PENDING,
                             RuntimeEventDataVO.builder()
@@ -408,5 +415,14 @@ public class ToolExecutor {
         } catch (Exception e) {
             log.warn("Failed to persist todowrite result for session {}", sessionId, e);
         }
+    }
+
+    private void createClarificationAtomically(Runnable action) {
+        if (transactionManager == null) {
+            action.run();
+            return;
+        }
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> action.run());
     }
 }

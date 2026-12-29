@@ -5,7 +5,9 @@ import com.buukle.agent.instance.dtvo.enums.RunType;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.buukle.agent.common.constant.ActiveInputMode;
 import com.buukle.agent.common.constant.RunMode;
+import com.buukle.agent.common.constant.RunSuspensionConstants;
 import com.buukle.agent.common.event.SessionRunLoopExitedEvent;
+import com.buukle.agent.common.event.SuspensionReadyEvent;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.TenantContext;
 import com.buukle.agent.common.context.TenantScope;
@@ -465,6 +467,7 @@ public class ChatRuntimeService {
         assertWritable(sessionId);
 
         LambdaQueryWrapper<AgentPendingClarification> query = new LambdaQueryWrapper<AgentPendingClarification>()
+                .eq(AgentPendingClarification::getSessionId, sessionId)
                 .eq(AgentPendingClarification::getRunId, runId)
                 .isNull(AgentPendingClarification::getUserResponse)
                 .orderByDesc(AgentPendingClarification::getCreatedAt);
@@ -478,6 +481,7 @@ public class ChatRuntimeService {
             // otherwise a swallowed duplicate submit leaves the frontend without a terminal state and stuck on "running".
             AgentPendingClarification latest = clarificationMapper.selectOne(
                     new LambdaQueryWrapper<AgentPendingClarification>()
+                            .eq(AgentPendingClarification::getSessionId, sessionId)
                             .eq(AgentPendingClarification::getRunId, runId)
                             .orderByDesc(AgentPendingClarification::getCreatedAt)
                             .last(ChatClarification.CLARIFYING_SQL_LIMIT));
@@ -508,18 +512,21 @@ public class ChatRuntimeService {
         // Try to resume the original run; fall back to forking a new run.
         RunVO originalRun = runSpi.getRun(runId);
         if (originalRun != null && RunStatus.AWAITING_USER.name().equals(originalRun.getStatus())) {
-            if (runSuspensionSpi != null) {
-                var suspension = runSuspensionSpi.findOpenByRunId(runId);
-                if (suspension != null && com.buukle.agent.common.constant.RunSuspensionConstants.KIND_CLARIFICATION.equals(suspension.getKind())
-                        && pendingWaitSpi.triggerClarificationReady(suspension.getId(),
-                        pending.getClarificationId(), response)) {
-                    eventPublisher.publishEvent(new com.buukle.agent.common.event.SuspensionReadyEvent(suspension.getId()));
-                    ChatMessageResponseVO result = new ChatMessageResponseVO();
-                    result.setRunId(runId);
-                    result.setStatus(ChatConstant.RESPONSE_STATUS_PROCESSING);
-                    return result;
-                }
+            var suspension = runSuspensionSpi == null ? null : runSuspensionSpi.findOpenByRunId(runId);
+            if (suspension != null && RunSuspensionConstants.KIND_CLARIFICATION.equals(suspension.getKind())
+                    && pendingWaitSpi.triggerClarificationReady(suspension.getId(),
+                    pending.getClarificationId(), response)) {
+                eventPublisher.publishEvent(new SuspensionReadyEvent(suspension.getId()));
+                ChatMessageResponseVO result = new ChatMessageResponseVO();
+                result.setRunId(runId);
+                result.setStatus(ChatConstant.RESPONSE_STATUS_PROCESSING);
+                return result;
             }
+            // Fallback direct resume must not leave the previous suspension parked forever.
+            if (runSuspensionSpi != null) {
+                runSuspensionSpi.cancelOpenForRun(runId, "clarification resolved without wait condition");
+            }
+            pendingWaitSpi.cancelPendingByRunId(runId);
             originalRun.setStatus(RunStatus.RUNNING.name());
             runSpi.updateRun(originalRun);
             log.info("Clarification resume: reusing runId={} for session={}", runId, sessionId);
@@ -530,6 +537,10 @@ public class ChatRuntimeService {
             result.setStatus(ChatConstant.RESPONSE_STATUS_PROCESSING);
             return result;
         }
+        if (runSuspensionSpi != null) {
+            runSuspensionSpi.cancelOpenForRun(runId, "clarification forked to a new run");
+        }
+        pendingWaitSpi.cancelPendingByRunId(runId);
 
         // Fork — create a new run
         SessionVO session = sessionSpi.getSession(sessionId);
@@ -558,18 +569,19 @@ public class ChatRuntimeService {
 
     public List<ClarificationVO> pendingClarifications(Long sessionId) {
         assertReadable(sessionId);
+        RunVO active = runSpi.findActiveRun(sessionId);
+        // Only the active run can still accept answers. Historical unanswered rows from terminal runs
+        // are orphan artifacts and must never be shown as actionable cards.
+        if (active == null) {
+            return List.of();
+        }
         List<AgentPendingClarification> rows = clarificationMapper.selectList(
                 new LambdaQueryWrapper<AgentPendingClarification>()
                         .eq(AgentPendingClarification::getSessionId, sessionId)
+                        .eq(AgentPendingClarification::getRunId, active.getId())
                         .isNull(AgentPendingClarification::getUserResponse)
                         .isNull(AgentPendingClarification::getTargetUserId)
                         .orderByAsc(AgentPendingClarification::getCreatedAt));
-        RunVO active = runSpi.findActiveRun(sessionId);
-        if (active != null) {
-            rows = rows.stream()
-                    .filter(row -> active.getId().equals(row.getRunId()))
-                    .toList();
-        }
         List<ClarificationVO> out = new ArrayList<>();
         for (AgentPendingClarification row : rows) {
             ClarificationVO vo = new ClarificationVO();
@@ -593,10 +605,20 @@ public class ChatRuntimeService {
         assertWritable(sessionId);
         List<AgentPendingClarification> pending = clarificationMapper.selectList(
                 new LambdaQueryWrapper<AgentPendingClarification>()
+                        .eq(AgentPendingClarification::getSessionId, sessionId)
                         .eq(AgentPendingClarification::getRunId, runId)
                         .isNull(AgentPendingClarification::getUserResponse)
                         .orderByAsc(AgentPendingClarification::getCreatedAt));
         if (pending.isEmpty()) {
+            return processingResponse(runId);
+        }
+        RunVO originalRun = runSpi.getRun(runId);
+        if (isTerminalOrMissingRun(originalRun)) {
+            // Never fork a new run from an orphan clarification of a finished run.
+            for (AgentPendingClarification row : pending) {
+                row.setUserResponse(ChatClarification.CLARIFICATION_RESPONSE_DISMISSED);
+                clarificationMapper.updateById(row);
+            }
             return processingResponse(runId);
         }
         Map<String, ResolveClarificationsDTO.Answer> answers = new LinkedHashMap<>();
@@ -616,7 +638,7 @@ public class ChatRuntimeService {
             }
         }
 
-        StringBuilder resumeText = new StringBuilder(ChatClarification.CLARIFICATION_RESUME_PREFIX);
+        StringBuilder resumeBody = new StringBuilder();
         for (AgentPendingClarification row : pending) {
             ResolveClarificationsDTO.Answer answer = answers.get(row.getClarificationId());
             String responseJson = answerJson(answer);
@@ -630,11 +652,52 @@ public class ChatRuntimeService {
                             .clarificationId(row.getClarificationId())
                             .multiple(Boolean.TRUE.equals(row.getMultiple()))
                             .response(answerText(answer)).build()));
-            resumeText.append("\nQ: ").append(row.getTitle() == null ? "" : row.getTitle())
+            if (!resumeBody.isEmpty()) {
+                resumeBody.append('\n');
+            }
+            resumeBody.append("Q: ").append(row.getTitle() == null ? "" : row.getTitle())
                     .append("\nA: ").append(answerText(answer));
         }
         sessionSpi.touchSession(sessionId);
-        return resumeRunWithText(sessionId, runId, resumeText.toString());
+
+        // Prefer the durable suspension path so the batch is claimed, resumed and closed by the
+        // dispatcher. This also covers the race where the answer arrives before the run has parked:
+        // the READY condition stays queued until RunParkedEvent dispatches it.
+        if (runSuspensionSpi != null) {
+            var suspension = runSuspensionSpi.findOpenByRunId(runId);
+            if (suspension != null && pendingWaitSpi != null
+                    && RunSuspensionConstants.KIND_CLARIFICATION.equals(suspension.getKind())) {
+                String combinedResponse = resumeBody.toString();
+                boolean triggered = false;
+                for (AgentPendingClarification row : pending) {
+                    triggered |= pendingWaitSpi.triggerClarificationReady(
+                            suspension.getId(), row.getClarificationId(), combinedResponse);
+                }
+                if (triggered) {
+                    eventPublisher.publishEvent(new SuspensionReadyEvent(suspension.getId()));
+                    return processingResponse(runId);
+                }
+            }
+            // Stale/mismatched batch with no matching wait condition: close it before the direct fallback.
+            if (suspension != null) {
+                runSuspensionSpi.cancelOpenForRun(runId, "clarification resolved without suspension resume");
+                if (pendingWaitSpi != null) {
+                    pendingWaitSpi.cancelPendingByRunId(runId);
+                }
+            }
+        }
+        return resumeRunWithText(sessionId, runId,
+                ChatClarification.CLARIFICATION_RESUME_PREFIX + resumeBody);
+    }
+
+    private static boolean isTerminalOrMissingRun(RunVO run) {
+        if (run == null) {
+            return true;
+        }
+        String status = run.getStatus();
+        return RunStatus.COMPLETED.name().equals(status)
+                || RunStatus.FAILED.name().equals(status)
+                || RunStatus.CANCELLED.name().equals(status);
     }
 
     private ChatMessageResponseVO resumeRunWithText(Long sessionId, Long runId, String resumeText) {

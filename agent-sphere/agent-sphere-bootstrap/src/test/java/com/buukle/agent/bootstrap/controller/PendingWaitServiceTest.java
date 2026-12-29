@@ -244,11 +244,13 @@ class PendingWaitServiceTest {
 
         when(runSuspensionSpi.getOrCreatePreparing(1L, 2L,
                 com.buukle.agent.common.constant.RunSuspensionConstants.KIND_CLARIFICATION,
-                com.buukle.agent.common.constant.RunSuspensionConstants.ACTION_CLARIFICATION, null))
+                com.buukle.agent.common.constant.RunSuspensionConstants.ACTION_CLARIFICATION, null,
+                com.buukle.agent.common.constant.RunSuspensionConstants.JOIN_ALL))
                 .thenReturn(71L);
         when(runSuspensionSpi.getOrCreatePreparing(1L, 2L,
                 com.buukle.agent.common.constant.RunSuspensionConstants.KIND_TOOL_APPROVAL,
-                com.buukle.agent.common.constant.RunSuspensionConstants.ACTION_TOOL_APPROVAL, null))
+                com.buukle.agent.common.constant.RunSuspensionConstants.ACTION_TOOL_APPROVAL, null,
+                com.buukle.agent.common.constant.RunSuspensionConstants.JOIN_ANY))
                 .thenReturn(72L);
         when(waitMapper.insert(any(AgentPendingWait.class))).thenAnswer(inv -> {
             AgentPendingWait r = inv.getArgument(0);

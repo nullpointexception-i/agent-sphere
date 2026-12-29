@@ -89,20 +89,45 @@ public class RunSuspensionServiceImpl implements RunSuspensionSpi {
         String requestedPolicy = normalizeJoinPolicy(joinPolicy);
         AgentRunSuspension existing = suspensionMapper.selectOne(new LambdaQueryWrapper<AgentRunSuspension>()
                 .eq(AgentRunSuspension::getRunId, runId)
-                .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_PREPARING)
+                .in(AgentRunSuspension::getState, List.of(
+                        RunSuspensionConstants.STATE_PREPARING,
+                        RunSuspensionConstants.STATE_PARKED,
+                        RunSuspensionConstants.STATE_CLAIMED))
                 .orderByDesc(AgentRunSuspension::getId)
                 .last("LIMIT 1"));
         if (existing != null) {
-            String currentPolicy = normalizeJoinPolicy(existing.getJoinPolicy());
-            if (RunSuspensionConstants.JOIN_ALL.equals(requestedPolicy)
-                    && !RunSuspensionConstants.JOIN_ALL.equals(currentPolicy)) {
-                suspensionMapper.update(null, new LambdaUpdateWrapper<AgentRunSuspension>()
-                        .eq(AgentRunSuspension::getId, existing.getId())
-                        .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_PREPARING)
-                        .set(AgentRunSuspension::getJoinPolicy, RunSuspensionConstants.JOIN_ALL)
-                        .set(AgentRunSuspension::getUpdatedAt, LocalDateTime.now()));
+            if (RunSuspensionConstants.STATE_PREPARING.equals(existing.getState())) {
+                String currentPolicy = normalizeJoinPolicy(existing.getJoinPolicy());
+                if (RunSuspensionConstants.JOIN_ALL.equals(requestedPolicy)
+                        && !RunSuspensionConstants.JOIN_ALL.equals(currentPolicy)) {
+                    suspensionMapper.update(null, new LambdaUpdateWrapper<AgentRunSuspension>()
+                            .eq(AgentRunSuspension::getId, existing.getId())
+                            .eq(AgentRunSuspension::getState, RunSuspensionConstants.STATE_PREPARING)
+                            .set(AgentRunSuspension::getJoinPolicy, RunSuspensionConstants.JOIN_ALL)
+                            .set(AgentRunSuspension::getUpdatedAt, LocalDateTime.now()));
+                }
+                return existing.getId();
             }
-            return existing.getId();
+            // A previous batch is still open (normally PARKED) while this run is executing a new
+            // suspension tool. It is stale: close it and cancel its conditions before opening a
+            // fresh batch, otherwise the unique open-suspension index makes the new tool fail.
+            LocalDateTime now = LocalDateTime.now();
+            suspensionMapper.update(null, new LambdaUpdateWrapper<AgentRunSuspension>()
+                    .eq(AgentRunSuspension::getId, existing.getId())
+                    .in(AgentRunSuspension::getState, List.of(
+                            RunSuspensionConstants.STATE_PARKED,
+                            RunSuspensionConstants.STATE_CLAIMED))
+                    .set(AgentRunSuspension::getState, RunSuspensionConstants.STATE_CLOSED_CANCELLED)
+                    .set(AgentRunSuspension::getCloseReason, "superseded by new suspension")
+                    .set(AgentRunSuspension::getLeaseOwner, null)
+                    .set(AgentRunSuspension::getLeaseUntil, null)
+                    .set(AgentRunSuspension::getUpdatedAt, now));
+            runMapper.update(null, new LambdaUpdateWrapper<AgentRun>()
+                    .eq(AgentRun::getId, runId)
+                    .eq(AgentRun::getActiveSuspensionId, existing.getId())
+                    .set(AgentRun::getActiveSuspensionId, null)
+                    .set(AgentRun::getUpdatedAt, now));
+            cancelWaitingConditions(existing.getId(), WaitConstants.CANCELLED_STATUS, now);
         }
         Integer resolvedLoop = loopNo;
         if (resolvedLoop == null) {

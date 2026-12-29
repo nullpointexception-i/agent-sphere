@@ -3908,17 +3908,21 @@ textarea {
 }
 
 .pending-stack {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
   width: min(var(--chat-thread-max-width), calc(100% - 48px));
+  max-height: min(52vh, 520px);
   margin: 0 auto;
-  padding: 0 0 10px;
-  overflow: visible;
+  padding: 0 2px 10px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 
 .pending-card {
+  flex: none;
   border-radius: var(--radius-md);
   background: #f8faff;
   padding: 12px 14px;
@@ -4062,9 +4066,14 @@ textarea {
 }
 
 .pending-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   justify-content: flex-end;
   margin-top: 9px;
+  padding: 6px 0 2px;
+  background: #f8faff;
+  z-index: 1;
 }
 
 /* Collaboration */

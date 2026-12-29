@@ -173,20 +173,21 @@ public class PendingWaitService implements PendingWaitSpi {
     public Long createClarificationCondition(Long sessionId, Long runId, String callId, String clarificationId) {
         return createUserCondition(sessionId, runId, callId, clarificationId,
                 RunSuspensionConstants.KIND_CLARIFICATION, RunSuspensionConstants.ACTION_CLARIFICATION,
-                WaitConstants.KIND_CLARIFICATION);
+                WaitConstants.KIND_CLARIFICATION, RunSuspensionConstants.JOIN_ALL);
     }
 
     @Override
     public Long createApprovalCondition(Long sessionId, Long runId, String approvalId) {
         return createUserCondition(sessionId, runId, approvalId, approvalId,
                 RunSuspensionConstants.KIND_TOOL_APPROVAL, RunSuspensionConstants.ACTION_TOOL_APPROVAL,
-                WaitConstants.KIND_TOOL_APPROVAL);
+                WaitConstants.KIND_TOOL_APPROVAL, RunSuspensionConstants.JOIN_ANY);
     }
 
     private Long createUserCondition(Long sessionId, Long runId, String callId, String reason,
-                                     String suspensionKind, String resumeAction, String conditionKind) {
+                                     String suspensionKind, String resumeAction, String conditionKind,
+                                     String joinPolicy) {
         Long suspensionId = runSuspensionSpi.getOrCreatePreparing(sessionId, runId,
-                suspensionKind, resumeAction, null);
+                suspensionKind, resumeAction, null, joinPolicy);
         LocalDateTime now = LocalDateTime.now();
         AgentPendingWait entity = new AgentPendingWait();
         entity.setSessionId(sessionId);

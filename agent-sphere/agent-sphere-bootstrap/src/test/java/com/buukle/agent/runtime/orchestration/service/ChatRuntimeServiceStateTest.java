@@ -256,12 +256,13 @@ class ChatRuntimeServiceStateTest {
     }
 
     @Test
-    void resolveClarifications_validationAndResumeAndFork() {
+    void resolveClarifications_validationAndTerminalOrphanCleanupAndFallbackResume() {
         when(clarificationMapper.selectList(any())).thenReturn(List.of());
         assertEquals(7L, service.resolveClarifications(1L, 7L, null).getRunId());
 
         AgentPendingClarification row = clarification("c1", "7");
         when(clarificationMapper.selectList(any())).thenReturn(List.of(row));
+        when(runSpi.getRun(7L)).thenReturn(run(7L, "AWAITING_USER"));
         assertThrows(BizException.class, () -> service.resolveClarifications(1L, 7L, null));
         ResolveClarificationsDTO empty = new ResolveClarificationsDTO();
         assertThrows(BizException.class, () -> service.resolveClarifications(1L, 7L, empty));
@@ -280,11 +281,15 @@ class ChatRuntimeServiceStateTest {
         a2.setClarificationId("c1");
         a2.setText("free");
         selected.setAnswers(List.of(a1, a2));
-        when(runSpi.getRun(7L)).thenReturn(run(7L, "COMPLETED"));
-        RunVO created = run(8L, "PENDING");
-        when(runSpi.createRun(any())).thenReturn(created);
-        assertEquals(8L, service.resolveClarifications(1L, 7L, selected).getRunId());
 
+        // Terminal run + orphan row: dismiss it and never create a new run from stale UI state.
+        when(runSpi.getRun(7L)).thenReturn(run(7L, "COMPLETED"));
+        assertEquals(7L, service.resolveClarifications(1L, 7L, selected).getRunId());
+        assertEquals(com.buukle.agent.runtime.kernel.constants.ChatClarification
+                .CLARIFICATION_RESPONSE_DISMISSED, row.getUserResponse());
+        verify(runSpi, never()).createRun(any());
+
+        // Active run without a suspension condition: fallback direct resume still works.
         AgentPendingClarification row2 = clarification("c2", "7");
         when(clarificationMapper.selectList(any())).thenReturn(List.of(row, row2));
         ResolveClarificationsDTO.Answer b = new ResolveClarificationsDTO.Answer();
@@ -300,6 +305,51 @@ class ChatRuntimeServiceStateTest {
         assertEquals(7L, service.resolveClarifications(1L, 7L, multi).getRunId());
         verify(orchestrator, org.mockito.Mockito.atLeastOnce())
                 .asyncHandleUserMessage(any(RunVO.class), eq(1L), anyString(), any(), eq(true));
+    }
+
+    @Test
+    void resolveClarifications_withOpenSuspensionTriggersAllWaitConditionsAndPublishesReady() {
+        AgentPendingClarification row1 = clarification("c1", "7");
+        row1.setTitle("Q1");
+        AgentPendingClarification row2 = clarification("c2", "7");
+        row2.setTitle("Q2");
+        when(clarificationMapper.selectList(any())).thenReturn(List.of(row1, row2));
+        when(runSpi.getRun(7L)).thenReturn(run(7L, "AWAITING_USER"));
+        RunSuspensionVO suspension = new RunSuspensionVO();
+        suspension.setId(5L);
+        suspension.setKind(RunSuspensionConstants.KIND_CLARIFICATION);
+        when(runSuspensionSpi.findOpenByRunId(7L)).thenReturn(suspension);
+        when(pendingWaitSpi.triggerClarificationReady(eq(5L), eq("c1"), anyString())).thenReturn(true);
+        when(pendingWaitSpi.triggerClarificationReady(eq(5L), eq("c2"), anyString())).thenReturn(true);
+
+        ResolveClarificationsDTO dto = new ResolveClarificationsDTO();
+        ResolveClarificationsDTO.Answer a1 = new ResolveClarificationsDTO.Answer();
+        a1.setClarificationId("c1");
+        a1.setSelected(List.of("A"));
+        ResolveClarificationsDTO.Answer a2 = new ResolveClarificationsDTO.Answer();
+        a2.setClarificationId("c2");
+        a2.setText("free");
+        dto.setAnswers(List.of(a1, a2));
+
+        assertEquals(7L, service.resolveClarifications(1L, 7L, dto).getRunId());
+
+        org.mockito.ArgumentCaptor<String> combined = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(pendingWaitSpi).triggerClarificationReady(eq(5L), eq("c1"), combined.capture());
+        verify(pendingWaitSpi).triggerClarificationReady(eq(5L), eq("c2"), anyString());
+        assertTrue(combined.getValue().contains("Q: Q1"));
+        assertTrue(combined.getValue().contains("A: A"));
+        assertTrue(combined.getValue().contains("Q: Q2"));
+        assertTrue(combined.getValue().contains("A: free"));
+        verify(eventPublisher).publishEvent(any(com.buukle.agent.common.event.SuspensionReadyEvent.class));
+        verify(orchestrator, never()).asyncHandleUserMessage(any(), anyLong(), anyString(), any(), anyBoolean());
+        verify(runSpi, never()).updateRun(any());
+    }
+
+    @Test
+    void pendingClarifications_returnsEmptyWithoutActiveRun() {
+        when(runSpi.findActiveRun(1L)).thenReturn(null);
+        assertTrue(service.pendingClarifications(1L).isEmpty());
+        verify(clarificationMapper, never()).selectList(any());
     }
 
     @Test

@@ -169,6 +169,32 @@ class RunSuspensionServiceImplTest {
     }
 
     @Test
+    void getOrCreatePreparing_closesStaleParkedBatchBeforeOpeningNewOne() {
+        AgentRunSuspension stale = parked(41L, RunSuspensionConstants.JOIN_ANY);
+        stale.setState(RunSuspensionConstants.STATE_PARKED);
+        when(suspensionMapper.selectOne(any())).thenReturn(stale);
+        when(suspensionMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        when(runMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        when(suspensionMapper.insert(any(AgentRunSuspension.class))).thenAnswer(inv -> {
+            AgentRunSuspension s = inv.getArgument(0);
+            s.setId(42L);
+            return 1;
+        });
+
+        Long id = service.getOrCreatePreparing(1L, 9L, RunSuspensionConstants.KIND_CLARIFICATION,
+                RunSuspensionConstants.ACTION_CLARIFICATION, 3, RunSuspensionConstants.JOIN_ALL);
+
+        assertEquals(42L, id);
+        verify(suspensionMapper).update(any(), any(LambdaUpdateWrapper.class));
+        verify(runMapper).update(any(), any(LambdaUpdateWrapper.class));
+        verify(waitMapper).update(any(), any(LambdaUpdateWrapper.class));
+        ArgumentCaptor<AgentRunSuspension> captor = ArgumentCaptor.forClass(AgentRunSuspension.class);
+        verify(suspensionMapper).insert(captor.capture());
+        assertEquals(RunSuspensionConstants.STATE_PREPARING, captor.getValue().getState());
+        assertEquals(RunSuspensionConstants.JOIN_ALL, captor.getValue().getJoinPolicy());
+    }
+
+    @Test
     void getOrCreatePreparing_insertsUsingProvidedLoopNo() {
         when(suspensionMapper.selectOne(any())).thenReturn(null);
         when(suspensionMapper.insert(any(AgentRunSuspension.class))).thenAnswer(inv -> {
