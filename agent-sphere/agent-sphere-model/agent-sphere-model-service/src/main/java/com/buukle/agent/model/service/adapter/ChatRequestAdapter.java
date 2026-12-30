@@ -5,7 +5,7 @@ import com.buukle.agent.model.service.adapter.strategy.ProviderStrategy;
 import com.buukle.agent.model.service.adapter.strategy.ProviderStrategyFactory;
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
+import java.net.http.HttpRequest;
 
 @Component
 public class ChatRequestAdapter {
@@ -21,8 +21,8 @@ public class ChatRequestAdapter {
         if (strategy != null) strategy.adaptRequest(request);
     }
 
-    public Map<String, String> extraHeaders(String company) {
+    public void applyRequestHeaders(String company, HttpRequest.Builder builder) {
         ProviderStrategy strategy = strategyFactory.getStrategy(company);
-        return strategy != null ? strategy.extraHeaders() : Map.of();
+        if (strategy != null) strategy.applyRequestHeaders(builder);
     }
 }

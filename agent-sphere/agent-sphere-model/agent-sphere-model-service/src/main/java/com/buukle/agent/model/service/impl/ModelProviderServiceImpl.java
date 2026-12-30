@@ -457,7 +457,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 .header(LlmApiConstants.HEADER_AUTHORIZATION, LlmApiConstants.BEARER_PREFIX + apiKey)
                 .header(LlmApiConstants.HEADER_ACCEPT, LlmApiConstants.TEXT_EVENT_STREAM)
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody));
-        chatRequestAdapter.extraHeaders(company).forEach(builder::header);
+        chatRequestAdapter.applyRequestHeaders(company, builder);
         return builder.build();
     }
 

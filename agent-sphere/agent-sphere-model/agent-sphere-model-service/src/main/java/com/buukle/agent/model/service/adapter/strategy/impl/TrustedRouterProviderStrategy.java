@@ -9,10 +9,13 @@ import com.buukle.agent.model.service.stream.ToolStream;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
+import java.net.http.HttpRequest;
 
 @Component
 public class TrustedRouterProviderStrategy implements ProviderStrategy {
+
+    private static final String APP_TITLE_HEADER = "X-Title";
+    private static final String APP_TITLE = "AgentSphere";
 
     @Override
     public ModelProviderCompany getCompany() {
@@ -29,8 +32,8 @@ public class TrustedRouterProviderStrategy implements ProviderStrategy {
     }
 
     @Override
-    public Map<String, String> extraHeaders() {
-        return Map.of("X-Title", "AgentSphere");
+    public void applyRequestHeaders(HttpRequest.Builder builder) {
+        builder.header(APP_TITLE_HEADER, APP_TITLE);
     }
 
     @Override
