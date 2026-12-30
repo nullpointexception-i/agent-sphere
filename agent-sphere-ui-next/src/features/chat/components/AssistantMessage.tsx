@@ -14,7 +14,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -24,16 +23,12 @@ import { TIMING } from '@/constants/timing';
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
 import { CHAT_TIMELINE_STICK_THRESHOLD } from '@/features/chat/constants';
 import {
-  dedupeTimelineImages,
   isExternalImageUrl,
-  replyReferencesImage,
   resolveFileKeyFromUrl,
-  timelineImageKey,
 } from '@/features/chat/timelineImageModel';
 import { DocumentRefChip } from '@/features/documents/components/DocumentRefChip';
 import { useDocumentPreviewOptional } from '@/features/documents/DocumentPreviewContext';
 import { splitDocumentRefs } from '@/features/documents/documentRef';
-import { rowImages, type TimelineImageRef } from '@/models/timeline';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
 import { copyPlainText } from '@/utils/clipboard';
@@ -47,7 +42,6 @@ interface AssistantMessageProps {
   reply: string;
   streaming?: boolean;
   readOnly?: boolean;
-  images?: TimelineImageRef[];
 }
 
 export function AssistantMessage(props: AssistantMessageProps) {
@@ -59,13 +53,6 @@ export function AssistantMessage(props: AssistantMessageProps) {
   const reply = props.reply.trim();
   const hasThinking = Boolean(thinking);
   const hasReply = Boolean(reply);
-  const galleryImages = useMemo(() => {
-    const merged = dedupeTimelineImages([
-      ...rowImages(props.row),
-      ...(props.images ?? []),
-    ]);
-    return merged.filter((image) => !replyReferencesImage(reply, image));
-  }, [props.row, props.images, reply]);
   const renderInlineText = useCallback(
     (text: string) => {
       if (props.streaming || !previewContext) return text;
@@ -248,18 +235,6 @@ export function AssistantMessage(props: AssistantMessageProps) {
             renderInlineText={renderInlineText}
             renderImage={renderImage}
           />
-        </div>
-      ) : null}
-      {galleryImages.length ? (
-        <div className="chat-tool-attachments assistant-attachments">
-          {galleryImages.map((image, index) => (
-            <AttachmentImage
-              key={timelineImageKey(image) || index}
-              fileKey={image.fileKey}
-              contentType={image.contentType}
-              url={image.url}
-            />
-          ))}
         </div>
       ) : null}
       {canFeedback || hasReply ? (

@@ -40,7 +40,6 @@ import {
   resolveMessageNavActiveKey,
 } from '@/features/chat/messageNav';
 import { localizedToolName } from '@/features/chat/model';
-import { assistantRunImageGallery } from '@/features/chat/timelineImageModel';
 import { DocumentPreviewProvider } from '@/features/documents/DocumentPreviewContext';
 import {
   parseStreamKey,
@@ -158,10 +157,6 @@ export function Timeline(props: TimelineProps) {
   });
 
   const rows = useMemo(() => visibleTimelineRows(props.rows), [props.rows]);
-  const assistantGallery = useMemo(
-    () => assistantRunImageGallery(rows),
-    [rows],
-  );
   const rowSeqs = useMemo(() => {
     const seqs = new Set<number>();
     for (const row of rows) {
@@ -431,10 +426,6 @@ export function Timeline(props: TimelineProps) {
               const reply = baseText || streamEntry?.reply || '';
               const thinking = baseThinking || streamEntry?.thinking || '';
               if (!reply && !thinking) return null;
-              const galleryImages =
-                row?.seq != null
-                  ? assistantGallery.get(Number(row.seq))
-                  : undefined;
               return (
                 <div
                   className="msg assistant"
@@ -453,7 +444,6 @@ export function Timeline(props: TimelineProps) {
                       reply={reply}
                       streaming={Boolean(streamEntry)}
                       readOnly={props.readOnly}
-                      images={galleryImages}
                     />
                   </div>
                 </div>

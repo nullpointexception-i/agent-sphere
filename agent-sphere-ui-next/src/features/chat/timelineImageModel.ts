@@ -1,16 +1,8 @@
 import { API_BASE } from '@/constants/api';
-import { TIMELINE_KIND } from '@/constants/timeline';
-import {
-  rowImages,
-  rowKind,
-  type TimelineImageRef,
-  type TimelineRow,
-} from '@/models/timeline';
+import type { TimelineImageRef } from '@/models/timeline';
 import { resolveApiUrl } from '@/utils/runtimeEnv';
 
 const HTTP_PREFIX = /^https?:\/\//i;
-const MARKDOWN_IMAGE_PATTERN =
-  /!\[[^\]]*\]\(\s*([^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
 
 export function isExternalImageUrl(value?: string | null): boolean {
   const src = (value ?? '').trim();
@@ -60,71 +52,4 @@ export function dedupeTimelineImages(
   return result;
 }
 
-/**
- * Collects each run's tool-produced images and attaches them to the final assistant row of that run.
- * Tool rows still render their own images; the assistant bubble shows the run-level gallery as well.
- */
-export function assistantRunImageGallery(
-  rows: TimelineRow[],
-): Map<number, TimelineImageRef[]> {
-  const imagesByRun = new Map<string, TimelineImageRef[]>();
-  const lastAssistantSeqByRun = new Map<string, number>();
-  for (const row of rows ?? []) {
-    if (row?.runId === null || row?.runId === undefined) continue;
-    const runKey = String(row.runId);
-    const kind = rowKind(row);
-    if (kind === TIMELINE_KIND.ASSISTANT) {
-      const seq = Number(row.seq);
-      if (Number.isFinite(seq)) lastAssistantSeqByRun.set(runKey, seq);
-      continue;
-    }
-    if (kind === TIMELINE_KIND.TOOL || kind === TIMELINE_KIND.BACKGROUND_JOB) {
-      const images = rowImages(row);
-      if (!images.length) continue;
-      const existing = imagesByRun.get(runKey) ?? [];
-      imagesByRun.set(runKey, dedupeTimelineImages([...existing, ...images]));
-    }
-  }
-  const gallery = new Map<number, TimelineImageRef[]>();
-  for (const [runKey, images] of imagesByRun) {
-    const seq = lastAssistantSeqByRun.get(runKey);
-    if (seq != null && images.length) {
-      gallery.set(seq, images);
-    }
-  }
-  return gallery;
-}
 
-export function extractMarkdownImageSources(text: string): string[] {
-  if (!text) return [];
-  const pattern = new RegExp(
-    MARKDOWN_IMAGE_PATTERN.source,
-    MARKDOWN_IMAGE_PATTERN.flags,
-  );
-  const sources: string[] = [];
-  let match = pattern.exec(text);
-  while (match !== null) {
-    if (match[1]) sources.push(match[1].trim());
-    match = pattern.exec(text);
-  }
-  return sources;
-}
-
-/** Whether the reply already embeds the image via Markdown, avoiding a duplicate gallery entry. */
-export function replyReferencesImage(
-  reply: string,
-  image: TimelineImageRef,
-): boolean {
-  for (const src of extractMarkdownImageSources(reply ?? '')) {
-    if (image.fileKey && resolveFileKeyFromUrl(src) === image.fileKey) {
-      return true;
-    }
-    if (
-      image.url &&
-      (src === image.url || resolveApiUrl(src) === resolveApiUrl(image.url))
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
