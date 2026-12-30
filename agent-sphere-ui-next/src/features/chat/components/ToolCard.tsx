@@ -1,5 +1,6 @@
 import {
   ApartmentOutlined,
+  AppstoreOutlined,
   ClockCircleOutlined,
   CloseCircleOutlined,
   DownOutlined,
@@ -21,9 +22,11 @@ import {
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
 import { AutomationDetails } from '@/features/chat/components/AutomationDetails';
 import { TodoList } from '@/features/chat/components/TodoList';
+import { ToolLibraryDetails } from '@/features/chat/components/ToolLibraryDetails';
 import { ToolRawPanel } from '@/features/chat/components/ToolRawPanel';
 import { ToolReason } from '@/features/chat/components/ToolReason';
 import { WaitToolCard } from '@/features/chat/components/WaitToolCard';
+import { extractToolLibraryView } from '@/features/chat/toolLibraryModel';
 import {
   extractSummary,
   extractTodoView,
@@ -72,11 +75,14 @@ export function ToolCard(props: ToolCardProps) {
   const state = rowState(props.row);
   const automationView = extractAutomationView(content);
   const automationFailed = automationView?.success === false;
-  const tone = automationFailed ? 'red' : stateTone(state);
-  const stateText = automationFailed
+  const toolLibraryView = extractToolLibraryView(content);
+  const toolLibraryFailed = Boolean(toolLibraryView?.error);
+  const failedView = automationFailed || toolLibraryFailed;
+  const tone = failedView ? 'red' : stateTone(state);
+  const stateText = failedView
     ? intl.formatMessage({ id: 'chat.toolStatus.failed' })
     : props.stateText;
-  const active = !automationFailed && isActiveToolState(state);
+  const active = !failedView && isActiveToolState(state);
   const summary = extractSummary(content, props.body);
   const todoView = extractTodoView(content);
   const docView = extractDocWriteView(content);
@@ -136,14 +142,16 @@ export function ToolCard(props: ToolCardProps) {
     <div
       className={`tool-card ${tone} ${active ? 'is-active' : ''} ${
         isAutomationToolContent(content) ? 'automation-card' : ''
-      }`}
+      } ${toolLibraryView ? 'tool-library-card' : ''}`}
     >
       <div className="tool-card-head">
         <span className="tool-card-icon">
-          {props.kind === TIMELINE_KIND.ERROR || automationFailed ? (
+          {props.kind === TIMELINE_KIND.ERROR || failedView ? (
             <CloseCircleOutlined />
           ) : automationView ? (
             <ClockCircleOutlined />
+          ) : toolLibraryView ? (
+            <AppstoreOutlined />
           ) : (
             kindIcon(props.kind)
           )}
@@ -183,6 +191,8 @@ export function ToolCard(props: ToolCardProps) {
       <ToolReason reason={reason} />
       {automationView ? (
         <AutomationDetails view={automationView} />
+      ) : toolLibraryView ? (
+        <ToolLibraryDetails view={toolLibraryView} />
       ) : todoView ? (
         <TodoList view={todoView} />
       ) : docView ? (
