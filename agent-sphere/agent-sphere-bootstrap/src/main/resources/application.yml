@@ -78,7 +78,7 @@ buukle:
     # There is no enable switch or mode: raise both eager thresholds to load every tool.
     # ============================================================
     tool-loading:
-      eager-tool-limit: ${TOOL_LOADING_EAGER_TOOL_LIMIT:30}
+      eager-tool-limit: ${TOOL_LOADING_EAGER_TOOL_LIMIT:10}
       eager-schema-token-budget: ${TOOL_LOADING_EAGER_SCHEMA_TOKEN_BUDGET:8000}
       max-loaded-tools: ${TOOL_LOADING_MAX_LOADED_TOOLS:20}
       max-loaded-schema-token-budget: ${TOOL_LOADING_MAX_LOADED_SCHEMA_TOKEN_BUDGET:12000}

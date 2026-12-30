@@ -16,7 +16,7 @@ import java.util.List;
 @Component
 @ConfigurationProperties(prefix = "buukle.agent.tool-loading")
 public class ToolLoadingProperties {
-    private int eagerToolLimit = 30;
+    private int eagerToolLimit = 10;
     private int eagerSchemaTokenBudget = 8000;
     private int maxLoadedTools = 20;
     private int maxLoadedSchemaTokenBudget = 12000;
