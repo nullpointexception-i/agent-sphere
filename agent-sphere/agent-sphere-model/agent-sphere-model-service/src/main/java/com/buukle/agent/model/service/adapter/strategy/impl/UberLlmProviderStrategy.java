@@ -19,8 +19,8 @@ public class UberLlmProviderStrategy implements ProviderStrategy {
 
     @Override
     public void adaptRequest(ChatCompletionRequestDTO request) {
-        // UberLLM: an OpenAI-compatible gateway that takes reasoning_effort; do not pass internal
-        // thinking fields through.
+        // MartLLM (formerly UberLLM, https://api.martllm.com/v1): an OpenAI-compatible gateway
+        // that takes reasoning_effort; do not pass internal thinking fields through.
         request.setThinking(null);
         request.setToolStream(null);
         request.setEnableThinking(null);

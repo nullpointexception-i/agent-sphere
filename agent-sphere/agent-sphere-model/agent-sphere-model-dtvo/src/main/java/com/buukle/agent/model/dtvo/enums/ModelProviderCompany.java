@@ -11,7 +11,8 @@ public enum ModelProviderCompany {
     GLM("GLM", "智谱", "GLM"),
     ORCAROUTER("OrcaRouter", "OrcaRouter", "orcarouter"),
     CHEAPERINFERENCE("Cheaper Inference", "Cheaper Inference", "cheaperinference"),
-    UBERLLM("UberLLM", "UberLLM", "uberllm"),
+    // Formerly "UberLLM": the constant and the "uberllm" value stay so stored provider rows keep resolving.
+    UBERLLM("MartLLM", "MartLLM", "uberllm"),
     QWEN("Qwen", "通义千问", "qwen"),
     ;
 
