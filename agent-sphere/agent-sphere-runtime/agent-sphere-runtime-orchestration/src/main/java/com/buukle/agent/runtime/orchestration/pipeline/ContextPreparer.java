@@ -238,9 +238,8 @@ public class ContextPreparer {
             }
         }
         ToolActivationRegistry activation = new ToolActivationRegistry(
-                catalog, loadingProps, sessionToolStateSpi, sessionId, tenantId, run.getId(),
+                catalog, loadingProps, sessionId, tenantId, run.getId(),
                 requiredIds, hotIds, initialActive, persisted);
-        activation.attachMetrics(toolLoadingMetrics);
         List<RuntimeTool> activeTools = activation.activeToolsSnapshot();
         int activeTokens = activation.activeSchemaTokens();
         int catalogTokens = catalog.totalSchemaTokens();

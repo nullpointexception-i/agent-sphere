@@ -1,18 +1,14 @@
 package com.buukle.agent.runtime.kernel.tool.catalog;
 
 import com.buukle.agent.common.config.ToolLoadingProperties;
-import com.buukle.agent.common.metrics.ToolLoadingMetrics;
 import com.buukle.agent.instance.dtvo.vo.LoadedToolRecordVO;
-import com.buukle.agent.instance.spi.SessionToolStateSpi;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 import java.io.Serializable;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -23,16 +19,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Thread-safe active tool registry. All tools are treated uniformly as catalog tools;
- * persistence only stores the opaque catalog toolId.
+ * Thread-safe in-memory active tool registry. The registry is serialized inside KernelContext,
+ * so it must stay free of Spring beans; persistence and Redis write-back are handled by
+ * {@link ToolLibraryRuntime} using container-managed collaborators.
  */
-@Slf4j
 public class ToolActivationRegistry implements Serializable {
 
     private final RuntimeToolCatalog catalog;
     private final ToolLoadingProperties properties;
-    private final transient SessionToolStateSpi stateSpi;
-    private transient ToolLoadingMetrics metrics;
     private final Long sessionId;
     private final Long tenantId;
     private final Long runId;
@@ -44,7 +38,6 @@ public class ToolActivationRegistry implements Serializable {
 
     public ToolActivationRegistry(RuntimeToolCatalog catalog,
                                   ToolLoadingProperties properties,
-                                  SessionToolStateSpi stateSpi,
                                   Long sessionId,
                                   Long tenantId,
                                   Long runId,
@@ -54,7 +47,6 @@ public class ToolActivationRegistry implements Serializable {
                                   List<LoadedToolRecordVO> persistedRecords) {
         this.catalog = catalog;
         this.properties = properties == null ? new ToolLoadingProperties() : properties;
-        this.stateSpi = stateSpi;
         this.sessionId = sessionId;
         this.tenantId = tenantId;
         this.runId = runId;
@@ -98,16 +90,24 @@ public class ToolActivationRegistry implements Serializable {
         return catalog;
     }
 
-    public void attachMetrics(ToolLoadingMetrics metrics) {
-        this.metrics = metrics;
-    }
-
-    public ToolLoadingMetrics metrics() {
-        return metrics;
-    }
-
     public ToolLoadingProperties properties() {
         return properties;
+    }
+
+    public Long sessionId() {
+        return sessionId;
+    }
+
+    public Long tenantId() {
+        return tenantId;
+    }
+
+    public Long runId() {
+        return runId;
+    }
+
+    public synchronized boolean isDynamic(String toolId) {
+        return toolId != null && dynamicIds.contains(toolId);
     }
 
     public synchronized boolean isRequired(String toolId) {
@@ -207,10 +207,6 @@ public class ToolActivationRegistry implements Serializable {
             }
             return outcome;
         }
-        List<LoadedToolRecordVO> persist = new ArrayList<>();
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expires = properties.getStateTtlHours() > 0
-                ? now.plusHours(properties.getStateTtlHours()) : null;
         for (ToolDescriptor d : toAdd) {
             String id = d.getToolId();
             addActive(id);
@@ -219,26 +215,6 @@ public class ToolActivationRegistry implements Serializable {
             if (!requiredIds.contains(id) && !hotIds.contains(id)) {
                 dynamicIds.add(id);
                 dynamicSchemaTokens += tokenCost(d);
-                if (stateSpi != null && sessionId != null) {
-                    persist.add(LoadedToolRecordVO.builder()
-                            .sessionId(sessionId)
-                            .tenantId(tenantId)
-                            .toolId(id)
-                            .toolName(d.getLlmToolName())
-                            .groupId(d.getGroupId())
-                            .loadedByRunId(runId)
-                            .loadedAt(now)
-                            .expiresAt(expires)
-                            .build());
-                }
-            }
-        }
-        if (stateSpi != null && !persist.isEmpty()) {
-            try {
-                stateSpi.load(sessionId, tenantId, runId, persist);
-            } catch (RuntimeException e) {
-                log.warn("Persist loaded tools failed session={} run={} error={}",
-                        sessionId, runId, e.getMessage());
             }
         }
         return outcome;
@@ -251,7 +227,6 @@ public class ToolActivationRegistry implements Serializable {
             outcome.setError("toolIds is required");
             return outcome;
         }
-        List<String> persistDelete = new ArrayList<>();
         for (String raw : new LinkedHashSet<>(requestedIds)) {
             if (raw == null || raw.isBlank()) continue;
             String id = raw.trim();
@@ -269,15 +244,6 @@ public class ToolActivationRegistry implements Serializable {
                 dynamicSchemaTokens = Math.max(0, dynamicSchemaTokens - tokenCost(d));
             }
             outcome.getRemoved().add(id);
-            persistDelete.add(id);
-        }
-        if (stateSpi != null && !persistDelete.isEmpty() && sessionId != null) {
-            try {
-                stateSpi.unload(sessionId, tenantId, persistDelete);
-            } catch (RuntimeException e) {
-                log.warn("Persist unloaded tools failed session={} run={} error={}",
-                        sessionId, runId, e.getMessage());
-            }
         }
         return outcome;
     }

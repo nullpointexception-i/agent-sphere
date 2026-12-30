@@ -1,28 +1,50 @@
 package com.buukle.agent.runtime.kernel.tool.catalog;
 
 import com.buukle.agent.common.config.ToolLoadingProperties;
+import com.buukle.agent.common.metrics.ToolLoadingMetrics;
+import com.buukle.agent.instance.dtvo.vo.LoadedToolRecordVO;
+import com.buukle.agent.instance.spi.SessionToolStateSpi;
 import com.buukle.agent.runtime.kernel.port.KernelContext;
 import com.buukle.agent.runtime.kernel.port.SubRunExecutionContext;
+import com.buukle.agent.runtime.kernel.runner.support.RunContextStore;
 import com.buukle.agent.util.json.JsonUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Executes the built-in tool_lib protocol actions against the current KernelContext. */
-public final class ToolLibraryRuntime {
+/**
+ * Executes the built-in tool_lib protocol actions against the current KernelContext.
+ *
+ * <p>KernelContext is cached in Redis and reloaded on every loop iteration, so the registry inside it
+ * cannot hold Spring beans. Persistence and Redis write-back are therefore performed here through
+ * container-managed collaborators after every load/unload mutation.
+ */
+@Slf4j
+@Component
+public class ToolLibraryRuntime {
 
     private static final ObjectMapper JSON = JsonUtils.getMapper();
     private static final int MAX_QUERY_LENGTH = 256;
 
-    private ToolLibraryRuntime() {
-    }
+    @Autowired(required = false)
+    private SessionToolStateSpi stateSpi;
 
-    public static String execute(SubRunExecutionContext execution, String argsJson) {
+    @Autowired(required = false)
+    private RunContextStore runContextStore;
+
+    @Autowired(required = false)
+    private ToolLoadingMetrics metrics;
+
+    public String execute(SubRunExecutionContext execution, String argsJson) {
         KernelContext kernel = execution == null ? null : execution.getKernelContext();
         if (kernel == null || kernel.getToolCatalog() == null || kernel.getToolActivation() == null) {
             return error("tool_library_unavailable",
@@ -83,8 +105,8 @@ public final class ToolLibraryRuntime {
         return summaryPage(ToolLibraryConstants.ACTION_LIST, result, registry);
     }
 
-    private static String search(RuntimeToolCatalog catalog, ToolActivationRegistry registry,
-                                 JsonNode args, ToolLoadingProperties properties) throws Exception {
+    private String search(RuntimeToolCatalog catalog, ToolActivationRegistry registry,
+                          JsonNode args, ToolLoadingProperties properties) throws Exception {
         String query = text(args, ToolLibraryConstants.QUERY);
         if (query == null) {
             return error(ToolLibraryConstants.ERR_QUERY_REQUIRED, "query is required for search");
@@ -99,14 +121,14 @@ public final class ToolLibraryRuntime {
         int page = page(args);
         int size = pageSize(args, properties);
         RuntimeToolCatalog.SearchPage result = catalog.search(query, group, page, size);
-        if (registry.metrics() != null) {
-            registry.metrics().recordSearch();
+        if (metrics != null) {
+            metrics.recordSearch();
         }
         return summaryPage(ToolLibraryConstants.ACTION_SEARCH, result, registry);
     }
 
-    private static String load(KernelContext kernel, ToolActivationRegistry registry,
-                               JsonNode args, ToolLoadingProperties properties) throws Exception {
+    private String load(KernelContext kernel, ToolActivationRegistry registry,
+                        JsonNode args, ToolLoadingProperties properties) throws Exception {
         List<String> ids = stringList(args, ToolLibraryConstants.TOOL_IDS);
         if (ids.isEmpty()) {
             return error("invalid_arguments", "toolIds is required");
@@ -115,10 +137,15 @@ public final class ToolLibraryRuntime {
             return error(ToolLibraryConstants.ERR_LOAD_BATCH_EXCEEDED,
                     "At most " + properties.getLoadBatchMax() + " tools may be loaded per call");
         }
-        ToolActivationRegistry.LoadOutcome outcome = registry.load(ids);
-        kernel.setTools(registry.activeToolsSnapshot());
-        if (registry.metrics() != null) {
-            registry.metrics().recordLoad(
+        ToolActivationRegistry.LoadOutcome outcome;
+        synchronized (registry) {
+            outcome = registry.load(ids);
+            kernel.setTools(registry.activeToolsSnapshot());
+            persistLoaded(registry, outcome);
+            saveContext(registry, kernel);
+        }
+        if (metrics != null) {
+            metrics.recordLoad(
                     outcome.getLoaded() != null && !outcome.getLoaded().isEmpty(),
                     outcome.getError() != null || (outcome.getFailed() != null && !outcome.getFailed().isEmpty()));
         }
@@ -170,8 +197,8 @@ public final class ToolLibraryRuntime {
         return JSON.writeValueAsString(out);
     }
 
-    private static String unload(KernelContext kernel, ToolActivationRegistry registry,
-                                 JsonNode args, ToolLoadingProperties properties) throws Exception {
+    private String unload(KernelContext kernel, ToolActivationRegistry registry,
+                          JsonNode args, ToolLoadingProperties properties) throws Exception {
         List<String> ids = stringList(args, ToolLibraryConstants.TOOL_IDS);
         if (ids.isEmpty()) {
             return error("invalid_arguments", "toolIds is required");
@@ -180,8 +207,13 @@ public final class ToolLibraryRuntime {
             return error(ToolLibraryConstants.ERR_UNLOAD_BATCH_EXCEEDED,
                     "At most 20 tools may be unloaded per call");
         }
-        ToolActivationRegistry.UnloadOutcome outcome = registry.unload(ids);
-        kernel.setTools(registry.activeToolsSnapshot());
+        ToolActivationRegistry.UnloadOutcome outcome;
+        synchronized (registry) {
+            outcome = registry.unload(ids);
+            kernel.setTools(registry.activeToolsSnapshot());
+            deletePersisted(registry, outcome.getRemoved());
+            saveContext(registry, kernel);
+        }
         ObjectNode out = JSON.createObjectNode();
         out.put("action", ToolLibraryConstants.ACTION_UNLOAD);
         if (outcome.getError() != null) out.put("error", outcome.getError());
@@ -194,6 +226,67 @@ public final class ToolLibraryRuntime {
         }
         out.put("activeToolCount", registry.activeCount());
         return JSON.writeValueAsString(out);
+    }
+
+    /** Persist only dynamically loaded tools; required/hot tools are re-derived on every prepare. */
+    private void persistLoaded(ToolActivationRegistry registry,
+                               ToolActivationRegistry.LoadOutcome outcome) {
+        if (stateSpi == null || registry.sessionId() == null
+                || outcome.getLoaded() == null || outcome.getLoaded().isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int ttlHours = registry.properties().getStateTtlHours();
+        LocalDateTime expiresAt = ttlHours > 0 ? now.plusHours(ttlHours) : null;
+        List<LoadedToolRecordVO> records = new ArrayList<>();
+        for (ToolActivationRegistry.LoadedItem item : outcome.getLoaded()) {
+            if (!registry.isDynamic(item.getToolId())) continue;
+            ToolDescriptor descriptor = registry.catalog().getByToolId(item.getToolId());
+            records.add(LoadedToolRecordVO.builder()
+                    .sessionId(registry.sessionId())
+                    .tenantId(registry.tenantId())
+                    .toolId(item.getToolId())
+                    .toolName(item.getToolName())
+                    .groupId(descriptor != null ? descriptor.getGroupId() : null)
+                    .loadedByRunId(registry.runId())
+                    .loadedAt(now)
+                    .expiresAt(expiresAt)
+                    .build());
+        }
+        if (records.isEmpty()) return;
+        try {
+            stateSpi.load(registry.sessionId(), registry.tenantId(), registry.runId(), records);
+        } catch (RuntimeException e) {
+            log.warn("Persist loaded tools failed session={} run={} error={}",
+                    registry.sessionId(), registry.runId(), e.getMessage());
+        }
+    }
+
+    private void deletePersisted(ToolActivationRegistry registry, List<String> removed) {
+        if (stateSpi == null || registry.sessionId() == null
+                || removed == null || removed.isEmpty()) {
+            return;
+        }
+        try {
+            stateSpi.unload(registry.sessionId(), registry.tenantId(), removed);
+        } catch (RuntimeException e) {
+            log.warn("Persist unloaded tools failed session={} run={} error={}",
+                    registry.sessionId(), registry.runId(), e.getMessage());
+        }
+    }
+
+    /**
+     * KernelContext is stored in Redis and reloaded at the start of every loop iteration; without
+     * writing the mutated context back, the next loop sees the old active tool list.
+     */
+    private void saveContext(ToolActivationRegistry registry, KernelContext kernel) {
+        if (runContextStore == null || registry.sessionId() == null) return;
+        try {
+            runContextStore.registerContext(registry.sessionId(), kernel);
+        } catch (RuntimeException e) {
+            log.warn("Save tool context failed session={} run={} error={}",
+                    registry.sessionId(), registry.runId(), e.getMessage());
+        }
     }
 
     private static String summaryPage(String action, RuntimeToolCatalog.SearchPage page,

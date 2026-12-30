@@ -88,6 +88,10 @@ public class ToolExecutor {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
+    /** Spring-managed tool library runtime; direct unit constructions use a dependency-free fallback. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ToolLibraryRuntime toolLibraryRuntime = new ToolLibraryRuntime();
+
     /** Main-loop tool entry point: executes with the root context (the main agent has no parent restriction). */
     public String execute(TurnToolCall tc, Long sessionId, Long runId, List<RuntimeTool> tools) {
         return execute(tc, SubRunExecutionContext.root(sessionId, runId, null), tools);
@@ -111,7 +115,7 @@ public class ToolExecutor {
             String args = ToolCallReason.strip(
                     tc.arguments() != null ? tc.arguments() : RunnerConstants.EMPTY_JSON_ARGS);
             if (ToolLibraryConstants.LLM_TOOL_NAME.equals(tc.name())) {
-                return ToolLibraryRuntime.execute(ctx, args);
+                return toolLibraryRuntime.execute(ctx, args);
             }
             String runMode = ctx.getKernelContext() != null && ctx.getKernelContext().getRun() != null
                     ? ctx.getKernelContext().getRun().getRunMode() : null;

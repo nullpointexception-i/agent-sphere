@@ -20,11 +20,13 @@ import com.buukle.agent.runtime.kernel.port.KernelContext;
 import com.buukle.agent.runtime.kernel.port.SubRunExecutionContext;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
 import com.buukle.agent.runtime.kernel.runner.sub.DelegateService;
+import com.buukle.agent.runtime.kernel.runner.support.RunContextStore;
 import com.buukle.agent.runtime.kernel.service.CliExecutorService;
 import com.buukle.agent.runtime.kernel.service.ToolResultReadService;
 import com.buukle.agent.runtime.kernel.tool.ToolExecutor;
 import com.buukle.agent.runtime.kernel.tool.catalog.ToolDescriptor;
 import com.buukle.agent.runtime.kernel.tool.catalog.ToolLibraryConstants;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolLibraryRuntime;
 import com.buukle.agent.common.mcp.SessionUserTokenStore;
 import com.buukle.agent.common.mcp.TaskMcpCredentialStore;
 import com.buukle.agent.instance.spi.ClarificationSpi;
@@ -46,8 +48,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -121,7 +126,15 @@ class ToolLoadingContextPreparerTest {
         FakeState state = new FakeState();
         ContextPreparer preparer = preparer(toolsWithNamed(40, "hot_tool"), props, state);
         KernelContext ctx = prepare(preparer, 7L, 10L, 100L, null);
-        ToolExecutor executor = executor();
+        List<List<String>> savedActiveToolNames = new ArrayList<>();
+        RunContextStore contextStore = mock(RunContextStore.class);
+        doAnswer(invocation -> {
+            KernelContext saved = invocation.getArgument(1);
+            savedActiveToolNames.add(saved.getTools().stream()
+                    .map(RuntimeTool::getLlmToolName).toList());
+            return null;
+        }).when(contextStore).registerContext(eq(7L), any(KernelContext.class));
+        ToolExecutor executor = executor(state, contextStore);
         SubRunExecutionContext exec = SubRunExecutionContext.root(7L, 100L, ctx);
         ToolDescriptor found = ctx.getToolCatalog().findByName("file_read_extra");
         if (found == null) {
@@ -159,6 +172,9 @@ class ToolLoadingContextPreparerTest {
                 exec, ctx.getTools());
         assertTrue(loaded.contains("\"toolId\":\"" + target.getToolId() + "\""), loaded);
         assertTrue(ctx.getTools().stream().anyMatch(t -> target.getLlmToolName().equals(t.getLlmToolName())), "next turn must see the loaded tool");
+        assertTrue(savedActiveToolNames.stream()
+                        .anyMatch(names -> names.contains(target.getLlmToolName())),
+                "updated KernelContext must be written back for the next loop");
         assertEquals(1, state.records.size());
         LoadedToolRecordVO saved = state.records.values().iterator().next();
         assertEquals(target.getToolId(), saved.getToolId());
@@ -178,6 +194,8 @@ class ToolLoadingContextPreparerTest {
         assertTrue(unloaded.contains("\"removed\":1"), unloaded);
         assertFalse(ctx.getTools().stream().anyMatch(t -> target.getLlmToolName().equals(t.getLlmToolName())));
         assertTrue(state.records.isEmpty());
+        assertEquals(false, savedActiveToolNames.get(savedActiveToolNames.size() - 1)
+                .contains(target.getLlmToolName()), "unloaded tool must be absent from the saved context");
     }
 
     @Test
@@ -189,7 +207,10 @@ class ToolLoadingContextPreparerTest {
         KernelContext first = prepare(preparer, 9L, 21L, 100L, null);
         ToolDescriptor target = first.getToolCatalog().findByName("tool_520");
         assertNotNull(target);
-        ToolActivationRegistryHolder.load(first, target.getToolId());
+        ToolLibraryRuntime runtime = toolLibraryRuntime(state, mock(RunContextStore.class));
+        String loadResult = runtime.execute(SubRunExecutionContext.root(9L, 100L, first),
+                "{\"action\":\"load\",\"toolIds\":[\"" + target.getToolId() + "\"]}");
+        assertTrue(loadResult.contains("\"toolId\":\"" + target.getToolId() + "\""), loadResult);
         assertEquals(1, state.records.size());
 
         // Simulated new Run / restart on the same session restores the dynamic tool.
@@ -209,7 +230,7 @@ class ToolLoadingContextPreparerTest {
         FakeState state = new FakeState();
         ContextPreparer preparer = preparer(tools(40), props, state);
         KernelContext ctx = prepare(preparer, 3L, 5L, 100L, null);
-        ToolExecutor executor = executor();
+        ToolExecutor executor = executor(state, mock(RunContextStore.class));
         SubRunExecutionContext exec = SubRunExecutionContext.root(3L, 100L, ctx);
         List<ToolDescriptor> deferred = ctx.getToolCatalog().all().stream()
                 .filter(d -> !ctx.getToolCatalog().getByLlmToolName(TOOL_LIB).getToolId().equals(d.getToolId()))
@@ -257,20 +278,22 @@ class ToolLoadingContextPreparerTest {
         assertNull(ctx.getToolCatalog().getByToolId(writeToolId));
     }
 
-    private static final class ToolActivationRegistryHolder {
-        static void load(KernelContext ctx, String toolId) {
-            ctx.getToolActivation().load(List.of(toolId));
-            ctx.setTools(ctx.getToolActivation().activeToolsSnapshot());
-        }
+    private static ToolLibraryRuntime toolLibraryRuntime(SessionToolStateSpi state, RunContextStore store) {
+        ToolLibraryRuntime runtime = new ToolLibraryRuntime();
+        ReflectionTestUtils.setField(runtime, "stateSpi", state);
+        ReflectionTestUtils.setField(runtime, "runContextStore", store);
+        return runtime;
     }
 
-    private static ToolExecutor executor() {
-        return new ToolExecutor(mock(List.class), mock(CapabilityBuiltinSpi.class),
+    private static ToolExecutor executor(SessionToolStateSpi state, RunContextStore store) {
+        ToolExecutor executor = new ToolExecutor(mock(List.class), mock(CapabilityBuiltinSpi.class),
                 mock(CliExecutorService.class), mock(SessionTodoSpi.class),
                 mock(ApplicationEventPublisher.class), mock(ClarificationSpi.class),
                 mock(PendingWaitSpi.class), mock(DelegateService.class),
                 mock(ToolResultReadService.class), mock(TaskMcpCredentialStore.class),
                 mock(SessionUserTokenStore.class));
+        ReflectionTestUtils.setField(executor, "toolLibraryRuntime", toolLibraryRuntime(state, store));
+        return executor;
     }
 
     private static ContextPreparer preparer(List<BuiltinToolVO> builtins,
