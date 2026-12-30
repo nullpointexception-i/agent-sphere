@@ -13,6 +13,7 @@ public enum ModelProviderCompany {
     CHEAPERINFERENCE("Cheaper Inference", "Cheaper Inference", "cheaperinference"),
     // Formerly "UberLLM": the constant and the "uberllm" value stay so stored provider rows keep resolving.
     UBERLLM("MartLLM", "MartLLM", "uberllm"),
+    TRUSTEDROUTER("TrustedRouter", "TrustedRouter", "trustedrouter"),
     QWEN("Qwen", "通义千问", "qwen"),
     ;
 
