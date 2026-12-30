@@ -176,6 +176,8 @@ public interface SessionCleanupMapper {
             <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
             UNION ALL SELECT 'agent_pending_clarification', count(*) FROM agent_pending_clarification WHERE session_id IN
             <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
+            UNION ALL SELECT 'agent_session_tool_load', count(*) FROM agent_session_tool_load WHERE session_id IN
+            <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
             UNION ALL SELECT 'agent_session_todo', count(*) FROM agent_session_todo WHERE session_id IN
             <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
             UNION ALL SELECT 'agent_compact_record', count(*) FROM agent_compact_record WHERE session_id IN
@@ -261,6 +263,14 @@ public interface SessionCleanupMapper {
             </script>
             """)
     int deletePendingClarificationBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
+
+    @Delete("""
+            <script>
+            DELETE FROM agent_session_tool_load WHERE session_id IN
+            <foreach item="sid" collection="sessionIds" open="(" separator="," close=")">#{sid}</foreach>
+            </script>
+            """)
+    int deleteSessionToolLoadBySessionIds(@Param("sessionIds") Collection<Long> sessionIds);
 
     @Delete("""
             <script>

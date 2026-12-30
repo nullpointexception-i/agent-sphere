@@ -463,6 +463,8 @@ public class SessionCleanupTask extends AbstractRecordedTask<SessionCleanupRepor
         addStat(report, "agent_sub_agent_run", sessionCleanupMapper.deleteSubAgentRunBySessionIds(sessionIds));
         addStat(report, "agent_pending_clarification",
                 sessionCleanupMapper.deletePendingClarificationBySessionIds(sessionIds));
+        addStat(report, "agent_session_tool_load",
+                sessionCleanupMapper.deleteSessionToolLoadBySessionIds(sessionIds));
         addStat(report, "agent_session_todo", sessionCleanupMapper.deleteSessionTodoBySessionIds(sessionIds));
         addStat(report, "agent_compact_record", sessionCleanupMapper.deleteCompactRecordBySessionIds(sessionIds));
         addStat(report, "agent_user_in_loop_record", sessionCleanupMapper.deleteUserInLoopBySessionIds(sessionIds));

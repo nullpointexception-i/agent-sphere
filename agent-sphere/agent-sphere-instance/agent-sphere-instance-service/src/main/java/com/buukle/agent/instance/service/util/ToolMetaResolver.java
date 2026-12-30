@@ -63,6 +63,7 @@ public final class ToolMetaResolver {
             case "builtin_16" -> progressMeta(meta, args, artifact);
             case "builtin_10" -> waitMeta(meta, args, artifact, record);
             case "builtin_8", "builtin_9" -> skillMeta(meta, args, artifact);
+            case "builtin_28" -> toolLibraryMeta(meta, args, artifact);
             case "builtin_14" -> readToolResultMeta(meta, artifact);
             case "builtin_5" -> browserMeta(meta, args, artifact);
             case "builtin_6", "builtin_15" -> docMeta(meta, args, artifact);
@@ -163,6 +164,35 @@ public final class ToolMetaResolver {
         }
         if (!names.isEmpty()) {
             meta.put("names", names);
+        }
+    }
+
+    /** Compact summary for tool_lib: action, query/group and loaded/total counts, never full schemas. */
+    private static void toolLibraryMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
+        String action = firstText(text(args, "action"), text(artifact, "action"));
+        put(meta, "action", action);
+        put(meta, "query", text(args, "query"));
+        put(meta, "group", text(args, "group"));
+        JsonNode toolIds = args == null ? null : args.path("toolIds");
+        if (toolIds != null && toolIds.isArray()) {
+            meta.put("requested", toolIds.size());
+        }
+        JsonNode total = artifact == null ? null : artifact.path("total");
+        if (total != null && total.isNumber()) {
+            meta.put("total", total.asInt());
+        }
+        JsonNode loaded = artifact == null ? null : artifact.path("loaded");
+        if (loaded != null && loaded.isArray()) {
+            meta.put("loaded", loaded.size());
+        }
+        JsonNode removed = artifact == null ? null : artifact.path("removed");
+        if (removed != null && removed.isNumber()) {
+            meta.put("removed", removed.asInt());
+        }
+        put(meta, "error", text(artifact, "error"));
+        String message = text(artifact, "message");
+        if (message != null) {
+            put(meta, "message", message);
         }
     }
 

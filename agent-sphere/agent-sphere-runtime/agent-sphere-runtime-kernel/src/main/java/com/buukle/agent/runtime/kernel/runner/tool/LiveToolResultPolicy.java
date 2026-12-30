@@ -31,6 +31,8 @@ public final class LiveToolResultPolicy {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String SKILL_LIBRARY_TOOL =
             InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.SKILL_LIBRARY.getId();
+    private static final String TOOL_LIBRARY_TOOL =
+            InstanceCapabilityEnum.LLM_PREFIX_BUILTIN + BuiltinToolEnum.TOOL_LIBRARY.getId();
 
     private LiveToolResultPolicy() {
     }
@@ -45,6 +47,10 @@ public final class LiveToolResultPolicy {
 
     public static boolean isSkillLibraryTool(String toolName) {
         return SKILL_LIBRARY_TOOL.equals(toolName);
+    }
+
+    public static boolean isToolLibraryTool(String toolName) {
+        return TOOL_LIBRARY_TOOL.equals(toolName);
     }
 
     public static List<ChatMessageDTO> project(List<ChatMessageDTO> messages, int maxChars, int budgetChars,
@@ -91,7 +97,7 @@ public final class LiveToolResultPolicy {
 
             String compressed = !compress
                     ? content
-                    : (isSkillLibraryTool(name)
+                    : (isSkillLibraryTool(name) || isToolLibraryTool(name)
                         ? ToolResultCompressor.compressKeepArrays(content, maxChars)
                         : ToolResultCompressor.compress(content, maxChars));
             if (keptNonBrowser < keepRecent) {

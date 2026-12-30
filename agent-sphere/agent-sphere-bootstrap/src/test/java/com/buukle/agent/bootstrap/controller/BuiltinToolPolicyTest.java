@@ -30,6 +30,15 @@ class BuiltinToolPolicyTest {
     }
 
     @Test
+    void toolLibraryIsReadOnlyL1() {
+        BuiltinToolEnum toolLib = BuiltinToolEnum.TOOL_LIBRARY;
+        assertEquals(28, toolLib.getId());
+        assertEquals("READ", toolLib.getAccessMode().name());
+        assertEquals("L1", toolLib.getSecurityLevel().name());
+        assertFalse(toolLib.isCompressEnabled());
+    }
+
+    @Test
     void docWriteMustBeBoundExplicitly() {
         assertTrue(new CapabilityBuiltinToolDocOperation(null, null).needConfig());
     }

@@ -104,6 +104,7 @@ public class DataPermissionInterceptor implements InnerInterceptor {
     private static final Set<String> TENANT_ONLY_TABLES = Set.of(
             "agent_pending_clarification",
             "agent_document_comment",
+            "agent_session_tool_load",
             "agent_task_automation_log",
             "sys_audit_log",
             "agent_super_agent",

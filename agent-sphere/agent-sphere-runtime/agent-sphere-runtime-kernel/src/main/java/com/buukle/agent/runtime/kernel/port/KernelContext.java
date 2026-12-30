@@ -6,6 +6,8 @@ import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.dtvo.vo.SessionVO;
 import com.buukle.agent.model.dtvo.vo.ModelRouteFullVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
+import com.buukle.agent.runtime.kernel.tool.catalog.RuntimeToolCatalog;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolActivationRegistry;
 import lombok.Builder;
 import lombok.Data;
 
@@ -19,7 +21,12 @@ public class KernelContext implements Serializable {
     private SessionVO session;
     private RunVO run;
     private List<CapabilityFullVO> capabilities;
+    /** Current active tools sent to the model. */
     private List<RuntimeTool> tools;
+    /** Complete permission-filtered tool catalog for this run. */
+    private RuntimeToolCatalog toolCatalog;
+    /** Active tool state and load/unload persistence bridge. */
+    private ToolActivationRegistry toolActivation;
     private ModelRouteFullVO modelRoute;
     private List<ModelRouteFullVO> fallbackRoutes;
     private String userMessage;

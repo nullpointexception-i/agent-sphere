@@ -763,6 +763,10 @@ public class SessionSubRunner {
             if (tool.getToolRef().equals(ToolRefs.builtin(FinishConstants.INTERNAL_NAME))) {
                 continue;
             }
+            if (tool.getToolRef().equals(ToolRefs.builtin(
+                    com.buukle.agent.runtime.kernel.tool.catalog.ToolLibraryConstants.INTERNAL_NAME))) {
+                continue;
+            }
             result.add(tool);
         }
         return result;

@@ -29,6 +29,9 @@ import com.buukle.agent.runtime.kernel.port.vo.ToolProtocolResultVO;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
 import com.buukle.agent.runtime.kernel.service.CliExecutorService;
 import com.buukle.agent.runtime.kernel.service.ToolResultReadService;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolDescriptor;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolLibraryConstants;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolLibraryRuntime;
 import com.buukle.agent.runtime.kernel.runner.sub.DelegateService;
 import com.buukle.agent.runtime.kernel.runner.sub.SubAgentConstants;
 import com.buukle.agent.util.json.ToolCallReason;
@@ -99,7 +102,7 @@ public class ToolExecutor {
                 .findFirst().orElse(null);
 
         if (tool == null) {
-            return JSON_ERROR_UNKNOWN_TOOL + tc.name() + "\"}";
+            return toolNotLoadedOrUnknown(ctx, tc.name());
         }
 
         try {
@@ -107,6 +110,9 @@ public class ToolExecutor {
             Map<String, Object> binding = tool.getExecBinding();
             String args = ToolCallReason.strip(
                     tc.arguments() != null ? tc.arguments() : RunnerConstants.EMPTY_JSON_ARGS);
+            if (ToolLibraryConstants.LLM_TOOL_NAME.equals(tc.name())) {
+                return ToolLibraryRuntime.execute(ctx, args);
+            }
             String runMode = ctx.getKernelContext() != null && ctx.getKernelContext().getRun() != null
                     ? ctx.getKernelContext().getRun().getRunMode() : null;
             String denied = ToolAccessGuard.denyReason(tool, args, runMode);
@@ -424,5 +430,28 @@ public class ToolExecutor {
         }
         new org.springframework.transaction.support.TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> action.run());
+    }
+
+    private String toolNotLoadedOrUnknown(SubRunExecutionContext ctx, String toolName) {
+        try {
+            var kernel = ctx == null ? null : ctx.getKernelContext();
+            var catalog = kernel == null ? null : kernel.getToolCatalog();
+            if (catalog != null) {
+                ToolDescriptor descriptor = catalog.getByLlmToolName(toolName);
+                if (descriptor == null) descriptor = catalog.getByToolId(toolName);
+                if (descriptor == null) descriptor = catalog.findByName(toolName);
+                if (descriptor != null) {
+                    Map<String, Object> out = new java.util.LinkedHashMap<>();
+                    out.put("error", ToolLibraryConstants.ERR_TOOL_NOT_LOADED);
+                    out.put("toolId", descriptor.getToolId());
+                    out.put("message", "Tool is deferred. Use tool_lib(action=\"load\", toolIds=[\""
+                            + descriptor.getToolId() + "\"]) first.");
+                    return JSON.writeValueAsString(out);
+                }
+            }
+        } catch (Exception e) {
+            log.debug("Failed to resolve deferred tool {}: {}", toolName, e.getMessage());
+        }
+        return JSON_ERROR_UNKNOWN_TOOL + toolName + "\"}";
     }
 }

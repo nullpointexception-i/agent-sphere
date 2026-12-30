@@ -92,6 +92,31 @@ class ToolMetaResolverTest {
         assertTrue(meta.get("startedAtMs") instanceof Long);
     }
 
+    @Test
+    void buildsToolLibraryMetaForSearchSummary() {
+        ToolMetaVO meta = ToolMetaResolver.build(
+                record("builtin_28", "{\"action\":\"search\",\"query\":\"file\",\"_reason\":\"查找文件工具\"}",
+                        "{\"action\":\"search\",\"total\":3,\"hasMore\":false,\"tools\":[{\"toolId\":\"t1\"}]}"),
+                null);
+
+        assertEquals("search", meta.get("action"));
+        assertEquals("file", meta.get("query"));
+        assertEquals("查找文件工具", meta.get("reason"));
+        assertEquals(3, meta.get("total"));
+    }
+
+    @Test
+    void buildsToolLibraryMetaForLoadResult() {
+        ToolMetaVO meta = ToolMetaResolver.build(
+                record("builtin_28", "{\"action\":\"load\",\"toolIds\":[\"t1\",\"t2\"]}",
+                        "{\"action\":\"load\",\"loaded\":[{\"toolId\":\"t1\"}],\"failed\":[]}"),
+                null);
+
+        assertEquals("load", meta.get("action"));
+        assertEquals(2, meta.get("requested"));
+        assertEquals(1, meta.get("loaded"));
+    }
+
     private AgentToolCallRecord record(String toolName, String args, String artifact) {
         AgentToolCallRecord record = new AgentToolCallRecord();
         record.setToolName(toolName);

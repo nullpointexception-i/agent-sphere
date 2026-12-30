@@ -10,6 +10,7 @@ import com.buukle.agent.runtime.kernel.constants.RunnerConstants;
 import com.buukle.agent.runtime.kernel.port.KernelContext;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
 import com.buukle.agent.runtime.kernel.runner.sub.SubAgentConstants;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolLibraryConstants;
 import com.buukle.agent.util.json.ToolCallReason;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -58,6 +59,11 @@ public class RunPromptBuilder {
             }
         }
         sb.append(RunnerConstants.PROMPT_TOOLS_FOOTER);
+        boolean hasToolLibrary = tools != null && tools.stream()
+                .anyMatch(t -> ToolLibraryConstants.LLM_TOOL_NAME.equals(t.getLlmToolName()));
+        if (hasToolLibrary) {
+            sb.append(RunnerConstants.PROMPT_TOOL_LIBRARY_RULES);
+        }
         if (callReasonEnabled && tools != null && !tools.isEmpty()) {
             sb.append(RunnerConstants.PROMPT_CALL_REASON_RULES);
         }

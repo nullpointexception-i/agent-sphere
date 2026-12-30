@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -36,4 +37,12 @@ public class RuntimeTool implements Serializable {
     private String securityLevel;
     /** SESSION / RUN / ONCE (L2 only). */
     private String approvalScope;
+    /** Stable opaque catalog identity used by tool_lib and persisted load state. */
+    private String catalogToolId;
+    /** Optional display namespace supplied by the tool provider; never a type discriminator. */
+    private String catalogGroupId;
+    private String catalogGroupName;
+    private List<String> catalogTags;
+    /** Estimated schema token cost for loading-budget decisions. */
+    private Integer schemaTokens;
 }

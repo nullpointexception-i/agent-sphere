@@ -19,6 +19,8 @@ import com.buukle.agent.capability.skill.dtvo.vo.SkillVO;
 import com.buukle.agent.capability.skill.spi.CapabilitySkillSpi;
 import com.buukle.agent.capability.skill.spi.SkillHubSpi;
 import com.buukle.agent.common.config.AgentRuntimeProperties;
+import com.buukle.agent.common.config.ToolLoadingProperties;
+import com.buukle.agent.common.metrics.ToolLoadingMetrics;
 import com.buukle.agent.common.constant.CompletionProtocol;
 import com.buukle.agent.common.constant.RunMode;
 import com.buukle.agent.common.constant.ToolAccessMode;
@@ -34,18 +36,26 @@ import com.buukle.agent.instance.dtvo.vo.InstanceVO;
 import com.buukle.agent.instance.dtvo.vo.RunVO;
 import com.buukle.agent.instance.dtvo.enums.SessionType;
 import com.buukle.agent.instance.spi.InstanceCapabilitySpi;
+import com.buukle.agent.instance.spi.SessionToolStateSpi;
 import com.buukle.agent.runtime.kernel.constants.ExecBindingKeys;
 import com.buukle.agent.runtime.kernel.port.KernelContext;
 import com.buukle.agent.runtime.kernel.port.vo.RuntimeTool;
+import com.buukle.agent.runtime.kernel.tool.catalog.RuntimeToolCatalog;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolActivationRegistry;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolDescriptor;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolLibraryConstants;
+import com.buukle.agent.runtime.kernel.tool.catalog.ToolLoadingPolicy;
 import com.buukle.agent.runtime.kernel.runner.sub.SubAgentConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -121,6 +131,15 @@ public class ContextPreparer {
     @Autowired(required = false)
     private LocalToolCatalogSpi localToolCatalogSpi;
 
+    @Autowired(required = false)
+    private ToolLoadingProperties toolLoadingProperties;
+
+    @Autowired(required = false)
+    private SessionToolStateSpi sessionToolStateSpi;
+
+    @Autowired(required = false)
+    private ToolLoadingMetrics toolLoadingMetrics;
+
     private static CapabilityFullVO buildFull(CapabilityVO cap, String name, String description,
                                               String endpoint, String serverType,
                                               String authConfig, String toolSchema) {
@@ -167,12 +186,84 @@ public class ContextPreparer {
                 Boolean.TRUE.equals(run.getNoClarification()), run, callerIdentity(run));
         tools = applyRolePolicy(tools, validated);
 
+        ToolLoadingProperties loadingProps = toolLoadingProperties != null
+                ? toolLoadingProperties : new ToolLoadingProperties();
+        ToolLoadingPolicy loadingPolicy = new ToolLoadingPolicy(loadingProps);
+        RuntimeToolCatalog catalog = RuntimeToolCatalog.build(tools);
+        boolean eager = loadingPolicy.isEager(catalog.size(), catalog.totalSchemaTokens());
+        List<RuntimeTool> catalogTools = new ArrayList<>(tools);
+        if (!eager) {
+            RuntimeTool library = ToolLibraryConstants.createRuntimeTool();
+            RuntimeToolCatalog.ensureMetadata(library);
+            catalogTools.add(library);
+            catalog = RuntimeToolCatalog.build(catalogTools);
+        }
+
+        ToolLoadingPolicy.HotConfig hotConfig = loadingPolicy.resolveHotConfig(
+                validated.getAgentInstance() == null ? null : validated.getAgentInstance().getConfig());
+        Set<String> requiredIds = new LinkedHashSet<>();
+        Set<String> hotIds = new LinkedHashSet<>();
+        for (ToolDescriptor d : catalog.all()) {
+            d.getRuntimeTool().setCatalogToolId(d.getToolId());
+            d.getRuntimeTool().setCatalogGroupId(d.getGroupId());
+            d.getRuntimeTool().setCatalogGroupName(d.getGroupName());
+            d.getRuntimeTool().setCatalogTags(d.getTags());
+            d.getRuntimeTool().setSchemaTokens(d.getSchemaTokens());
+            boolean required = loadingPolicy.isSystemRequired(d.getRuntimeTool());
+            d.setSystemRequired(required);
+            boolean hot = !required && loadingPolicy.isHot(d, hotConfig);
+            d.setHot(hot);
+            if (required) requiredIds.add(d.getToolId());
+            if (hot) hotIds.add(d.getToolId());
+        }
+
+        LinkedHashSet<String> initialActive = new LinkedHashSet<>();
+        if (eager) {
+            for (ToolDescriptor d : catalog.all()) initialActive.add(d.getToolId());
+        } else {
+            initialActive.addAll(requiredIds);
+            initialActive.addAll(hotIds);
+        }
+
+        Long sessionId = validated.getSession() == null ? run.getSessionId()
+                : validated.getSession().getId();
+        Long tenantId = validated.getSession() != null && validated.getSession().getTenantId() != null
+                ? validated.getSession().getTenantId() : run.getTenantId();
+        List<com.buukle.agent.instance.dtvo.vo.LoadedToolRecordVO> persisted = List.of();
+        if (!eager && sessionToolStateSpi != null && sessionId != null) {
+            try {
+                persisted = sessionToolStateSpi.listActive(sessionId, tenantId, LocalDateTime.now());
+            } catch (RuntimeException e) {
+                log.warn("Load persisted tool state failed session={} error={}", sessionId, e.getMessage());
+            }
+        }
+        ToolActivationRegistry activation = new ToolActivationRegistry(
+                catalog, loadingProps, sessionToolStateSpi, sessionId, tenantId, run.getId(),
+                requiredIds, hotIds, initialActive, persisted);
+        activation.attachMetrics(toolLoadingMetrics);
+        List<RuntimeTool> activeTools = activation.activeToolsSnapshot();
+        int activeTokens = activation.activeSchemaTokens();
+        int catalogTokens = catalog.totalSchemaTokens();
+        if (toolLoadingMetrics != null) {
+            toolLoadingMetrics.recordCatalog(catalog.size(), activation.activeCount(),
+                    catalog.size() - activation.activeCount(), activeTokens, catalogTokens - activeTokens);
+        }
+        if (eager) {
+            log.debug("Tool catalog eager: total={} activeTokens={}", catalog.size(), activeTokens);
+        } else {
+            log.info("Tool catalog deferred: total={} active={} deferred={} activeTokens={} savedTokens={} session={} run={}",
+                    catalog.size(), activation.activeCount(), catalog.size() - activation.activeCount(),
+                    activeTokens, Math.max(0, catalogTokens - activeTokens), sessionId, run.getId());
+        }
+
         return KernelContext.builder()
                 .agentInstance(validated.getAgentInstance())
                 .session(validated.getSession())
                 .run(run)
                 .capabilities(fullCapabilities)
-                .tools(tools)
+                .tools(activeTools)
+                .toolCatalog(catalog)
+                .toolActivation(activation)
                 .modelRoute(validated.getModelRoute())
                 .fallbackRoutes(validated.getFallbackRoutes())
                 .userMessage(message)
@@ -635,6 +726,8 @@ public class ContextPreparer {
                 .accessMode(accessMode)
                 .securityLevel(securityLevel)
                 .approvalScope(ToolApprovalScope.SESSION.name())
+                .catalogGroupId("namespace:local")
+                .catalogGroupName("本地工具")
                 .build());
     }
 
@@ -672,6 +765,8 @@ public class ContextPreparer {
                 .accessMode(cli.getAccessMode())
                 .securityLevel(cli.getSecurityLevel())
                 .approvalScope(cli.getApprovalScope())
+                .catalogGroupId("namespace:" + cap.getId())
+                .catalogGroupName(cli.getName())
                 .build());
     }
 
@@ -727,6 +822,8 @@ public class ContextPreparer {
                             .accessMode(mcp.getAccessMode())
                             .securityLevel(mcp.getSecurityLevel())
                             .approvalScope(mcp.getApprovalScope())
+                            .catalogGroupId("namespace:" + cap.getId())
+                            .catalogGroupName(mcp.getName())
                             .build());
                 }
                 return;
@@ -754,6 +851,8 @@ public class ContextPreparer {
                 .accessMode(mcp.getAccessMode())
                 .securityLevel(mcp.getSecurityLevel())
                 .approvalScope(mcp.getApprovalScope())
+                .catalogGroupId("namespace:" + cap.getId())
+                .catalogGroupName(mcp.getName())
                 .build());
     }
 }

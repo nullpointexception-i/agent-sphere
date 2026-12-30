@@ -74,6 +74,22 @@ buukle:
         hmac-secret: ${INSIGHT_HMAC_SECRET:dev-hmac-secret}
         clock-skew-seconds: 60
     # ============================================================
+    # Unified tool catalog: thresholds decide eager vs on-demand loading.
+    # There is no enable switch or mode: raise both eager thresholds to load every tool.
+    # ============================================================
+    tool-loading:
+      eager-tool-limit: ${TOOL_LOADING_EAGER_TOOL_LIMIT:30}
+      eager-schema-token-budget: ${TOOL_LOADING_EAGER_SCHEMA_TOKEN_BUDGET:8000}
+      max-loaded-tools: ${TOOL_LOADING_MAX_LOADED_TOOLS:20}
+      max-loaded-schema-token-budget: ${TOOL_LOADING_MAX_LOADED_SCHEMA_TOKEN_BUDGET:12000}
+      search-page-size: 10
+      search-max-page-size: 20
+      load-batch-max: 10
+      state-ttl-hours: 24
+      hot-tool-ids: []
+      hot-tool-names: []
+      hot-tool-tags: []
+    # ============================================================
     # Project assistant background scans (event wake is the main path)
     # ============================================================
     project-baseline:
