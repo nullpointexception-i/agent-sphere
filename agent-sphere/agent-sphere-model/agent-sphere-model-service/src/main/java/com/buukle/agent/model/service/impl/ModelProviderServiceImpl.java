@@ -29,6 +29,7 @@ import com.buukle.agent.model.service.adapter.record.ContentToolCallResult;
 import com.buukle.agent.model.service.constants.LlmApiConstants;
 import com.buukle.agent.model.service.converter.ModelProviderConverter;
 import com.buukle.agent.model.service.stream.LlmStreamUtils;
+import com.buukle.agent.model.service.stream.StreamIdleWatchdog;
 import com.buukle.agent.model.service.stream.ToolStream;
 import com.buukle.agent.model.service.support.ModelResourceScopeSupport;
 import com.buukle.agent.util.json.JsonUtils;
@@ -65,10 +66,10 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
     private final AgentMetrics metrics;
     private final HttpClient httpClient;
     private final int logBodyMaxLength;
-    private final long streamReadTimeoutSeconds;
+    private final Duration streamReadTimeout;
     private final long streamHeaderTimeoutSeconds;
-    private static final ScheduledExecutorService READ_TIMEOUT_SCHEDULER = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "llm-read-timeout");
+    private static final ScheduledExecutorService STREAM_IDLE_TIMEOUT_SCHEDULER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "llm-stream-idle-timeout");
         t.setDaemon(true);
         return t;
     });
@@ -87,7 +88,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
         this.properties = properties;
         this.metrics = metrics;
         this.logBodyMaxLength = logBodyMaxLength;
-        this.streamReadTimeoutSeconds = properties.getLlm().getStreamReadTimeout().getSeconds();
+        this.streamReadTimeout = properties.getLlm().getStreamReadTimeout();
         this.streamHeaderTimeoutSeconds = Math.max(1,
                 properties.getLlm().getStreamHeaderTimeout().getSeconds());
         this.httpClient = HttpClient.newBuilder()
@@ -364,7 +365,6 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
             }
             attempts++;
             StreamAccumulator acc = new StreamAccumulator(onEvent);
-            java.util.concurrent.Future<?> readTimeoutFuture = null;
             try {
                 String url = baseUrl + LlmApiConstants.CHAT_COMPLETIONS_PATH;
                 log.info("LLM stream request: model={}, url={}, body={}", modelName, url, truncate(requestBody));
@@ -372,7 +372,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 HttpRequest request = buildStreamRequest(url, apiKey, requestBody);
 
                 // Separate short timeout for response headers: fail fast and retry when the TLS handshake /
-                // response headers hang; the 120s response-body read timeout must not be reused here.
+                // response headers hang; the stream body idle timeout only starts once the body is consumed.
                 HttpResponse<java.io.InputStream> response = httpClient.sendAsync(request,
                                 HttpResponse.BodyHandlers.ofInputStream())
                         .orTimeout(streamHeaderTimeoutSeconds, TimeUnit.SECONDS)
@@ -396,12 +396,14 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 log.info("LLM stream response: status={}", response.statusCode());
 
                 ToolStream toolStream = acc.toolStream;
-                // Response headers are ready: for the body phase, use a scheduled interrupt as the read-timeout
-                // fallback (cancelled each round to avoid a leftover interrupt).
-                readTimeoutFuture = READ_TIMEOUT_SCHEDULER.schedule(
-                        Thread.currentThread()::interrupt, streamReadTimeoutSeconds, TimeUnit.SECONDS);
-                consumeStreamBody(response, company, onEvent, acc);
-                toolStream.finishAll();
+                // Response headers are ready: interrupt the body reader only after a full idle window without
+                // upstream data. Every received line refreshes the deadline, so long productive streams survive.
+                try (StreamIdleWatchdog idleWatchdog = new StreamIdleWatchdog(
+                        STREAM_IDLE_TIMEOUT_SCHEDULER, streamReadTimeout, Thread.currentThread()::interrupt)) {
+                    idleWatchdog.start();
+                    consumeStreamBody(response, company, onEvent, acc, idleWatchdog::touch);
+                    toolStream.finishAll();
+                }
 
                 emitContentToolCalls(acc, company, onEvent);
 
@@ -416,15 +418,9 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                         });
                 onEvent.accept(new LLMEvent.Finish(finishReason, usageMap));
                 onDone.run();
-                if (readTimeoutFuture != null) {
-                    readTimeoutFuture.cancel(false);
-                }
                 return stats(attempts, retryCount, handshakeFailed, lastErrorType, lastErrorMessage);
             } catch (Exception e) {
                 boolean userTimedOut = Thread.interrupted();
-                if (readTimeoutFuture != null) {
-                    readTimeoutFuture.cancel(false);
-                }
                 Throwable root = rootCause(e);
                 lastErrorType = root.getClass().getSimpleName();
                 lastErrorMessage = truncateError(e.toString());
@@ -467,12 +463,14 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 .build();
     }
 
-    /** Reads the SSE body and folds every data frame into the accumulator. */
+    /** Reads the SSE body and folds every data frame into the accumulator; each received line counts as stream activity. */
     private void consumeStreamBody(HttpResponse<java.io.InputStream> response, String company,
-                                   Consumer<LLMEvent> onEvent, StreamAccumulator acc) throws java.io.IOException {
+                                   Consumer<LLMEvent> onEvent, StreamAccumulator acc,
+                                   Runnable onActivity) throws java.io.IOException {
         try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(response.body()))) {
             String line;
             while ((line = reader.readLine()) != null) {
+                onActivity.run();
                 if (!line.startsWith(LlmApiConstants.SSE_DATA_PREFIX)) {
                     continue;
                 }

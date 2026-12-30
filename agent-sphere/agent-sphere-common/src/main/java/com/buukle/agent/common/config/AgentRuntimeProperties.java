@@ -222,8 +222,9 @@ public class AgentRuntimeProperties {
     public static class LlmConfig {
         private Duration connectTimeout = Duration.ofSeconds(30);
         private Duration readTimeout = Duration.ofSeconds(60);
+        /** Stream body idle read timeout: reset whenever upstream data arrives; only a full window without data times out. */
         private Duration streamReadTimeout = Duration.ofSeconds(120);
-        /** Response header / TLS handshake timeout, separate from the body read timeout so a stuck handshake does not wait the full 120s. */
+        /** Response header / TLS handshake timeout, separate from the body idle read timeout so a stuck handshake fails fast. */
         private Duration streamHeaderTimeout = Duration.ofSeconds(10);
         private Duration streamTimeout = Duration.ofSeconds(600);
         /** Retry count for transient stream failures (EOF/disconnect, chunks=0); an explicit error is raised once exhausted. */

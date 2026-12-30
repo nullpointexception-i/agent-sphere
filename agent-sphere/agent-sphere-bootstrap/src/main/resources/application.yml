@@ -210,7 +210,7 @@ buukle:
       log-body-max-length: 128                     # LLM request body log truncation
       connect-timeout: 30s                         # LLM API connect timeout
       read-timeout: 60s                            # LLM API read timeout
-      stream-read-timeout: 120s                    # Stream read timeout
+      stream-read-timeout: 120s                    # Stream body idle timeout (reset whenever upstream data arrives)
       stream-header-timeout: 10s                   # Stream header + TLS handshake timeout
       stream-timeout: 600s                         # Stream total timeout (including thinking); long documents / large outputs need a bigger budget
       stream-max-retries: 2                        # Stream transient-failure (chunks=0) retry count
