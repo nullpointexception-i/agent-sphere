@@ -354,10 +354,6 @@ export class DesktopTabManager {
         tab.agentOperating = false;
         this.emit();
       }
-      const wc = tab.view?.webContents;
-      if (wc && !wc.isDestroyed()) {
-        void this.automation.hideCursor(wc).catch(() => undefined);
-      }
     }, AGENT_OPERATION_LINGER_MS);
     timer.unref?.();
     this.agentOperationTimers.set(tab.id, timer);
@@ -833,7 +829,7 @@ export class DesktopTabManager {
       this.emit();
     });
     wc.on('dom-ready', () => {
-      if (tab.owner === 'AGENT' && tab.agentOperating) {
+      if (tab.owner === 'AGENT') {
         void this.automation.restoreCursor(wc).catch(() => undefined);
       }
     });
