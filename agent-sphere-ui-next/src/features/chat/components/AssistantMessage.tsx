@@ -10,11 +10,19 @@ import {
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { App as AntApp } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Markdown, type MarkdownImageInfo } from '@/components/ui/Markdown';
 import { FEEDBACK_VALUE } from '@/constants/status';
 import { TIMING } from '@/constants/timing';
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
+import { CHAT_TIMELINE_STICK_THRESHOLD } from '@/features/chat/constants';
 import {
   dedupeTimelineImages,
   isExternalImageUrl,
@@ -95,12 +103,36 @@ export function AssistantMessage(props: AssistantMessageProps) {
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | undefined>(undefined);
+  const reasoningContentRef = useRef<HTMLPreElement>(null);
+  const reasoningStickToBottomRef = useRef(true);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  const handleReasoningScroll = useCallback(() => {
+    const node = reasoningContentRef.current;
+    if (!node) return;
+    reasoningStickToBottomRef.current =
+      node.scrollHeight - node.scrollTop - node.clientHeight <=
+      CHAT_TIMELINE_STICK_THRESHOLD;
+  }, []);
+
+  const toggleReasoning = () => {
+    const next = !reasoningOpen;
+    if (next) reasoningStickToBottomRef.current = true;
+    setReasoningOpen(next);
+  };
+
+  useLayoutEffect(() => {
+    if (!reasoningOpen || !props.streaming) return;
+    if (!reasoningStickToBottomRef.current) return;
+    const node = reasoningContentRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [thinking, reasoningOpen, props.streaming]);
 
   const copyReply = async () => {
     if (!props.reply) return;
@@ -182,7 +214,7 @@ export function AssistantMessage(props: AssistantMessageProps) {
           <button
             type="button"
             className="reasoning-toggle"
-            onClick={() => setReasoningOpen((open) => !open)}
+            onClick={toggleReasoning}
             aria-expanded={reasoningOpen}
           >
             {reasoningOpen ? <DownOutlined /> : <RightOutlined />}
@@ -191,7 +223,13 @@ export function AssistantMessage(props: AssistantMessageProps) {
           {reasoningOpen ? (
             <div className="reasoning-collapse open">
               <div className="reasoning-collapse-inner">
-                <pre className="reasoning-content">{thinking}</pre>
+                <pre
+                  ref={reasoningContentRef}
+                  className="reasoning-content"
+                  onScroll={handleReasoningScroll}
+                >
+                  {thinking}
+                </pre>
               </div>
             </div>
           ) : (
