@@ -369,7 +369,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 String url = baseUrl + LlmApiConstants.CHAT_COMPLETIONS_PATH;
                 log.info("LLM stream request: model={}, url={}, body={}", modelName, url, truncate(requestBody));
 
-                HttpRequest request = buildStreamRequest(url, apiKey, requestBody);
+                HttpRequest request = buildStreamRequest(url, apiKey, requestBody, company);
 
                 // Separate short timeout for response headers: fail fast and retry when the TLS handshake /
                 // response headers hang; the stream body idle timeout only starts once the body is consumed.
@@ -453,14 +453,15 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
         return stats(attempts, retryCount, handshakeFailed, lastErrorType, lastErrorMessage);
     }
 
-    private HttpRequest buildStreamRequest(String url, String apiKey, String requestBody) {
-        return HttpRequest.newBuilder()
+    private HttpRequest buildStreamRequest(String url, String apiKey, String requestBody, String company) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .header(LlmApiConstants.HEADER_CONTENT_TYPE, LlmApiConstants.APPLICATION_JSON)
                 .header(LlmApiConstants.HEADER_AUTHORIZATION, LlmApiConstants.BEARER_PREFIX + apiKey)
                 .header(LlmApiConstants.HEADER_ACCEPT, LlmApiConstants.TEXT_EVENT_STREAM)
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody));
+        chatRequestAdapter.applyRequestHeaders(company, builder);
+        return builder.build();
     }
 
     /** Reads the SSE body and folds every data frame into the accumulator; each received line counts as stream activity. */

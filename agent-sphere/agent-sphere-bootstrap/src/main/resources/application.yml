@@ -279,6 +279,10 @@ buukle:
             supported: true
             mode: levels
             levels: [low, medium, high]
+          trustedrouter:
+            supported: true
+            mode: levels
+            levels: [low, medium, high]
 
     # ============================================================
     # Runner Config
