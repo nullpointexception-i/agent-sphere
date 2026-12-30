@@ -89,7 +89,7 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
         options={routes.map((route) => ({
           value: route.id,
           disabled: route.apiKeyConfigured === false,
-          label: `${route.providerName ? `${route.providerName} �� ` : ''}${route.modelName || route.name || `#${route.id}`}`,
+          label: `${route.providerName ? `${route.providerName} · ` : ''}${route.modelName || route.name || `#${route.id}`}`,
         }))}
         showSearch
         optionFilterProp="label"
