@@ -254,6 +254,67 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 出站 | 业务回调 | `callbackUrl` POST |
 | 产品内 | 外部应用 | 通过应用 `entryUrl` 以 qiankun 微应用（`MICRO`）、`IFRAME` 或 `NEW_TAB` 打开；控制台壳只负责嵌入，应用自行维护 API/CORS 配置 |
 
+### 2.5 工具与 Skill 渐进式加载
+
+#### Tool 渐进式加载
+
+暴露给模型的能力统一归一化为工具：MCP 工具、CLI 命令、内置工具与桌面本地工具共用一套 `RuntimeTool` / `ToolDescriptor` 模型。来源差异仅保留在内部执行适配层；`group` 只是可选展示命名空间，不参与权限与加载策略。
+
+每次 Run 开始时，`ContextPreparer.prepare()` 解析实例能力绑定、补充系统工具、执行只读/角色过滤，并构建 `RuntimeToolCatalog`：
+
+```text
+Instance 能力绑定
+  -> 解析 MCP / MCP Hub / CLI / builtin / local 工具 + 系统工具
+  -> 只读过滤 -> 角色策略
+  -> RuntimeToolCatalog（toolId、name、description、group、tags、schema tokens）
+  -> 全量加载或延迟加载
+```
+
+加载策略完全由阈值自动判定，不提供 `enabled` 总开关或 `mode` 模式开关：
+
+| 配置 | 默认值 | 含义 |
+|---|---|---|
+| `buukle.agent.tool-loading.eager-tool-limit` | `10` | 全量加载的最大工具数量 |
+| `buukle.agent.tool-loading.eager-schema-token-budget` | `8000` | 全量加载的最大 schema Token 估算总量 |
+| `max-loaded-tools` | `20` | 单会话动态加载工具数量上限 |
+| `max-loaded-schema-token-budget` | `12000` | 动态加载工具的 schema Token 预算 |
+| `search-page-size` / `search-max-page-size` | `10` / `20` | 工具检索分页 |
+| `load-batch-max` | `10` | 单次 `load` 最多加载工具数 |
+| `state-ttl-hours` | `24` | 已加载状态持久化 TTL |
+
+- **全量加载（Eager）**：目录工具数 ≤ `eager-tool-limit` 且 schema Token 总量 ≤ `eager-schema-token-budget` 时，所有工具 schema 直接进入模型上下文，不注入 `tool_lib`。
+- **延迟加载（Deferred）**：超过任一阈值时，`ContextPreparer` 注入 `tool_lib`（`builtin_28`），只激活 `systemRequired` 工具（`finish`、`ask_clarification`、`wait`、`todowrite`、`progress`、`read_tool_result`、`skill_library`、`skill_manage`、`delegate`、`tool_lib`）、配置的 `hotTools`（支持全局或实例级按 id/name/tag 配置）以及会话已持久化的有效加载项；其余工具只能通过 `tool_lib` 发现和加载。
+- 调大阈值即可恢复全量加载，无需额外功能开关。
+
+`tool_lib` 协议：
+
+| Action | 行为 |
+|---|---|
+| `groups` | 列出分组及工具数/已加载数 |
+| `list` | 分页浏览工具目录 |
+| `search` | 按名称、展示名、描述、分组、标签检索，只返回紧凑摘要 |
+| `load` | 按 `toolIds` 激活工具，完整 schema 从下一轮开始可用 |
+| `loaded` | 查看当前已动态加载的工具 |
+| `unload` | 卸载不再需要的工具，节省上下文 |
+
+加载只把工具 schema 放入上下文，不绕过权限、角色、只读限制和 L2 审批：目录本身在权限、角色、只读过滤之后构建，被过滤掉的工具无法通过 `tool_lib` 加载。提示词会引导模型只在需要时查询、只加载当前任务相关的工具，并在工具不再需要时及时调用 `unload`。
+
+已加载状态按会话持久化到 `agent_session_tool_load`（Flyway `V6`），带租户隔离与 TTL。`load`/`unload` 后，`ToolLibraryRuntime` 通过 `SessionToolStateSpi` 落库，并在运行时通过 `RunContextStore` 将更新后的 `KernelContext` 写回 Redis，使下一轮迭代立即看到新的工具定义；新一轮 Run、审批/重试恢复和重启恢复时再次从持久化状态恢复，并由 `ContextPreparer` 按当前目录、权限、只读和预算重新校验。过期记录由定时任务清理，会话删除时由 `SessionCleanupTask` 级联删除。
+
+#### Skill 渐进式加载
+
+Skill 不会整篇注入上下文。`skill_library`（`builtin_8`）提供渐进式读取协议：
+
+| Action | 行为 |
+|---|---|
+| `list` / `count` | 返回已绑定 Skill 的摘要列表与总数；`list` 支持关键词过滤与分页 |
+| `search` / `search_by_title` | 按标题/名称关键词查找 Skill |
+| `get`（不传 section） | 只返回大纲：`# skill name`、`## stepN ...`、`### stepN.M ...` |
+| `get(sectionHeading=stepN)` | 只返回指定步骤段落 |
+| `get(startLine/endLine)` | 只返回指定行区间 |
+
+推荐工作流：先用 `skill_library` 发现 Skill -> 读取大纲 -> 在任务清单中记录 `skillId` 与 `stepId` -> 执行每个步骤前再调用 `skill_library(action=get, skillId=..., sectionHeading=stepId)`，只读取该步骤正文。Skill 的创建/追加/更新使用 `skill_manage`（`builtin_9`），读写职责分离。这样长 Skill 的正文只在真正执行对应步骤时才进入上下文。
+
 ---
 
 ## 3. 技术架构
@@ -302,6 +363,7 @@ IM 同时支持人与人、人与 Agent 协作。会话、参与者、消息、�
 | 模型容错 | 按 `company` 选择 ProviderStrategy + 路由回退 + 分级重试/退避 | 供应商抖动不拖垮整批任务 |
 | 流式一致性 | SSE 增量 + 持久化时间线 + `afterSeq` + Redis 事件缓存 + 前端按 `seq` 去重 | 断线与多端一致 |
 | 上下文水位 | HistoryLoader + 分层压缩 + 工具结果压缩 + 真实 `prompt_tokens` 校准 + 上下文组成视图 | 防止上下文爆炸，并让用量可观测 |
+| 工具 / Skill 渐进式上下文 | 统一工具目录 + 阈值全量/延迟加载 + `tool_lib`（builtin_28）加载/卸载 + 会话级持久化 + `skill_library` 大纲/步骤/行区间读取 | 大工具目录与长 Skill 不再膨胀模型上下文，且加载不绕过权限与审批 |
 | 输入队列与后台任务 | `agent_input_message` 队列注入运行中引导；`agent_background_job` 心跳、转后台/取消/结算与通知 | 追问输入与后台工具任务不阻塞循环 |
 | 渠道事件管线 | 先落 thread/event/delivery；Group Router + Agent Router + Worker 调度；Watchdog | Webhook 重试幂等；路由与执行可分别扩展 |
 | 外发 outbox | persist-then-send + 退避重试 + 幂等键 | 渠道失败不丢回复 |

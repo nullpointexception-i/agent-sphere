@@ -254,6 +254,67 @@ The request thread returns `202 {runId}` after persisting the run; a virtual thr
 | Outbound | Business callback | `callbackUrl` POST |
 | In-product | External applications | Qiankun micro-app (`MICRO`), `IFRAME` or `NEW_TAB` opened from app `entryUrl`; the shell only embeds it, while the app keeps its own API/CORS setup |
 
+### 2.5 Progressive Tool and Skill Loading
+
+#### Progressive tool loading
+
+All capabilities exposed to the model are normalized as tools: MCP tools, CLI commands, builtin tools and desktop local tools share one `RuntimeTool` / `ToolDescriptor` model. Source differences remain only in the internal execution adapter; `group` is an optional display namespace and does not participate in permissions or loading policy.
+
+At the start of each run, `ContextPreparer.prepare()` resolves the instance's capability bindings, appends system tools, applies read-only/role filtering and builds `RuntimeToolCatalog`:
+
+```text
+Instance capability bindings
+  -> resolve MCP / MCP Hub / CLI / builtin / local tools + system tools
+  -> read-only filter -> role policy
+  -> RuntimeToolCatalog (toolId, name, description, group, tags, schema tokens)
+  -> eager or deferred loading
+```
+
+Loading is threshold-driven with no enable switch or mode flag:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `buukle.agent.tool-loading.eager-tool-limit` | `10` | Maximum tool count for eager loading |
+| `buukle.agent.tool-loading.eager-schema-token-budget` | `8000` | Maximum estimated schema-token sum for eager loading |
+| `max-loaded-tools` | `20` | Maximum dynamically loaded tools in one session |
+| `max-loaded-schema-token-budget` | `12000` | Maximum schema-token budget for dynamically loaded tools |
+| `search-page-size` / `search-max-page-size` | `10` / `20` | Tool search pagination |
+| `load-batch-max` | `10` | Tools per `load` call |
+| `state-ttl-hours` | `24` | Persisted loaded-tool TTL |
+
+- **Eager**: when catalog size ≤ `eager-tool-limit` and total schema tokens ≤ `eager-schema-token-budget`, all tools are sent to the model and `tool_lib` is not injected.
+- **Deferred**: otherwise `ContextPreparer` injects `tool_lib` (`builtin_28`) and only activates `systemRequired` tools (`finish`, `ask_clarification`, `wait`, `todowrite`, `progress`, `read_tool_result`, `skill_library`, `skill_manage`, `delegate`, `tool_lib`), configured `hotTools` (by id/name/tag globally or per instance), and valid session-persisted loaded tools. Everything else is discoverable only through `tool_lib`.
+- Raising the thresholds restores eager loading without any feature flag.
+
+`tool_lib` protocol:
+
+| Action | Behavior |
+|---|---|
+| `groups` | List groups with tool/loaded counts |
+| `list` | Browse the catalog with pagination |
+| `search` | Keyword search over name/display name/description/group/tags; returns compact summaries only |
+| `load` | Activate selected `toolIds`; full schemas are available from the next turn |
+| `loaded` | List currently loaded dynamic tools |
+| `unload` | Release tools that are no longer needed to keep context small |
+
+Loading only changes what schema is in context; it never bypasses permission, role, read-only or L2 approval checks. The catalog is built after those filters, so a tool rejected by them cannot be loaded. `tool_lib` prompts the model to query only when needed, load only task-relevant tools and unload unused tools promptly.
+
+Loaded state is persisted per session in `agent_session_tool_load` (Flyway `V6`) with tenant scoping and TTL. After `load`/`unload`, `ToolLibraryRuntime` persists through `SessionToolStateSpi` and writes the updated `KernelContext` back through `RunContextStore` (Redis), so the next loop iteration sees the new tool definitions. New runs, approval/retry resumes and restarts restore the same state. `ContextPreparer` validates restored entries again against the current catalog, permissions and budgets. Timeout cleanup removes expired rows; `SessionCleanupTask` cascades deletion with the session.
+
+#### Progressive skill loading
+
+Skills are not injected as full documents. `skill_library` (`builtin_8`) exposes a progressive read protocol:
+
+| Action | Behavior |
+|---|---|
+| `list` / `count` | Bound skills summary and total; `list` supports keyword filtering and pagination |
+| `search` / `search_by_title` | Find skills by title/name keyword |
+| `get` (no section) | Return the outline only: `# skill name`, `## stepN ...`, `### stepN.M ...` |
+| `get(sectionHeading=stepN)` | Return only that step section |
+| `get(startLine/endLine)` | Return only the requested line range |
+
+The intended workflow is: discover a skill with `skill_library` -> inspect its outline -> record `skillId` and `stepId` in the task list -> before executing each step, call `skill_library(action=get, skillId=..., sectionHeading=stepId)` to load just that section. Skill authoring/update uses `skill_manage` (`builtin_9`), keeping reads and writes separate. This keeps large skill bodies out of context until a step actually needs them.
+
 ---
 
 ## 3. Technology Architecture
@@ -302,6 +363,7 @@ Key points:
 | Model fault tolerance | ProviderStrategy selected by `company` + route fallback + graded retry/backoff | Provider hiccups do not fail the batch |
 | Streaming consistency | SSE deltas + persisted timeline + `afterSeq` + Redis event cache + frontend dedupe by `seq` | Reconnect and multi-device consistency |
 | Context watermark | History loader + tiered compaction + tool-result compression + actual `prompt_tokens` calibration + context composition view | Prevents context blow-up and keeps usage observable |
+| Progressive tool / skill context | Unified catalog + threshold eager/deferred loading + `tool_lib` (`builtin_28`) load/unload + session-persisted state + `skill_library` outline/section/line-range reads | Large tool catalogs and long skills do not flood model context; loading never bypasses permissions or approvals |
 | Input queue and background jobs | `agent_input_message` queue for active-run guidance; `agent_background_job` with heartbeat, promotion/cancel/settle and notifications | Follow-up input and detached tool jobs do not block the loop |
 | Channel event pipeline | Persist thread/event/delivery first; Group Router + Agent Router + Worker scheduler; watchdog | Webhook retries are idempotent; routing and execution scale separately |
 | Outbound outbox | Persist-then-send, retry with backoff, idempotency key | Channel failures do not lose replies |
