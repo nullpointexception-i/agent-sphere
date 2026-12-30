@@ -349,8 +349,15 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
   const AS = {};
   let cursorOverlay = null;
   let cursorHidden = false;
-  let cursorHideTimer = null;
-  const CURSOR_IDLE_HIDE_MS = 2800;
+  const CURSOR_SIZE_PX = 22;
+  const CURSOR_LOOP_MIN_TURNS = 1;
+  const CURSOR_LOOP_MAX_TURNS = 3;
+  const CURSOR_LOOP_RADIUS_MIN = 18;
+  const CURSOR_LOOP_RADIUS_MAX = 30;
+  const CURSOR_MOVE_BASE_MS = 150;
+  const CURSOR_LOOP_MS = 180;
+  const CURSOR_SAMPLES_PER_TURN = 24;
+  const CURSOR_ANIMATION_TIMEOUT_MARGIN_MS = 150;
   const ensureCursorOverlay = () => {
     if (cursorOverlay && cursorOverlay.host && cursorOverlay.host.isConnected) return cursorOverlay;
     if (!document.documentElement) return null;
@@ -361,7 +368,7 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
     const style = document.createElement('style');
     style.textContent = [
       ':host { all: initial; }',
-      '.as-cursor { position: fixed; left: 0; top: 0; width: 22px; height: 22px; pointer-events: none; opacity: 0; transform: translate3d(-100px, -100px, 0); transition: transform 0.22s cubic-bezier(0.22, 0.72, 0.24, 1), opacity 0.16s ease; filter: drop-shadow(0 2px 4px rgba(20, 30, 80, 0.35)); will-change: transform, opacity; }',
+      '.as-cursor { position: fixed; left: 0; top: 0; width: 22px; height: 22px; pointer-events: none; opacity: 0; transform: translate3d(-100px, -100px, 0); transition: opacity 0.16s ease; filter: drop-shadow(0 2px 4px rgba(20, 30, 80, 0.35)); will-change: transform, opacity; }',
       '.as-cursor.is-visible { opacity: 1; }',
       '.as-cursor svg { display: block; width: 22px; height: 22px; }',
       '.as-ripple { position: fixed; left: 0; top: 0; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 999px; border: 2px solid rgba(69, 83, 238, 0.72); box-shadow: 0 0 12px rgba(69, 83, 238, 0.45); pointer-events: none; opacity: 0; }',
@@ -372,11 +379,24 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
     cursor.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 2.8 19 12.1l-6.1.7 3.3 6.1-2.6 1.4-3.4-6.2-4.2 4.2z" fill="#ffffff" stroke="#3f4ce0" stroke-width="1.7" stroke-linejoin="round"/></svg>';
     const ripple = document.createElement('div');
     ripple.className = 'as-ripple';
+    const centerX = Math.round((window.innerWidth || 0) / 2);
+    const centerY = Math.round((window.innerHeight || 0) / 2);
+    cursor.style.transform = 'translate3d(' + centerX + 'px, ' + centerY + 'px, 0)';
     shadow.appendChild(style);
     shadow.appendChild(ripple);
     shadow.appendChild(cursor);
     document.documentElement.appendChild(host);
-    cursorOverlay = { host, cursor, ripple };
+    cursorOverlay = {
+      host,
+      cursor,
+      ripple,
+      x: centerX,
+      y: centerY,
+      anim: null,
+      animTimer: 0,
+      animDone: null,
+      animSeq: 0,
+    };
     return cursorOverlay;
   };
   const pulseCursor = (x, y, kind) => {
@@ -395,23 +415,122 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
       ], { duration: 420, easing: 'ease-out' });
     }
   };
-  const showCursor = (p) => {
+  const stopCursorAnimation = (overlay) => {
+    if (!overlay) return;
+    overlay.animSeq += 1;
+    if (overlay.anim) {
+      const anim = overlay.anim;
+      overlay.anim = null;
+      try { anim.cancel(); } catch (e) {}
+    }
+    if (overlay.animTimer) {
+      clearTimeout(overlay.animTimer);
+      overlay.animTimer = 0;
+    }
+    if (overlay.animDone) {
+      const done = overlay.animDone;
+      overlay.animDone = null;
+      done();
+    }
+  };
+  const buildCursorLoopKeyframes = (fromX, fromY, toX, toY) => {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const dist = Math.hypot(dx, dy);
+    const ux = dist > 0.001 ? dx / dist : 1;
+    const uy = dist > 0.001 ? dy / dist : 0;
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const nx = -uy * side;
+    const ny = ux * side;
+    const turns = CURSOR_LOOP_MIN_TURNS + Math.floor(Math.random() * (CURSOR_LOOP_MAX_TURNS - CURSOR_LOOP_MIN_TURNS + 1));
+    const radius = CURSOR_LOOP_RADIUS_MIN + Math.random() * (CURSOR_LOOP_RADIUS_MAX - CURSOR_LOOP_RADIUS_MIN);
+    const direction = Math.random() < 0.5 ? 1 : -1;
+    const steps = turns * CURSOR_SAMPLES_PER_TURN;
+    const duration = CURSOR_MOVE_BASE_MS + turns * CURSOR_LOOP_MS;
+    const maxX = Math.max(0, (window.innerWidth || 0) - CURSOR_SIZE_PX);
+    const maxY = Math.max(0, (window.innerHeight || 0) - CURSOR_SIZE_PX);
+    const keyframes = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const theta = direction * turns * Math.PI * 2 * t;
+      const baseX = fromX + dx * t;
+      const baseY = fromY + dy * t;
+      const offsetX = nx * radius * (1 - Math.cos(theta)) + ux * radius * Math.sin(theta);
+      const offsetY = ny * radius * (1 - Math.cos(theta)) + uy * radius * Math.sin(theta);
+      const px = Math.min(maxX, Math.max(0, baseX + offsetX));
+      const py = Math.min(maxY, Math.max(0, baseY + offsetY));
+      keyframes.push({ transform: 'translate3d(' + px + 'px, ' + py + 'px, 0)', offset: t });
+    }
+    keyframes[keyframes.length - 1] = {
+      transform: 'translate3d(' + toX + 'px, ' + toY + 'px, 0)',
+      offset: 1,
+    };
+    return { keyframes, duration };
+  };
+  const animateCursor = (overlay, x, y) => new Promise((resolve) => {
+    stopCursorAnimation(overlay);
+    const seq = overlay.animSeq;
+    const cursor = overlay.cursor;
+    const finalTransform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+    const snapToTarget = () => {
+      cursor.style.transform = finalTransform;
+      overlay.x = x;
+      overlay.y = y;
+    };
+    if (typeof cursor.animate !== 'function') {
+      snapToTarget();
+      resolve();
+      return;
+    }
+    const path = buildCursorLoopKeyframes(overlay.x, overlay.y, x, y);
+    const complete = () => {
+      if (overlay.animSeq !== seq) return;
+      overlay.animSeq += 1;
+      const anim = overlay.anim;
+      const timer = overlay.animTimer;
+      overlay.anim = null;
+      overlay.animTimer = 0;
+      overlay.animDone = null;
+      if (timer) clearTimeout(timer);
+      if (anim) {
+        try { anim.cancel(); } catch (e) {}
+      }
+      snapToTarget();
+      resolve();
+    };
+    let anim = null;
+    try {
+      anim = cursor.animate(path.keyframes, { duration: path.duration, easing: 'linear', fill: 'forwards' });
+    } catch (e) {
+      snapToTarget();
+      resolve();
+      return;
+    }
+    overlay.anim = anim;
+    overlay.animDone = () => resolve();
+    overlay.animTimer = setTimeout(complete, path.duration + CURSOR_ANIMATION_TIMEOUT_MARGIN_MS);
+    anim.finished.then(complete, () => undefined);
+  });
+  const showCursor = async (p) => {
     p = p || {};
     const overlay = ensureCursorOverlay();
     if (!overlay) return { ok: false };
     const x = Number.isFinite(Number(p.x)) ? Number(p.x) : 0;
     const y = Number.isFinite(Number(p.y)) ? Number(p.y) : 0;
     overlay.host.style.visibility = cursorHidden ? 'hidden' : 'visible';
-    overlay.cursor.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
     overlay.cursor.classList.add('is-visible');
-    if (cursorHideTimer) clearTimeout(cursorHideTimer);
-    cursorHideTimer = setTimeout(() => {
-      if (cursorOverlay && cursorOverlay.cursor) cursorOverlay.cursor.classList.remove('is-visible');
-    }, CURSOR_IDLE_HIDE_MS);
+    if (p.animate === false) {
+      stopCursorAnimation(overlay);
+      overlay.cursor.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+      overlay.x = x;
+      overlay.y = y;
+    } else {
+      await animateCursor(overlay, x, y);
+    }
     if (p.pulse) pulseCursor(x, y, p.kind);
     return { ok: true, x, y };
   };
-  AS.cursorShow = (p) => ({ success: true, data: showCursor(p) });
+  AS.cursorShow = async (p) => ({ success: true, data: await showCursor(p) });
   AS.cursorPulse = (p) => {
     p = p || {};
     pulseCursor(Number(p.x) || 0, Number(p.y) || 0, p.kind || 'click');
@@ -424,16 +543,6 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
       cursorOverlay.host.style.visibility = cursorHidden ? 'hidden' : 'visible';
     }
     return { success: true, data: { hidden: cursorHidden } };
-  };
-  AS.cursorHide = () => {
-    if (cursorHideTimer) {
-      clearTimeout(cursorHideTimer);
-      cursorHideTimer = null;
-    }
-    if (cursorOverlay && cursorOverlay.cursor) {
-      cursorOverlay.cursor.classList.remove('is-visible');
-    }
-    return { success: true, data: { ok: true } };
   };
   AS.locate = async (p) => {
     p = p || {};
@@ -729,7 +838,6 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
       if (action === 'cursorShow') return AS.cursorShow(params);
       if (action === 'cursorPulse') return AS.cursorPulse(params);
       if (action === 'cursorSuppress') return AS.cursorSuppress(params);
-      if (action === 'cursorHide') return AS.cursorHide();
       if (action === 'verify') return { success: true, data: AS.verify() };
       return { success: false, error: 'unsupported page action: ' + action, errorCategory: 'unknown' };
     } catch (e) {
@@ -737,7 +845,7 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
     }
   };
   AS.frameLabel = __frameLabel;
-  return { version: 4, AS };
+  return { version: 5, AS };
 })`;
 
 const PAGE_AGENT_WORLD_ID = 1001;
@@ -952,7 +1060,7 @@ export class BrowserAutomation {
   private async ensurePageAgent(wc: WebContents): Promise<void> {
     const installed = await this.evalPage<boolean>(
       wc,
-      'Boolean(window.__asDesktopAgent && window.__asDesktopAgent.version === 4)',
+      'Boolean(window.__asDesktopAgent && window.__asDesktopAgent.version === 5)',
       5_000,
     ).catch(() => false);
     if (!installed) {
@@ -1798,7 +1906,13 @@ export class BrowserAutomation {
     return sleep(this.randomInt(minMs, maxMs));
   }
 
-  private async showCursor(wc: WebContents, x: number, y: number, pulse?: string): Promise<void> {
+  private async showCursor(
+    wc: WebContents,
+    x: number,
+    y: number,
+    pulse?: string,
+    animate = true,
+  ): Promise<void> {
     if (wc.isDestroyed()) return;
     try {
       await this.pageAction(wc, 'cursorShow', {
@@ -1806,6 +1920,7 @@ export class BrowserAutomation {
         y: Math.max(0, Math.round(y)),
         pulse: pulse || undefined,
         kind: pulse,
+        animate,
       }, 3_000);
     } catch {
       // The virtual cursor is visual feedback only; never block page automation.
@@ -1825,22 +1940,12 @@ export class BrowserAutomation {
     }
   }
 
-  /** Hides the overlay cursor without affecting page content. */
-  async hideCursor(wc: WebContents): Promise<void> {
-    if (wc.isDestroyed()) return;
-    try {
-      await this.pageAction(wc, 'cursorHide', {}, 3_000);
-    } catch {
-      // Visual feedback only.
-    }
-  }
-
   /** Re-shows the overlay cursor after navigation or when an agent tab becomes visible again. */
   async restoreCursor(wc: WebContents): Promise<void> {
     if (wc.isDestroyed()) return;
     const last = this.pointerPositions.get(wc);
     if (last) {
-      await this.showCursor(wc, last.x, last.y);
+      await this.showCursor(wc, last.x, last.y, undefined, false);
       return;
     }
     const size = await this.evalPage<{ w: number; h: number }>(
@@ -1848,7 +1953,13 @@ export class BrowserAutomation {
       '({ w: window.innerWidth, h: window.innerHeight })',
       3_000,
     ).catch(() => ({ w: 800, h: 600 }));
-    await this.showCursor(wc, Math.round((size.w || 800) / 2), Math.round((size.h || 600) / 2));
+    await this.showCursor(
+      wc,
+      Math.round((size.w || 800) / 2),
+      Math.round((size.h || 600) / 2),
+      undefined,
+      false,
+    );
   }
 
   private async movePointer(wc: WebContents, x: number, y: number): Promise<void> {
@@ -1858,7 +1969,7 @@ export class BrowserAutomation {
       x: Math.max(0, targetX + this.randomInt(-140, 140)),
       y: Math.max(0, targetY + this.randomInt(-90, 90)),
     };
-    await this.showCursor(wc, targetX, targetY);
+    const cursorMove = this.showCursor(wc, targetX, targetY);
     const steps = this.randomInt(4, 8);
     for (let step = 1; step <= steps; step++) {
       const progress = step / steps;
@@ -1882,6 +1993,7 @@ export class BrowserAutomation {
       clickCount: 0,
     });
     this.pointerPositions.set(wc, { x: targetX, y: targetY });
+    await cursorMove;
   }
 
   private async mouseClick(wc: WebContents, x: number, y: number): Promise<void> {
