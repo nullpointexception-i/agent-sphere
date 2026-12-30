@@ -47,7 +47,7 @@ public final class ToolLibraryConstants {
 
     public static final String PARAM_SCHEMA = """
             {"type":"object","properties":{
-              "action":{"type":"string","enum":["groups","list","search","load","loaded","unload"],"description":"groups=列出分组；list=分页浏览；search=模糊搜索；load=按toolIds加载工具；loaded=查看已加载工具；unload=卸载工具"},
+              "action":{"type":"string","enum":["groups","list","search","load","loaded","unload"],"description":"groups=列出分组；list=分页浏览；search=模糊搜索；load=按toolIds加载当前任务需要的工具；loaded=查看已加载工具；unload=卸载不再需要的工具以节省上下文"},
               "query":{"type":"string","description":"search 必填：工具名称、描述或分组关键词"},
               "group":{"type":"string","description":"可选：按分组筛选，支持 groupId 或分组名称"},
               "page":{"type":"integer","minimum":1,"description":"分页页码，默认1"},
@@ -77,7 +77,8 @@ public final class ToolLibraryConstants {
                 .displayNameEn(DISPLAY_NAME)
                 .description("Discover and load deferred tools. Actions: groups/list/search/load/loaded/unload. "
                         + "Tools are unified; groups are optional namespaces only. Search returns compact summaries, "
-                        + "load activates full tool definitions for the next turn.")
+                        + "load activates full tool definitions for the next turn. Query only when needed, load only "
+                        + "tools required for the current task, and unload tools that are no longer needed to keep the context small.")
                 .parametersSchemaJson(PARAM_SCHEMA)
                 .execBinding(Collections.singletonMap(ExecBindingKeys.BUILTIN_INTERNAL_NAME, INTERNAL_NAME))
                 .accessMode("READ")

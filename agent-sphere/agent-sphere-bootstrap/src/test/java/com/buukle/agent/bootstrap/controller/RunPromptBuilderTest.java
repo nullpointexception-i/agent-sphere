@@ -105,6 +105,22 @@ class RunPromptBuilderTest {
     }
 
     @Test
+    void toolLibraryRulesEncourageQueryLoadAndPromptUnload() {
+        String withLibrary = builder.buildSystemPrompt(KernelContext.builder()
+                .agentInstance(new InstanceVO())
+                .tools(List.of(tool("builtin_28")))
+                .build());
+
+        assertTrue(withLibrary.contains("Query when needed"));
+        assertTrue(withLibrary.contains("Load on demand"));
+        assertTrue(withLibrary.contains("Release promptly"));
+        assertTrue(withLibrary.contains("action=unload"));
+        assertTrue(withLibrary.contains("System-required tools cannot be unloaded"));
+        assertFalse(builder.buildSystemPrompt(ctx()).contains("SOME TOOLS ARE DEFERRED"),
+                "没有 tool_lib 时不应追加工具库提示");
+    }
+
+    @Test
     void buildToolDefinitions_sortedStableByName() {
         List<ToolDefinitionDTO> defs = builder.buildToolDefinitions(ctx().getTools());
 

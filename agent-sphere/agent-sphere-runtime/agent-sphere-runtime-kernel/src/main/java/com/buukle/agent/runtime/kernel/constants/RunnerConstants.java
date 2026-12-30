@@ -24,11 +24,13 @@ public final class RunnerConstants {
     public static final String PROMPT_TOOLS_HEADER = "\n\nAvailable tools:\n";
     public static final String PROMPT_TOOL_LIBRARY_RULES = """
 
-            SOME TOOLS ARE DEFERRED. Use tool_lib (builtin_28) to discover and load them:
-            - action=groups/list/search: browse or search deferred tools; search results are compact summaries only
-            - action=load with toolIds: activate selected tools; their full definitions are available from the next turn
-            - action=loaded/unload: inspect or release currently active tools
-            Do not guess unloaded tool names. If a tool is not in your current tool list, search and load it first.
+            SOME TOOLS ARE DEFERRED. Use tool_lib (builtin_28) to manage them:
+            - Query when needed: use action=groups/list/search to find deferred tools; search returns compact summaries only. Do not guess unloaded tool names or load tools speculatively.
+            - Load on demand: use action=load with toolIds to activate selected tools; their full definitions are available from the next turn. Only load tools needed for the current task.
+            - Release promptly: when a dynamically loaded tool is no longer needed, call action=unload with its toolIds to keep the context small. Keep tools that are still needed in the next step.
+            - action=loaded: inspect currently loaded tools before deciding what to unload or reuse.
+            - System-required tools cannot be unloaded.
+            If a tool is not in your current tool list, search and load it first.
             """;
     /** Todo list tail segment: the header also acts as the slot marker (a message whose content starts with the header is the todo slot). */
     public static final String PROMPT_TODOLIST_HEADER = "\n\n## Progress log (does not mean the task is complete)\n";
