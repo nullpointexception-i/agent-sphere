@@ -1,6 +1,5 @@
 import {
   CheckOutlined,
-  CloseOutlined,
   DownOutlined,
   PlusOutlined,
   SearchOutlined,
@@ -8,12 +7,14 @@ import {
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Popover, Spin } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { TENANT_ID_UNKNOWN, UI_STORAGE_KEYS } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { SessionListPanel } from '@/features/chat/components/SessionListPanel';
 import { sessionListTitle } from '@/features/chat/sessionDisplay';
+import type { WorkspaceTabDescriptor } from '@/features/workspace';
+import { WorkspaceTabStrip } from '@/features/workspace';
 
 function readSessionListOpen(): boolean {
   if (typeof window === 'undefined') return false;
@@ -39,7 +40,7 @@ function persistSessionListOpen(open: boolean): void {
   }
 }
 
-interface SessionStripProps {
+export interface SessionStripProps {
   instances: any[];
   sessions: any[];
   activeSessionId?: number;
@@ -85,6 +86,22 @@ export function SessionStrip(props: SessionStripProps) {
   const activeName =
     activeInstance?.name || intl.formatMessage({ id: 'chat.switchInstance' });
   const sessionTitle = (session: any) => sessionListTitle(intl, session?.title);
+
+  const sessionTabs: WorkspaceTabDescriptor[] = useMemo(
+    () =>
+      props.sessions.map((session) => ({
+        id: String(session.id),
+        kind: 'session',
+        title: sessionTitle(session),
+        payload: {
+          sessionId: Number(session.id),
+          agentInstanceId: session.agentInstanceId,
+        },
+        closable: Boolean(props.onCloseSession),
+        detachable: true,
+      })),
+    [props.sessions, props.onCloseSession, intl],
+  );
 
   const instanceMenu = (
     <div className="instance-menu">
@@ -198,48 +215,43 @@ export function SessionStrip(props: SessionStripProps) {
         </button>
       </Popover>
       <span className="session-strip-divider" />
-      <div className="session-tabs">
-        {props.loadingSessions ? <Spin size="small" /> : null}
-        {!props.loadingSessions && !props.sessions.length ? (
-          <span className="faint">
-            {intl.formatMessage({ id: 'chat.noSessions' })}
-          </span>
-        ) : null}
-        {props.sessions.map((session) => {
-          const title = sessionTitle(session);
-          return (
-            <div
-              key={session.id}
-              className={`session-tab ${session.id === props.activeSessionId ? 'active' : ''}`}
-              title={title}
-            >
-              <button
-                type="button"
-                className="session-tab-main"
-                title={title}
-                onClick={() => props.onSelectSession(session.id)}
-              >
-                <span className="tab-dot" />
-                <span className="tab-title">{title}</span>
-              </button>
-              {props.onCloseSession ? (
-                <button
-                  type="button"
-                  className="session-tab-close"
-                  title={intl.formatMessage({ id: 'chat.closeSession' })}
-                  aria-label={intl.formatMessage({ id: 'chat.closeSession' })}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    props.onCloseSession?.(session);
-                  }}
-                >
-                  <CloseOutlined />
-                </button>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+      {props.loadingSessions ? <Spin size="small" /> : null}
+      <WorkspaceTabStrip
+        className="session-tabs"
+        tabs={sessionTabs}
+        activeTabId={
+          props.activeSessionId != null
+            ? String(props.activeSessionId)
+            : undefined
+        }
+        ariaLabel={intl.formatMessage({ id: 'chat.workspace.sessionTabs' })}
+        labels={{
+          openInNewWindow: intl.formatMessage({
+            id: 'chat.workspace.openInNewWindow',
+          }),
+          closeTab: intl.formatMessage({ id: 'chat.closeSession' }),
+          closeMenu: intl.formatMessage({ id: 'chat.closeSessionTitle' }),
+          tabStrip: intl.formatMessage({ id: 'chat.workspace.sessionTabs' }),
+        }}
+        emptyContent={
+          !props.loadingSessions && !props.sessions.length ? (
+            <span className="faint">
+              {intl.formatMessage({ id: 'chat.noSessions' })}
+            </span>
+          ) : null
+        }
+        onActivate={(tab) => props.onSelectSession(Number(tab.id))}
+        onCloseTab={
+          props.onCloseSession
+            ? (tab) => {
+                const target = props.sessions.find(
+                  (session) => Number(session.id) === Number(tab.id),
+                );
+                if (target) props.onCloseSession?.(target);
+              }
+            : undefined
+        }
+      />
       <button
         type="button"
         className="session-add-btn"

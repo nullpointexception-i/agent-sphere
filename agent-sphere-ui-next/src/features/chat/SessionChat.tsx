@@ -1,18 +1,9 @@
-﻿import {
-  DesktopOutlined,
-  ExportOutlined,
-  LoadingOutlined,
-  RobotOutlined,
-} from '@ant-design/icons';
-import {
-  type InfiniteData,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+﻿import { DesktopOutlined, RobotOutlined } from '@ant-design/icons';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { history, useIntl, useParams } from '@umijs/max';
-import { App as AntApp, Button, Drawer, Spin } from 'antd';
+import { App as AntApp, Button, Drawer } from 'antd';
 import {
-  type KeyboardEvent,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -20,73 +11,29 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ChatBrandEmblem } from '@/components/ui/ChatBrandEmblem';
 import { ROUTES } from '@/constants/routes';
-import {
-  ACTIVE_INPUT_MODE,
-  ACTIVE_RUN_STATUSES,
-  type ActiveInputMode,
-  RUN_MODE,
-  type RunMode,
-  SESSION_TYPE,
-  SSE_STATUS,
-} from '@/constants/status';
-import { INPUT_WITHDRAW_RESULT, TIMELINE_KIND } from '@/constants/timeline';
-import { TIMING } from '@/constants/timing';
+import { RUN_MODE } from '@/constants/status';
 import { DOCK_LAYOUT, UI_STORAGE_KEYS } from '@/constants/ui';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  BACKGROUND_JOB_DELIVERY_MODE,
-  type BackgroundJobLike,
-  backgroundJobRecordId,
-  mergeBackgroundJobs,
-  normalizeRunningBackgroundJobs,
-  removeBackgroundJob,
-  stopBackgroundJobRow,
-  toBackgroundJobRow,
-} from '@/features/chat/backgroundJobModel';
 import {
   buildSessionPath,
   CHAT_SURFACE_BASE_PATH,
   type ChatSurface,
   normalizeChatBasePath,
 } from '@/features/chat/chatSurface';
-import { BackgroundJobDock } from '@/features/chat/components/BackgroundJobDock';
-import { ChatComposer } from '@/features/chat/components/ChatComposer';
 import {
   ObservabilityDock,
   type ObsTab,
 } from '@/features/chat/components/ObservabilityDock';
-import { ObservabilityToolbar } from '@/features/chat/components/ObservabilityToolbar';
-import { PendingActions } from '@/features/chat/components/PendingActions';
+import {
+  type LockedInstance,
+  type LockedRoute,
+  type SessionComposerPreferences,
+  SessionConversationView,
+} from '@/features/chat/components/SessionConversationView';
 import { SessionStrip } from '@/features/chat/components/SessionStrip';
-import { Timeline } from '@/features/chat/components/Timeline';
-import {
-  CHAT_DEVICE_AUTO_VALUE,
-  CHAT_MESSAGE_MAX_LENGTH,
-  REASONING_DEFAULT_LABEL_KEY,
-  REASONING_LEVEL_LABEL_KEYS,
-} from '@/features/chat/constants';
 import { useMediaQuery } from '@/features/chat/hooks/useMediaQuery';
-import { useRuntimeStream } from '@/features/chat/hooks/useRuntimeStream';
-import {
-  timelineQueryKey,
-  useSessionTimeline,
-} from '@/features/chat/hooks/useSessionTimeline';
-import {
-  type ComposerAttachment,
-  clampDockWidth,
-  isHistoryUpNavigationAllowed,
-  parsePositiveInt,
-  type SelectOption,
-  validateChatAttachment,
-} from '@/features/chat/model';
-import {
-  mergeOptimisticTimelineRows,
-  OPTIMISTIC_MESSAGE_STATUS,
-  type OptimisticUserMessage,
-  removeSettledOptimisticMessages,
-} from '@/features/chat/optimistic';
+import { clampDockWidth, parsePositiveInt } from '@/features/chat/model';
 import { shouldFallbackToChatOnSessionError } from '@/features/chat/routeSession';
 import {
   type OpenSessionTab,
@@ -105,41 +52,28 @@ import {
   filterPersonalChatInstances,
 } from '@/features/instances/model';
 import { instanceQueryKeys } from '@/features/instances/queryKeys';
+import {
+  RIGHT_WORKSPACE_MODE,
+  useWorkspace,
+  type WorkspaceContextValue,
+  WorkspaceFloatingLayer,
+  type WorkspaceFloatingWindow,
+  WorkspaceProvider,
+  WorkspaceRightWorkspaceSurface,
+  type WorkspaceTabDescriptor,
+} from '@/features/workspace';
 import { useTenantId } from '@/hooks/useTenantId';
-import {
-  appendCompactionStreamDelta,
-  appendStreamingDelta,
-  applyCompactionStatus,
-  COMPACTION_STATE,
-  type CompactionStreamMap,
-  classifyStreamDelta,
-  compactionSeq,
-  compactionStatusState,
-  isTerminalRunEvent,
-  mergeCompactionStreamRows,
-  parseStreamKey,
-  pruneCompactionStreams,
-  pruneStreamingDeltas,
-  RUNTIME_EVENT,
-  RUNTIME_SUBTYPE,
-  STREAM_DELTA_KIND,
-  type StreamingDeltaMap,
-} from '@/models/chatStream';
-import {
-  highestTimelineSeq,
-  rowKind,
-  type TimelinePage,
-  type TimelineRow,
-  visibleTimelineRows,
-} from '@/models/timeline';
 import { applicationApi } from '@/services/agentSphere/applications';
-import { deviceApi } from '@/services/agentSphere/devices';
 import { sessionApi } from '@/services/agentSphere/sessions';
 import { toErrorMessage } from '@/services/http';
-import { contextPercent, formatTokens } from '@/utils/format';
 import { tenantQueryKey } from '@/utils/queryKeys';
 import { desktopOverlayClassName } from '@/utils/runtimeEnv';
 import './chat.css';
+
+export type {
+  LockedInstance,
+  LockedRoute,
+} from '@/features/chat/components/SessionConversationView';
 
 function currentViewportWidth(): number {
   return typeof window === 'undefined'
@@ -176,27 +110,6 @@ function readStoredDockWidth(): number {
   return clampDockWidth(DOCK_LAYOUT.DEFAULT_WIDTH, viewportWidth);
 }
 
-function releaseAttachmentPreview(
-  attachment: ComposerAttachment | null | undefined,
-) {
-  if (attachment?.previewUrl) {
-    URL.revokeObjectURL(attachment.previewUrl);
-  }
-}
-
-export interface LockedInstance {
-  id: number;
-  name?: string;
-  modelRouteId?: number;
-}
-
-export interface LockedRoute {
-  id: number;
-  modelName?: string;
-  providerName?: string;
-  maxInputTokens?: number;
-}
-
 interface SessionChatProps {
   sessionId?: number;
   trainingMode?: boolean;
@@ -212,8 +125,44 @@ interface SessionChatProps {
   onSseStatusChange?: (connected: boolean) => void;
 }
 
-export function SessionChat({
-  sessionId: sessionIdOverride,
+interface WorkspaceEventHandlers {
+  onTabDetached?: (
+    tab: WorkspaceTabDescriptor,
+    window: WorkspaceFloatingWindow,
+    state: WorkspaceContextValue['state'],
+  ) => void;
+  onWindowClosed?: (
+    window: WorkspaceFloatingWindow,
+    state: WorkspaceContextValue['state'],
+  ) => void;
+  onWindowDocked?: (
+    window: WorkspaceFloatingWindow,
+    tab: WorkspaceTabDescriptor,
+    state: WorkspaceContextValue['state'],
+  ) => void;
+}
+
+function descriptorToSessionTab(
+  descriptor: WorkspaceTabDescriptor,
+): OpenSessionTab {
+  return {
+    id: Number(descriptor.id),
+    title: descriptor.title,
+    agentInstanceId: Number(descriptor.payload?.agentInstanceId ?? 0),
+  };
+}
+
+function dockedSessionTabsFromWorkspace(
+  workspace: WorkspaceContextValue,
+): OpenSessionTab[] {
+  return workspace.tabs
+    .filter((tab) => tab.kind === 'session')
+    .map(descriptorToSessionTab)
+    .filter((tab) => Number.isFinite(tab.id) && tab.id > 0);
+}
+
+function EmbeddedSessionChat({
+  routeSessionId,
   trainingMode = false,
   embedded = false,
   surface = 'console',
@@ -221,16 +170,161 @@ export function SessionChat({
   lockedInstance,
   lockedRoute,
   onSseStatusChange,
-}: SessionChatProps = {}) {
+}: SessionChatProps & { routeSessionId?: number }) {
   const intl = useIntl();
+  const minimal = surface === 'minimal';
+  return (
+    <div
+      className={`chat-page${trainingMode ? ' chat-page-training' : ''}${embedded ? ' chat-page-embedded' : ''}${minimal ? ' chat-page-minimal' : ''}`}
+    >
+      {minimal && !routeSessionId ? (
+        <div className="chat-minimal-topbar">
+          <span className="chat-minimal-brand">
+            <RobotOutlined />
+            {intl.formatMessage({ id: 'chat.liteTitle' })}
+          </span>
+          <Button
+            size="small"
+            icon={<DesktopOutlined />}
+            onClick={() => history.push(CHAT_SURFACE_BASE_PATH.console)}
+          >
+            {intl.formatMessage({ id: 'chat.liteConsole' })}
+          </Button>
+        </div>
+      ) : null}
+      <div className="chat-workspace">
+        <div className="chat-main">
+          <div className="chat-layout">
+            <SessionConversationView
+              sessionId={routeSessionId}
+              trainingMode={trainingMode}
+              embedded={embedded}
+              minimal={minimal}
+              surface={surface}
+              basePath={basePath}
+              lockedInstance={lockedInstance}
+              lockedRoute={lockedRoute}
+              variant="docked"
+              onSseStatusChange={onSseStatusChange}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SessionChat(props: SessionChatProps = {}) {
   const params = useParams<{ sessionId?: string }>();
+  const routeSessionId = props.sessionId ?? parsePositiveInt(params.sessionId);
+  if (props.trainingMode || props.embedded) {
+    return <EmbeddedSessionChat {...props} routeSessionId={routeSessionId} />;
+  }
+  return <ChatWorkspaceShell {...props} routeSessionId={routeSessionId} />;
+}
+
+function ChatWorkspaceShell({
+  routeSessionId,
+  trainingMode = false,
+  embedded = false,
+  surface = 'console',
+  basePath,
+  lockedInstance,
+  lockedRoute,
+  onSseStatusChange,
+}: SessionChatProps & { routeSessionId?: number }) {
+  const { user } = useAuth();
+  const tenantId = useTenantId();
+  const handlersRef = useRef<WorkspaceEventHandlers>({});
+  const initialTabs = useMemo<WorkspaceTabDescriptor[]>(
+    () =>
+      readStoredSessionTabs().map((tab) => ({
+        id: String(tab.id),
+        kind: 'session',
+        title: tab.title,
+        payload: {
+          sessionId: tab.id,
+          agentInstanceId: tab.agentInstanceId,
+        },
+        closable: true,
+        detachable: true,
+      })),
+    [],
+  );
+  const handleTabDetached = useCallback(
+    (
+      tab: WorkspaceTabDescriptor,
+      window: WorkspaceFloatingWindow,
+      state: WorkspaceContextValue['state'],
+    ) => {
+      handlersRef.current.onTabDetached?.(tab, window, state);
+    },
+    [],
+  );
+  const handleWindowClosed = useCallback(
+    (
+      window: WorkspaceFloatingWindow,
+      state: WorkspaceContextValue['state'],
+    ) => {
+      handlersRef.current.onWindowClosed?.(window, state);
+    },
+    [],
+  );
+  const handleWindowDocked = useCallback(
+    (
+      window: WorkspaceFloatingWindow,
+      tab: WorkspaceTabDescriptor,
+      state: WorkspaceContextValue['state'],
+    ) => {
+      handlersRef.current.onWindowDocked?.(window, tab, state);
+    },
+    [],
+  );
+  return (
+    <WorkspaceProvider
+      namespace="chat"
+      tenantId={tenantId}
+      userId={user?.id ?? user?.username ?? 'anonymous'}
+      initialTabs={initialTabs}
+      onTabDetached={handleTabDetached}
+      onWindowClosed={handleWindowClosed}
+      onWindowDocked={handleWindowDocked}
+    >
+      <ChatWorkspaceContent
+        handlersRef={handlersRef}
+        routeSessionId={routeSessionId}
+        trainingMode={trainingMode}
+        embedded={embedded}
+        surface={surface}
+        basePath={basePath}
+        lockedInstance={lockedInstance}
+        lockedRoute={lockedRoute}
+        onSseStatusChange={onSseStatusChange}
+      />
+    </WorkspaceProvider>
+  );
+}
+
+function ChatWorkspaceContent({
+  handlersRef,
+  routeSessionId,
+  trainingMode = false,
+  embedded = false,
+  surface = 'console',
+  basePath,
+  lockedInstance,
+  lockedRoute,
+  onSseStatusChange,
+}: SessionChatProps & {
+  handlersRef: MutableRefObject<WorkspaceEventHandlers>;
+  routeSessionId?: number;
+}) {
+  const intl = useIntl();
   const { message } = AntApp.useApp();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const tenantId = useTenantId();
-  const routeSessionId =
-    sessionIdOverride ?? parsePositiveInt(params.sessionId);
-  const embeddedMode = trainingMode || embedded;
+  const workspace = useWorkspace();
   const minimal = surface === 'minimal';
   const resolvedBasePath = normalizeChatBasePath(
     basePath ?? CHAT_SURFACE_BASE_PATH[surface],
@@ -238,6 +332,7 @@ export function SessionChat({
   const compactDock = useMediaQuery(
     `(max-width: ${DOCK_LAYOUT.COMPACT_BREAKPOINT}px)`,
   );
+  const locked = Boolean(lockedInstance?.id);
 
   const [selectedInstanceId, setSelectedInstanceId] = useState<
     number | undefined
@@ -245,46 +340,23 @@ export function SessionChat({
   const [openTabs, setOpenTabs] = useState<OpenSessionTab[]>(
     readStoredSessionTabs,
   );
-  const [input, setInput] = useState('');
-  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [streamingDeltas, setStreamingDeltas] = useState<StreamingDeltaMap>({});
-  const [compactionStreams, setCompactionStreams] =
-    useState<CompactionStreamMap>({});
-  const [stoppingBackgroundJobIds, setStoppingBackgroundJobIds] = useState<
-    Record<string, boolean>
-  >({});
-  const [backgroundingAll, setBackgroundingAll] = useState(false);
-  const [optimisticMessages, setOptimisticMessages] = useState<
-    OptimisticUserMessage[]
-  >([]);
-  const [runMode, setRunMode] = useState<RunMode>(RUN_MODE.WRITE);
-  const [activeInputMode, setActiveInputMode] = useState('');
-  const [deviceConnectionId, setDeviceConnectionId] = useState<number>();
-  const [modelRouteId, setModelRouteId] = useState<number>();
-  const [reasoningEffort, setReasoningEffort] = useState<string>();
   const [obsTabs, setObsTabs] = useState<ObsTab[]>([]);
   const [obsActiveTab, setObsActiveTab] = useState<ObsTab>('usage');
   const [dockWidth, setDockWidth] = useState<number>(readStoredDockWidth);
+  const [activeModelRouteId, setActiveModelRouteId] = useState<
+    number | undefined
+  >(undefined);
 
-  const lastRunningBackgroundJobSignatureRef = useRef('');
-  const refreshTimerRef = useRef<number | undefined>(undefined);
-  const finishClearTimerRef = useRef<number | undefined>(undefined);
-  const finishEpochRef = useRef(0);
-  const timelineRowsRef = useRef<TimelineRow[]>([]);
-  const sessionEpochRef = useRef(0);
-  const sendTokenRef = useRef(0);
-  const pendingSendSessionIdRef = useRef<number | undefined>(undefined);
-  const historyRunIdRef = useRef<number | undefined>(undefined);
-  const historyDraftRef = useRef('');
-  const historyLoadingRef = useRef(false);
-  const attachmentsRef = useRef<ComposerAttachment[]>(attachments);
-  const inputRef = useRef(input);
-  const activeSessionIdRef = useRef<number | undefined>(undefined);
   const activeSessionByInstanceRef = useRef<Record<string, number>>(
     readStoredActiveSessionMap(),
   );
+  const preferencesRef = useRef<SessionComposerPreferences>({
+    runMode: RUN_MODE.WRITE,
+    activeInputMode: '',
+    deviceConnectionId: undefined,
+  });
+  const lastKnownSessionIdRef = useRef<number | undefined>(undefined);
+
   const rememberSelectedInstance = useCallback((id?: number) => {
     if (id == null) return;
     setSelectedInstanceId(Number(id));
@@ -297,6 +369,7 @@ export function SessionChat({
       // Ignore unavailable storage.
     }
   }, []);
+
   const rememberActiveSession = useCallback(
     (instanceId: number | undefined, sessionId: number | undefined) => {
       if (instanceId == null) return;
@@ -315,6 +388,7 @@ export function SessionChat({
     },
     [],
   );
+
   const syncRememberedAfterTabRemoval = useCallback(
     (removedIds: Set<number>, remainingTabs: OpenSessionTab[]) => {
       const nextMap = { ...activeSessionByInstanceRef.current };
@@ -336,12 +410,9 @@ export function SessionChat({
   );
 
   useEffect(() => {
-    if (!embeddedMode) {
-      writeStoredSessionTabs(openTabs);
-    }
-  }, [openTabs, embeddedMode]);
+    writeStoredSessionTabs(openTabs);
+  }, [openTabs]);
 
-  const locked = Boolean(lockedInstance?.id);
   const instancesQuery = useQuery({
     queryKey: instanceQueryKeys.all(tenantId),
     queryFn: async ({ signal }) => {
@@ -368,17 +439,11 @@ export function SessionChat({
       );
       return applicationApi.detail(Number(scene?.applicationId));
     },
-    enabled: Boolean(
-      routeSessionQuery.data?.sceneId && !embeddedMode && !locked,
-    ),
+    enabled: Boolean(routeSessionQuery.data?.sceneId && !locked),
   });
   const routesQuery = useQuery({
     queryKey: tenantQueryKey(tenantId, 'model-routes', PERSONAL_INSTANCE_SCOPE),
     queryFn: ({ signal }) => fetchPersonalModelRoutes({ signal }),
-  });
-  const devicesQuery = useQuery({
-    queryKey: tenantQueryKey(tenantId, 'devices'),
-    queryFn: ({ signal }) => deviceApi.list({ signal }),
   });
 
   const instances = useMemo(() => {
@@ -420,18 +485,41 @@ export function SessionChat({
     routeSession?.agentInstanceId ??
     (selectedInstanceAvailable ? selectedInstanceId : undefined) ??
     instances[0]?.id;
-  const activeSession = routeSession;
-  const activeSessionId = activeSession?.id;
-  const currentInstanceId =
-    activeSession?.agentInstanceId ?? resolvedInstanceId;
+  const currentInstanceId = routeSession?.agentInstanceId ?? resolvedInstanceId;
   const activeInstance = instances.find(
     (item) => item.id === currentInstanceId,
   );
+  const activeSessionId = routeSession?.id;
+
+  const sessionDescriptors = useMemo<WorkspaceTabDescriptor[]>(
+    () =>
+      openTabs.map((tab) => ({
+        id: String(tab.id),
+        kind: 'session',
+        title: tab.title,
+        payload: {
+          sessionId: tab.id,
+          agentInstanceId: tab.agentInstanceId,
+        },
+        closable: true,
+        detachable: true,
+      })),
+    [openTabs],
+  );
+
+  const { reconcileTabs, activateTab } = workspace;
+  useEffect(() => {
+    reconcileTabs(sessionDescriptors);
+  }, [sessionDescriptors, reconcileTabs]);
+
+  useEffect(() => {
+    activateTab(activeSessionId != null ? String(activeSessionId) : undefined);
+  }, [activeSessionId, activateTab]);
 
   useEffect(() => {
     if (
       shouldFallbackToChatOnSessionError({
-        embeddedMode,
+        embeddedMode: false,
         routeSessionId,
         sessionQueryFailed: routeSessionQuery.isError,
         tenantId,
@@ -439,17 +527,16 @@ export function SessionChat({
     ) {
       history.replace(ROUTES.CHAT);
     }
-  }, [embeddedMode, routeSessionId, routeSessionQuery.isError, tenantId]);
+  }, [routeSessionId, routeSessionQuery.isError, tenantId]);
 
   useEffect(() => {
-    if (embeddedMode || locked || !routeSession?.sceneId) return;
+    if (locked || !routeSession?.sceneId) return;
     const appKey = sceneRedirectQuery.data?.appKey;
     if (!appKey) return;
     history.replace(
       `${ROUTES.APP_SCENE_CHAT(appKey, routeSession.sceneId)}?sessionId=${routeSession.id}`,
     );
   }, [
-    embeddedMode,
     locked,
     routeSession?.id,
     routeSession?.sceneId,
@@ -457,10 +544,9 @@ export function SessionChat({
   ]);
 
   useEffect(() => {
-    if (embeddedMode) return;
     if (
       routeSession?.agentInstanceId != null &&
-      routeSession.agentInstanceId !== selectedInstanceId
+      Number(routeSession.agentInstanceId) !== Number(selectedInstanceId)
     ) {
       rememberSelectedInstance(routeSession.agentInstanceId);
     }
@@ -468,11 +554,10 @@ export function SessionChat({
     routeSession?.agentInstanceId,
     selectedInstanceId,
     rememberSelectedInstance,
-    embeddedMode,
   ]);
 
   useEffect(() => {
-    if (!routeSession?.id || embeddedMode) return;
+    if (!routeSession?.id) return;
     if (routeSession.agentInstanceId != null) {
       rememberActiveSession(
         Number(routeSession.agentInstanceId),
@@ -503,561 +588,10 @@ export function SessionChat({
     routeSession?.title,
     routeSession?.agentInstanceId,
     rememberActiveSession,
-    embeddedMode,
   ]);
 
-  const {
-    query: timelineQuery,
-    rows: timelineRows,
-    refresh: refreshTimeline,
-  } = useSessionTimeline(activeSessionId);
-  const runtimeStateQuery = useQuery({
-    queryKey: tenantQueryKey(tenantId, 'runtime-state', activeSessionId),
-    queryFn: ({ signal }) =>
-      sessionApi.runtimeState(activeSessionId as number, { signal }),
-    enabled: Boolean(activeSessionId),
-  });
-  const reasoningQuery = useQuery({
-    queryKey: tenantQueryKey(
-      tenantId,
-      'session-reasoning',
-      activeSessionId,
-      modelRouteId,
-    ),
-    queryFn: ({ signal }) =>
-      sessionApi.reasoning(activeSessionId as number, modelRouteId, {
-        signal,
-      }),
-    enabled: Boolean(activeSessionId && modelRouteId),
-  });
-  const usageForRingQuery = useQuery({
-    queryKey: tenantQueryKey(tenantId, 'session-usage', activeSessionId),
-    queryFn: ({ signal }) =>
-      sessionApi.usage(activeSessionId as number, { signal }),
-    enabled: Boolean(activeSessionId),
-  });
-  const backgroundJobsQuery = useQuery({
-    queryKey: tenantQueryKey(
-      tenantId,
-      'session-background-jobs',
-      activeSessionId,
-    ),
-    queryFn: ({ signal }) =>
-      sessionApi.backgroundJobs(
-        activeSessionId as number,
-        {
-          deliveryMode: BACKGROUND_JOB_DELIVERY_MODE,
-        },
-        { signal },
-      ),
-    enabled: Boolean(activeSessionId),
-    refetchInterval: activeSessionId ? TIMING.BACKGROUND_JOB_POLL_MS : false,
-  });
-  const runningBackgroundJobs = useMemo(
-    () => normalizeRunningBackgroundJobs(backgroundJobsQuery.data),
-    [backgroundJobsQuery.data],
-  );
-  const runningBackgroundJobSignature = runningBackgroundJobs
-    .map((job) => `${job.jobId ?? ''}:${job.status ?? ''}`)
-    .join('|');
   useEffect(() => {
-    if (
-      runningBackgroundJobSignature ===
-      lastRunningBackgroundJobSignatureRef.current
-    ) {
-      return;
-    }
-    lastRunningBackgroundJobSignatureRef.current =
-      runningBackgroundJobSignature;
-    if (activeSessionId) void refreshTimeline(activeSessionId);
-  }, [runningBackgroundJobSignature, activeSessionId, refreshTimeline]);
-
-  const runtimeState = runtimeStateQuery.data;
-  const runtimeRunning = ACTIVE_RUN_STATUSES.has(
-    String(runtimeState?.runStatus || ''),
-  );
-  const effectiveActiveInputMode: ActiveInputMode =
-    (runtimeState?.activeInputMode as ActiveInputMode) ||
-    ACTIVE_INPUT_MODE.APPEND;
-  const reasoningLevels = reasoningQuery.data?.levels || [];
-  const effectiveReasoning =
-    reasoningEffort ||
-    reasoningQuery.data?.selectedLevel ||
-    reasoningQuery.data?.defaultLevel;
-  const liveTimelineRows = useMemo(
-    () => mergeCompactionStreamRows(timelineRows, compactionStreams),
-    [timelineRows, compactionStreams],
-  );
-  const reconciledTimelineRows = useMemo(() => {
-    if (!runningBackgroundJobs.length) return liveTimelineRows;
-    const byCallId = new Map<string, BackgroundJobLike>();
-    for (const job of runningBackgroundJobs) {
-      const callId = String(job?.callId ?? '');
-      if (callId) byCallId.set(callId, job);
-    }
-    if (!byCallId.size) return liveTimelineRows;
-    return liveTimelineRows.map((row) => {
-      if (rowKind(row) !== TIMELINE_KIND.TOOL) return row;
-      const callId = String(row?.content?.callId ?? '');
-      const job = callId ? byCallId.get(callId) : undefined;
-      return job ? toBackgroundJobRow(row, job) : row;
-    });
-  }, [liveTimelineRows, runningBackgroundJobs]);
-  const visibleRows = useMemo(
-    () =>
-      visibleTimelineRows(
-        mergeOptimisticTimelineRows(
-          reconciledTimelineRows,
-          optimisticMessages,
-          activeSessionId,
-        ),
-      ),
-    [reconciledTimelineRows, optimisticMessages, activeSessionId],
-  );
-  timelineRowsRef.current = liveTimelineRows;
-  const backgroundableCount = useMemo(
-    () =>
-      visibleRows.filter(
-        (row) =>
-          rowKind(row) === TIMELINE_KIND.TOOL &&
-          Boolean(row?.content?.backgroundable) &&
-          !row?.content?.backgrounded,
-      ).length,
-    [visibleRows],
-  );
-  const timelineLoading = timelineQuery.isLoading && Boolean(activeSessionId);
-  const streamingActive = useMemo(
-    () => Object.keys(streamingDeltas).length > 0,
-    [streamingDeltas],
-  );
-
-  const selectedRoute = useMemo(
-    () =>
-      routes.find((route: any) => route.id === modelRouteId) ||
-      routes.find((route: any) => route.id === activeInstance?.modelRouteId),
-    [routes, modelRouteId, activeInstance?.modelRouteId],
-  );
-  const maxInputTokens = selectedRoute?.maxInputTokens;
-  const isTaskSession = activeSession?.sessionType === SESSION_TYPE.TASK;
-  const readOnly = Boolean(activeSession?.readOnly) || isTaskSession;
-  const sendBlocked = runtimeState?.canSend === false;
-
-  attachmentsRef.current = attachments;
-  inputRef.current = input;
-  activeSessionIdRef.current = activeSessionId;
-
-  const clearFinishTimer = useCallback(() => {
-    finishEpochRef.current += 1;
-    if (finishClearTimerRef.current) {
-      window.clearTimeout(finishClearTimerRef.current);
-      finishClearTimerRef.current = undefined;
-    }
-  }, []);
-
-  const refreshSessionQueries = useCallback(
-    (sessionId: number) => {
-      const timelineRefresh = refreshTimeline(sessionId);
-      const keys: Array<readonly unknown[]> = [
-        tenantQueryKey(tenantId, 'runtime-state', sessionId),
-        tenantQueryKey(tenantId, 'session-usage', sessionId),
-        tenantQueryKey(tenantId, 'session-context', sessionId),
-        tenantQueryKey(tenantId, 'session-tool-stats', sessionId),
-        tenantQueryKey(tenantId, 'session-latest-tools', sessionId),
-        tenantQueryKey(tenantId, 'session-pending-approvals', sessionId),
-        tenantQueryKey(tenantId, 'session-pending-clarifications', sessionId),
-        tenantQueryKey(tenantId, 'session-reasoning', sessionId),
-        tenantQueryKey(tenantId, 'session-background-jobs', sessionId),
-      ];
-      for (const queryKey of keys) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
-      return timelineRefresh;
-    },
-    [queryClient, refreshTimeline, tenantId],
-  );
-
-  const invalidateRuntime = useCallback(() => {
-    if (!activeSessionId) return Promise.resolve();
-    return refreshSessionQueries(activeSessionId);
-  }, [activeSessionId, refreshSessionQueries]);
-
-  const scheduleRuntimeRefresh = useCallback(() => {
-    if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
-    refreshTimerRef.current = window.setTimeout(() => {
-      refreshTimerRef.current = undefined;
-      void invalidateRuntime();
-    }, TIMING.RUNTIME_REFRESH_DEBOUNCE_MS);
-  }, [invalidateRuntime]);
-
-  const patchTimelineRows = useCallback(
-    (sessionId: number, updater: (row: TimelineRow) => TimelineRow) => {
-      queryClient.setQueryData<InfiniteData<TimelinePage>>(
-        timelineQueryKey(tenantId, sessionId),
-        (old) => {
-          if (!old) return old;
-          let changed = false;
-          const pages = old.pages.map((page) => {
-            let pageChanged = false;
-            const rows = (page.rows ?? []).map((row) => {
-              const next = updater(row);
-              if (next !== row) pageChanged = true;
-              return next;
-            });
-            if (!pageChanged) return page;
-            changed = true;
-            return { ...page, rows };
-          });
-          return changed ? { ...old, pages } : old;
-        },
-      );
-    },
-    [queryClient, tenantId],
-  );
-
-  const handleBackgroundTool = useCallback(
-    async (row: TimelineRow) => {
-      const sid = activeSessionId;
-      if (!sid || readOnly) return;
-      let recordId = backgroundJobRecordId(row);
-      if (recordId == null) {
-        try {
-          const latestCalls = await sessionApi.latestToolCalls(sid);
-          recordId = backgroundJobRecordId(row, latestCalls);
-        } catch {
-          recordId = null;
-        }
-      }
-      if (recordId == null) {
-        message.warning(
-          intl.formatMessage({ id: 'chat.backgroundJob.recordNotFound' }),
-        );
-        return;
-      }
-      try {
-        const job = await sessionApi.backgroundToolCall(sid, recordId);
-        if (job?.jobId) {
-          const rowSeq = String(row.seq ?? '');
-          patchTimelineRows(sid, (item) =>
-            String(item.seq ?? '') === rowSeq
-              ? toBackgroundJobRow(item, job)
-              : item,
-          );
-          queryClient.setQueryData<BackgroundJobLike[]>(
-            tenantQueryKey(tenantId, 'session-background-jobs', sid),
-            (previous) =>
-              mergeBackgroundJobs(Array.isArray(previous) ? previous : [], [
-                job,
-              ]),
-          );
-        }
-        message.success(intl.formatMessage({ id: 'chat.backgroundJob.moved' }));
-        void invalidateRuntime();
-      } catch (error) {
-        void invalidateRuntime();
-        message.warning(
-          toErrorMessage(
-            error,
-            intl.formatMessage({ id: 'chat.backgroundJob.moveConflict' }),
-          ),
-        );
-      }
-    },
-    [
-      activeSessionId,
-      readOnly,
-      patchTimelineRows,
-      queryClient,
-      tenantId,
-      message,
-      intl,
-      invalidateRuntime,
-    ],
-  );
-
-  const handleBackgroundAll = useCallback(async () => {
-    const sid = activeSessionId;
-    if (!sid || readOnly || backgroundingAll) return;
-    setBackgroundingAll(true);
-    try {
-      const res = await sessionApi.backgroundSessionJobs(sid);
-      const jobs: BackgroundJobLike[] = Array.isArray(res?.jobs)
-        ? res.jobs
-        : [];
-      if (jobs.length) {
-        const byCallId = new Map<string, BackgroundJobLike>();
-        for (const job of jobs) {
-          const callId = String(job?.callId || '');
-          if (callId) byCallId.set(callId, job);
-        }
-        patchTimelineRows(sid, (item) => {
-          if (rowKind(item) !== TIMELINE_KIND.TOOL) return item;
-          const callId = String(item?.content?.callId || '');
-          const job = callId ? byCallId.get(callId) : undefined;
-          return job ? toBackgroundJobRow(item, job) : item;
-        });
-        queryClient.setQueryData<BackgroundJobLike[]>(
-          tenantQueryKey(tenantId, 'session-background-jobs', sid),
-          (previous) =>
-            mergeBackgroundJobs(Array.isArray(previous) ? previous : [], jobs),
-        );
-        message.success(
-          intl.formatMessage(
-            { id: 'chat.backgroundJob.movedAllCount' },
-            { count: jobs.length },
-          ),
-        );
-      }
-      void invalidateRuntime();
-    } catch (error) {
-      void invalidateRuntime();
-      message.warning(
-        toErrorMessage(
-          error,
-          intl.formatMessage({ id: 'chat.backgroundJob.moveConflict' }),
-        ),
-      );
-    } finally {
-      setBackgroundingAll(false);
-    }
-  }, [
-    activeSessionId,
-    readOnly,
-    backgroundingAll,
-    patchTimelineRows,
-    queryClient,
-    tenantId,
-    message,
-    intl,
-    invalidateRuntime,
-  ]);
-
-  const handleStopBackgroundJob = useCallback(
-    async (jobId: string) => {
-      const sid = activeSessionId;
-      if (!sid || !jobId || readOnly || stoppingBackgroundJobIds[jobId]) {
-        return;
-      }
-      setStoppingBackgroundJobIds((previous) => ({
-        ...previous,
-        [jobId]: true,
-      }));
-      try {
-        await sessionApi.stopBackgroundJob(sid, jobId);
-        queryClient.setQueryData<BackgroundJobLike[]>(
-          tenantQueryKey(tenantId, 'session-background-jobs', sid),
-          (previous) =>
-            removeBackgroundJob(Array.isArray(previous) ? previous : [], jobId),
-        );
-        patchTimelineRows(sid, (item) => stopBackgroundJobRow(item, jobId));
-        void invalidateRuntime();
-      } catch (error) {
-        void queryClient.invalidateQueries({
-          queryKey: tenantQueryKey(tenantId, 'session-background-jobs', sid),
-        });
-        message.error(
-          toErrorMessage(
-            error,
-            intl.formatMessage({ id: 'chat.backgroundJob.stopFailed' }),
-          ),
-        );
-      } finally {
-        setStoppingBackgroundJobIds((previous) => {
-          const next = { ...previous };
-          delete next[jobId];
-          return next;
-        });
-      }
-    },
-    [
-      activeSessionId,
-      readOnly,
-      stoppingBackgroundJobIds,
-      queryClient,
-      tenantId,
-      patchTimelineRows,
-      invalidateRuntime,
-      message,
-      intl,
-    ],
-  );
-
-  const handleWithdrawPendingInput = useCallback(
-    async (messageId: string) => {
-      const sid = activeSessionId;
-      if (!sid || !messageId || readOnly) return;
-      try {
-        const res = await sessionApi.withdrawQueue(sid, messageId);
-        if (res?.result === INPUT_WITHDRAW_RESULT.ALREADY_CONSUMED) {
-          message.warning(
-            intl.formatMessage({
-              id: 'chat.pendingInput.withdrawAlreadyRunning',
-            }),
-          );
-        } else if (res?.result === INPUT_WITHDRAW_RESULT.NOT_FOUND) {
-          message.warning(
-            intl.formatMessage({ id: 'chat.pendingInput.withdrawNotFound' }),
-          );
-        }
-        await refreshSessionQueries(sid);
-      } catch (error) {
-        message.error(
-          toErrorMessage(
-            error,
-            intl.formatMessage({ id: 'chat.pendingInput.withdrawFailed' }),
-          ),
-        );
-        await refreshSessionQueries(sid);
-      }
-    },
-    [activeSessionId, readOnly, message, intl, refreshSessionQueries],
-  );
-
-  const streamStatus = useRuntimeStream(activeSessionId, {
-    onOpen: () => {
-      clearFinishTimer();
-      setStreamingDeltas({});
-      void invalidateRuntime();
-    },
-    onEvent: (eventType, data) => {
-      if (eventType === RUNTIME_EVENT.HEARTBEAT) return;
-      if (
-        data?.sessionId != null &&
-        activeSessionId != null &&
-        Number(data.sessionId) !== activeSessionId
-      ) {
-        return;
-      }
-      if (
-        String(eventType).toLowerCase() === RUNTIME_EVENT.INPUT_MESSAGE_UPDATED
-      ) {
-        if (activeSessionId && data?.seq != null) {
-          const seq = Number(data.seq);
-          if (Number.isFinite(seq)) {
-            patchTimelineRows(activeSessionId, (row) => {
-              if (Number(row.seq) !== seq) return row;
-              const content =
-                row?.content && typeof row.content === 'object'
-                  ? row.content
-                  : {};
-              return {
-                ...row,
-                content: {
-                  ...content,
-                  ...(typeof data.inputStatus === 'string'
-                    ? { inputStatus: data.inputStatus }
-                    : {}),
-                  ...(typeof data.inputMode === 'string'
-                    ? { mode: data.inputMode }
-                    : {}),
-                  ...(typeof data.messageId === 'string'
-                    ? { messageId: data.messageId }
-                    : {}),
-                },
-              };
-            });
-          }
-        }
-        scheduleRuntimeRefresh();
-        return;
-      }
-      if (
-        String(eventType).toLowerCase() === RUNTIME_EVENT.BACKGROUND_JOB_UPDATED
-      ) {
-        if (activeSessionId) {
-          void queryClient.invalidateQueries({
-            queryKey: tenantQueryKey(
-              tenantId,
-              'session-background-jobs',
-              activeSessionId,
-            ),
-          });
-        }
-        scheduleRuntimeRefresh();
-        return;
-      }
-      const compactionState = compactionStatusState(data);
-      if (compactionState) {
-        const seq = compactionSeq(data);
-        if (seq != null) {
-          setCompactionStreams((previous) =>
-            applyCompactionStatus(previous, seq, compactionState),
-          );
-          if (compactionState !== COMPACTION_STATE.RUNNING) {
-            scheduleRuntimeRefresh();
-          }
-        } else {
-          scheduleRuntimeRefresh();
-        }
-        return;
-      }
-      if (isTerminalRunEvent(eventType, data)) {
-        clearFinishTimer();
-        const finishEpoch = finishEpochRef.current;
-        setSending(false);
-        void invalidateRuntime().finally(() => {
-          if (finishEpoch !== finishEpochRef.current) return;
-          finishClearTimerRef.current = window.setTimeout(() => {
-            finishClearTimerRef.current = undefined;
-            if (finishEpoch !== finishEpochRef.current) return;
-            setStreamingDeltas((previous) => {
-              if (!Object.keys(previous).length) return previous;
-              return {};
-            });
-          }, TIMING.CHAT_FINISH_STREAM_FALLBACK_MS);
-        });
-        return;
-      }
-      if (data?.reasoningSubType === RUNTIME_SUBTYPE.SESSION_UPDATED) {
-        if (activeSessionId) {
-          void queryClient.invalidateQueries({
-            queryKey: tenantQueryKey(
-              tenantId,
-              'session-detail',
-              activeSessionId,
-            ),
-          });
-        }
-      }
-      const delta = classifyStreamDelta(eventType, data);
-      if (delta) {
-        if (delta.kind === STREAM_DELTA_KIND.COMPACTION) {
-          const seq = parseStreamKey(delta.key);
-          if (seq != null) {
-            setCompactionStreams((previous) =>
-              appendCompactionStreamDelta(previous, seq, delta.text),
-            );
-          }
-          return;
-        }
-        setStreamingDeltas((previous) =>
-          appendStreamingDelta(previous, delta.key, delta.field, delta.text),
-        );
-        return;
-      }
-      scheduleRuntimeRefresh();
-    },
-  });
-
-  useEffect(() => {
-    setStreamingDeltas((previous) =>
-      pruneStreamingDeltas(previous, timelineRows),
-    );
-  }, [timelineRows]);
-
-  useEffect(() => {
-    setCompactionStreams((previous) =>
-      pruneCompactionStreams(previous, timelineRows),
-    );
-  }, [timelineRows]);
-
-  useEffect(() => {
-    setOptimisticMessages((previous) =>
-      removeSettledOptimisticMessages(previous, timelineRows),
-    );
-  }, [timelineRows]);
-
-  useEffect(() => {
-    if (embeddedMode || locked) return;
+    if (!locked) return;
     if (!instances.length) return;
     const exists =
       selectedInstanceId != null &&
@@ -1065,776 +599,670 @@ export function SessionChat({
         (item: any) => Number(item.id) === Number(selectedInstanceId),
       );
     if (!exists) rememberSelectedInstance(instances[0].id);
-  }, [
-    embeddedMode,
-    locked,
-    instances,
-    selectedInstanceId,
-    rememberSelectedInstance,
-  ]);
+  }, [locked, instances, selectedInstanceId, rememberSelectedInstance]);
+
+  const openTabsRef = useRef(openTabs);
+  openTabsRef.current = openTabs;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const activeSessionIdRef = useRef<number | undefined>(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
+  const currentInstanceIdRef = useRef<number | undefined>(currentInstanceId);
+  currentInstanceIdRef.current = currentInstanceId;
+  const resolvedBasePathRef = useRef(resolvedBasePath);
+  resolvedBasePathRef.current = resolvedBasePath;
+
+  const handleSessionLoaded = useCallback(
+    (session: { id: number; title: string; agentInstanceId?: number }) => {
+      setOpenTabs((previous) => {
+        const index = previous.findIndex(
+          (tab) => tab.id === Number(session.id),
+        );
+        if (index < 0) {
+          if (session.agentInstanceId == null) return previous;
+          return [
+            ...previous,
+            {
+              id: Number(session.id),
+              title: session.title || '',
+              agentInstanceId: Number(session.agentInstanceId),
+            },
+          ];
+        }
+        const current = previous[index];
+        const nextTitle = session.title || current.title;
+        const nextInstanceId =
+          session.agentInstanceId ?? current.agentInstanceId;
+        if (
+          current.title === nextTitle &&
+          current.agentInstanceId === nextInstanceId
+        ) {
+          return previous;
+        }
+        const next = [...previous];
+        next[index] = {
+          ...current,
+          title: nextTitle,
+          agentInstanceId: nextInstanceId,
+        };
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleSessionCreated = useCallback(
+    (session: { id: number; title: string; agentInstanceId: number }) => {
+      setOpenTabs((previous) => {
+        const nextTab: OpenSessionTab = {
+          id: Number(session.id),
+          title: session.title || '',
+          agentInstanceId: Number(session.agentInstanceId),
+        };
+        const index = previous.findIndex((tab) => tab.id === nextTab.id);
+        if (index < 0) return [...previous, nextTab];
+        const next = [...previous];
+        next[index] = nextTab;
+        return next;
+      });
+      rememberActiveSession(
+        Number(session.agentInstanceId),
+        Number(session.id),
+      );
+      rememberSelectedInstance(Number(session.agentInstanceId));
+    },
+    [rememberActiveSession, rememberSelectedInstance],
+  );
+
+  const handlePreferencesChange = useCallback(
+    (preferences: SessionComposerPreferences) => {
+      preferencesRef.current = preferences;
+    },
+    [],
+  );
+
+  const floatingWindows = workspace.floatingWindows;
+  const floatingTabIds = useMemo(
+    () => new Set(floatingWindows.map((window) => window.tabId)),
+    [floatingWindows],
+  );
+  const dockedTabs = useMemo(
+    () => workspace.tabs.filter((tab) => tab.kind === 'session'),
+    [workspace.tabs],
+  );
+  const currentDockedTabs = useMemo(
+    () =>
+      dockedTabs
+        .filter(
+          (tab) =>
+            String(tab.payload?.agentInstanceId) === String(currentInstanceId),
+        )
+        .map(descriptorToSessionTab)
+        .filter((tab) => tab.id > 0),
+    [dockedTabs, currentInstanceId],
+  );
+  const activeDockedSessionId =
+    activeSessionId != null && !floatingTabIds.has(String(activeSessionId))
+      ? activeSessionId
+      : undefined;
+  const routeFloatingWindow = useMemo(
+    () =>
+      routeSession
+        ? floatingWindows.find(
+            (window) => Number(window.tabId) === Number(routeSession.id),
+          )
+        : undefined,
+    [routeSession, floatingWindows],
+  );
+
+  const focusedFloatingWindow = useMemo(() => {
+    if (!workspace.focusedSurface.startsWith('floating:')) return undefined;
+    const focusedId = workspace.focusedSurface.slice('floating:'.length);
+    return floatingWindows.find((window) => window.id === focusedId);
+  }, [floatingWindows, workspace.focusedSurface]);
+  const focusedFloatingSessionId = focusedFloatingWindow
+    ? Number(
+        focusedFloatingWindow.payload?.sessionId ?? focusedFloatingWindow.tabId,
+      )
+    : undefined;
 
   useEffect(() => {
-    if (refreshTimerRef.current) {
-      window.clearTimeout(refreshTimerRef.current);
-      refreshTimerRef.current = undefined;
+    if (activeDockedSessionId != null) {
+      lastKnownSessionIdRef.current = activeDockedSessionId;
+    } else if (focusedFloatingSessionId != null) {
+      lastKnownSessionIdRef.current = focusedFloatingSessionId;
     }
-    sessionEpochRef.current += 1;
-    historyRunIdRef.current = undefined;
-    historyDraftRef.current = '';
-    historyLoadingRef.current = false;
-    clearFinishTimer();
-    setStreamingDeltas({});
-    setCompactionStreams({});
-    setStoppingBackgroundJobIds({});
-    setBackgroundingAll(false);
-    setInput('');
-    const previousAttachments = attachmentsRef.current;
-    previousAttachments.forEach(releaseAttachmentPreview);
-    setAttachments([]);
-    const pendingSessionId = pendingSendSessionIdRef.current;
-    const isPendingSendTarget =
-      pendingSessionId != null && pendingSessionId === activeSession?.id;
-    if (!isPendingSendTarget) {
-      pendingSendSessionIdRef.current = undefined;
-      sendTokenRef.current += 1;
-      setSending(false);
-    }
-    if (!activeSession) {
-      setRunMode(RUN_MODE.WRITE);
-      setActiveInputMode('');
-      setDeviceConnectionId(undefined);
-      setModelRouteId(undefined);
-      setReasoningEffort(undefined);
-      return;
-    }
-    if (isPendingSendTarget) return;
-    setRunMode((activeSession.runMode as RunMode) || RUN_MODE.WRITE);
-    setActiveInputMode(activeSession.activeInputMode || '');
-    setDeviceConnectionId(activeSession.deviceConnectionId ?? undefined);
-    setModelRouteId(activeInstance?.modelRouteId ?? undefined);
-    setReasoningEffort(undefined);
-  }, [activeSession?.id]);
+  }, [activeDockedSessionId, focusedFloatingSessionId]);
 
-  useEffect(() => {
-    if (modelRouteId != null) return;
-    if (activeSession && activeInstance?.modelRouteId != null) {
-      setModelRouteId(activeInstance.modelRouteId);
-    }
-  }, [activeSession, activeInstance?.modelRouteId, modelRouteId]);
+  const dockSessionId =
+    activeDockedSessionId ??
+    focusedFloatingSessionId ??
+    (floatingWindows.length
+      ? Number(
+          floatingWindows[floatingWindows.length - 1].payload?.sessionId ??
+            floatingWindows[floatingWindows.length - 1].tabId,
+        )
+      : undefined) ??
+    lastKnownSessionIdRef.current;
 
-  useEffect(() => {
-    if (!routes.length) return;
-    const available = new Set(routes.map((route: any) => route.id));
-    if (modelRouteId != null && available.has(modelRouteId)) return;
-    const instanceRoute = activeInstance?.modelRouteId;
-    const preferred =
-      instanceRoute != null && available.has(instanceRoute)
-        ? instanceRoute
-        : routes[0]?.id;
-    if (preferred != null) setModelRouteId(preferred);
-  }, [routes, activeInstance?.modelRouteId, modelRouteId]);
+  const hasDockedSessions = currentDockedTabs.length > 0;
+  const hasAnyOpenSession =
+    openTabs.length > 0 ||
+    workspace.tabs.length > 0 ||
+    floatingWindows.length > 0;
+  const hasDock =
+    !minimal &&
+    obsTabs.length > 0 &&
+    dockSessionId != null &&
+    !embedded &&
+    hasAnyOpenSession &&
+    workspace.rightWorkspaceMode !== RIGHT_WORKSPACE_MODE.DESKTOP_BROWSER;
+  const showInlineDock = hasDock && !compactDock;
+  const showDockDrawer = hasDock && compactDock;
+  const showDockedMain = hasDockedSessions || (!hasAnyOpenSession && !hasDock);
+  const showFullWidthDock = showInlineDock && !showDockedMain;
 
-  useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
-      if (finishClearTimerRef.current) {
-        window.clearTimeout(finishClearTimerRef.current);
-        finishClearTimerRef.current = undefined;
-      }
-      attachmentsRef.current.forEach(releaseAttachmentPreview);
-    };
+  const dockModelRouteId = activeModelRouteId ?? activeInstance?.modelRouteId;
+  const dockRoute = routes.find(
+    (route: any) => Number(route.id) === Number(dockModelRouteId),
+  );
+  const maxInputTokensForDock = dockRoute?.maxInputTokens;
+
+  const floatingLabels = useMemo(
+    () => ({
+      minimize: intl.formatMessage({ id: 'chat.workspace.minimize' }),
+      maximize: intl.formatMessage({ id: 'chat.workspace.maximize' }),
+      restore: intl.formatMessage({ id: 'chat.workspace.restore' }),
+      dockBack: intl.formatMessage({ id: 'chat.workspace.dockBack' }),
+      closeWindow: intl.formatMessage({ id: 'chat.workspace.closeWindow' }),
+      minimizedBar: intl.formatMessage({ id: 'chat.workspace.minimizedBar' }),
+      restoreWindow: intl.formatMessage({ id: 'chat.workspace.restoreWindow' }),
+    }),
+    [intl],
+  );
+
+  const removeOpenTabs = useCallback((ids: Set<number>) => {
+    const nextTabs = openTabsRef.current.filter(
+      (tab) => !ids.has(Number(tab.id)),
+    );
+    openTabsRef.current = nextTabs;
+    writeStoredSessionTabs(nextTabs);
+    setOpenTabs(nextTabs);
+    return nextTabs;
   }, []);
 
-  const createSession = async (targetInstanceId?: number): Promise<any> => {
-    const id = targetInstanceId || currentInstanceId || instances[0]?.id;
-    if (!id) {
-      message.warning(intl.formatMessage({ id: 'chat.noAgentsAvailable' }));
-      return null;
+  const navigateAfterClosingActive = useCallback(
+    (closedIds: Set<number>, closingInstanceId?: number) => {
+      const activeId = activeSessionIdRef.current;
+      if (activeId == null || !closedIds.has(Number(activeId))) return;
+      const instanceId =
+        closingInstanceId ?? currentInstanceIdRef.current ?? undefined;
+      if (instanceId != null) {
+        rememberSelectedInstance(Number(instanceId));
+      }
+      const remainingDocked = dockedSessionTabsFromWorkspace(
+        workspaceRef.current,
+      )
+        .filter((tab) => !closedIds.has(Number(tab.id)))
+        .filter((tab) => String(tab.agentInstanceId) === String(instanceId));
+      if (remainingDocked.length) {
+        const target = remainingDocked[remainingDocked.length - 1];
+        rememberActiveSession(Number(instanceId), target.id);
+        history.push(buildSessionPath(resolvedBasePathRef.current, target.id));
+      } else {
+        rememberActiveSession(Number(instanceId), undefined);
+        history.push(resolvedBasePathRef.current);
+      }
+    },
+    [rememberActiveSession, rememberSelectedInstance],
+  );
+
+  const handleSelectSession = useCallback((id: number) => {
+    const floating = workspaceRef.current.floatingWindows.find(
+      (window) => Number(window.tabId) === Number(id),
+    );
+    if (floating) {
+      if (floating.minimized) {
+        workspaceRef.current.restoreWindow(floating.id);
+      } else {
+        workspaceRef.current.focusWindow(floating.id);
+      }
+      return;
     }
-    try {
-      const created = await sessionApi.create({
-        agentInstanceId: id,
-        title: intl.formatMessage({ id: 'chat.newSessionTitle' }),
-        deviceConnectionId,
-      });
-      if (created?.id) {
-        if (!activeSessionId) {
-          try {
-            if (runMode !== RUN_MODE.WRITE) {
-              await sessionApi.updateRunMode(created.id, runMode);
+    history.push(buildSessionPath(resolvedBasePathRef.current, id));
+  }, []);
+
+  const createSession = useCallback(
+    async (targetInstanceId?: number): Promise<any> => {
+      const id =
+        targetInstanceId || currentInstanceIdRef.current || instances[0]?.id;
+      if (!id) {
+        message.warning(intl.formatMessage({ id: 'chat.noAgentsAvailable' }));
+        return null;
+      }
+      try {
+        const preferences = preferencesRef.current;
+        const created = await sessionApi.create({
+          agentInstanceId: id,
+          title: intl.formatMessage({ id: 'chat.newSessionTitle' }),
+          deviceConnectionId: preferences.deviceConnectionId,
+        });
+        if (created?.id) {
+          if (!activeSessionIdRef.current) {
+            try {
+              if (preferences.runMode !== RUN_MODE.WRITE) {
+                await sessionApi.updateRunMode(created.id, preferences.runMode);
+              }
+              if (preferences.activeInputMode) {
+                await sessionApi.updateActiveInputMode(
+                  created.id,
+                  preferences.activeInputMode,
+                );
+              }
+            } catch {
+              // Persisting pre-session overrides is best-effort.
             }
-            if (activeInputMode) {
-              await sessionApi.updateActiveInputMode(
-                created.id,
-                activeInputMode,
-              );
-            }
-          } catch {
-            // Persisting pre-session overrides is best-effort.
           }
+          const nextTab: OpenSessionTab = {
+            id: Number(created.id),
+            title:
+              created.title ||
+              intl.formatMessage({ id: 'chat.newSessionTitle' }),
+            agentInstanceId: Number(created.agentInstanceId ?? id),
+          };
+          const previous = openTabsRef.current;
+          const nextTabs = previous.some((tab) => tab.id === nextTab.id)
+            ? previous.map((tab) =>
+                tab.id === nextTab.id ? { ...tab, ...nextTab } : tab,
+              )
+            : [...previous, nextTab];
+          openTabsRef.current = nextTabs;
+          writeStoredSessionTabs(nextTabs);
+          setOpenTabs(nextTabs);
+          rememberActiveSession(nextTab.agentInstanceId, nextTab.id);
+          void queryClient.invalidateQueries({
+            queryKey: tenantQueryKey(tenantId, 'session-search'),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: tenantQueryKey(tenantId, 'session-detail', created.id),
+          });
+          rememberSelectedInstance(nextTab.agentInstanceId);
+          history.push(buildSessionPath(resolvedBasePath, nextTab.id));
         }
-        const nextTab: OpenSessionTab = {
-          id: created.id,
-          title:
-            created.title || intl.formatMessage({ id: 'chat.newSessionTitle' }),
-          agentInstanceId: created.agentInstanceId ?? id,
-        };
-        const nextTabs = openTabs.some((tab) => tab.id === nextTab.id)
-          ? openTabs
-          : [...openTabs, nextTab];
-        writeStoredSessionTabs(nextTabs);
-        setOpenTabs(nextTabs);
-        rememberActiveSession(nextTab.agentInstanceId, nextTab.id);
+        return created;
+      } catch (error) {
+        message.error(
+          toErrorMessage(
+            error,
+            intl.formatMessage({ id: 'chat.sessionCreateFailed' }),
+          ),
+        );
+        return null;
+      }
+    },
+    [
+      instances,
+      intl,
+      message,
+      queryClient,
+      rememberActiveSession,
+      rememberSelectedInstance,
+      resolvedBasePath,
+      tenantId,
+    ],
+  );
+
+  const handleCloseTab = useCallback(
+    (session: any) => {
+      const closedId = Number(session.id);
+      const activeDocked = activeSessionIdRef.current;
+      const closingInstanceId =
+        session.agentInstanceId ?? currentInstanceIdRef.current;
+      removeOpenTabs(new Set([closedId]));
+      const remainingDocked = dockedSessionTabsFromWorkspace(
+        workspaceRef.current,
+      ).filter((tab) => tab.id !== closedId);
+      syncRememberedAfterTabRemoval(new Set([closedId]), remainingDocked);
+      if (closedId !== activeDocked) return;
+      navigateAfterClosingActive(new Set([closedId]), closingInstanceId);
+    },
+    [navigateAfterClosingActive, removeOpenTabs, syncRememberedAfterTabRemoval],
+  );
+
+  const handleRenameSession = useCallback(
+    async (sessionId: number, title: string): Promise<boolean> => {
+      try {
+        const updated = await sessionApi.update(sessionId, title);
+        const nextTitle = updated?.title || title;
+        setOpenTabs((previous) =>
+          previous.map((tab) =>
+            tab.id === sessionId ? { ...tab, title: nextTitle } : tab,
+          ),
+        );
         void queryClient.invalidateQueries({
           queryKey: tenantQueryKey(tenantId, 'session-search'),
         });
         void queryClient.invalidateQueries({
-          queryKey: tenantQueryKey(tenantId, 'session-detail', created.id),
+          queryKey: tenantQueryKey(tenantId, 'session-detail', sessionId),
         });
-        rememberSelectedInstance(id);
-        history.push(buildSessionPath(resolvedBasePath, created.id));
-      }
-      return created;
-    } catch (error) {
-      message.error(
-        toErrorMessage(
-          error,
-          intl.formatMessage({ id: 'chat.sessionCreateFailed' }),
-        ),
-      );
-      return null;
-    }
-  };
-
-  const handleSelectSession = (id: number) => {
-    history.push(buildSessionPath(resolvedBasePath, id));
-  };
-
-  const handleCloseTab = (session: any) => {
-    const closingInstanceId =
-      session.agentInstanceId ??
-      activeSession?.agentInstanceId ??
-      currentInstanceId;
-    const closedId = Number(session.id);
-    const nextTabs = openTabs.filter((tab) => tab.id !== closedId);
-    writeStoredSessionTabs(nextTabs);
-    setOpenTabs(nextTabs);
-    syncRememberedAfterTabRemoval(new Set([closedId]), nextTabs);
-    if (closedId !== activeSessionId) return;
-    if (closingInstanceId != null) {
-      rememberSelectedInstance(Number(closingInstanceId));
-    }
-    const remainingTabs = nextTabs.filter(
-      (tab) => String(tab.agentInstanceId) === String(closingInstanceId),
-    );
-    if (remainingTabs.length) {
-      const target = remainingTabs[remainingTabs.length - 1];
-      rememberActiveSession(Number(closingInstanceId), target.id);
-      history.push(buildSessionPath(resolvedBasePath, target.id));
-    } else {
-      rememberActiveSession(Number(closingInstanceId), undefined);
-      history.push(resolvedBasePath);
-    }
-  };
-
-  const handleRenameSession = async (
-    sessionId: number,
-    title: string,
-  ): Promise<boolean> => {
-    try {
-      const updated = await sessionApi.update(sessionId, title);
-      const nextTitle = updated?.title || title;
-      setOpenTabs((previous) =>
-        previous.map((tab) =>
-          tab.id === sessionId ? { ...tab, title: nextTitle } : tab,
-        ),
-      );
-      void queryClient.invalidateQueries({
-        queryKey: tenantQueryKey(tenantId, 'session-search'),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: tenantQueryKey(tenantId, 'session-detail', sessionId),
-      });
-      message.success(intl.formatMessage({ id: 'chat.renamed' }));
-      return true;
-    } catch (error) {
-      message.error(
-        toErrorMessage(error, intl.formatMessage({ id: 'chat.renameFailed' })),
-      );
-      return false;
-    }
-  };
-
-  const handleCloseSessionPermanent = async (
-    session: any,
-  ): Promise<boolean> => {
-    try {
-      const closedId = Number(session.id);
-      await sessionApi.close(closedId);
-      const nextTabs = openTabs.filter((tab) => tab.id !== closedId);
-      writeStoredSessionTabs(nextTabs);
-      setOpenTabs(nextTabs);
-      syncRememberedAfterTabRemoval(new Set([closedId]), nextTabs);
-      void queryClient.invalidateQueries({
-        queryKey: tenantQueryKey(tenantId, 'session-search'),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: tenantQueryKey(tenantId, 'session-detail', closedId),
-      });
-      message.success(intl.formatMessage({ id: 'chat.sessionClosed' }));
-      if (closedId === activeSessionId) {
-        const closingInstanceId =
-          session.agentInstanceId ??
-          activeSession?.agentInstanceId ??
-          currentInstanceId;
-        if (closingInstanceId != null) {
-          rememberSelectedInstance(Number(closingInstanceId));
-        }
-        const remainingTabs = nextTabs.filter(
-          (tab) => String(tab.agentInstanceId) === String(closingInstanceId),
-        );
-        if (remainingTabs.length) {
-          const target = remainingTabs[remainingTabs.length - 1];
-          rememberActiveSession(Number(closingInstanceId), target.id);
-          history.push(buildSessionPath(resolvedBasePath, target.id));
-        } else {
-          rememberActiveSession(Number(closingInstanceId), undefined);
-          history.push(resolvedBasePath);
-        }
-      }
-      return true;
-    } catch (error) {
-      message.error(
-        toErrorMessage(
-          error,
-          intl.formatMessage({ id: 'chat.sessionCloseFailed' }),
-        ),
-      );
-      return false;
-    }
-  };
-
-  const handleBatchCloseSessions = async (ids: number[]): Promise<boolean> => {
-    if (!ids.length) return false;
-    try {
-      await sessionApi.batchClose(ids);
-      const idSet = new Set(ids.map(Number));
-      const nextTabs = openTabs.filter((tab) => !idSet.has(Number(tab.id)));
-      writeStoredSessionTabs(nextTabs);
-      setOpenTabs(nextTabs);
-      syncRememberedAfterTabRemoval(idSet, nextTabs);
-      void queryClient.invalidateQueries({
-        queryKey: tenantQueryKey(tenantId, 'session-search'),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: tenantQueryKey(tenantId, 'session-detail'),
-      });
-      message.success(
-        intl.formatMessage(
-          { id: 'chat.batchCloseSuccess' },
-          { count: ids.length },
-        ),
-      );
-      if (activeSessionId && idSet.has(Number(activeSessionId))) {
-        const closingInstanceId =
-          activeSession?.agentInstanceId ?? currentInstanceId;
-        if (closingInstanceId != null) {
-          rememberSelectedInstance(Number(closingInstanceId));
-        }
-        const remainingTabs = nextTabs.filter(
-          (tab) => String(tab.agentInstanceId) === String(closingInstanceId),
-        );
-        if (remainingTabs.length) {
-          const target = remainingTabs[remainingTabs.length - 1];
-          rememberActiveSession(Number(closingInstanceId), target.id);
-          history.push(buildSessionPath(resolvedBasePath, target.id));
-        } else {
-          rememberActiveSession(Number(closingInstanceId), undefined);
-          history.push(resolvedBasePath);
-        }
-      }
-      return true;
-    } catch (error) {
-      message.error(
-        toErrorMessage(
-          error,
-          intl.formatMessage({ id: 'chat.batchCloseFailed' }),
-        ),
-      );
-      return false;
-    }
-  };
-
-  const handleInstanceChange = (nextId: number) => {
-    rememberSelectedInstance(nextId);
-    const targetTabs = openTabs.filter(
-      (tab) => String(tab.agentInstanceId) === String(nextId),
-    );
-    if (!targetTabs.length) {
-      history.push(resolvedBasePath);
-      return;
-    }
-    const rememberedId = activeSessionByInstanceRef.current[String(nextId)];
-    const target =
-      targetTabs.find((tab) => Number(tab.id) === Number(rememberedId)) ||
-      targetTabs[targetTabs.length - 1];
-    rememberActiveSession(nextId, target.id);
-    history.push(buildSessionPath(resolvedBasePath, target.id));
-  };
-
-  const handlePickFile = async (file: File) => {
-    if (readOnly || sendBlocked) return;
-    const validation = validateChatAttachment(file);
-    if (validation === 'type') {
-      message.warning(intl.formatMessage({ id: 'chat.attachmentTypeInvalid' }));
-      return;
-    }
-    if (validation === 'size') {
-      message.warning(intl.formatMessage({ id: 'chat.attachmentTooLarge' }));
-      return;
-    }
-    setUploading(true);
-    try {
-      const result = await sessionApi.uploadFile(file);
-      const previewUrl = URL.createObjectURL(file);
-      setAttachments((previous) => [
-        ...previous,
-        {
-          fileKey: result.fileKey,
-          name: file.name || result.fileKey,
-          contentType: result.contentType,
-          previewUrl,
-        },
-      ]);
-    } catch (error) {
-      message.error(
-        toErrorMessage(error, intl.formatMessage({ id: 'chat.uploadFailed' })),
-      );
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const removeAttachment = (fileKey: string) => {
-    const target = attachments.find((item) => item.fileKey === fileKey);
-    releaseAttachmentPreview(target);
-    setAttachments((previous) =>
-      previous.filter((item) => item.fileKey !== fileKey),
-    );
-  };
-
-  const send = async () => {
-    if (sending || uploading || readOnly || sendBlocked) return;
-    const text = input.trim();
-    const pendingAttachments = attachments;
-    if (!text && !pendingAttachments.length) return;
-    if (text.length > CHAT_MESSAGE_MAX_LENGTH) {
-      message.warning(intl.formatMessage({ id: 'chat.messageTooLong' }));
-      return;
-    }
-    const requestInput = input;
-    const sendToken = ++sendTokenRef.current;
-    const optimisticId = `optimistic-${sendToken}`;
-    const baselineSeq = highestTimelineSeq(timelineRowsRef.current) ?? 0;
-    const optimisticAttachments = pendingAttachments.map((item) => ({
-      fileKey: item.fileKey,
-      contentType: item.contentType,
-    }));
-    let targetSessionId = activeSessionId;
-    const restoreDraft = () => {
-      setOptimisticMessages((previous) =>
-        previous.filter((item) => item.id !== optimisticId),
-      );
-      const currentSessionId = activeSessionIdRef.current;
-      const sameTarget =
-        targetSessionId != null
-          ? currentSessionId === targetSessionId
-          : currentSessionId == null;
-      if (!sameTarget) return;
-      setInput((previous) => (previous ? previous : requestInput));
-      setAttachments((previous) =>
-        previous.length ? previous : pendingAttachments,
-      );
-    };
-    clearFinishTimer();
-    setSending(true);
-    setStreamingDeltas({});
-    setOptimisticMessages((previous) => [
-      ...previous,
-      {
-        id: optimisticId,
-        sessionId: targetSessionId,
-        text,
-        attachments: optimisticAttachments,
-        baselineSeq,
-        status: OPTIMISTIC_MESSAGE_STATUS.PENDING,
-        createdAt: Date.now(),
-      },
-    ]);
-    setInput('');
-    setAttachments([]);
-    try {
-      if (!targetSessionId) {
-        if (embeddedMode) {
-          restoreDraft();
-          return;
-        }
-        const created = await createSession(currentInstanceId);
-        targetSessionId = created?.id;
-        if (!targetSessionId) {
-          restoreDraft();
-          return;
-        }
-        setOptimisticMessages((previous) =>
-          previous.map((item) =>
-            item.id === optimisticId
-              ? { ...item, sessionId: targetSessionId }
-              : item,
+        message.success(intl.formatMessage({ id: 'chat.renamed' }));
+        return true;
+      } catch (error) {
+        message.error(
+          toErrorMessage(
+            error,
+            intl.formatMessage({ id: 'chat.renameFailed' }),
           ),
         );
+        return false;
       }
-      pendingSendSessionIdRef.current = targetSessionId;
-      const result = await sessionApi.chat(targetSessionId, {
-        message: text || undefined,
-        modelRouteId,
-        attachmentKeys: pendingAttachments.map((item) => item.fileKey),
-        runMode,
-        reasoningEffort: effectiveReasoning,
-        deviceConnectionId,
-      });
-      setOptimisticMessages((previous) =>
-        previous.map((item) => {
-          if (item.id !== optimisticId) return item;
-          const responseRunId = Number(result?.runId);
-          const responseTimelineSeq = Number(result?.timelineSeq);
-          return {
-            ...item,
-            sessionId: targetSessionId,
-            status: OPTIMISTIC_MESSAGE_STATUS.ACCEPTED,
-            runId:
-              Number.isFinite(responseRunId) && responseRunId > 0
-                ? responseRunId
-                : item.runId,
-            messageId:
-              typeof result?.messageId === 'string' && result.messageId
-                ? result.messageId
-                : item.messageId,
-            timelineSeq:
-              Number.isFinite(responseTimelineSeq) && responseTimelineSeq > 0
-                ? responseTimelineSeq
-                : item.timelineSeq,
-          };
-        }),
-      );
-      pendingAttachments.forEach(releaseAttachmentPreview);
-      historyRunIdRef.current = undefined;
-      historyDraftRef.current = '';
-      if (targetSessionId) refreshSessionQueries(targetSessionId);
-    } catch (error) {
-      restoreDraft();
-      message.error(
-        toErrorMessage(
-          error,
-          intl.formatMessage({ id: 'chat.messageSendFailed' }),
-        ),
-      );
-    } finally {
-      if (sendTokenRef.current === sendToken) {
-        pendingSendSessionIdRef.current = undefined;
-        setSending(false);
-      }
-    }
-  };
-
-  const stop = async () => {
-    if (!activeSessionId || readOnly) return;
-    try {
-      await sessionApi.stop(activeSessionId);
-      clearFinishTimer();
-      setSending(false);
-      setStreamingDeltas({});
-      message.success(intl.formatMessage({ id: 'chat.stopped' }));
-      void invalidateRuntime();
-    } catch (error) {
-      message.error(
-        toErrorMessage(error, intl.formatMessage({ id: 'chat.actionFailed' })),
-      );
-    }
-  };
-
-  const updateSessionField = async (
-    field: 'runMode' | 'activeInputMode' | 'deviceConnectionId',
-    value: string | number | undefined,
-  ) => {
-    if (readOnly) return;
-    if (!activeSessionId) {
-      if (field === 'runMode') setRunMode(value as RunMode);
-      else if (field === 'activeInputMode')
-        setActiveInputMode(String(value || ''));
-      else setDeviceConnectionId(value as number | undefined);
-      return;
-    }
-    try {
-      if (field === 'runMode') {
-        const next = value as RunMode;
-        await sessionApi.updateRunMode(activeSessionId, next);
-        setRunMode(next);
-        message.success(intl.formatMessage({ id: 'chat.runModeUpdated' }));
-      } else if (field === 'activeInputMode') {
-        const next = String(value || '');
-        await sessionApi.updateActiveInputMode(activeSessionId, next || null);
-        setActiveInputMode(next);
-        message.success(intl.formatMessage({ id: 'chat.inputModeUpdated' }));
-      } else {
-        const next = value as number | undefined;
-        await sessionApi.updateDeviceConnection(activeSessionId, next ?? null);
-        setDeviceConnectionId(next);
-        message.success(intl.formatMessage({ id: 'chat.deviceUpdated' }));
-      }
-      void queryClient.invalidateQueries({
-        queryKey: tenantQueryKey(tenantId, 'session-detail', activeSessionId),
-      });
-    } catch (error) {
-      message.error(
-        toErrorMessage(error, intl.formatMessage({ id: 'chat.actionFailed' })),
-      );
-    }
-  };
-
-  const loadHistory = async (direction: 'prev' | 'next') => {
-    const sessionId = activeSessionIdRef.current;
-    if (!sessionId || historyLoadingRef.current || sending || readOnly) return;
-    historyLoadingRef.current = true;
-    const epoch = sessionEpochRef.current;
-    const currentRunId = historyRunIdRef.current;
-    try {
-      const result: any = await sessionApi.messageHistory(
-        sessionId,
-        direction,
-        currentRunId,
-      );
-      if (
-        epoch !== sessionEpochRef.current ||
-        activeSessionIdRef.current !== sessionId
-      )
-        return;
-      if (direction === 'prev') {
-        if (result?.userMessage != null) {
-          if (currentRunId == null) historyDraftRef.current = inputRef.current;
-          historyRunIdRef.current = result.runId ?? undefined;
-          setInput(String(result.userMessage));
-        }
-      } else if (result?.userMessage != null) {
-        historyRunIdRef.current = result.runId ?? undefined;
-        setInput(String(result.userMessage));
-      } else {
-        historyRunIdRef.current = undefined;
-        setInput(historyDraftRef.current);
-        historyDraftRef.current = '';
-      }
-    } catch {
-      // History navigation is best-effort.
-    } finally {
-      historyLoadingRef.current = false;
-    }
-  };
-
-  const handleComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      event.key === 'Enter' &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      if (!readOnly && !sendBlocked) void send();
-      return;
-    }
-    if (event.nativeEvent.isComposing || event.shiftKey) return;
-    if (!activeSessionId) return;
-    if (event.key === 'ArrowUp') {
-      if (sending || readOnly) return;
-      if (
-        !isHistoryUpNavigationAllowed(
-          input,
-          event.currentTarget.selectionStart,
-          event.currentTarget.selectionEnd,
-        )
-      ) {
-        return;
-      }
-      event.preventDefault();
-      void loadHistory('prev');
-      return;
-    }
-    if (event.key === 'ArrowDown') {
-      if (historyRunIdRef.current == null || sending || readOnly) return;
-      event.preventDefault();
-      void loadHistory('next');
-    }
-  };
-
-  const toggleObsTab = (tab: ObsTab) => {
-    if (obsTabs.includes(tab)) {
-      if (obsActiveTab === tab) {
-        const next = obsTabs.filter((item) => item !== tab);
-        setObsTabs(next);
-        if (next.length) setObsActiveTab(next[next.length - 1]);
-      } else {
-        setObsActiveTab(tab);
-      }
-      return;
-    }
-    setObsTabs([...obsTabs, tab]);
-    setObsActiveTab(tab);
-  };
-
-  const closeObsTab = (tab: ObsTab) => {
-    const next = obsTabs.filter((item) => item !== tab);
-    setObsTabs(next);
-    if (obsActiveTab === tab) {
-      setObsActiveTab(next.length ? next[next.length - 1] : 'usage');
-    }
-  };
-
-  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = dockWidth;
-    let latestWidth = startWidth;
-    const onMove = (moveEvent: PointerEvent) => {
-      const next = clampDockWidth(
-        startWidth + (startX - moveEvent.clientX),
-        window.innerWidth,
-      );
-      latestWidth = next;
-      setDockWidth(next);
-    };
-    const finish = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', finish);
-      window.removeEventListener('pointercancel', finish);
-      try {
-        window.localStorage.setItem(
-          UI_STORAGE_KEYS.DOCK_WIDTH,
-          String(Math.round(latestWidth)),
-        );
-      } catch {
-        // Ignore unavailable storage.
-      }
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', finish);
-    window.addEventListener('pointercancel', finish);
-  };
-
-  const modelOptions: SelectOption[] = routes.map((route: any) => ({
-    value: route.id,
-    label: route.providerName
-      ? `${route.providerName} / ${route.modelName || `#${route.id}`}`
-      : route.modelName || `#${route.id}`,
-  }));
-  const reasoningOptions: SelectOption[] = reasoningLevels.map((level: any) => {
-    const label = intl.formatMessage({
-      id:
-        REASONING_LEVEL_LABEL_KEYS[level.value] || REASONING_DEFAULT_LABEL_KEY,
-    });
-    return {
-      value: level.value,
-      label:
-        level.feasible === false
-          ? `${label} · ${intl.formatMessage({ id: 'chat.reasoningInfeasible' })}`
-          : label,
-      disabled: level.feasible === false,
-    };
-  });
-  const deviceOptions: SelectOption[] = [
-    {
-      value: CHAT_DEVICE_AUTO_VALUE,
-      label: intl.formatMessage({ id: 'chat.deviceAuto' }),
     },
-    ...(devicesQuery.data || []).map((device: any) => ({
-      value: device.id,
-      label: `${device.name || `#${device.id}`} · ${intl.formatMessage({
-        id: device.online ? 'chat.deviceOnline' : 'chat.deviceOffline',
-      })}`,
-    })),
-  ];
-  const contextPercentValue =
-    contextPercent(
-      usageForRingQuery.data?.latestPromptTokens,
-      maxInputTokens,
-    ) || 0;
-  const hasDock =
-    !embeddedMode && !minimal && obsTabs.length > 0 && Boolean(activeSessionId);
-  const showInlineDock = hasDock && !compactDock;
-  const showDockDrawer = hasDock && compactDock;
-  const instanceSubtitles = useMemo(
-    () =>
-      buildPersonalInstanceSubtitles(instances, routes, (id, values) =>
-        intl.formatMessage({ id }, values),
-      ),
-    [instances, routes, intl],
+    [intl, message, queryClient, tenantId],
   );
-  const currentTabs = useMemo(
-    () =>
-      openTabs.filter(
-        (tab) => String(tab.agentInstanceId) === String(currentInstanceId),
-      ),
-    [openTabs, currentInstanceId],
+
+  const handleCloseSessionPermanent = useCallback(
+    async (session: any): Promise<boolean> => {
+      try {
+        const closedId = Number(session.id);
+        await sessionApi.close(closedId);
+        removeOpenTabs(new Set([closedId]));
+        const remainingDocked = dockedSessionTabsFromWorkspace(
+          workspaceRef.current,
+        ).filter((tab) => tab.id !== closedId);
+        syncRememberedAfterTabRemoval(new Set([closedId]), remainingDocked);
+        void queryClient.invalidateQueries({
+          queryKey: tenantQueryKey(tenantId, 'session-search'),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: tenantQueryKey(tenantId, 'session-detail', closedId),
+        });
+        message.success(intl.formatMessage({ id: 'chat.sessionClosed' }));
+        navigateAfterClosingActive(
+          new Set([closedId]),
+          session.agentInstanceId ?? currentInstanceIdRef.current,
+        );
+        return true;
+      } catch (error) {
+        message.error(
+          toErrorMessage(
+            error,
+            intl.formatMessage({ id: 'chat.sessionCloseFailed' }),
+          ),
+        );
+        return false;
+      }
+    },
+    [
+      intl,
+      message,
+      navigateAfterClosingActive,
+      queryClient,
+      removeOpenTabs,
+      syncRememberedAfterTabRemoval,
+      tenantId,
+    ],
   );
-  const showEmptyCanvas =
-    !activeSessionId ||
-    (!timelineLoading && !visibleRows.length && !streamingActive);
-  const composerElement = isTaskSession ? (
-    <div className="task-session-readonly-banner" role="status">
-      {intl.formatMessage({ id: 'chat.taskSessionReadOnly' })}
-    </div>
-  ) : (
-    <ChatComposer
-      input={input}
-      onInputChange={setInput}
-      onKeyDown={handleComposerKeyDown}
-      attachments={attachments}
-      uploading={uploading}
-      onPickFile={(file) => void handlePickFile(file)}
-      onRemoveAttachment={removeAttachment}
-      modelRouteId={modelRouteId}
-      modelOptions={modelOptions}
-      onModelChange={(value) => {
-        setModelRouteId(value);
-        setReasoningEffort(undefined);
-      }}
-      reasoningSupported={Boolean(reasoningQuery.data?.supported)}
-      reasoningPending={Boolean(activeSessionId && reasoningQuery.isLoading)}
-      reasoningRunning={Boolean(reasoningQuery.data?.running)}
-      reasoningEffort={effectiveReasoning}
-      reasoningOptions={reasoningOptions}
-      onReasoningChange={(value) => setReasoningEffort(value || undefined)}
-      runMode={runMode}
-      onRunModeChange={(value) => void updateSessionField('runMode', value)}
-      activeInputMode={activeInputMode}
-      effectiveActiveInputMode={effectiveActiveInputMode}
-      onActiveInputModeChange={(value) =>
-        void updateSessionField('activeInputMode', value)
+
+  const handleBatchCloseSessions = useCallback(
+    async (ids: number[]): Promise<boolean> => {
+      if (!ids.length) return false;
+      try {
+        await sessionApi.batchClose(ids);
+        const idSet = new Set(ids.map(Number));
+        removeOpenTabs(idSet);
+        const remainingDocked = dockedSessionTabsFromWorkspace(
+          workspaceRef.current,
+        ).filter((tab) => !idSet.has(Number(tab.id)));
+        syncRememberedAfterTabRemoval(idSet, remainingDocked);
+        void queryClient.invalidateQueries({
+          queryKey: tenantQueryKey(tenantId, 'session-search'),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: tenantQueryKey(tenantId, 'session-detail'),
+        });
+        message.success(
+          intl.formatMessage(
+            { id: 'chat.batchCloseSuccess' },
+            { count: ids.length },
+          ),
+        );
+        navigateAfterClosingActive(idSet, currentInstanceIdRef.current);
+        return true;
+      } catch (error) {
+        message.error(
+          toErrorMessage(
+            error,
+            intl.formatMessage({ id: 'chat.batchCloseFailed' }),
+          ),
+        );
+        return false;
       }
-      deviceConnectionId={deviceConnectionId}
-      deviceOptions={deviceOptions}
-      onDeviceConnectionChange={(value) =>
-        void updateSessionField('deviceConnectionId', value)
+    },
+    [
+      intl,
+      message,
+      navigateAfterClosingActive,
+      queryClient,
+      removeOpenTabs,
+      syncRememberedAfterTabRemoval,
+      tenantId,
+    ],
+  );
+
+  const handleInstanceChange = useCallback(
+    (nextId: number) => {
+      rememberSelectedInstance(nextId);
+      const targetTabs = workspaceRef.current.tabs.filter(
+        (tab) =>
+          tab.kind === 'session' &&
+          String(tab.payload?.agentInstanceId) === String(nextId),
+      );
+      if (!targetTabs.length) {
+        history.push(resolvedBasePathRef.current);
+        return;
       }
-      readOnly={readOnly}
-      sendBlocked={sendBlocked}
-      sending={sending}
-      running={runtimeRunning}
-      streaming={streamingActive}
-      onSend={() => void send()}
-      onStop={() => void stop()}
-    />
+      const rememberedId = activeSessionByInstanceRef.current[String(nextId)];
+      const target =
+        targetTabs.find((tab) => Number(tab.id) === Number(rememberedId)) ||
+        targetTabs[targetTabs.length - 1];
+      rememberActiveSession(nextId, Number(target.id));
+      history.push(
+        buildSessionPath(resolvedBasePathRef.current, Number(target.id)),
+      );
+    },
+    [rememberActiveSession, rememberSelectedInstance],
+  );
+
+  const toggleObsTab = useCallback(
+    (tab: ObsTab) => {
+      if (obsTabs.includes(tab)) {
+        if (obsActiveTab === tab) {
+          const next = obsTabs.filter((item) => item !== tab);
+          setObsTabs(next);
+          if (next.length) setObsActiveTab(next[next.length - 1]);
+        } else {
+          setObsActiveTab(tab);
+        }
+        return;
+      }
+      setObsTabs([...obsTabs, tab]);
+      setObsActiveTab(tab);
+    },
+    [obsTabs, obsActiveTab],
+  );
+
+  const closeObsTab = useCallback(
+    (tab: ObsTab) => {
+      const next = obsTabs.filter((item) => item !== tab);
+      setObsTabs(next);
+      if (obsActiveTab === tab) {
+        setObsActiveTab(next.length ? next[next.length - 1] : 'usage');
+      }
+    },
+    [obsTabs, obsActiveTab],
+  );
+
+  const startResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      const startX = event.clientX;
+      const startWidth = dockWidth;
+      let latestWidth = startWidth;
+      const onMove = (moveEvent: PointerEvent) => {
+        const next = clampDockWidth(
+          startWidth + (startX - moveEvent.clientX),
+          window.innerWidth,
+        );
+        latestWidth = next;
+        setDockWidth(next);
+      };
+      const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        try {
+          window.localStorage.setItem(
+            UI_STORAGE_KEYS.DOCK_WIDTH,
+            String(Math.round(latestWidth)),
+          );
+        } catch {
+          // Ignore unavailable storage.
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    },
+    [dockWidth],
+  );
+
+  const handleTabDetached = useCallback(
+    (
+      tab: WorkspaceTabDescriptor,
+      _window: WorkspaceFloatingWindow,
+      nextState: WorkspaceContextValue['state'],
+    ) => {
+      const detachedId = Number(tab.id);
+      if (detachedId !== activeSessionIdRef.current) return;
+      const detachedInstanceId = Number(
+        tab.payload?.agentInstanceId ?? currentInstanceIdRef.current ?? 0,
+      );
+      if (detachedInstanceId) rememberSelectedInstance(detachedInstanceId);
+      const previousTabs = workspaceRef.current.tabs;
+      const detachedIndex = previousTabs.findIndex(
+        (item) => Number(item.id) === detachedId,
+      );
+      const sameInstance = (item: WorkspaceTabDescriptor) =>
+        item.kind === 'session' &&
+        String(item.payload?.agentInstanceId) === String(detachedInstanceId);
+      const candidates = nextState.tabs.filter(sameInstance);
+      let target: WorkspaceTabDescriptor | undefined;
+      if (detachedIndex >= 0) {
+        target = nextState.tabs.find((item) => {
+          if (!sameInstance(item)) return false;
+          const previousIndex = previousTabs.findIndex(
+            (previousTab) => previousTab.id === item.id,
+          );
+          return previousIndex > detachedIndex;
+        });
+        if (!target) {
+          const earlier = candidates.filter((item) => {
+            const previousIndex = previousTabs.findIndex(
+              (previousTab) => previousTab.id === item.id,
+            );
+            return previousIndex >= 0 && previousIndex < detachedIndex;
+          });
+          target = earlier[earlier.length - 1];
+        }
+      }
+      if (!target) target = candidates[candidates.length - 1];
+      if (detachedInstanceId && target) {
+        const targetId = Number(target.id);
+        rememberActiveSession(detachedInstanceId, targetId);
+        history.push(buildSessionPath(resolvedBasePathRef.current, targetId));
+      } else {
+        if (detachedInstanceId) {
+          rememberActiveSession(detachedInstanceId, undefined);
+        }
+        history.push(resolvedBasePathRef.current);
+      }
+    },
+    [rememberActiveSession, rememberSelectedInstance],
+  );
+
+  const handleWindowClosed = useCallback(
+    (closedWindow: WorkspaceFloatingWindow) => {
+      const closedId = Number(closedWindow.tabId);
+      const closingInstanceId = Number(
+        closedWindow.payload?.agentInstanceId ??
+          currentInstanceIdRef.current ??
+          0,
+      );
+      handleCloseTab({
+        id: closedId,
+        agentInstanceId: closingInstanceId || undefined,
+      });
+    },
+    [handleCloseTab],
+  );
+
+  const handleWindowDocked = useCallback(
+    (
+      _dockedWindow: WorkspaceFloatingWindow,
+      tab: WorkspaceTabDescriptor,
+      nextState: WorkspaceContextValue['state'],
+    ) => {
+      const dockedId = Number(tab.id);
+      const instanceId = Number(
+        tab.payload?.agentInstanceId ?? currentInstanceIdRef.current ?? 0,
+      );
+      if (instanceId) rememberSelectedInstance(instanceId);
+      rememberActiveSession(instanceId || undefined, dockedId);
+      const activeId = activeSessionIdRef.current;
+      const activeIsDocked =
+        activeId != null &&
+        nextState.tabs.some((item) => Number(item.id) === Number(activeId));
+      if (!activeIsDocked) {
+        history.push(buildSessionPath(resolvedBasePathRef.current, dockedId));
+      }
+    },
+    [rememberActiveSession, rememberSelectedInstance],
   );
 
   useEffect(() => {
-    onSseStatusChange?.(streamStatus === SSE_STATUS.OPEN);
-  }, [streamStatus, onSseStatusChange]);
+    if (!routeFloatingWindow) return;
+    const instanceId = Number(
+      routeFloatingWindow.payload?.agentInstanceId ??
+        currentInstanceIdRef.current ??
+        0,
+    );
+    workspaceRef.current.focusWindow(routeFloatingWindow.id);
+    const remaining = workspaceRef.current.tabs.filter(
+      (tab) =>
+        tab.kind === 'session' &&
+        (instanceId
+          ? String(tab.payload?.agentInstanceId) === String(instanceId)
+          : true),
+    );
+    if (remaining.length) {
+      const target = remaining[remaining.length - 1];
+      rememberActiveSession(instanceId || undefined, Number(target.id));
+      history.replace(
+        buildSessionPath(resolvedBasePathRef.current, Number(target.id)),
+      );
+    } else {
+      rememberActiveSession(instanceId || undefined, undefined);
+      history.replace(resolvedBasePathRef.current);
+    }
+  }, [routeFloatingWindow?.id, rememberActiveSession]);
+
+  handlersRef.current = {
+    onTabDetached: handleTabDetached,
+    onWindowClosed: handleWindowClosed,
+    onWindowDocked: handleWindowDocked,
+  };
+
+  const routeSessionFloating = Boolean(routeFloatingWindow);
 
   return (
     <div
@@ -1855,156 +1283,107 @@ export function SessionChat({
           </Button>
         </div>
       ) : null}
-      {!embeddedMode ? (
-        <SessionStrip
-          instances={instances}
-          sessions={currentTabs}
-          activeSessionId={activeSessionId}
-          activeInstanceId={currentInstanceId}
-          instanceSubtitles={instanceSubtitles}
-          loadingInstances={instancesQuery.isLoading}
-          loadingSessions={false}
-          onInstanceChange={handleInstanceChange}
-          onSelectSession={handleSelectSession}
-          onCloseSession={handleCloseTab}
-          onRenameSession={handleRenameSession}
-          onCloseSessionPermanent={handleCloseSessionPermanent}
-          onBatchCloseSessions={handleBatchCloseSessions}
-          onNewSession={() => void createSession(currentInstanceId)}
-          onManageInstances={() => history.push(ROUTES.INSTANCES)}
-          onCreateInstance={() => history.push(`${ROUTES.INSTANCES}?create=1`)}
-        />
-      ) : null}
+      <SessionStrip
+        instances={instances}
+        sessions={currentDockedTabs}
+        activeSessionId={activeDockedSessionId}
+        activeInstanceId={currentInstanceId}
+        instanceSubtitles={buildPersonalInstanceSubtitles(
+          instances,
+          routes,
+          (id, values) => intl.formatMessage({ id }, values),
+        )}
+        loadingInstances={instancesQuery.isLoading}
+        loadingSessions={false}
+        onInstanceChange={handleInstanceChange}
+        onSelectSession={handleSelectSession}
+        onCloseSession={handleCloseTab}
+        onRenameSession={handleRenameSession}
+        onCloseSessionPermanent={handleCloseSessionPermanent}
+        onBatchCloseSessions={handleBatchCloseSessions}
+        onNewSession={() => void createSession(currentInstanceId)}
+        onManageInstances={() => history.push(ROUTES.INSTANCES)}
+        onCreateInstance={() => history.push(`${ROUTES.INSTANCES}?create=1`)}
+      />
       <div className="chat-workspace">
-        <div className="chat-main">
-          <div className={`chat-layout ${showInlineDock ? 'with-dock' : ''}`}>
-            <section className="chat-card">
-              {activeSessionId && !trainingMode ? (
-                <div className="chat-card-head">
-                  {backgroundableCount > 0 ? (
-                    <button
-                      type="button"
-                      className="chat-background-all-btn"
-                      disabled={readOnly || backgroundingAll}
-                      onClick={() => void handleBackgroundAll()}
-                      title={intl.formatMessage({
-                        id: 'chat.backgroundJob.moveAllHint',
-                      })}
-                    >
-                      {backgroundingAll ? (
-                        <LoadingOutlined spin />
-                      ) : (
-                        <ExportOutlined />
-                      )}
-                      <span>
-                        {intl.formatMessage(
-                          { id: 'chat.backgroundJob.moveAll' },
-                          { count: backgroundableCount },
-                        )}
-                      </span>
-                    </button>
-                  ) : null}
-                  {streamStatus === SSE_STATUS.RECONNECTING ? (
-                    <span className="sse-status">
-                      <Spin size="small" />
-                      {intl.formatMessage({ id: 'chat.sseReconnecting' })}
-                    </span>
-                  ) : null}
-                  {!minimal ? (
-                    <ObservabilityToolbar
-                      tabs={obsTabs}
-                      activeTab={obsActiveTab}
-                      contextPercent={contextPercentValue}
-                      tokenText={formatTokens(
-                        usageForRingQuery.data?.latestPromptTokens,
-                      )}
-                      onToggle={toggleObsTab}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-              {showEmptyCanvas ? (
-                <div className="chat-canvas">
-                  <div className="chat-empty">
-                    <div className="chat-empty-inner">
-                      <ChatBrandEmblem />
-                      <h1>{intl.formatMessage({ id: 'chat.welcomeTitle' })}</h1>
-                      <p>
-                        {intl.formatMessage({
-                          id: activeSessionId
-                            ? 'chat.emptyThread'
-                            : 'chat.welcomeSubtitle',
-                        })}
-                      </p>
-                      <div className="composer-wrap">{composerElement}</div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div
-                    className={`timeline-with-dock ${
-                      runningBackgroundJobs.length ? 'has-background-dock' : ''
-                    }`}
-                  >
-                    <Timeline
-                      sessionId={activeSessionId}
-                      rows={visibleRows}
-                      streaming={streamingDeltas}
-                      instanceName={activeInstance?.name}
-                      modelName={selectedRoute?.modelName}
-                      loading={timelineLoading}
-                      hasEarlier={Boolean(timelineQuery.hasNextPage)}
-                      loadingEarlier={timelineQuery.isFetchingNextPage}
-                      onLoadEarlier={() => void timelineQuery.fetchNextPage()}
-                      onBackgroundTool={
-                        readOnly ? undefined : handleBackgroundTool
+        <div
+          className="chat-main"
+          onPointerDownCapture={() => workspace.focusWorkspace()}
+        >
+          <div
+            className={`chat-layout ${showInlineDock ? 'with-dock' : ''}${!showDockedMain ? ' full-width' : ''}`}
+          >
+            {showDockedMain ? (
+              <SessionConversationView
+                sessionId={routeSessionFloating ? undefined : routeSessionId}
+                selectedInstanceId={selectedInstanceId}
+                onSelectInstance={rememberSelectedInstance}
+                minimal={minimal}
+                surface={surface}
+                basePath={basePath}
+                lockedInstance={lockedInstance}
+                lockedRoute={lockedRoute}
+                variant="docked"
+                observability={
+                  minimal
+                    ? undefined
+                    : {
+                        tabs: obsTabs,
+                        activeTab: obsActiveTab,
+                        onToggle: toggleObsTab,
                       }
-                      onStopBackgroundJob={
-                        readOnly ? undefined : handleStopBackgroundJob
-                      }
-                      onWithdrawPendingInput={
-                        readOnly ? undefined : handleWithdrawPendingInput
-                      }
-                      stoppingBackgroundJobIds={stoppingBackgroundJobIds}
-                    />
-                    <BackgroundJobDock
-                      jobs={runningBackgroundJobs}
-                      stoppingJobIds={stoppingBackgroundJobIds}
-                      onStop={readOnly ? undefined : handleStopBackgroundJob}
-                    />
-                  </div>
-                  {activeSessionId ? (
-                    <PendingActions
-                      sessionId={activeSessionId}
-                      disabled={readOnly}
-                      onResolved={invalidateRuntime}
-                    />
-                  ) : null}
-                  {composerElement}
-                </>
-              )}
-            </section>
+                }
+                onSseStatusChange={onSseStatusChange}
+                onSessionLoaded={handleSessionLoaded}
+                onSessionCreated={handleSessionCreated}
+                onModelRouteChange={setActiveModelRouteId}
+                onPreferencesChange={handlePreferencesChange}
+              />
+            ) : null}
             {showInlineDock ? (
-              <>
-                <div className="obs-resizer" onPointerDown={startResize}>
-                  <span />
-                </div>
+              <WorkspaceRightWorkspaceSurface className="chat-right-workspace">
+                {showDockedMain ? (
+                  <div className="obs-resizer" onPointerDown={startResize}>
+                    <span />
+                  </div>
+                ) : null}
                 <ObservabilityDock
-                  sessionId={activeSessionId as number}
+                  sessionId={dockSessionId as number}
                   tabs={obsTabs}
                   activeTab={obsActiveTab}
                   width={dockWidth}
-                  maxInputTokens={maxInputTokens}
+                  fill={showFullWidthDock}
+                  maxInputTokens={maxInputTokensForDock}
                   onTabChange={setObsActiveTab}
                   onCloseTab={closeObsTab}
                   onCloseAll={() => setObsTabs([])}
                 />
-              </>
+              </WorkspaceRightWorkspaceSurface>
             ) : null}
           </div>
         </div>
       </div>
+      <WorkspaceFloatingLayer
+        labels={floatingLabels}
+        renderContent={(window) => {
+          const sessionId = Number(window.payload?.sessionId ?? window.tabId);
+          const instanceId = Number(
+            window.payload?.agentInstanceId ?? currentInstanceId ?? 0,
+          );
+          return (
+            <SessionConversationView
+              key={window.id}
+              sessionId={sessionId}
+              instanceId={instanceId || undefined}
+              variant="floating"
+              surface={surface}
+              basePath={basePath}
+              onSessionLoaded={handleSessionLoaded}
+              onSessionCreated={handleSessionCreated}
+            />
+          );
+        }}
+      />
       {showDockDrawer ? (
         <Drawer
           open
@@ -2017,11 +1396,11 @@ export function SessionChat({
           destroyOnHidden
         >
           <ObservabilityDock
-            sessionId={activeSessionId as number}
+            sessionId={dockSessionId as number}
             tabs={obsTabs}
             activeTab={obsActiveTab}
             width={DOCK_LAYOUT.COMPACT_DRAWER_WIDTH}
-            maxInputTokens={maxInputTokens}
+            maxInputTokens={maxInputTokensForDock}
             onTabChange={setObsActiveTab}
             onCloseTab={closeObsTab}
             onCloseAll={() => setObsTabs([])}

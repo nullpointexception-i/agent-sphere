@@ -284,4 +284,13 @@ export default {
   'chat.readOnlyViewer.invalid': '未选择会话',
   'chat.taskSessionReadOnly': '任务会话为只读，不支持继续发送消息',
   'chat.taskSessionTag': '任务会话',
+  'chat.workspace.sessionTabs': '会话标签',
+  'chat.workspace.openInNewWindow': '在新窗口打开',
+  'chat.workspace.minimize': '最小化',
+  'chat.workspace.maximize': '最大化',
+  'chat.workspace.restore': '还原',
+  'chat.workspace.dockBack': '停靠回标签栏',
+  'chat.workspace.closeWindow': '关闭窗口',
+  'chat.workspace.minimizedBar': '最小化窗口',
+  'chat.workspace.restoreWindow': '恢复窗口',
 } as const;
