@@ -292,4 +292,13 @@ export default {
   'chat.taskSessionReadOnly':
     'Task sessions are read-only and do not accept new messages',
   'chat.taskSessionTag': 'Task session',
+  'chat.workspace.sessionTabs': 'Session tabs',
+  'chat.workspace.openInNewWindow': 'Open in new window',
+  'chat.workspace.minimize': 'Minimize',
+  'chat.workspace.maximize': 'Maximize',
+  'chat.workspace.restore': 'Restore',
+  'chat.workspace.dockBack': 'Dock back to tab strip',
+  'chat.workspace.closeWindow': 'Close window',
+  'chat.workspace.minimizedBar': 'Minimized windows',
+  'chat.workspace.restoreWindow': 'Restore window',
 } as const;

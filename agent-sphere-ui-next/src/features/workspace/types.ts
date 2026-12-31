@@ -44,16 +44,14 @@ export type WorkspaceFocus = 'workspace' | `floating:${string}`;
 export type RightWorkspaceMode = 'none' | 'observability' | 'desktop-browser';
 
 export type FloatingWindowResizeDirection =
-  | 'n'
-  | 's'
-  | 'e'
-  | 'w'
-  | 'ne'
-  | 'nw'
-  | 'se'
-  | 'sw';
+  'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 export interface WorkspaceWindowOverlap {
   floatingWindowId: string;
   rightWorkspaceOverlapped: boolean;
+}
+
+export interface WorkspaceViewport {
+  width: number;
+  height: number;
 }
