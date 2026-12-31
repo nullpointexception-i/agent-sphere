@@ -437,4 +437,16 @@ export default {
   'apps.sceneInstance.capabilityFieldsInvalid':
     'Each capability needs a type and a selected capability.',
   'apps.sceneInstance.sampling.clear': 'Clear',
+  'apps.workspace.tabs': 'Application tabs',
+  'apps.workspace.openInNewWindow': 'Open in new window',
+  'apps.workspace.closeTab': 'Close tab',
+  'apps.workspace.minimize': 'Minimize',
+  'apps.workspace.maximize': 'Maximize',
+  'apps.workspace.restore': 'Restore',
+  'apps.workspace.dockBack': 'Dock back to tab strip',
+  'apps.workspace.closeWindow': 'Close window',
+  'apps.workspace.minimizedBar': 'Minimized windows',
+  'apps.workspace.restoreWindow': 'Restore window',
+  'apps.workspace.rightPanel': 'Application details and runs',
+  'apps.workspace.sceneInfo': 'Scene details',
 } as const;
