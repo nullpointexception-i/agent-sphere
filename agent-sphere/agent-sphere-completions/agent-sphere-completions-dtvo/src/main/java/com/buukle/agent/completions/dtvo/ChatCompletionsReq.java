@@ -17,5 +17,7 @@ public class ChatCompletionsReq implements Serializable {
     private String subject;
     @Size(max = 64)
     private String businessType;
+    @lombok.ToString.Exclude
+    private java.util.List<CompletionImage> images;
     private Map<String, Object> input;
 }

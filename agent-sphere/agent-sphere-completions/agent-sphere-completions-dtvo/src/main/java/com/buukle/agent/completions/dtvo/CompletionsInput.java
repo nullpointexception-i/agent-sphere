@@ -11,7 +11,13 @@ import java.util.Map;
  */
 @Data
 public class CompletionsInput implements Serializable {
+    @lombok.ToString.Exclude
+    private java.util.List<CompletionImage> images;
     private Map<String, Object> values;
+
+    private Long verifiedTenant;
+    private String requestKey;
+    private String digest;
 
     public static CompletionsInput of(Map<String, Object> input) {
         CompletionsInput vo = new CompletionsInput();

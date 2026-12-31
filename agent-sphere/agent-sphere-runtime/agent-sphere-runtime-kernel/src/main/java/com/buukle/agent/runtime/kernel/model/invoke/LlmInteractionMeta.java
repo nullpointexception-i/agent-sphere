@@ -6,6 +6,7 @@ import lombok.experimental.Accessors;
 @Data
 @Accessors(chain = true)
 public class LlmInteractionMeta {
+    private boolean sensitive;
     private Long runId;
     private Long sessionId;
     private LlmInteractionType interactionType;

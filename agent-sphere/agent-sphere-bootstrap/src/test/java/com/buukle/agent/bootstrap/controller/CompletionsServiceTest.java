@@ -91,6 +91,8 @@ class CompletionsServiceTest {
     @Mock
     KernelLlmService llmService;
     @Mock
+    com.buukle.agent.completions.service.impl.VisionCalls visionCalls;
+    @Mock
     SsoIdentitySpi ssoIdentitySpi;
     @Mock
     TenantScopeSpi tenantScopeSpi;

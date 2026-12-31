@@ -5,15 +5,17 @@ import com.buukle.agent.completions.dtvo.ChatCompletionsResp;
 import com.buukle.agent.completions.dtvo.CompletionsInput;
 import com.buukle.agent.completions.service.CompletionsService;
 import com.buukle.agent.sso.spi.CallerAuth;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -33,16 +35,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CompletionsControllerTest {
 
     MockMvc mockMvc;
-    ObjectMapper objectMapper = new ObjectMapper();
+    ObjectMapper objectMapper = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     @Mock
     CompletionsService completionsService;
 
-    @InjectMocks
     CompletionsController completionsController;
 
     @BeforeEach
     void setUp() {
+        completionsController = new CompletionsController(
+                completionsService,
+                objectMapper,
+                Validation.buildDefaultValidatorFactory().getValidator(),
+                new MockEnvironment());
         mockMvc = MockMvcBuilders.standaloneSetup(completionsController).build();
     }
 

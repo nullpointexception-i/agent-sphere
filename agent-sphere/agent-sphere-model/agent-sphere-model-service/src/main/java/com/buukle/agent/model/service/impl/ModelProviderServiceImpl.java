@@ -336,13 +336,13 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                                           Consumer<LLMEvent> onEvent, Runnable onDone) {
         chatRequestAdapter.adapt(request, company);
         String requestBody = JsonUtils.toJson(request);
-        return streamEvents(baseUrl, apiKey, modelName, requestBody, company, onEvent, onDone);
+        return streamEvents(baseUrl, apiKey, modelName, requestBody, company, request.isSensitive(), onEvent, onDone);
     }
 
     private LlmStreamStats streamEvents(String baseUrl, String apiKey, String modelName,
-                                        String requestBody, String company,
+                                        String requestBody, String company, boolean sensitive,
                                         Consumer<LLMEvent> onEvent, Runnable onDone) {
-        int streamMaxRetries = properties.getLlm().getStreamMaxRetries();
+        int streamMaxRetries = sensitive ? 0 : properties.getLlm().getStreamMaxRetries();
         int attempts = 0;
         int retryCount = 0;
         boolean handshakeFailed = false;
@@ -367,7 +367,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
             StreamAccumulator acc = new StreamAccumulator(onEvent);
             try {
                 String url = baseUrl + LlmApiConstants.CHAT_COMPLETIONS_PATH;
-                log.info("LLM stream request: model={}, url={}, body={}", modelName, url, truncate(requestBody));
+                log.info("LLM stream request: model={}, url={}, body={}", modelName, url, sensitive ? "[redacted]" : truncate(requestBody));
 
                 HttpRequest request = buildStreamRequest(url, apiKey, requestBody, company);
 
@@ -380,6 +380,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 if (response.statusCode() >= 400) {
                     int status = response.statusCode();
                     String errorBody = new String(response.body().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    if(sensitive) errorBody = "[redacted]";
                     log.error("LLM stream error: model={}, status={}, body={}", modelName, status, errorBody);
                     String uiMsg = switch (status) {
                         case 429 -> "Too many requests; retry later";
@@ -423,7 +424,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                 boolean userTimedOut = Thread.interrupted();
                 Throwable root = rootCause(e);
                 lastErrorType = root.getClass().getSimpleName();
-                lastErrorMessage = truncateError(e.toString());
+                lastErrorMessage = sensitive ? "[redacted]" : truncateError(e.toString());
                 boolean handshake = isHandshakeFailure(e);
                 if (handshake) {
                     handshakeFailed = true;
@@ -439,7 +440,7 @@ public class ModelProviderServiceImpl extends ServiceImpl<ModelProviderMapper, A
                     continue;
                 }
                 log.error("LLM stream failed: model={}, timedOut={}, chunks={}, retried={}, errorType={}, handshake={}",
-                        modelName, userTimedOut, acc.chunkCount, attempt, lastErrorType, handshake, e);
+                        modelName, userTimedOut, acc.chunkCount, attempt, lastErrorType, handshake, sensitive ? null : e);
                 // Report an explicit error instead of silently returning an empty result, so the upper layer can
                 // degrade the route / retry the task.
                 onEvent.accept(new LLMEvent.Error(userTimedOut

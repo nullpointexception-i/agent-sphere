@@ -38,6 +38,10 @@ public class AuthIntrospectController extends BaseController {
 
     @Value("${buukle.agent.auth.introspect.service-token:dev-service-token}")
     private String serviceToken;
+    @Value("${FINANCE_SERVICE_TOKEN:}")
+    private String financeToken;
+    @Value("${FINANCE_HMAC_SECRET:}")
+    private String financeSecret;
 
     @Value("${buukle.agent.auth.introspect.hmac-secret:dev-hmac-secret}")
     private String hmacSecret;
@@ -65,9 +69,11 @@ public class AuthIntrospectController extends BaseController {
     }
 
     private boolean validServiceRequest(HttpServletRequest request, String token) {
+        boolean finance = "finance".equals(request.getHeader("X-AS-Service"));
+        if (finance && (financeToken.isBlank() || financeSecret.isBlank())) return false;
         String provided = request.getHeader(SERVICE_TOKEN_HEADER);
         if (provided == null || !MessageDigest.isEqual(
-                serviceToken.getBytes(StandardCharsets.UTF_8),
+                (finance ? financeToken : serviceToken).getBytes(StandardCharsets.UTF_8),
                 provided.getBytes(StandardCharsets.UTF_8))) {
             return false;
         }
@@ -84,15 +90,15 @@ public class AuthIntrospectController extends BaseController {
         if (signature == null) {
             return false;
         }
-        byte[] expected = hmac(TokenHasher.sha256(token) + ":" + timestamp)
+        byte[] expected = hmac(finance ? financeSecret : hmacSecret, TokenHasher.sha256(token) + ":" + timestamp)
                 .getBytes(StandardCharsets.UTF_8);
         return MessageDigest.isEqual(expected, signature.getBytes(StandardCharsets.UTF_8));
     }
 
-    private String hmac(String payload) {
+    private String hmac(String secret, String payload) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(new SecretKeySpec(hmacSecret.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM));
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM));
             return Base64.getEncoder().encodeToString(
                     mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {

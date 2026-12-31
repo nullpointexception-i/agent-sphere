@@ -18,6 +18,7 @@ import com.buukle.agent.completions.domain.AgentCompletions;
 import com.buukle.agent.completions.domain.AgentCompletionsCall;
 import com.buukle.agent.completions.domain.AgentCompletionsPrompt;
 import com.buukle.agent.completions.dtvo.ChatCompletionsResp;
+import com.buukle.agent.completions.dtvo.CompletionFault;
 import com.buukle.agent.completions.dtvo.CompletionsCallVO;
 import com.buukle.agent.completions.dtvo.CompletionsInput;
 import com.buukle.agent.completions.dtvo.CompletionsPromptVO;
@@ -78,6 +79,7 @@ public class CompletionsServiceImpl implements CompletionsService {
     private static final String OUTPUT_SCHEMA_HINT = "\n\nReturn the final result strictly according to the following JSON Schema (output only JSON that matches the schema, with no extra explanation):\n";
     private static final String RESPONSE_FORMAT_TYPE_JSON_OBJECT = "json_object";
     private static final String JSON_SCHEMA_NAME = "output";
+    private record VisionAudit(String key, long durationMs) {}
 
     private final CompletionsMapper completionsMapper;
     private final CompletionsPromptMapper promptMapper;
@@ -86,6 +88,7 @@ public class CompletionsServiceImpl implements CompletionsService {
     private final RouteListBuilder routeListBuilder;
     private final ApiKeySpi apiKeySpi;
     private final KernelLlmService llmService;
+    private final VisionCalls visionCalls;
     private final SsoIdentitySpi ssoIdentitySpi;
     private final TenantScopeSpi tenantScopeSpi;
     private final ExternalTenantResolver externalTenantResolver;
@@ -107,30 +110,65 @@ public class CompletionsServiceImpl implements CompletionsService {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "Tenant is not available for external completions");
         }
+        boolean visual = input != null && input.getImages() != null;
+        if (visual) {
+            if (input.getVerifiedTenant() == null || input.getRequestKey() == null || input.getImages().size() != 1) {
+                throw new CompletionFault(403, "UNVERIFIED_CALLER");
+            }
+            if (!verifiedTenantMatches(input.getVerifiedTenant(), externalTenant)) {
+                throw new CompletionFault(403, "FORBIDDEN");
+            }
+            return visionCalls.once(input, identity.getAgentUserId(), auth.businessType(),
+                    () -> executeResolved(auth, identity, externalTenant, input, true));
+        }
+        return executeResolved(auth, identity, externalTenant, input, false);
+    }
+
+    private ChatCompletionsResp executeResolved(
+            CallerAuth auth, ResolvedIdentityVO identity,
+            ExternalTenantContext externalTenant, CompletionsInput input, boolean visual) {
         Long enterpriseRootId = externalTenant.enterpriseRootId();
-        AgentCompletions c = completionsMapper.selectOne(
-                new LambdaQueryWrapper<AgentCompletions>()
-                        .eq(AgentCompletions::getTenantId, enterpriseRootId)
-                        .eq(AgentCompletions::getOwnerScope, ResourceScope.ENTERPRISE)
-                        .eq(AgentCompletions::getBusinessType, auth.businessType())
-                        .eq(AgentCompletions::getStatus, CompletionsEnum.STATUS_ACTIVE)
-                        .last("LIMIT 1"));
+        var query = new LambdaQueryWrapper<AgentCompletions>()
+                .eq(AgentCompletions::getTenantId, enterpriseRootId)
+                .eq(AgentCompletions::getOwnerScope, ResourceScope.ENTERPRISE)
+                .eq(AgentCompletions::getBusinessType, auth.businessType())
+                .eq(AgentCompletions::getStatus, CompletionsEnum.STATUS_ACTIVE);
+        AgentCompletions c;
+        if (visual) {
+            var candidates = completionsMapper.selectList(query.last("LIMIT 2"));
+            if (candidates.size() != 1) {
+                throw new CompletionFault(422, "CAPABILITY_MISSING_OR_AMBIGUOUS");
+            }
+            c = candidates.getFirst();
+            if (c.getModelRouteId() == null) {
+                throw new CompletionFault(422, "NO_MODEL_ROUTE");
+            }
+            visionCalls.validate(c.getInputSchema(), input.getValues(), "INVALID_INPUT");
+        } else {
+            c = completionsMapper.selectOne(query.last("LIMIT 1"));
+        }
         if (c == null) {
             throw new BizException(CompletionsErrorCode.COMPLETIONS_NOT_FOUND);
         }
-        return executeWithTenantScope(c, identity, externalTenant, input);
+        return executeWithTenantScope(c, identity, externalTenant, input, visual);
+    }
+
+    private static boolean verifiedTenantMatches(Long verifiedTenant, ExternalTenantContext externalTenant) {
+        return verifiedTenant.equals(externalTenant.tenantId())
+                || verifiedTenant.equals(externalTenant.enterpriseRootId());
     }
 
     private ChatCompletionsResp executeWithTenantScope(
             AgentCompletions c, ResolvedIdentityVO identity,
-            ExternalTenantContext externalTenant, CompletionsInput input) {
+            ExternalTenantContext externalTenant, CompletionsInput input, boolean visual) {
         TenantScope previousScope = TenantScopeHolder.get();
         Long previousTenant = TenantContext.get();
         try {
             TenantScopeHolder.start(buildExecutionScope(externalTenant, identity.getUsername()));
             TenantContext.set(externalTenant.tenantId());
             if (c.getModelRouteId() == null) {
-                throw new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
+                throw visual ? new CompletionFault(422, "NO_MODEL_ROUTE")
+                        : new BizException(CompletionsErrorCode.NO_MODEL_ROUTE);
             }
             AgentCompletionsPrompt prompt = c.getActivePromptId() == null
                     ? null : promptMapper.selectOne(
@@ -138,6 +176,9 @@ public class CompletionsServiceImpl implements CompletionsService {
                                     .eq(AgentCompletionsPrompt::getId, c.getActivePromptId())
                                     .eq(AgentCompletionsPrompt::getTenantId, c.getTenantId())
                                     .last("LIMIT 1"));
+            if (visual && (prompt == null || !c.getId().equals(prompt.getCompletionsId()))) {
+                throw new CompletionFault(422, "NO_ACTIVE_PROMPT");
+            }
             if (prompt == null) {
                 throw new BizException(CompletionsErrorCode.NO_ACTIVE_PROMPT);
             }
@@ -160,11 +201,23 @@ public class CompletionsServiceImpl implements CompletionsService {
             Map<String, Object> inputMap = input == null || input.getValues() == null
                     ? java.util.Collections.emptyMap() : input.getValues();
             List<ChatMessageDTO> messages = renderPrompt(prompt, inputMap, c.getOutputSchema());
+            if (visual) {
+                VisionCalls.attach(messages.getLast(), input.getImages().getFirst());
+                routes = routes.stream()
+                        .filter(route -> Boolean.TRUE.equals(route.getSupportsAttachment())
+                                && CompletionsEnum.STATUS_ACTIVE.equals(route.getStatus()))
+                        .toList();
+                if (routes.isEmpty()) {
+                    throw new CompletionFault(422, "NO_MODEL_ROUTE");
+                }
+            }
 
             String content = null;
             String model = null;
             com.fasterxml.jackson.databind.JsonNode usage = null;
             String lastError = null;
+            long start = System.nanoTime();
+            int faultStatus = 422;
             for (ModelRouteFullVO route : routes) {
                 if (route.getApiKeyId() == null) {
                     lastError = "route " + route.getId() + " has no apiKey";
@@ -178,7 +231,8 @@ public class CompletionsServiceImpl implements CompletionsService {
                 ChatCompletionRequestDTO request = new ChatCompletionRequestDTO();
                 request.setModel(route.getModelName());
                 request.setMessages(messages);
-                applyResponseFormat(request, c.getOutputSchema());
+                request.setSensitive(visual);
+                applyResponseFormat(request, c.getOutputSchema(), visual);
                 applyConfig(request, c.getConfig());
                 // usage collection is on by default (fallback when the config does not set it explicitly), so call
                 // records have observable usage.
@@ -187,14 +241,26 @@ public class CompletionsServiceImpl implements CompletionsService {
                     request.setStreamOptions(
                             new com.buukle.agent.model.dtvo.dto.complete.StreamOptionsDTO().setIncludeUsage(true));
                 }
+                long timeout = callTimeout.getSeconds();
+                if (visual) {
+                    timeout = Math.min(60, timeout) - Duration.ofNanos(System.nanoTime() - start).toSeconds();
+                    if (timeout <= 0) {
+                        faultStatus = 503;
+                        break;
+                    }
+                }
                 KernelLlmService.InvokeResult result;
                 try {
                     result = llmService.invokeSync(
                             route.getCompany(), route.getBaseUrl(), apiKey, route.getModelName(),
                             request,
-                            new LlmInteractionMeta(null, null, LlmInteractionType.COMPLETIONS),
-                            callTimeout.getSeconds());
+                            new LlmInteractionMeta(null, null, LlmInteractionType.COMPLETIONS).setSensitive(visual),
+                            timeout);
                 } catch (Exception e) {
+                    if (visual && (e instanceof java.io.UncheckedIOException
+                            || e.getCause() instanceof java.io.IOException)) {
+                        faultStatus = 503;
+                    }
                     lastError = e.getMessage();
                     continue;
                 }
@@ -205,6 +271,35 @@ public class CompletionsServiceImpl implements CompletionsService {
                     break;
                 }
                 lastError = result.getError();
+                if (visual && lastError != null) {
+                    if (lastError.equals("RATE_LIMIT")) {
+                        faultStatus = 429;
+                    } else if (lastError.equals("TEMPORARY") || lastError.contains("timed out")) {
+                        faultStatus = 503;
+                    }
+                }
+            }
+            if (visual) {
+                try {
+                    if (content == null) {
+                        throw new CompletionFault(faultStatus, "MODEL_UNAVAILABLE");
+                    }
+                    visionCalls.validate(c.getOutputSchema(), content, "INVALID_OUTPUT");
+                } catch (CompletionFault failure) {
+                    AgentCompletionsCall failed = new AgentCompletionsCall();
+                    failed.setCompletionsId(c.getId());
+                    failed.setPromptId(prompt.getId());
+                    failed.setTenantId(externalTenant.tenantId());
+                    failed.setCallerTenantId(externalTenant.tenantId());
+                    failed.setCaller(identity.getUsername());
+                    failed.setInput(JsonUtils.toJson(new VisionAudit(
+                            input.getRequestKey(), Duration.ofNanos(System.nanoTime() - start).toMillis())));
+                    failed.setOutput("{}");
+                    failed.setStatus(CompletionsEnum.CALL_STATUS_FAILED);
+                    failed.setRemark(failure.getMessage());
+                    completionsCallService.record(failed);
+                    throw failure;
+                }
             }
             if (content == null) {
                 throw new BizException(CompletionsErrorCode.LLM_CALL_FAILED,
@@ -214,8 +309,14 @@ public class CompletionsServiceImpl implements CompletionsService {
             AgentCompletionsCall call = new AgentCompletionsCall();
             call.setCompletionsId(c.getId());
             call.setPromptId(prompt.getId());
-            call.setInput(input == null ? null : JsonUtils.toJson(inputMap));
-            call.setOutput(content);
+            if (visual) {
+                call.setInput(JsonUtils.toJson(new VisionAudit(
+                        input.getRequestKey(), Duration.ofNanos(System.nanoTime() - start).toMillis())));
+                call.setOutput("{}");
+            } else {
+                call.setInput(input == null ? null : JsonUtils.toJson(inputMap));
+                call.setOutput(content);
+            }
             call.setModel(model);
             call.setUsage(usage == null ? null : JsonUtils.toJson(usage));
             call.setStatus(CompletionsEnum.CALL_STATUS_SUCCESS);
@@ -225,6 +326,10 @@ public class CompletionsServiceImpl implements CompletionsService {
             completionsCallService.record(call);
 
             ChatCompletionsResp resp = new ChatCompletionsResp();
+            if (visual) {
+                resp.setCompletionsId(c.getId());
+                resp.setPromptId(prompt.getId());
+            }
             resp.setContent(content);
             resp.setModel(model);
             Map<String, Object> usageMap = usage == null ? new LinkedHashMap<>()
@@ -536,7 +641,7 @@ public class CompletionsServiceImpl implements CompletionsService {
     }
 
     /** If outputSchema is configured, set response_format=json_schema / object (when the model does not support it, the LLM layer still follows the prompt hint). */
-    private void applyResponseFormat(ChatCompletionRequestDTO request, String outputSchema) {
+    private void applyResponseFormat(ChatCompletionRequestDTO request, String outputSchema, boolean visual) {
         if (!StringUtils.hasText(outputSchema)) {
             return;
         }
@@ -544,6 +649,11 @@ public class CompletionsServiceImpl implements CompletionsService {
             com.buukle.agent.model.dtvo.dto.complete.ResponseFormatDTO responseFormat =
                     new com.buukle.agent.model.dtvo.dto.complete.ResponseFormatDTO();
             responseFormat.setType(RESPONSE_FORMAT_TYPE_JSON_OBJECT);
+            // JSON object mode disallows a nested json_schema. Vision validates the result locally.
+            if (visual) {
+                request.setResponseFormat(responseFormat);
+                return;
+            }
             com.buukle.agent.model.dtvo.dto.complete.JsonSchemaDTO jsonSchema =
                     new com.buukle.agent.model.dtvo.dto.complete.JsonSchemaDTO();
             jsonSchema.setName(JSON_SCHEMA_NAME);
