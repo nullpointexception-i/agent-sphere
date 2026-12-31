@@ -311,6 +311,8 @@ export default {
   'desktop.browser.delete': '删除',
   'desktop.browser.closeTab': '关闭标签页',
   'desktop.browser.tabStripLabel': '桌面标签栏',
+  'desktop.browser.occludedPlaceholder':
+    '浮动窗口遮挡了浏览器视图，移开后自动恢复',
   'desktop.browser.splitterLabel': '调整控制台与辅助面板宽度',
   'desktop.browser.localFile.loading': '加载中',
   'desktop.browser.localFile.unpreviewable': '无法预览此文件',

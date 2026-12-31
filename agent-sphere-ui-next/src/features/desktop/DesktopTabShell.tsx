@@ -9,24 +9,15 @@ import {
   GlobalOutlined,
   HistoryOutlined,
   LockOutlined,
-  PlusOutlined,
   ReloadOutlined,
   RightOutlined,
   StarFilled,
   StarOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { getAllLocales, getIntl, history } from '@umijs/max';
+import { getIntl, history } from '@umijs/max';
 import type { InputRef } from 'antd';
-import {
-  App as AntdApp,
-  Button,
-  Dropdown,
-  Empty,
-  Input,
-  Space,
-  Tag,
-} from 'antd';
+import { App as AntdApp, Button, Empty, Input } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BrandMark } from '@/components/ui/BrandMark';
 import type {
@@ -45,13 +36,16 @@ import { DesktopBrowserSiteIcon } from './DesktopBrowserSiteIcon';
 import {
   buildOmniboxSuggestions,
   comparableUrl,
-  DESKTOP_ERROR_INVALID_BOOKMARK_URL,
-  DESKTOP_ERROR_INVALID_URL,
   type DesktopOmniboxSuggestion,
   displayUrl,
   hostOfUrl,
 } from './desktopBrowserModel';
 import { DESKTOP_SHELL } from './desktopConstants';
+import {
+  desktopErrorMessage,
+  DesktopTabsProvider,
+  useDesktopTabs,
+} from './DesktopTabsContext';
 import { isAuthRoute } from './desktopTabModel';
 
 type PanelKind = 'history' | 'bookmarks' | null;
@@ -65,73 +59,35 @@ function translate(
   return intl.formatMessage({ id }, values);
 }
 
-function matchesLocalizedLabel(
-  intl: IntlLike,
-  ids: readonly string[],
-  value?: string,
-): boolean {
-  if (!value) return false;
-  if (ids.some((id) => intl.formatMessage({ id }) === value)) return true;
-  for (const locale of getAllLocales()) {
-    const localeIntl = getIntl(locale);
-    if (ids.some((id) => localeIntl.formatMessage({ id }) === value)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function errorMessage(intl: IntlLike, error: unknown): string {
-  const raw = error instanceof Error ? error.message : '';
-  if (raw) {
-    if (raw.includes(DESKTOP_ERROR_INVALID_URL)) {
-      return translate(intl, 'desktop.browser.invalidUrl');
-    }
-    if (raw.includes(DESKTOP_ERROR_INVALID_BOOKMARK_URL)) {
-      return translate(intl, 'desktop.browser.invalidBookmarkUrl');
-    }
-    return raw;
-  }
-  return translate(intl, 'desktop.common.unknownError');
-}
-
-function tabLabel(tab: DesktopBridgeTab, intl: IntlLike): string {
-  if (tab.kind === 'CONSOLE') {
-    return translate(intl, 'desktop.nav.console');
-  }
-  if (tab.kind === 'LOCAL_DIRECTORY') {
-    return (
-      tab.directoryName || translate(intl, 'desktop.browser.localDirectory')
-    );
-  }
-  if (tab.kind === 'LOCAL_FILE') {
-    return tab.fileName || translate(intl, 'desktop.browser.localFile');
-  }
-  if (tab.kind === 'BROWSER') {
-    if (
-      tab.blank ||
-      !tab.title ||
-      matchesLocalizedLabel(intl, ['desktop.browser.newTab'], tab.title)
-    ) {
-      return translate(intl, 'desktop.browser.newTab');
-    }
-    if (matchesLocalizedLabel(intl, ['desktop.browser.agentTab'], tab.title)) {
-      return translate(intl, 'desktop.browser.agentTab');
-    }
-  }
-  return tab.title || translate(intl, 'desktop.browser.newTab');
-}
-
 export function DesktopTabShell({ children }: { children: React.ReactNode }) {
+  return (
+    <DesktopTabsProvider>
+      <DesktopTabShellContent>{children}</DesktopTabShellContent>
+    </DesktopTabsProvider>
+  );
+}
+
+function DesktopTabShellContent({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const intl = getIntl();
   const bridge = getDesktopBridge();
   const tabsApi = bridge?.tabs;
   const browserApi = bridge?.browser;
   const filesApi = bridge?.files;
-  const enabled = Boolean(bridge && tabsApi && browserApi);
   const { message } = AntdApp.useApp();
-  const [tabs, setTabs] = useState<DesktopBridgeTab[]>([]);
-  const [activeTabId, setActiveTabId] = useState('console');
+  const {
+    enabled,
+    activeTabId,
+    activeTab,
+    consoleCollapsed,
+    browserOccluded,
+    createBrowserTab,
+    createLocalDirectory,
+    closeTab,
+  } = useDesktopTabs();
   const [address, setAddress] = useState('');
   const [addressFocused, setAddressFocused] = useState(false);
   const [suggestionIndex, setSuggestionIndex] = useState(-1);
@@ -194,10 +150,6 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     }
   }, [splitPercent]);
 
-  const activeTab = useMemo(
-    () => tabs.find((tab) => tab.id === activeTabId) || tabs[0],
-    [tabs, activeTabId],
-  );
   const activeBrowser = activeTab?.kind === 'BROWSER' ? activeTab : null;
   const activeFile = activeTab?.kind === 'LOCAL_FILE' ? activeTab : null;
   const activeDirectory =
@@ -216,31 +168,6 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     [address, addressFocused, bookmarks, historyEntries],
   );
   const showSuggestions = addressFocused && addressSuggestions.length > 0;
-
-  useEffect(() => {
-    if (!enabled || !tabsApi) return;
-    let alive = true;
-    const apply = (state: {
-      tabs: DesktopBridgeTab[];
-      activeTabId: string;
-    }) => {
-      if (!alive) return;
-      setTabs(state.tabs || []);
-      setActiveTabId(state.activeTabId || 'console');
-    };
-    void Promise.all([tabsApi.list(), tabsApi.active()]).then(
-      ([list, activeId]) => {
-        if (!alive) return;
-        setTabs(list || []);
-        setActiveTabId(activeId || 'console');
-      },
-    );
-    const off = tabsApi.onChanged(apply);
-    return () => {
-      alive = false;
-      off?.();
-    };
-  }, [enabled, tabsApi]);
 
   useEffect(() => {
     if (!activeBrowser || addressFocused) return;
@@ -395,14 +322,10 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
       const key = event.key.toLowerCase();
       if (key === 't') {
         event.preventDefault();
-        void tabsApi
-          .createBrowser()
-          .catch((error) => message.error(errorMessage(intl, error)));
+        void createBrowserTab();
       } else if (key === 'w' && activeTab?.closable) {
         event.preventDefault();
-        void tabsApi
-          .close(activeTab.id)
-          .catch((error) => message.error(errorMessage(intl, error)));
+        void closeTab(activeTab.id);
       } else if (key === 'l' && activeBrowser) {
         event.preventDefault();
         const current = activeBrowser.blank ? '' : activeBrowser.url || '';
@@ -416,7 +339,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [enabled, tabsApi, activeTab, activeBrowser, message, intl]);
+  }, [enabled, createBrowserTab, closeTab, activeTab, activeBrowser]);
 
   if (!enabled || !tabsApi || !browserApi) {
     return <>{children}</>;
@@ -476,11 +399,11 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     setPanel(next);
     if (next === 'history') {
       void refreshHistory(historyKeyword).catch((error) =>
-        message.error(errorMessage(intl, error)),
+        message.error(desktopErrorMessage(intl, error)),
       );
     } else {
       void refreshBookmarks(bookmarkKeyword).catch((error) =>
-        message.error(errorMessage(intl, error)),
+        message.error(desktopErrorMessage(intl, error)),
       );
     }
   };
@@ -495,23 +418,18 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
     setBookmarkKeyword('');
     void browserApi
       .navigate(tabId, target)
-      .catch((error) => message.error(errorMessage(intl, error)));
+      .catch((error) => message.error(desktopErrorMessage(intl, error)));
   };
 
   const openLocalDirectory = () => {
-    void tabsApi
-      .createLocalDirectory()
-      .catch((error) => message.error(errorMessage(intl, error)));
+    void createLocalDirectory();
   };
 
   const closeBrowser = () => {
     if (!activeBrowser) return;
-    void tabsApi
-      .close(activeBrowser.id)
-      .catch((error) => message.error(errorMessage(intl, error)));
+    void closeTab(activeBrowser.id);
   };
 
-  const showAddMenu = tabsApi.showAddMenu;
   const activeUrlKey = comparableUrl(activeUrl);
   const currentBookmark = activeUrlKey
     ? bookmarks.find((bookmark) => comparableUrl(bookmark.url) === activeUrlKey)
@@ -594,7 +512,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
       }
       await refreshBookmarks();
     } catch (error) {
-      message.error(errorMessage(intl, error));
+      message.error(desktopErrorMessage(intl, error));
     }
   };
 
@@ -636,155 +554,33 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
   };
 
   const splitActive = Boolean(activeTab && activeTab.kind !== 'CONSOLE');
+  const consoleCollapsedActive = splitActive && consoleCollapsed;
 
   return (
     <div
       className={shellClassName}
       style={
         {
-          [DESKTOP_SHELL.CONTENT_HEIGHT_VAR]: `calc(100vh - ${DESKTOP_SHELL.TAB_BAR_HEIGHT}px)`,
+          [DESKTOP_SHELL.CONTENT_HEIGHT_VAR]: '100vh',
         } as React.CSSProperties
       }
     >
       <div
-        className="desktop-tab-strip"
-        role="tablist"
-        aria-label={translate(intl, 'desktop.browser.tabStripLabel')}
-      >
-        <Space size={4} className="desktop-tab-strip-list">
-          {tabs.map((tab) => {
-            const active = tab.id === activeTabId;
-            const label = tabLabel(tab, intl);
-            return (
-              <div
-                key={tab.id}
-                className={`desktop-tab ${active ? 'active' : ''}`}
-                role="tab"
-                aria-selected={active}
-                onClick={() => void tabsApi.activate(tab.id)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    void tabsApi.activate(tab.id);
-                  }
-                }}
-                tabIndex={0}
-                title={label}
-              >
-                {tab.kind === 'LOCAL_DIRECTORY' && (
-                  <FolderOutlined className="desktop-tab-icon" />
-                )}
-                {tab.kind === 'LOCAL_FILE' && (
-                  <FileOutlined className="desktop-tab-icon" />
-                )}
-                {tab.kind === 'BROWSER' && tab.faviconUrl && (
-                  <img
-                    src={tab.faviconUrl}
-                    alt=""
-                    width={14}
-                    height={14}
-                    className="desktop-tab-favicon"
-                  />
-                )}
-                {tab.kind === 'BROWSER' && tab.controlledByAgent && (
-                  <BrandMark
-                    size={DESKTOP_SHELL.TAB_AGENT_MARK_SIZE}
-                    className="desktop-tab-ai-mark"
-                  />
-                )}
-                <span className="desktop-tab-label">{label}</span>
-                {tab.controlledByAgent && (
-                  <Tag color="blue" className="desktop-tab-agent-tag">
-                    {translate(intl, 'desktop.browser.agentBadge')}
-                  </Tag>
-                )}
-                {tab.closable && (
-                  <button
-                    type="button"
-                    className="desktop-tab-close"
-                    aria-label={translate(intl, 'desktop.browser.closeTab')}
-                    title={translate(intl, 'desktop.browser.closeTab')}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void tabsApi
-                        .close(tab.id)
-                        .catch((error) =>
-                          message.error(errorMessage(intl, error)),
-                        );
-                    }}
-                  >
-                    <CloseOutlined />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </Space>
-        {showAddMenu ? (
-          <Button
-            type="text"
-            size="small"
-            className="desktop-tab-add"
-            icon={<PlusOutlined />}
-            title={translate(intl, 'desktop.browser.addMenu')}
-            aria-label={translate(intl, 'desktop.browser.addMenu')}
-            onClick={() =>
-              void showAddMenu().catch((error) =>
-                message.error(errorMessage(intl, error)),
-              )
-            }
-          />
-        ) : (
-          <Dropdown
-            trigger={['click']}
-            menu={{
-              items: [
-                {
-                  key: 'browser',
-                  label: translate(intl, 'desktop.browser.newBrowserTab'),
-                },
-                {
-                  key: 'directory',
-                  label: translate(intl, 'desktop.browser.openLocalDirectory'),
-                },
-              ],
-              onClick: async ({ key }) => {
-                try {
-                  if (key === 'browser') await tabsApi.createBrowser();
-                  if (key === 'directory') {
-                    await tabsApi.createLocalDirectory();
-                  }
-                } catch (error) {
-                  message.error(errorMessage(intl, error));
-                }
-              },
-            }}
-          >
-            <Button
-              type="text"
-              size="small"
-              className="desktop-tab-add"
-              icon={<PlusOutlined />}
-              aria-label={translate(intl, 'desktop.browser.addMenu')}
-            />
-          </Dropdown>
-        )}
-      </div>
-
-      <div
         ref={bodyRef}
-        className={`desktop-shell-body ${splitActive ? 'is-split' : ''}`.trim()}
+        className={`desktop-shell-body ${splitActive ? 'is-split' : ''} ${
+          consoleCollapsedActive ? 'is-console-collapsed' : ''
+        }`.trim()}
       >
         <div
           className="desktop-console"
           style={{
-            display: 'flex',
+            display: consoleCollapsedActive ? 'none' : 'flex',
             width: splitActive ? `${splitPercent}%` : '100%',
           }}
         >
           {children}
         </div>
-        {splitActive ? (
+        {splitActive && !consoleCollapsedActive ? (
           <hr
             className="desktop-splitter"
             aria-orientation="vertical"
@@ -805,6 +601,17 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
             >
               <>
                 <div className="desktop-browser-toolbar">
+                  {activeBrowser.controlledByAgent ? (
+                    <span
+                      className="desktop-browser-agent-badge"
+                      title={translate(intl, 'desktop.browser.agentTab')}
+                    >
+                      <BrandMark
+                        size={DESKTOP_SHELL.TAB_AGENT_MARK_SIZE}
+                        className="desktop-tab-ai-mark"
+                      />
+                    </span>
+                  ) : null}
                   <div className="desktop-browser-nav-group">
                     <Button
                       size="small"
@@ -818,7 +625,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                         void browserApi
                           .back(activeBrowser.id)
                           .catch((error) =>
-                            message.error(errorMessage(intl, error)),
+                            message.error(desktopErrorMessage(intl, error)),
                           )
                       }
                     />
@@ -834,7 +641,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                         void browserApi
                           .forward(activeBrowser.id)
                           .catch((error) =>
-                            message.error(errorMessage(intl, error)),
+                            message.error(desktopErrorMessage(intl, error)),
                           )
                       }
                     />
@@ -865,7 +672,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                             ? browserApi.stop(activeBrowser.id)
                             : browserApi.reload(activeBrowser.id)
                         ).catch((error) =>
-                          message.error(errorMessage(intl, error)),
+                          message.error(desktopErrorMessage(intl, error)),
                         )
                       }
                     />
@@ -1061,7 +868,12 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                       activeBrowser.agentOperating ? 'is-agent-operating' : ''
                     }`.trim()}
                   >
-                    <div ref={contentRef} className="desktop-browser-content">
+                    <div
+                      ref={contentRef}
+                      className={`desktop-browser-content ${
+                        browserOccluded ? 'is-occluded' : ''
+                      }`.trim()}
+                    >
                       {activeBrowser.blank && (
                         <DesktopBrowserNewTab
                           historyEntries={historyEntries}
@@ -1074,6 +886,20 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                           onOpenLocalDirectory={openLocalDirectory}
                         />
                       )}
+                      {browserOccluded ? (
+                        <div
+                          className="workspace-dim-overlay desktop-browser-occlusion"
+                          role="status"
+                        >
+                          <GlobalOutlined />
+                          <span>
+                            {translate(
+                              intl,
+                              'desktop.browser.occludedPlaceholder',
+                            )}
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                   {panel ? (
@@ -1097,7 +923,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                           .deleteHistory(clientEntryId)
                           .then(() => refreshHistory())
                           .catch((error) =>
-                            message.error(errorMessage(intl, error)),
+                            message.error(desktopErrorMessage(intl, error)),
                           );
                       }}
                       onClearHistory={() => {
@@ -1108,7 +934,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                             return refreshHistory('');
                           })
                           .catch((error) =>
-                            message.error(errorMessage(intl, error)),
+                            message.error(desktopErrorMessage(intl, error)),
                           );
                       }}
                       onDeleteBookmark={(clientBookmarkId) => {
@@ -1116,7 +942,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
                           .deleteBookmark(clientBookmarkId)
                           .then(() => refreshBookmarks())
                           .catch((error) =>
-                            message.error(errorMessage(intl, error)),
+                            message.error(desktopErrorMessage(intl, error)),
                           );
                       }}
                     />
@@ -1131,7 +957,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
               key={activeFile.id}
               tab={activeFile}
               filesApi={filesApi}
-              onError={(error) => message.error(errorMessage(intl, error))}
+              onError={(error) => message.error(desktopErrorMessage(intl, error))}
             />
           )}
 
@@ -1140,7 +966,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
               key={activeDirectory.id}
               tab={activeDirectory}
               filesApi={filesApi}
-              onError={(error) => message.error(errorMessage(intl, error))}
+              onError={(error) => message.error(desktopErrorMessage(intl, error))}
             />
           )}
         </div>

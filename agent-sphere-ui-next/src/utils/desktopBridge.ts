@@ -253,6 +253,10 @@ export interface DesktopBridge {
     activate(tabId: string): Promise<void>;
     close(tabId: string): Promise<void>;
     setBrowserBounds(bounds: DesktopBridgeBounds): Promise<void>;
+    /** Hide or restore the native browser view without changing the active tab. */
+    setBrowserVisibility?(visible: boolean): Promise<void>;
+    /** Temporarily hide the native view while a DOM floating window overlaps it. */
+    setBrowserOcclusion?(occluded: boolean): Promise<void>;
     reset?(): Promise<void>;
     onChanged(
       callback: (state: {

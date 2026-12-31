@@ -39,6 +39,8 @@ export const IPC = {
   tabsClose: 'tabs:close',
   tabsReset: 'tabs:reset',
   tabsSetBrowserBounds: 'tabs:set-browser-bounds',
+  tabsSetBrowserVisibility: 'tabs:set-browser-visibility',
+  tabsSetBrowserOcclusion: 'tabs:set-browser-occlusion',
   browserNavigate: 'browser:navigate',
   browserBack: 'browser:back',
   browserForward: 'browser:forward',

@@ -41,6 +41,7 @@ export default {
   'chat.deviceOnline': '在线',
   'chat.deviceOffline': '离线',
   'chat.observability': '会话观测',
+  'chat.consoleTab': '控制台',
   'chat.contextTab': '上下文',
   'chat.toolsTab': '工具调用',
   'chat.usageTab': '用量',
