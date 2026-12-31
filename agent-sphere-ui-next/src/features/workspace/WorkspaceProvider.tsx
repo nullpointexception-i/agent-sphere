@@ -185,15 +185,20 @@ export function WorkspaceProvider({
     onTabClosed,
   };
 
-  const commit = useCallback((action: WorkspaceAction): WorkspaceState => {
-    const previous = stateRef.current;
-    const next = workspaceReducer(previous, action);
-    if (next !== previous) {
-      stateRef.current = next;
-      setState(next);
-    }
-    return next;
-  }, []);
+  const commit = useCallback(
+    (action: WorkspaceAction): WorkspaceState => {
+      const previous = stateRef.current;
+      const next = workspaceReducer(previous, action);
+      if (next !== previous) {
+        stateRef.current = next;
+        // Persist synchronously before callbacks/route changes can unmount the provider.
+        if (persist) saveWorkspaceState(storage, storageKey, next);
+        setState(next);
+      }
+      return next;
+    },
+    [persist, storage, storageKey],
+  );
 
   const addTab = useCallback(
     (tab: WorkspaceTabDescriptor, activate?: boolean) => {

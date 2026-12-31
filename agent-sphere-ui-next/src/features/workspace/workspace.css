@@ -164,6 +164,7 @@
 .workspace-floating-layer {
   position: fixed;
   inset: 0;
+  z-index: 1100;
   pointer-events: none;
 }
 

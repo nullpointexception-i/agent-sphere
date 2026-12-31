@@ -271,11 +271,11 @@ describe('Collab workspace shell', () => {
 
     detachTab(container, convTab.id);
     await waitFor(() => {
-      expect(container.querySelector('.workspace-floating-window')).toBeTruthy();
+      expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
     });
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.queryByTestId('collab-main')).toBeNull();
-    const floating = container.querySelector(
+    const floating = document.querySelector(
       '.workspace-floating-window',
     ) as HTMLElement;
     expect(
@@ -303,7 +303,7 @@ describe('Collab workspace shell', () => {
       within(floating).getByLabelText('collab.workspace.closeWindow'),
     );
     await waitFor(() => {
-      expect(container.querySelector('.workspace-floating-window')).toBeNull();
+      expect(document.querySelector('.workspace-floating-window')).toBeNull();
     });
   });
 
@@ -318,9 +318,9 @@ describe('Collab workspace shell', () => {
     );
     detachTab(container, avatarTab.id);
     await waitFor(() => {
-      expect(container.querySelector('.workspace-floating-window')).toBeTruthy();
+      expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
     });
-    const floating = container.querySelector(
+    const floating = document.querySelector(
       '.workspace-floating-window',
     ) as HTMLElement;
     const avatar = within(floating).getByTestId('avatar-detail');

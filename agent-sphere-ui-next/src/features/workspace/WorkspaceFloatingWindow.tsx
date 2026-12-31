@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
 } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   FloatingWindowBounds,
   FloatingWindowResizeDirection,
@@ -377,7 +378,8 @@ export function WorkspaceFloatingLayer({
   className,
 }: WorkspaceFloatingLayerProps) {
   const workspace = useWorkspace();
-  return (
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <div
       className={`workspace-floating-layer${workspace.compact ? ' is-compact' : ''}${className ? ` ${className}` : ''}`}
     >
@@ -393,6 +395,7 @@ export function WorkspaceFloatingLayer({
           </WorkspaceFloatingWindow>
         ))}
       <WorkspaceMinimizedBar labels={labels} />
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -286,7 +286,7 @@ describe('AppsWorkspaceShell', () => {
 
     detachTab(container, 'application:sales');
     await waitFor(() => {
-      expect(container.querySelector('.workspace-floating-window')).toBeTruthy();
+      expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
     });
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(
@@ -294,7 +294,7 @@ describe('AppsWorkspaceShell', () => {
         .querySelector('.apps-workspace-main [data-testid="app-detail"]')
         ?.getAttribute('data-app-key'),
     ).toBe('demo');
-    const floating = container.querySelector(
+    const floating = document.querySelector(
       '.workspace-floating-window',
     ) as HTMLElement;
     expect(within(floating).getByTestId('app-detail').getAttribute('data-variant')).toBe(
@@ -311,7 +311,7 @@ describe('AppsWorkspaceShell', () => {
 
     detachTab(container, 'application:demo');
     await waitFor(() => {
-      expect(container.querySelectorAll('.workspace-floating-window')).toHaveLength(
+      expect(document.querySelectorAll('.workspace-floating-window')).toHaveLength(
         2,
       );
     });
@@ -328,13 +328,13 @@ describe('AppsWorkspaceShell', () => {
     ).toBe('demo');
 
     const closeWindowButton = within(
-      container.querySelector(
+      document.querySelector(
         '.workspace-floating-window[data-tab-id="application:demo"]',
       ) as HTMLElement,
     ).getByLabelText('apps.workspace.closeWindow');
     fireEvent.click(closeWindowButton);
     await waitFor(() => {
-      expect(container.querySelectorAll('.workspace-floating-window')).toHaveLength(
+      expect(document.querySelectorAll('.workspace-floating-window')).toHaveLength(
         1,
       );
     });
@@ -377,7 +377,7 @@ describe('AppsWorkspaceShell', () => {
 
     detachTab(container, sceneTab.id);
     await waitFor(() => {
-      expect(container.querySelector('.workspace-floating-window')).toBeTruthy();
+      expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
     });
     const rightSurface = container.querySelector(
       '.apps-workspace-right',
@@ -385,7 +385,7 @@ describe('AppsWorkspaceShell', () => {
     await waitFor(() => {
       expect(rightSurface.classList.contains('is-dimmed')).toBe(true);
     });
-    const floating = container.querySelector(
+    const floating = document.querySelector(
       '.workspace-floating-window',
     ) as HTMLElement;
     expect(floating.classList.contains('is-dimmed')).toBe(false);
