@@ -17,6 +17,8 @@ export const settingsQueryKeys = {
     tenantQueryKey(tenantId, 'settings-api-keys', providerId),
   routeOptions: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'model-routes'),
+  modelCompanies: (tenantId: number | null | undefined) =>
+    tenantQueryKey(tenantId, 'model-companies'),
   modelProviders: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'model-providers'),
   capabilities: (

@@ -204,6 +204,8 @@ export default {
   'models.defaultUpdated': 'Default model route updated',
   'models.maxInputK': 'Max input (k tokens)',
   'models.maxOutputK': 'Max output (k tokens)',
+  'models.company': 'Company',
+  'models.companyDefault': 'Default (DeepSeek)',
   'models.weight': 'Weight',
   'models.fallbacks': 'Fallback routes',
   'models.protocol': 'Completion protocol',

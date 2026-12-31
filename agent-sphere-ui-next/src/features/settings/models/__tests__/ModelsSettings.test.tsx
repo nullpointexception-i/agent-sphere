@@ -18,6 +18,7 @@ const mockModelApi = {
   providers: jest.fn(),
   routes: jest.fn(),
   apiKeys: jest.fn(),
+  companies: jest.fn(),
   createProvider: jest.fn(),
   updateProvider: jest.fn(),
   deleteProvider: jest.fn(),
@@ -432,6 +433,7 @@ describe('ModelsSettings', () => {
           ? { records: [personalProvider], total: 1 }
           : { records: [sharedProvider], total: 1 },
     );
+    mockModelApi.companies.mockResolvedValue([]);
     mockModelApi.providers.mockImplementation(
       async (_keyword?: string, options?: { scope?: string }) =>
         options?.scope === RESOURCE_SCOPE.USER
@@ -699,5 +701,43 @@ describe('ModelsSettings', () => {
       });
     });
     expect(onSuccess).toHaveBeenCalled();
+  });
+
+  it('lists backend companies and submits the selected one on edit', async () => {
+    mockModelApi.companies.mockResolvedValue([
+      { value: 'company-a', nameEn: 'Company A', nameCn: 'Local A' },
+      { value: 'company-b', nameEn: 'Company B', nameCn: 'Company B' },
+    ]);
+    mockFormValues = {
+      providerId: 1,
+      modelName: 'personal-model',
+      company: 'company-b',
+      maxInputTokens: 128,
+      maxOutputTokens: 8,
+    };
+    mockModelApi.updateRoute.mockResolvedValue({ id: 9 });
+    renderWithQuery(
+      <RouteFormModal
+        open
+        route={{ id: 9, providerId: 1, modelName: 'personal-model' }}
+        mode={MODELS_VIEW.PERSONAL}
+        scope={RESOURCE_SCOPE.USER}
+        providerOptions={[{ value: 1, label: 'Personal Provider' }]}
+        routeOptions={[]}
+        onCancel={jest.fn()}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Company A (Local A)')).toBeTruthy();
+    expect(screen.getByText('Company B')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('modal-ok'));
+    await waitFor(() => {
+      expect(mockModelApi.updateRoute).toHaveBeenCalledWith(
+        9,
+        expect.objectContaining({ company: 'company-b' }),
+      );
+    });
   });
 });
