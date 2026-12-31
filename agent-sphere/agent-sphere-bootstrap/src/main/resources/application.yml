@@ -299,6 +299,10 @@ buukle:
             supported: true
             mode: levels
             levels: [low, medium, high]
+          aiapi-network:
+            supported: true
+            mode: levels
+            levels: [low, medium, high]
 
     # ============================================================
     # Runner Config
