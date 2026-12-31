@@ -25,6 +25,7 @@ import {
   ObservabilityDock,
   type ObsTab,
 } from '@/features/chat/components/ObservabilityDock';
+import { ObservabilityToolbar } from '@/features/chat/components/ObservabilityToolbar';
 import {
   type LockedInstance,
   type LockedRoute,
@@ -53,6 +54,7 @@ import {
 } from '@/features/instances/model';
 import { instanceQueryKeys } from '@/features/instances/queryKeys';
 import {
+  boundsOverlap,
   RIGHT_WORKSPACE_MODE,
   useWorkspace,
   type WorkspaceContextValue,
@@ -61,7 +63,13 @@ import {
   WorkspaceProvider,
   WorkspaceRightWorkspaceSurface,
   type WorkspaceTabDescriptor,
+  windowDisplayBounds,
 } from '@/features/workspace';
+import {
+  useDesktopBrowserActivated,
+  useDesktopConsoleCollapsed,
+  useDesktopTabs,
+} from '@/features/desktop/DesktopTabsContext';
 import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { sessionApi } from '@/services/agentSphere/sessions';
@@ -325,6 +333,7 @@ function ChatWorkspaceContent({
   const { user } = useAuth();
   const tenantId = useTenantId();
   const workspace = useWorkspace();
+  const desktopTabs = useDesktopTabs();
   const minimal = surface === 'minimal';
   const resolvedBasePath = normalizeChatBasePath(
     basePath ?? CHAT_SURFACE_BASE_PATH[surface],
@@ -746,6 +755,11 @@ function ChatWorkspaceContent({
     lastKnownSessionIdRef.current;
 
   const hasDockedSessions = currentDockedTabs.length > 0;
+  useDesktopConsoleCollapsed(
+    desktopTabs.enabled &&
+      desktopTabs.browserSplitActive &&
+      !hasDockedSessions,
+  );
   const hasAnyOpenSession =
     openTabs.length > 0 ||
     workspace.tabs.length > 0 ||
@@ -761,6 +775,49 @@ function ChatWorkspaceContent({
   const showDockDrawer = hasDock && compactDock;
   const showDockedMain = hasDockedSessions || (!hasAnyOpenSession && !hasDock);
   const showFullWidthDock = showInlineDock && !showDockedMain;
+
+  useEffect(() => {
+    if (!desktopTabs.enabled) return;
+    if (!desktopTabs.browserSplitActive) {
+      void desktopTabs.setBrowserOcclusion(false);
+      return;
+    }
+    const focusedSurface = workspace.focusedSurface;
+    const focusedWindowId = focusedSurface.startsWith('floating:')
+      ? focusedSurface.slice('floating:'.length)
+      : null;
+    const focusedWindow = focusedWindowId
+      ? workspace.floatingWindows.find(
+          (window) => window.id === focusedWindowId,
+        )
+      : undefined;
+    const auxPane =
+      typeof document === 'undefined'
+        ? null
+        : (document.querySelector('.desktop-aux-pane') as HTMLElement | null);
+    let occluded = false;
+    if (focusedWindow && !focusedWindow.minimized && auxPane) {
+      const rect = auxPane.getBoundingClientRect();
+      const bounds = windowDisplayBounds(focusedWindow, workspace.viewport);
+      occluded = boundsOverlap(bounds, {
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+      });
+    }
+    void desktopTabs.setBrowserOcclusion(occluded);
+    return () => {
+      void desktopTabs.setBrowserOcclusion(false);
+    };
+  }, [
+    desktopTabs.enabled,
+    desktopTabs.browserSplitActive,
+    desktopTabs.setBrowserOcclusion,
+    workspace.floatingWindows,
+    workspace.focusedSurface,
+    workspace.viewport,
+  ]);
 
   const dockModelRouteId = activeModelRouteId ?? activeInstance?.modelRouteId;
   const dockRoute = routes.find(
@@ -1079,16 +1136,23 @@ function ChatWorkspaceContent({
         if (obsActiveTab === tab) {
           const next = obsTabs.filter((item) => item !== tab);
           setObsTabs(next);
-          if (next.length) setObsActiveTab(next[next.length - 1]);
+          if (next.length) {
+            setObsActiveTab(next[next.length - 1]);
+            workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.OBSERVABILITY);
+          } else {
+            workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
+          }
         } else {
           setObsActiveTab(tab);
+          workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.OBSERVABILITY);
         }
         return;
       }
       setObsTabs([...obsTabs, tab]);
       setObsActiveTab(tab);
+      workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.OBSERVABILITY);
     },
-    [obsTabs, obsActiveTab],
+    [obsTabs, obsActiveTab, workspace.setRightWorkspaceMode],
   );
 
   const closeObsTab = useCallback(
@@ -1098,9 +1162,57 @@ function ChatWorkspaceContent({
       if (obsActiveTab === tab) {
         setObsActiveTab(next.length ? next[next.length - 1] : 'usage');
       }
+      if (!next.length) {
+        workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
+      }
     },
-    [obsTabs, obsActiveTab],
+    [obsTabs, obsActiveTab, workspace.setRightWorkspaceMode],
   );
+
+  const closeAllObsTabs = useCallback(() => {
+    setObsTabs([]);
+    workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
+  }, [workspace.setRightWorkspaceMode]);
+
+  const handleToolbarConsoleClick = useCallback(() => {
+    closeAllObsTabs();
+  }, [closeAllObsTabs]);
+
+  const handleBrowserTabActivate = useCallback(() => {
+    setObsTabs([]);
+    workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.DESKTOP_BROWSER);
+  }, [workspace.setRightWorkspaceMode]);
+
+  useDesktopBrowserActivated(handleBrowserTabActivate);
+
+  useEffect(() => {
+    if (!desktopTabs.enabled) {
+      if (workspace.rightWorkspaceMode === RIGHT_WORKSPACE_MODE.DESKTOP_BROWSER) {
+        workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
+      }
+      return;
+    }
+    if (desktopTabs.browserSplitActive) {
+      if (workspace.rightWorkspaceMode !== RIGHT_WORKSPACE_MODE.DESKTOP_BROWSER) {
+        workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.DESKTOP_BROWSER);
+      }
+      return;
+    }
+    if (workspace.rightWorkspaceMode === RIGHT_WORKSPACE_MODE.DESKTOP_BROWSER) {
+      workspace.setRightWorkspaceMode(
+        obsTabs.length > 0
+          ? RIGHT_WORKSPACE_MODE.OBSERVABILITY
+          : RIGHT_WORKSPACE_MODE.NONE,
+      );
+    }
+  }, [
+    desktopTabs.enabled,
+    desktopTabs.browserSplitActive,
+    desktopTabs.activeTabId,
+    workspace.rightWorkspaceMode,
+    workspace.setRightWorkspaceMode,
+    obsTabs.length,
+  ]);
 
   const startResize = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1306,6 +1418,23 @@ function ChatWorkspaceContent({
         onCreateInstance={() => history.push(`${ROUTES.INSTANCES}?create=1`)}
       />
       <div className="chat-workspace">
+        {!showDockedMain && !minimal && !embedded ? (
+          <div className="chat-workspace-toolbar">
+            <ObservabilityToolbar
+              tabs={obsTabs}
+              activeTab={obsActiveTab}
+              contextPercent={0}
+              tokenText="-"
+              onToggle={toggleObsTab}
+              onConsoleClick={handleToolbarConsoleClick}
+              consoleActive={
+                obsTabs.length === 0 &&
+                !(desktopTabs.enabled && desktopTabs.browserSplitActive)
+              }
+              onBrowserTabActivate={handleBrowserTabActivate}
+            />
+          </div>
+        ) : null}
         <div
           className="chat-main"
           onPointerDownCapture={() => workspace.focusWorkspace()}
@@ -1331,6 +1460,11 @@ function ChatWorkspaceContent({
                         tabs: obsTabs,
                         activeTab: obsActiveTab,
                         onToggle: toggleObsTab,
+                        onConsoleClick: handleToolbarConsoleClick,
+                        consoleActive:
+                          obsTabs.length === 0 &&
+                          !(desktopTabs.enabled && desktopTabs.browserSplitActive),
+                        onBrowserTabActivate: handleBrowserTabActivate,
                       }
                 }
                 onSseStatusChange={onSseStatusChange}
@@ -1356,7 +1490,7 @@ function ChatWorkspaceContent({
                   maxInputTokens={maxInputTokensForDock}
                   onTabChange={setObsActiveTab}
                   onCloseTab={closeObsTab}
-                  onCloseAll={() => setObsTabs([])}
+                  onCloseAll={closeAllObsTabs}
                 />
               </WorkspaceRightWorkspaceSurface>
             ) : null}
@@ -1391,7 +1525,7 @@ function ChatWorkspaceContent({
           closable={false}
           width={DOCK_LAYOUT.COMPACT_DRAWER_WIDTH}
           rootClassName={desktopOverlayClassName('chat-dock-drawer')}
-          onClose={() => setObsTabs([])}
+          onClose={closeAllObsTabs}
           styles={{ body: { padding: 0, overflow: 'hidden', height: '100%' } }}
           destroyOnHidden
         >
@@ -1403,7 +1537,7 @@ function ChatWorkspaceContent({
             maxInputTokens={maxInputTokensForDock}
             onTabChange={setObsActiveTab}
             onCloseTab={closeObsTab}
-            onCloseAll={() => setObsTabs([])}
+            onCloseAll={closeAllObsTabs}
           />
         </Drawer>
       ) : null}

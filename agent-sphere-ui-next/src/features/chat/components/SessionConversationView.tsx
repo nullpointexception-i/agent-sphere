@@ -129,6 +129,9 @@ export interface SessionConversationObservability {
   tabs: ObsTab[];
   activeTab: ObsTab;
   onToggle: (tab: ObsTab) => void;
+  onConsoleClick?: () => void;
+  consoleActive?: boolean;
+  onBrowserTabActivate?: () => void;
 }
 
 export interface SessionComposerPreferences {
@@ -1508,6 +1511,9 @@ export function SessionConversationView({
                 usageForRingQuery.data?.latestPromptTokens,
               )}
               onToggle={observability.onToggle}
+              onConsoleClick={observability.onConsoleClick}
+              consoleActive={observability.consoleActive}
+              onBrowserTabActivate={observability.onBrowserTabActivate}
             />
           ) : null}
         </div>

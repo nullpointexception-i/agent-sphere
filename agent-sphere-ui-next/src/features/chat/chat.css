@@ -2804,3 +2804,19 @@
   padding-left: 0;
   padding-right: 0;
 }
+
+/* Persistent right toolbar when no docked session is visible */
+.chat-workspace {
+  position: relative;
+}
+
+.chat-workspace-toolbar {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: calc(100% - 48px);
+}

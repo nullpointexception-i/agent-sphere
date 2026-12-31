@@ -2089,3 +2089,28 @@
   color: var(--ink);
   font-size: 13px;
 }
+
+/* Toolbar kept accessible while the native browser aux pane fills the workspace */
+.desktop-shell-body {
+  position: relative;
+}
+
+.desktop-collapsed-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 18px rgba(28, 45, 92, 0.14);
+  -webkit-app-region: no-drag;
+}
+
+.desktop-collapsed-toolbar .desktop-toolbar-tabs {
+  margin-left: 0;
+  padding-left: 6px;
+}

@@ -3,12 +3,14 @@ import {
   ArrowRightOutlined,
   BookOutlined,
   CloseOutlined,
+  DesktopOutlined,
   DownOutlined,
   FileOutlined,
   FolderOutlined,
   GlobalOutlined,
   HistoryOutlined,
   LockOutlined,
+  PlusOutlined,
   ReloadOutlined,
   RightOutlined,
   StarFilled,
@@ -43,6 +45,7 @@ import {
 import { DESKTOP_SHELL } from './desktopConstants';
 import {
   desktopErrorMessage,
+  desktopTabLabel,
   DesktopTabsProvider,
   useDesktopTabs,
 } from './DesktopTabsContext';
@@ -80,13 +83,16 @@ function DesktopTabShellContent({
   const { message } = AntdApp.useApp();
   const {
     enabled,
+    tabs,
     activeTabId,
     activeTab,
     consoleCollapsed,
     browserOccluded,
     createBrowserTab,
     createLocalDirectory,
+    activateTab,
     closeTab,
+    showConsole,
   } = useDesktopTabs();
   const [address, setAddress] = useState('');
   const [addressFocused, setAddressFocused] = useState(false);
@@ -571,6 +577,73 @@ function DesktopTabShellContent({
           consoleCollapsedActive ? 'is-console-collapsed' : ''
         }`.trim()}
       >
+        {consoleCollapsedActive ? (
+          <div
+            className="desktop-collapsed-toolbar workspace-right-toolbar"
+            role="toolbar"
+          >
+            <button
+              type="button"
+              className="head-icon-btn workspace-right-toolbar__button"
+              title={translate(intl, 'chat.consoleTab')}
+              aria-label={translate(intl, 'chat.consoleTab')}
+              onClick={() => void showConsole()}
+            >
+              <DesktopOutlined />
+            </button>
+            {tabs
+              .filter((tab) => tab.kind !== 'CONSOLE')
+              .map((tab) => (
+                <span
+                  key={tab.id}
+                  className="desktop-toolbar-tab"
+                >
+                  <button
+                    type="button"
+                    className="head-icon-btn workspace-right-toolbar__button desktop-toolbar-tab__main"
+                    title={desktopTabLabel(tab, intl)}
+                    aria-label={desktopTabLabel(tab, intl)}
+                    onClick={() => void activateTab(tab.id)}
+                  >
+                    {tab.kind === 'BROWSER' ? (
+                      <DesktopBrowserSiteIcon
+                        faviconUrl={tab.faviconUrl}
+                        title={tab.title}
+                        className="desktop-toolbar-tab__icon"
+                      />
+                    ) : tab.kind === 'LOCAL_DIRECTORY' ? (
+                      <FolderOutlined />
+                    ) : (
+                      <FileOutlined />
+                    )}
+                  </button>
+                  {tab.closable ? (
+                    <button
+                      type="button"
+                      className="desktop-toolbar-tab__close"
+                      title={translate(intl, 'desktop.browser.closeTab')}
+                      aria-label={translate(intl, 'desktop.browser.closeTab')}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void closeTab(tab.id);
+                      }}
+                    >
+                      <CloseOutlined />
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            <button
+              type="button"
+              className="head-icon-btn workspace-right-toolbar__button desktop-toolbar-tabs-add"
+              title={translate(intl, 'desktop.browser.newBrowserTab')}
+              aria-label={translate(intl, 'desktop.browser.newBrowserTab')}
+              onClick={() => void createBrowserTab()}
+            >
+              <PlusOutlined />
+            </button>
+          </div>
+        ) : null}
         <div
           className="desktop-console"
           style={{
