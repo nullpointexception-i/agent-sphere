@@ -29,6 +29,7 @@ export interface ModelRouteRecord {
   providerId: number;
   providerName?: string;
   modelName: string;
+  company?: string | null;
   weight?: number;
   fallbackIds?: string | number[] | null;
   maxInputTokens?: number | null;
@@ -42,6 +43,12 @@ export interface ModelRouteRecord {
   isDefault?: boolean;
   ownerScope?: string;
   tenantId?: number;
+}
+
+export interface ModelCompanyRecord {
+  value: string;
+  nameEn: string;
+  nameCn: string;
 }
 
 export interface ModelApiKeyRecord {
@@ -62,6 +69,7 @@ export interface ProviderFormValues {
 export interface RouteFormValues {
   providerId: number;
   modelName: string;
+  company?: string;
   weight?: number;
   fallbackIds?: number[];
   maxInputTokens: number;
@@ -76,6 +84,11 @@ export interface RouteFormValues {
 
 export interface ModelOption {
   value: number;
+  label: string;
+}
+
+export interface ModelCompanyOption {
+  value: string;
   label: string;
 }
 
@@ -288,6 +301,7 @@ export function buildRouteFormInitialValues(
   return {
     providerId: route.providerId,
     modelName: route.modelName,
+    company: route.company || undefined,
     weight: route.weight ?? ROUTE_FORM_DEFAULTS.WEIGHT,
     fallbackIds: parseFallbackIds(route.fallbackIds),
     maxInputTokens: toTokenK(route.maxInputTokens),
@@ -316,6 +330,7 @@ export function buildRoutePayload(
   return {
     providerId: values.providerId,
     modelName: values.modelName?.trim(),
+    company: values.company,
     weight: values.weight ?? ROUTE_FORM_DEFAULTS.WEIGHT,
     fallbackIds: values.fallbackIds?.length
       ? values.fallbackIds.join(',')
@@ -348,6 +363,16 @@ export function buildProviderOptions(
   providers: ModelProviderRecord[] = [],
 ): ModelOption[] {
   return providers.map((item) => ({ value: item.id, label: item.name }));
+}
+
+export function buildCompanyOptions(
+  companies: ModelCompanyRecord[] = [],
+  english = false,
+): ModelCompanyOption[] {
+  return companies.map(({ value, nameEn, nameCn }) => {
+    const [name, alias] = english ? [nameEn, nameCn] : [nameCn, nameEn];
+    return { value, label: name === alias ? name : `${name} (${alias})` };
+  });
 }
 
 export function buildRouteOptions(

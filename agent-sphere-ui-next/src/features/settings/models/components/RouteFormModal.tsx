@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import {
   App as AntApp,
@@ -14,6 +15,9 @@ import {
   COMPLETION_PROTOCOL_OPTIONS,
   REASONING_SETTING,
 } from '@/constants/status';
+import { ENGLISH_LOCALE } from '@/features/settings/capabilities/capabilities.constants';
+import { settingsQueryKeys } from '@/features/settings/queryKeys';
+import { useTenantId } from '@/hooks/useTenantId';
 import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
 import {
@@ -24,6 +28,7 @@ import {
   ROUTE_FORM_LIMITS,
 } from '../models.constants';
 import {
+  buildCompanyOptions,
   buildRouteFormInitialValues,
   buildRoutePayload,
   filterFallbackOptions,
@@ -58,6 +63,13 @@ export function RouteFormModal({
   const intl = useIntl();
   const { message } = AntApp.useApp();
   const [form] = Form.useForm();
+  const tenantId = useTenantId();
+
+  const companiesQuery = useQuery({
+    queryKey: settingsQueryKeys.modelCompanies(tenantId),
+    queryFn: () => modelApi.companies(),
+    enabled: open,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -93,6 +105,10 @@ export function RouteFormModal({
     mode === MODELS_VIEW.SHARED
       ? 'settingsModels.routeScopeHint.shared'
       : 'settingsModels.routeScopeHint.personal';
+  const companyOptions = buildCompanyOptions(
+    companiesQuery.data,
+    intl.locale === ENGLISH_LOCALE,
+  );
   const fallbackOptions = filterFallbackOptions(routeOptions, route?.id);
 
   return (
@@ -145,6 +161,17 @@ export function RouteFormModal({
             <Input maxLength={ROUTE_FORM_LIMITS.MODEL_NAME_MAX} />
           </Form.Item>
         </div>
+        <Form.Item
+          name="company"
+          label={intl.formatMessage({ id: 'models.company' })}
+        >
+          <Select
+            options={companyOptions}
+            placeholder={intl.formatMessage({ id: 'models.companyDefault' })}
+            showSearch
+            optionFilterProp="label"
+          />
+        </Form.Item>
         <div className="form-grid two">
           <Form.Item
             name="maxInputTokens"

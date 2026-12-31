@@ -203,6 +203,8 @@ export default {
   'models.defaultUpdated': '默认模型路由已更新',
   'models.maxInputK': '最大输入（k tokens）',
   'models.maxOutputK': '最大输出（k tokens）',
+  'models.company': '公司',
+  'models.companyDefault': '默认（DeepSeek）',
   'models.weight': '权重',
   'models.fallbacks': '回退路由',
   'models.protocol': '完成协议',

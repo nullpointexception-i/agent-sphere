@@ -6,6 +6,7 @@ import {
   RESOURCE_SCOPE,
 } from '@/constants/status';
 import {
+  buildCompanyOptions,
   buildRouteOptions,
   buildProviderOptions,
   buildProviderPayload,
@@ -312,6 +313,43 @@ describe('models settings model', () => {
         reasoningSetting: REASONING_SETTING.DISABLED,
       }).reasoningSupported,
     ).toBe(false);
+  });
+
+  it('keeps the route company and leaves the default to the backend', () => {
+    const route = { id: 9, providerId: 3, modelName: 'model-a' };
+    expect(
+      buildRouteFormInitialValues({ ...route, company: 'openai' }).company,
+    ).toBe('openai');
+    expect(buildRouteFormInitialValues(null).company).toBeUndefined();
+
+    const values = {
+      providerId: 3,
+      modelName: 'model-a',
+      maxInputTokens: 64,
+      maxOutputTokens: 4,
+    };
+    expect(buildRoutePayload({ ...values, company: 'openai' }).company).toBe(
+      'openai',
+    );
+    expect(
+      JSON.parse(JSON.stringify(buildRoutePayload(values))),
+    ).not.toHaveProperty('company');
+  });
+
+  it('builds company options with the local name first', () => {
+    const companies = [
+      { value: 'company-a', nameEn: 'Company A', nameCn: 'Local A' },
+      { value: 'company-b', nameEn: 'Company B', nameCn: 'Company B' },
+    ];
+    expect(buildCompanyOptions(companies, true)).toEqual([
+      { value: 'company-a', label: 'Company A (Local A)' },
+      { value: 'company-b', label: 'Company B' },
+    ]);
+    expect(buildCompanyOptions(companies)).toEqual([
+      { value: 'company-a', label: 'Local A (Company A)' },
+      { value: 'company-b', label: 'Company B' },
+    ]);
+    expect(buildCompanyOptions()).toEqual([]);
   });
 
   it('builds scoped select options and filters fallback routes', () => {
