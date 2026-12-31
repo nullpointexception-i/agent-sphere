@@ -1,57 +1,30 @@
-import { history, useIntl, useParams } from '@umijs/max';
-import { useState } from 'react';
+import { history, useIntl, useLocation, useParams } from '@umijs/max';
+import { useMemo, useState } from 'react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import { ROUTES } from '@/constants/routes';
-import { SYSTEM_PROJECTS_APP_KEY } from '@/constants/status';
 import { useAuth } from '@/contexts/AuthContext';
-import { AppDetailPage } from './AppDetailPage';
+import type { WorkspaceTabDescriptor } from '@/features/workspace';
 import { DiscoverTab } from './DiscoverTab';
 import { ManageAppsTab } from './ManageAppsTab';
-import { parsePositiveInt } from './model';
+import {
+  AppsWorkspaceRoot,
+  AppsWorkspaceShell,
+  useAppsRouteTab,
+} from './AppsWorkspace';
+import {
+  type AppsDetailTarget,
+  appsDetailTargetFromTab,
+  resolveAppsPageRouteTab,
+} from './appsWorkspaceAdapter';
 
 type AppsTab = 'discover' | 'manage';
 
-function queryValue(location: { search?: string }, key: string): string {
-  try {
-    return new URLSearchParams(location.search || '').get(key)?.trim() || '';
-  } catch {
-    return '';
-  }
-}
-
-export default function AppsPage() {
+function AppsIndexContent() {
   const intl = useIntl();
   const { permissions } = useAuth();
-  const params = useParams<{ appKey?: string }>();
-  const location = history.location;
   const [activeTab, setActiveTab] = useState<AppsTab>('discover');
   const canManage = hasPermission(permissions, PERMISSIONS.APPLICATION_READ);
-
-  const queryAppKey = queryValue(location, 'appKey');
-  const projectId = parsePositiveInt(queryValue(location, 'projectId'));
-  const requirementId = parsePositiveInt(queryValue(location, 'requirementId'));
-  const appKey =
-    params.appKey ||
-    queryAppKey ||
-    (projectId || requirementId ? SYSTEM_PROJECTS_APP_KEY : undefined);
-  const appIdRaw = queryValue(location, 'appId');
-  const appId = parsePositiveInt(appIdRaw);
-  const sceneKey = queryValue(location, 'sceneKey') || undefined;
-  const sceneId = parsePositiveInt(queryValue(location, 'sceneId'));
-
-  if (appKey || appId) {
-    return (
-      <AppDetailPage
-        appKey={appKey}
-        appId={appId}
-        sceneKey={sceneKey}
-        sceneId={sceneId}
-        projectId={projectId}
-        requirementId={requirementId}
-      />
-    );
-  }
 
   return (
     <div className="page-surface">
@@ -85,6 +58,42 @@ export default function AppsPage() {
         <ManageAppsTab />
       )}
     </div>
+  );
+}
+
+function AppsPageWorkspace({
+  descriptor,
+  target,
+}: {
+  descriptor?: WorkspaceTabDescriptor;
+  target?: AppsDetailTarget;
+}) {
+  useAppsRouteTab(descriptor);
+  return (
+    <AppsWorkspaceShell
+      routeDescriptor={descriptor}
+      routeTarget={target}
+      indexContent={<AppsIndexContent />}
+    />
+  );
+}
+
+export default function AppsPage() {
+  const params = useParams<{ appKey?: string }>();
+  const location = useLocation();
+  const descriptor = useMemo(
+    () => resolveAppsPageRouteTab(params.appKey, location.search),
+    [params.appKey, location.search],
+  );
+  const target = useMemo(
+    () => (descriptor ? appsDetailTargetFromTab(descriptor) : undefined),
+    [descriptor],
+  );
+
+  return (
+    <AppsWorkspaceRoot>
+      <AppsPageWorkspace descriptor={descriptor} target={target} />
+    </AppsWorkspaceRoot>
   );
 }
 

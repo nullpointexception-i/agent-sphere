@@ -53,6 +53,7 @@ interface AvatarDetailDrawerProps {
   onStartTraining: (agent: SuperAgentRecord) => void;
   onOpenTasks: (agent: SuperAgentRecord) => void;
   onOpenActivity: (agent: SuperAgentRecord) => void;
+  variant?: 'drawer' | 'inline';
 }
 
 export function AvatarDetailDrawer({
@@ -66,6 +67,7 @@ export function AvatarDetailDrawer({
   onStartTraining,
   onOpenTasks,
   onOpenActivity,
+  variant = 'drawer',
 }: AvatarDetailDrawerProps) {
   const intl = useIntl();
   const t = (id: string) => intl.formatMessage({ id });
@@ -87,6 +89,9 @@ export function AvatarDetailDrawer({
   }, [open, agent?.id]);
 
   if (!agent) {
+    if (variant === 'inline') {
+      return <div className="collab-avatar-drawer-body is-inline" />;
+    }
     return (
       <Drawer
         open={open}
@@ -238,17 +243,10 @@ export function AvatarDetailDrawer({
         ? 'paused'
         : 'archived';
 
-  return (
-    <Drawer
-      open={open}
-      width="min(460px, 100vw)"
-      closable={false}
-      destroyOnHidden
-      onClose={onClose}
-      rootClassName="collab-avatar-drawer"
-      styles={{ body: { padding: 0, overflow: 'hidden' } }}
-    >
-      <div className="collab-avatar-drawer-body">
+  const body = (
+      <div
+        className={`collab-avatar-drawer-body${variant === 'inline' ? ' is-inline' : ''}`}
+      >
         <div className="collab-avatar-drawer-header">
           <CollabAvatar name={agent.name || ''} shape="square" size="lg" />
           <div className="collab-avatar-drawer-head-text">
@@ -502,6 +500,19 @@ export function AvatarDetailDrawer({
           </>
         )}
       </div>
+  );
+  if (variant === 'inline') return body;
+  return (
+    <Drawer
+      open={open}
+      width="min(460px, 100vw)"
+      closable={false}
+      destroyOnHidden
+      onClose={onClose}
+      rootClassName="collab-avatar-drawer"
+      styles={{ body: { padding: 0, overflow: 'hidden' } }}
+    >
+      {body}
     </Drawer>
   );
 }

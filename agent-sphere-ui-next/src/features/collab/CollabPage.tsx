@@ -4,9 +4,29 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import { history, useIntl, useLocation, useParams } from '@umijs/max';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ROUTES } from '@/constants/routes';
+import {
+  WorkspaceRightWorkspaceSurface,
+  useWorkspace,
+} from '@/features/workspace';
+import { workspaceReducer } from '@/features/workspace/workspaceModel';
 import { parsePositiveInt } from '@/utils/number';
+import { AvatarDetailTab, AvatarWorkspaceSidePanel } from './AvatarWorkspace';
+import {
+  CollabWorkspaceFloatingLayer,
+  CollabWorkspaceRoot,
+  CollabWorkspaceTabStrip,
+  useCollabRouteTab,
+} from './CollabWorkspace';
+import {
+  COLLAB_WORKSPACE_TAB_KIND,
+  collabDetailTargetFromTab,
+  nextCollabRouteAfterRemoval,
+  resolveCollabDetailTarget,
+  resolveCollabRouteContext,
+  resolveCollabRouteTab,
+} from './collabWorkspaceAdapter';
 import { AvatarsTab } from './components/AvatarsTab';
 import { ContactsTab } from './components/ContactsTab';
 import { ConversationsTab } from './components/ConversationsTab';
@@ -33,11 +53,26 @@ const TABS: { key: CollabTab; labelId: string; icon: React.ReactNode }[] = [
   },
 ];
 
-export default function CollabPage() {
+function CollabPageContent() {
   const intl = useIntl();
   const params = useParams<{ conversationId?: string }>();
   const location = useLocation();
+  const workspace = useWorkspace();
   const routeConversationId = normalizeConversationId(params.conversationId);
+  const routeContext = useMemo(
+    () => resolveCollabRouteContext(params.conversationId, location.search),
+    [params.conversationId, location.search],
+  );
+  const descriptor = useMemo(
+    () => resolveCollabRouteTab(params.conversationId, location.search),
+    [params.conversationId, location.search],
+  );
+  const routeTarget = useMemo(
+    () => (descriptor ? collabDetailTargetFromTab(descriptor) : undefined),
+    [descriptor],
+  );
+  useCollabRouteTab(descriptor);
+
   const search = new URLSearchParams(location.search || '');
   const queryAgentId = parsePositiveInt(search.get('agentId'));
   const queryTab = search.get('tab');
@@ -71,6 +106,62 @@ export default function CollabPage() {
     history.push(ROUTES.COLLAB);
   };
 
+  const openAvatar = (id: number) => {
+    setActiveTab(COLLAB_TAB.AVATARS);
+    history.push(ROUTES.COLLAB_AVATAR(id));
+  };
+
+  const {
+    tabs,
+    activeTabId,
+    floatingWindows,
+    focusedSurface,
+  } = workspace;
+  const avatarTarget = resolveCollabDetailTarget({
+    tabs,
+    activeTabId,
+    floatingWindows,
+    focusedSurface,
+    routeTarget:
+      routeContext.kind === 'avatar' ? routeTarget : undefined,
+    kindFilter: COLLAB_WORKSPACE_TAB_KIND.AVATAR,
+  });
+  const activeDockedAvatarTab =
+    tabs.find(
+      (tab) =>
+        tab.id === activeTabId &&
+        tab.kind === COLLAB_WORKSPACE_TAB_KIND.AVATAR,
+    ) ??
+    tabs
+      .filter((tab) => tab.kind === COLLAB_WORKSPACE_TAB_KIND.AVATAR)
+      .slice(-1)[0];
+  const avatarAgentId =
+    avatarTarget?.agentId ??
+    (routeContext.kind === 'avatar' ? routeContext.agentId : undefined);
+  const avatarWorkspaceMode =
+    activeTab === COLLAB_TAB.AVATARS &&
+    Boolean(avatarAgentId || activeDockedAvatarTab);
+
+  const closeAvatarTab = (tabId: string) => {
+    const nextState = workspaceReducer(workspace.state, {
+      type: 'removeTab',
+      tabId,
+    });
+    workspace.closeTab(tabId);
+    history.push(
+      nextCollabRouteAfterRemoval(
+        nextState.tabs,
+        nextState.activeTabId,
+        `${ROUTES.COLLAB}?tab=${COLLAB_TAB.AVATARS}`,
+      ),
+    );
+  };
+
+  const showStrip =
+    tabs.length > 0 ||
+    floatingWindows.length > 0 ||
+    Boolean(descriptor);
+
   return (
     <div className="page-surface collab-page collab-workspace">
       <div
@@ -95,6 +186,11 @@ export default function CollabPage() {
           ))}
         </nav>
         <div className="collab-stage">
+          {showStrip ? (
+            <div className="collab-workspace-bar">
+              <CollabWorkspaceTabStrip routeTabId={descriptor?.id} />
+            </div>
+          ) : null}
           {activeTab === COLLAB_TAB.CONVERSATIONS ? (
             <ConversationsTab
               activeConversationId={routeConversationId}
@@ -104,10 +200,43 @@ export default function CollabPage() {
             />
           ) : null}
           {activeTab === COLLAB_TAB.AVATARS ? (
-            <AvatarsTab
-              onOpenConversation={openConversation}
-              initialAgentId={queryAgentId}
-            />
+            avatarWorkspaceMode ? (
+              <div
+                className={`collab-workspace-body${activeDockedAvatarTab ? '' : ' is-full-width'}`}
+              >
+                {activeDockedAvatarTab && avatarAgentId ? (
+                  <main
+                    className="collab-workspace-main"
+                    onPointerDownCapture={() => workspace.focusWorkspace()}
+                  >
+                    <AvatarDetailTab
+                      key={activeDockedAvatarTab.id}
+                      agentId={avatarAgentId}
+                      onClose={() => closeAvatarTab(activeDockedAvatarTab.id)}
+                      onTitleChange={(title) =>
+                        workspace.updateTab(activeDockedAvatarTab.id, {
+                          title,
+                        })
+                      }
+                    />
+                  </main>
+                ) : null}
+                <WorkspaceRightWorkspaceSurface
+                  className={`collab-workspace-right${activeDockedAvatarTab ? '' : ' is-full-width'}`}
+                  aria-label={intl.formatMessage({
+                    id: 'collab.workspace.details',
+                  })}
+                >
+                  <AvatarWorkspaceSidePanel agentId={avatarAgentId} />
+                </WorkspaceRightWorkspaceSurface>
+              </div>
+            ) : (
+              <AvatarsTab
+                onOpenConversation={openConversation}
+                onOpenAvatar={openAvatar}
+                initialAgentId={queryAgentId}
+              />
+            )
           ) : null}
           {activeTab === COLLAB_TAB.CONTACTS ? (
             <ContactsTab
@@ -117,6 +246,15 @@ export default function CollabPage() {
           ) : null}
         </div>
       </div>
+      <CollabWorkspaceFloatingLayer />
     </div>
+  );
+}
+
+export default function CollabPage() {
+  return (
+    <CollabWorkspaceRoot>
+      <CollabPageContent />
+    </CollabWorkspaceRoot>
   );
 }

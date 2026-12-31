@@ -39,6 +39,8 @@ export const COLLAB_QUERY_KEYS = {
     tenantQueryKey(tenantId, 'im-conversation-gate-config', id),
   superAgents: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'collab-super-agents'),
+  avatarDetail: (tenantId: number | null | undefined, agentId?: number) =>
+    tenantQueryKey(tenantId, 'collab-avatar-detail', agentId),
   contactGroups: (tenantId: number | null | undefined) =>
     tenantQueryKey(tenantId, 'collab-contact-groups'),
   positions: (tenantId: number | null | undefined) =>

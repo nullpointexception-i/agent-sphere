@@ -36,11 +36,13 @@ interface BusyAction {
 
 interface AvatarsTabProps {
   onOpenConversation: (id: number) => void;
+  onOpenAvatar?: (id: number) => void;
   initialAgentId?: number;
 }
 
 export function AvatarsTab({
   onOpenConversation,
+  onOpenAvatar,
   initialAgentId,
 }: AvatarsTabProps) {
   const intl = useIntl();
@@ -221,7 +223,13 @@ export function AvatarsTab({
                 agent={agent}
                 english={english}
                 busyAction={busyAction}
-                onOpen={() => setSelectedAgent(agent as SuperAgentRecord)}
+                onOpen={() => {
+                  if (onOpenAvatar) {
+                    onOpenAvatar(id);
+                    return;
+                  }
+                  setSelectedAgent(agent as SuperAgentRecord);
+                }}
                 onChat={() => void openChat(agent)}
                 onToggleStatus={() => void toggleStatus(agent)}
                 onTraining={() =>
@@ -243,25 +251,27 @@ export function AvatarsTab({
         onCreate={createAvatar}
       />
 
-      <AvatarDetailDrawer
-        open={Boolean(selectedAgent)}
-        agent={selectedAgent}
-        positions={positions}
-        onClose={() => setSelectedAgent(null)}
-        onChanged={refresh}
-        onUpdated={(updated) => {
-          setSelectedAgent(updated);
-          refresh();
-        }}
-        onOpenChat={(id) => onOpenConversation(id)}
-        onStartTraining={(agent) =>
-          history.push(ROUTES.AVATAR_TRAINING(agent.id))
-        }
-        onOpenTasks={(agent) => setTaskAgent(agent as SuperAgentSummary)}
-        onOpenActivity={(agent) =>
-          history.push(ROUTES.AVATAR_ACTIVITY(Number(agent.id)))
-        }
-      />
+      {onOpenAvatar ? null : (
+        <AvatarDetailDrawer
+          open={Boolean(selectedAgent)}
+          agent={selectedAgent}
+          positions={positions}
+          onClose={() => setSelectedAgent(null)}
+          onChanged={refresh}
+          onUpdated={(updated) => {
+            setSelectedAgent(updated);
+            refresh();
+          }}
+          onOpenChat={(id) => onOpenConversation(id)}
+          onStartTraining={(agent) =>
+            history.push(ROUTES.AVATAR_TRAINING(agent.id))
+          }
+          onOpenTasks={(agent) => setTaskAgent(agent as SuperAgentSummary)}
+          onOpenActivity={(agent) =>
+            history.push(ROUTES.AVATAR_ACTIVITY(Number(agent.id)))
+          }
+        />
+      )}
 
       <LocalTaskModal
         open={Boolean(taskAgent)}

@@ -67,6 +67,9 @@ interface AppDetailPageProps {
   sceneId?: number;
   projectId?: number;
   requirementId?: number;
+  hideRuns?: boolean;
+  variant?: 'page' | 'floating';
+  onTitleChange?: (title: string) => void;
 }
 
 export function AppDetailPage(props: AppDetailPageProps) {
@@ -84,6 +87,8 @@ export function AppDetailPage(props: AppDetailPageProps) {
   } | null>(null);
   const [runsPage, setRunsPage] = useState<number>(PAGINATION.DEFAULT_PAGE);
   const deepLinkHandledRef = useRef(false);
+  const onTitleChangeRef = useRef(props.onTitleChange);
+  onTitleChangeRef.current = props.onTitleChange;
 
   const appQuery = useQuery({
     queryKey: applicationQueryKeys.detail(tenantId, props.appKey, props.appId),
@@ -102,6 +107,11 @@ export function AppDetailPage(props: AppDetailPageProps) {
     enabled: Boolean(props.appKey || props.appId),
   });
   const app = appQuery.data;
+
+  const appTitle = app?.name || app?.nameKey || app?.appKey || '';
+  useEffect(() => {
+    if (appTitle) onTitleChangeRef.current?.(appTitle);
+  }, [appTitle]);
 
   const scenesQuery = useQuery({
     queryKey: applicationQueryKeys.detailScenes(tenantId, app?.id),
@@ -238,9 +248,11 @@ export function AppDetailPage(props: AppDetailPageProps) {
     }
   }, [scenes, props.sceneId, props.sceneKey]);
 
+  const pageClassName = `page-surface app-detail-page${props.variant === 'floating' ? ' is-floating' : ''}${props.hideRuns ? ' hides-runs' : ''}`;
+
   if (appQuery.isLoading) {
     return (
-      <div className="page-surface app-detail-page">
+      <div className={pageClassName}>
         <div className="loading-block">
           <Spin />
         </div>
@@ -249,7 +261,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
   }
   if (appQuery.isError || !app) {
     return (
-      <div className="page-surface app-detail-page">
+      <div className={pageClassName}>
         <Button
           icon={<ArrowLeftOutlined />}
           onClick={() => history.push(ROUTES.APPS)}
@@ -329,7 +341,7 @@ export function AppDetailPage(props: AppDetailPageProps) {
   };
 
   return (
-    <div className="page-surface app-detail-page">
+    <div className={pageClassName}>
       <div className="app-detail-head">
         <Button
           icon={<ArrowLeftOutlined />}
@@ -454,94 +466,102 @@ export function AppDetailPage(props: AppDetailPageProps) {
         </div>
       )}
 
-      <div className="section-title">
-        <span>{intl.formatMessage({ id: 'apps.runs' })}</span>
-      </div>
-      <DataTable
-        rowKey="id"
-        loading={runsQuery.isLoading}
-        dataSource={runs}
-        locale={{ emptyText: intl.formatMessage({ id: 'apps.runsEmpty' }) }}
-        columns={[
-          {
-            title: intl.formatMessage({ id: 'apps.id' }),
-            dataIndex: 'id',
-            width: 80,
-          },
-          {
-            title: intl.formatMessage({ id: 'apps.triggerType' }),
-            dataIndex: 'triggerType',
-            width: 130,
-            render: (value: string | undefined) => (
-              <span>
-                {intl.formatMessage({ id: triggerTypeLabelKey(value) })}
-              </span>
-            ),
-          },
-          {
-            title: intl.formatMessage({ id: 'apps.scene' }),
-            dataIndex: 'sceneId',
-            width: 160,
-            render: (value: number) => {
-              const scene = scenes.find((item) => item.id === value);
-              return scene?.name || scene?.sceneKey || value || '-';
-            },
-          },
-          {
-            title: intl.formatMessage({ id: 'common.status' }),
-            dataIndex: 'status',
-            width: 150,
-            render: (value: string | undefined) => (
-              <TagPill tone={(value && RUN_STATUS_TONES[value]) || 'default'}>
-                {intl.formatMessage({ id: runStatusLabelKey(value) })}
-              </TagPill>
-            ),
-          },
-          {
-            title: intl.formatMessage({ id: 'common.actions' }),
-            width: 200,
-            render: (_: unknown, record: ApplicationRunVO) => {
-              const cancelling =
-                busyRun?.id === record.id && busyRun.kind === 'cancel';
-              const resuming =
-                busyRun?.id === record.id && busyRun.kind === 'resume';
-              return (
-                <div className="table-actions">
-                  {record.status &&
-                  APPLICATION_RUN_CANCELLABLE.has(record.status) ? (
-                    <Button
-                      size="small"
-                      danger
-                      loading={cancelling}
-                      disabled={Boolean(busyRun) && !cancelling}
-                      onClick={() => void runAction(record, 'cancel')}
-                    >
-                      {intl.formatMessage({ id: 'apps.cancelRun' })}
-                    </Button>
-                  ) : null}
-                  {record.status &&
-                  APPLICATION_RUN_RESUMABLE.has(record.status) ? (
-                    <Button
-                      size="small"
-                      loading={resuming}
-                      disabled={Boolean(busyRun) && !resuming}
-                      onClick={() => void runAction(record, 'resume')}
-                    >
-                      {intl.formatMessage({ id: 'apps.resumeRun' })}
-                    </Button>
-                  ) : null}
-                </div>
-              );
-            },
-          },
-        ]}
-      />
-      <BackendPagination
-        page={runsPage}
-        pageSize={PAGINATION.COMPACT_PAGE_SIZE}
-        total={runsQuery.data?.total ?? 0}
-        onChange={setRunsPage}
-      />
+      {!props.hideRuns ? (
+        <>
+          <div className="section-title">
+            <span>{intl.formatMessage({ id: 'apps.runs' })}</span>
+          </div>
+          <DataTable
+            rowKey="id"
+            loading={runsQuery.isLoading}
+            dataSource={runs}
+            locale={{
+              emptyText: intl.formatMessage({ id: 'apps.runsEmpty' }),
+            }}
+            columns={[
+              {
+                title: intl.formatMessage({ id: 'apps.id' }),
+                dataIndex: 'id',
+                width: 80,
+              },
+              {
+                title: intl.formatMessage({ id: 'apps.triggerType' }),
+                dataIndex: 'triggerType',
+                width: 130,
+                render: (value: string | undefined) => (
+                  <span>
+                    {intl.formatMessage({ id: triggerTypeLabelKey(value) })}
+                  </span>
+                ),
+              },
+              {
+                title: intl.formatMessage({ id: 'apps.scene' }),
+                dataIndex: 'sceneId',
+                width: 160,
+                render: (value: number) => {
+                  const scene = scenes.find((item) => item.id === value);
+                  return scene?.name || scene?.sceneKey || value || '-';
+                },
+              },
+              {
+                title: intl.formatMessage({ id: 'common.status' }),
+                dataIndex: 'status',
+                width: 150,
+                render: (value: string | undefined) => (
+                  <TagPill
+                    tone={(value && RUN_STATUS_TONES[value]) || 'default'}
+                  >
+                    {intl.formatMessage({ id: runStatusLabelKey(value) })}
+                  </TagPill>
+                ),
+              },
+              {
+                title: intl.formatMessage({ id: 'common.actions' }),
+                width: 200,
+                render: (_: unknown, record: ApplicationRunVO) => {
+                  const cancelling =
+                    busyRun?.id === record.id && busyRun.kind === 'cancel';
+                  const resuming =
+                    busyRun?.id === record.id && busyRun.kind === 'resume';
+                  return (
+                    <div className="table-actions">
+                      {record.status &&
+                      APPLICATION_RUN_CANCELLABLE.has(record.status) ? (
+                        <Button
+                          size="small"
+                          danger
+                          loading={cancelling}
+                          disabled={Boolean(busyRun) && !cancelling}
+                          onClick={() => void runAction(record, 'cancel')}
+                        >
+                          {intl.formatMessage({ id: 'apps.cancelRun' })}
+                        </Button>
+                      ) : null}
+                      {record.status &&
+                      APPLICATION_RUN_RESUMABLE.has(record.status) ? (
+                        <Button
+                          size="small"
+                          loading={resuming}
+                          disabled={Boolean(busyRun) && !resuming}
+                          onClick={() => void runAction(record, 'resume')}
+                        >
+                          {intl.formatMessage({ id: 'apps.resumeRun' })}
+                        </Button>
+                      ) : null}
+                    </div>
+                  );
+                },
+              },
+            ]}
+          />
+          <BackendPagination
+            page={runsPage}
+            pageSize={PAGINATION.COMPACT_PAGE_SIZE}
+            total={runsQuery.data?.total ?? 0}
+            onChange={setRunsPage}
+          />
+        </>
+      ) : null}
 
       <Drawer
         open={Boolean(selectedScene)}

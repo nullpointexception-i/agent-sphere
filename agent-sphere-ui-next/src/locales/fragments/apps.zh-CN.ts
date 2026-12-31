@@ -403,4 +403,16 @@ export default {
   'apps.sceneInstance.capabilityFieldsInvalid':
     '每项能力都需要选择类型并选择能力。',
   'apps.sceneInstance.sampling.clear': '清除',
+  'apps.workspace.tabs': '应用标签页',
+  'apps.workspace.openInNewWindow': '在新窗口打开',
+  'apps.workspace.closeTab': '关闭标签页',
+  'apps.workspace.minimize': '最小化',
+  'apps.workspace.maximize': '最大化',
+  'apps.workspace.restore': '还原',
+  'apps.workspace.dockBack': '停靠回标签栏',
+  'apps.workspace.closeWindow': '关闭窗口',
+  'apps.workspace.minimizedBar': '最小化的窗口',
+  'apps.workspace.restoreWindow': '恢复窗口',
+  'apps.workspace.rightPanel': '应用详情与运行',
+  'apps.workspace.sceneInfo': '场景详情',
 } as const;
