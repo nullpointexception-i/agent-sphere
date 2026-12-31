@@ -2,6 +2,7 @@
 
 .desktop-shell {
   --desktop-agent-ring-size: 3px;
+  --as-desktop-content-height: 100vh;
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -10,25 +11,39 @@
   color: var(--ink);
 }
 
-.desktop-tab-strip {
-  height: 38px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-left: 8px;
-  padding-right: max(
-    8px,
-    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
-  );
-  background: var(--page-bg);
-  border-bottom: 1px solid #e4e9f3;
-  overflow-x: auto;
+/*
+ * Frameless window drag region: the top application header is draggable while
+ * every interactive control inside it opts out. The right padding keeps the
+ * native window controls overlay (Windows/Linux) clear of the header actions,
+ * and the left padding keeps macOS traffic lights clear of the brand.
+ */
+.desktop-shell .topnav {
   -webkit-app-region: drag;
+  padding-right: calc(
+    22px +
+      max(
+        0px,
+        calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+      )
+  );
 }
 
-.desktop-platform-darwin .desktop-tab-strip {
+.desktop-shell.desktop-platform-darwin .topnav {
   padding-left: 82px;
+}
+
+.desktop-shell .topnav button,
+.desktop-shell .topnav a,
+.desktop-shell .topnav input,
+.desktop-shell .topnav select,
+.desktop-shell .topnav textarea,
+.desktop-shell .topnav [role="button"],
+.desktop-shell .topnav .ant-select,
+.desktop-shell .topnav .ant-btn,
+.desktop-shell .topnav .ant-input,
+.desktop-shell .topnav .ant-input-affix-wrapper,
+.desktop-shell .topnav .ant-dropdown-trigger {
+  -webkit-app-region: no-drag;
 }
 
 .desktop-overlay-drawer .ant-drawer-mask {
@@ -65,94 +80,20 @@
   height: auto;
 }
 
-.desktop-tab-strip-list {
-  -webkit-app-region: no-drag;
-}
-
-.desktop-tab {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px 0 10px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  max-width: 220px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 550;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    box-shadow 0.12s ease;
-}
-
-.desktop-tab:hover {
-  background: rgba(255, 255, 255, 0.55);
-  color: var(--ink-2);
-}
-
-.desktop-tab.active {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow-sm);
-}
-
-.desktop-tab-icon {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.desktop-tab-favicon {
-  flex: none;
-  border-radius: 3px;
-}
-
 .desktop-tab-ai-mark {
   flex: none;
   border-radius: 3px;
   box-shadow: 0 1px 2px rgba(36, 46, 90, 0.18);
 }
 
-.desktop-tab-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.desktop-tab-agent-tag.ant-tag {
-  margin: 0;
-  padding: 0 5px;
-  font-size: 9px;
-  line-height: 16px;
-  border-radius: 999px;
-}
-
-.desktop-tab-close {
-  width: 18px;
-  height: 18px;
+.desktop-browser-agent-badge {
   flex: none;
-  padding: 0;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--faint);
   display: inline-grid;
   place-items: center;
-  font-size: 9px;
-  cursor: pointer;
-}
-
-.desktop-tab-close:hover {
-  background: var(--surface-3);
-  color: var(--ink);
-}
-
-.desktop-tab-add.ant-btn {
-  margin-left: 2px;
-  -webkit-app-region: no-drag;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--brand-soft);
 }
 
 .desktop-shell-body {
@@ -288,6 +229,34 @@
   position: relative;
   background: var(--surface);
   overflow: auto;
+}
+
+.desktop-browser-content.is-occluded {
+  background: var(--surface-2);
+}
+
+.desktop-browser-occlusion {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  backdrop-filter: blur(2px);
+}
+
+.desktop-browser-occlusion .anticon {
+  font-size: 20px;
+  color: var(--faint);
 }
 
 .desktop-browser-blank {

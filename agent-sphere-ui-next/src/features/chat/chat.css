@@ -2638,3 +2638,116 @@
   font-weight: 600;
   text-align: center;
 }
+
+/* Unified right workspace toolbar */
+.workspace-right-toolbar {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.workspace-right-toolbar .workspace-right-toolbar__button {
+  flex: none;
+}
+
+.desktop-toolbar-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  margin-left: 2px;
+  border-left: 1px solid #e8edf7;
+}
+
+.desktop-toolbar-tabs-list {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.desktop-toolbar-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.desktop-toolbar-tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+}
+
+.desktop-toolbar-tab__main.head-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+.desktop-toolbar-tab__icon.desktop-site-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.desktop-toolbar-tab__agent {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 1.5px var(--surface);
+  pointer-events: none;
+}
+
+.desktop-toolbar-tab__close {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  z-index: 1;
+  width: 15px;
+  height: 15px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #e3e9f4;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 7px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.12s ease,
+    color 0.12s ease,
+    background 0.12s ease;
+}
+
+.desktop-toolbar-tab__close:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.desktop-toolbar-tab:hover .desktop-toolbar-tab__close,
+.desktop-toolbar-tab:focus-within .desktop-toolbar-tab__close {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.desktop-toolbar-tabs-add.head-icon-btn {
+  flex: none;
+}

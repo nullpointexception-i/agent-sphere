@@ -35,6 +35,8 @@ const mockBridge = {
     activate: jest.fn(),
     close: jest.fn(),
     setBrowserBounds: jest.fn(async () => undefined),
+    setBrowserVisibility: jest.fn(async () => undefined),
+    setBrowserOcclusion: jest.fn(async () => undefined),
     onChanged: jest.fn(() => () => undefined),
   },
   browser: {
@@ -120,11 +122,35 @@ class ResizeObserverStub {
 }
 
 let shellModule: typeof import('@/features/desktop/DesktopTabShell');
+let tabsContextModule: typeof import('@/features/desktop/DesktopTabsContext');
+
+function DesktopTabsProbe() {
+  const ctx = tabsContextModule.useDesktopTabs();
+  return (
+    <div>
+      <button
+        type="button"
+        data-testid="collapse-console"
+        onClick={() => ctx.setConsoleCollapsed(true)}
+      >
+        collapse
+      </button>
+      <button
+        type="button"
+        data-testid="occlude-browser"
+        onClick={() => void ctx.setBrowserOcclusion(true)}
+      >
+        occlude
+      </button>
+    </div>
+  );
+}
 
 describe('DesktopTabShell agent browser chrome', () => {
   beforeAll(() => {
     (globalThis as any).ResizeObserver = ResizeObserverStub;
     shellModule = require('@/features/desktop/DesktopTabShell');
+    tabsContextModule = require('@/features/desktop/DesktopTabsContext');
   });
 
   it('uses the AgentSphere logo for agent-controlled tabs and marks the active viewport', async () => {
@@ -179,6 +205,73 @@ describe('DesktopTabShell agent browser chrome', () => {
     fireEvent.click(historyButton as HTMLButtonElement);
     await waitFor(() => {
       expect(container.querySelector('.desktop-browser-panel')).toBeTruthy();
+    });
+  });
+
+  it('removes the visual desktop tab strip while keeping the console content', async () => {
+    const { container } = render(
+      <shellModule.DesktopTabShell>
+        <div className="shell-child">content</div>
+      </shellModule.DesktopTabShell>,
+    );
+
+    await waitFor(() => {
+      expect(mockBridge.tabs.list).toHaveBeenCalled();
+      expect(container.querySelector('.desktop-aux-pane')).toBeTruthy();
+    });
+    expect(container.querySelector('.desktop-tab-strip')).toBeNull();
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(container.querySelector('.shell-child')?.textContent).toBe(
+      'content',
+    );
+  });
+
+  it('collapses the console pane and fills content with the aux pane when requested', async () => {
+    const { container } = render(
+      <shellModule.DesktopTabShell>
+        <DesktopTabsProbe />
+      </shellModule.DesktopTabShell>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.desktop-splitter')).toBeTruthy();
+    });
+    fireEvent.click(
+      container.querySelector(
+        '[data-testid="collapse-console"]',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      const consoleEl = container.querySelector(
+        '.desktop-console',
+      ) as HTMLElement;
+      expect(consoleEl.style.display).toBe('none');
+    });
+    expect(container.querySelector('.desktop-splitter')).toBeNull();
+    expect(
+      (container.querySelector('.desktop-aux-pane') as HTMLElement).style
+        .display,
+    ).toBe('flex');
+  });
+
+  it('hides the native view and shows a dim placeholder while occluded', async () => {
+    const { container } = render(
+      <shellModule.DesktopTabShell>
+        <DesktopTabsProbe />
+      </shellModule.DesktopTabShell>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.desktop-browser-viewport')).toBeTruthy();
+    });
+    fireEvent.click(
+      container.querySelector(
+        '[data-testid="occlude-browser"]',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenCalledWith(true);
+      expect(container.querySelector('.desktop-browser-occlusion')).toBeTruthy();
     });
   });
 });

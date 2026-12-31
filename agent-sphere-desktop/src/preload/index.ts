@@ -31,6 +31,10 @@ const bridge: DesktopBridge = {
     activate: (tabId) => ipcRenderer.invoke(IPC.tabsActivate, tabId),
     close: (tabId) => ipcRenderer.invoke(IPC.tabsClose, tabId),
     setBrowserBounds: (bounds) => ipcRenderer.invoke(IPC.tabsSetBrowserBounds, bounds),
+    setBrowserVisibility: (visible) =>
+      ipcRenderer.invoke(IPC.tabsSetBrowserVisibility, visible),
+    setBrowserOcclusion: (occluded) =>
+      ipcRenderer.invoke(IPC.tabsSetBrowserOcclusion, occluded),
     reset: () => ipcRenderer.invoke(IPC.tabsReset),
     onChanged: (callback) => subscribe(IPC.eventTabs, callback),
   },

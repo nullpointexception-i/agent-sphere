@@ -43,6 +43,7 @@ export default {
   'chat.deviceOnline': 'online',
   'chat.deviceOffline': 'offline',
   'chat.observability': 'Observability',
+  'chat.consoleTab': 'Console',
   'chat.contextTab': 'Context',
   'chat.toolsTab': 'Tool calls',
   'chat.usageTab': 'Usage',

@@ -325,6 +325,10 @@ export function registerIpc(deps: IpcDependencies): void {
   ipcMain.handle(IPC.tabsReset, () => deps.tabs.reset());
   ipcMain.handle(IPC.tabsSetBrowserBounds, (_event, raw: unknown) =>
     deps.tabs.setBrowserBounds(boundsSchema.parse(raw)));
+  ipcMain.handle(IPC.tabsSetBrowserVisibility, (_event, raw: unknown) =>
+    deps.tabs.setBrowserVisibility(z.boolean().parse(raw)));
+  ipcMain.handle(IPC.tabsSetBrowserOcclusion, (_event, raw: unknown) =>
+    deps.tabs.setBrowserOcclusion(z.boolean().parse(raw)));
   ipcMain.handle(IPC.browserNavigate, (_event, tabId: unknown, url: unknown) =>
     deps.tabs.navigate(tabIdSchema.parse(tabId), z.string().min(1).max(4096).parse(url)));
   ipcMain.handle(IPC.browserBack, (_event, tabId: unknown) => deps.tabs.back(tabIdSchema.parse(tabId)));

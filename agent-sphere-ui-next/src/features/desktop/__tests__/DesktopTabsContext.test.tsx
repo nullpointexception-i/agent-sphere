@@ -1,0 +1,205 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+
+const mockIntl = {
+  locale: 'en-US',
+  formatMessage: ({ id }: { id: string }) => id,
+};
+
+const browserTab = {
+  id: 'agent-tab',
+  kind: 'BROWSER',
+  title: 'Example',
+  closable: true,
+  url: 'https://example.com',
+};
+
+const directoryTab = {
+  id: 'dir-tab',
+  kind: 'LOCAL_DIRECTORY',
+  title: 'Docs',
+  closable: true,
+  directoryId: 'dir-1',
+  directoryName: 'Docs',
+};
+
+let emitTabs:
+  | ((state: { tabs: any[]; activeTabId: string }) => void)
+  | undefined;
+
+const mockTabs = [
+  { id: 'console', kind: 'CONSOLE', title: 'Console', closable: false },
+  browserTab,
+  directoryTab,
+];
+
+const mockBridge = {
+  tabs: {
+    list: jest.fn(async () => mockTabs),
+    active: jest.fn(async () => 'agent-tab'),
+    createBrowser: jest.fn(async () => ({
+      id: 'new-tab',
+      kind: 'BROWSER',
+      title: 'New tab',
+      closable: true,
+    })),
+    createLocalFile: jest.fn(async () => []),
+    createLocalDirectory: jest.fn(async () => directoryTab),
+    activate: jest.fn(async (tabId: string) => {
+      emitTabs?.({ tabs: mockTabs, activeTabId: tabId });
+    }),
+    close: jest.fn(async () => undefined),
+    setBrowserBounds: jest.fn(async () => undefined),
+    setBrowserVisibility: jest.fn(async () => undefined),
+    setBrowserOcclusion: jest.fn(async () => undefined),
+    onChanged: jest.fn((callback: (state: any) => void) => {
+      emitTabs = callback;
+      return () => {
+        emitTabs = undefined;
+      };
+    }),
+  },
+  browser: {},
+};
+
+jest.mock('@umijs/max', () => ({
+  useIntl: () => mockIntl,
+  getIntl: () => mockIntl,
+  getAllLocales: () => ['en-US'],
+}));
+
+jest.mock('@ant-design/icons', () => new Proxy({}, { get: () => () => null }));
+
+jest.mock('antd', () => ({
+  App: {
+    useApp: () => ({
+      message: { error: jest.fn(), warning: jest.fn() },
+    }),
+  },
+}));
+
+jest.mock('@/utils/desktopBridge', () => ({
+  getDesktopBridge: () => mockBridge,
+}));
+
+let tabsContextModule: typeof import('@/features/desktop/DesktopTabsContext');
+
+describe('DesktopTabsProvider', () => {
+  beforeAll(() => {
+    tabsContextModule = require('@/features/desktop/DesktopTabsContext');
+  });
+
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <tabsContextModule.DesktopTabsProvider>
+      {children}
+    </tabsContextModule.DesktopTabsProvider>
+  );
+
+  it('loads desktop tabs and exposes the active browser tab', async () => {
+    const { result } = renderHook(
+      () => tabsContextModule.useDesktopTabs(),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.enabled).toBe(true);
+      expect(result.current.activeTabId).toBe('agent-tab');
+    });
+    expect(result.current.tabs).toHaveLength(3);
+    expect(result.current.activeTab?.id).toBe('agent-tab');
+    expect(result.current.activeBrowserTab?.id).toBe('agent-tab');
+    expect(result.current.browserSplitActive).toBe(true);
+    expect(mockBridge.tabs.setBrowserVisibility).toHaveBeenCalledWith(true);
+  });
+
+  it('collapses the console via showConsole and hides the native view', async () => {
+    const { result } = renderHook(
+      () => tabsContextModule.useDesktopTabs(),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.activeTabId).toBe('agent-tab'));
+
+    await act(async () => {
+      await result.current.showConsole();
+    });
+
+    expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console');
+    await waitFor(() => {
+      expect(result.current.activeTabId).toBe('console');
+      expect(result.current.browserSplitActive).toBe(false);
+    });
+    expect(mockBridge.tabs.setBrowserVisibility).toHaveBeenLastCalledWith(false);
+  });
+
+  it('forwards tab creation, local openers, activation, closing and collapse state', async () => {
+    const { result } = renderHook(
+      () => tabsContextModule.useDesktopTabs(),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+
+    await act(async () => {
+      const created = await result.current.createBrowserTab();
+      expect(created?.id).toBe('new-tab');
+      await result.current.createLocalDirectory();
+      await result.current.createLocalFile();
+      await result.current.activateTab('dir-tab');
+      await result.current.closeTab('agent-tab');
+    });
+
+    expect(mockBridge.tabs.createBrowser).toHaveBeenCalledTimes(1);
+    expect(mockBridge.tabs.createLocalDirectory).toHaveBeenCalledTimes(1);
+    expect(mockBridge.tabs.createLocalFile).toHaveBeenCalledTimes(1);
+    expect(mockBridge.tabs.activate).toHaveBeenCalledWith('dir-tab');
+    expect(mockBridge.tabs.close).toHaveBeenCalledWith('agent-tab');
+
+    act(() => {
+      result.current.setConsoleCollapsed(true);
+    });
+    expect(result.current.consoleCollapsed).toBe(true);
+  });
+
+  it('hides and restores the native view through occlusion and notifies browser listeners', async () => {
+    const { result } = renderHook(
+      () => tabsContextModule.useDesktopTabs(),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+
+    const listener = jest.fn();
+    let unsubscribe: (() => void) | undefined;
+    act(() => {
+      unsubscribe = result.current.onBrowserActivated(listener);
+    });
+
+    await act(async () => {
+      await result.current.setBrowserOcclusion(true);
+    });
+    expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenCalledWith(true);
+    expect(result.current.browserOccluded).toBe(true);
+
+    await act(async () => {
+      await result.current.setBrowserOcclusion(false);
+    });
+    expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenLastCalledWith(false);
+    expect(result.current.browserOccluded).toBe(false);
+
+    act(() => {
+      emitTabs?.({ tabs: mockTabs, activeTabId: 'dir-tab' });
+    });
+    await waitFor(() => {
+      expect(result.current.activeTabId).toBe('dir-tab');
+      expect(listener).toHaveBeenCalled();
+    });
+
+    act(() => {
+      unsubscribe?.();
+    });
+    listener.mockClear();
+    act(() => {
+      emitTabs?.({ tabs: mockTabs, activeTabId: 'agent-tab' });
+    });
+    await waitFor(() => expect(result.current.activeTabId).toBe('agent-tab'));
+    expect(listener).not.toHaveBeenCalled();
+  });
+});

@@ -173,6 +173,8 @@ export class DesktopTabManager {
   private tabs: AnyTab[] = [{ ...CONSOLE_TAB }];
   private activeTabId = 'console';
   private browserBounds: BrowserBounds | null = null;
+  private browserVisible = true;
+  private browserOccluded = false;
   private readonly automation: BrowserAutomation;
   private readonly files = new Map<string, string>();
   private readonly directories = new Map<string, DirectoryRecord>();
@@ -621,12 +623,13 @@ export class DesktopTabManager {
   }
 
   private syncViewVisibility(): void {
+    const hidden = !this.browserVisible || this.browserOccluded;
     for (const tab of this.tabs) {
       if (tab.kind !== 'BROWSER') continue;
       const view = tab.view;
       if (!view) continue;
       const active = tab.id === this.activeTabId;
-      if (!active) {
+      if (!active || hidden) {
         view.setVisible(false);
         continue;
       }
@@ -766,6 +769,18 @@ export class DesktopTabManager {
       width: Math.max(0, Math.round(bounds.width)),
       height: Math.max(0, Math.round(bounds.height)),
     };
+    this.syncViewVisibility();
+  }
+
+  /** Hide the active native browser view without changing its tab state. */
+  async setBrowserVisibility(visible: boolean): Promise<void> {
+    this.browserVisible = Boolean(visible);
+    this.syncViewVisibility();
+  }
+
+  /** Temporarily hide the view while a DOM floating window covers it; restores bounds on show. */
+  async setBrowserOcclusion(occluded: boolean): Promise<void> {
+    this.browserOccluded = Boolean(occluded);
     this.syncViewVisibility();
   }
 
