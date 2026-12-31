@@ -71,21 +71,29 @@ export function useCollabRouteTab(
 
 export interface CollabWorkspaceTabStripProps {
   routeTabId?: string;
+  acceptTab?: (tab: WorkspaceTabDescriptor) => boolean;
 }
 
 export function CollabWorkspaceTabStrip({
   routeTabId,
+  acceptTab,
 }: CollabWorkspaceTabStripProps) {
   const intl = useIntl();
   const workspace = useWorkspace();
-  const hasTabs =
-    workspace.tabs.length > 0 || workspace.floatingWindows.length > 0;
-  if (!hasTabs) return null;
+  const visibleTabs = acceptTab
+    ? workspace.tabs.filter(acceptTab)
+    : workspace.tabs;
+  if (visibleTabs.length === 0) return null;
+  const activeVisibleTabId = visibleTabs.some(
+    (tab) => tab.id === workspace.activeTabId,
+  )
+    ? workspace.activeTabId
+    : undefined;
   return (
     <WorkspaceTabStrip
       className="collab-workspace-tabs"
-      tabs={workspace.tabs}
-      activeTabId={workspace.activeTabId}
+      tabs={visibleTabs}
+      activeTabId={activeVisibleTabId}
       ariaLabel={intl.formatMessage({ id: 'collab.workspace.tabs' })}
       labels={{
         openInNewWindow: intl.formatMessage({
@@ -109,10 +117,18 @@ export function CollabWorkspaceTabStrip({
         const closingRoute = routeTabId === tab.id;
         workspace.closeTab(tab.id);
         if (closingActive || closingRoute) {
+          const nextVisibleTabs = acceptTab
+            ? nextState.tabs.filter(acceptTab)
+            : nextState.tabs;
+          const nextActive = nextVisibleTabs.some(
+            (item) => item.id === nextState.activeTabId,
+          )
+            ? nextState.activeTabId
+            : undefined;
           history.push(
             nextCollabRouteAfterRemoval(
-              nextState.tabs,
-              nextState.activeTabId,
+              nextVisibleTabs,
+              nextActive,
               collabFallbackRouteForTabKind(tab.kind),
             ),
           );
@@ -253,8 +269,8 @@ export function CollabRoutePageShell({
     if (target) lastTargetRef.current = target;
   }, [target]);
 
-  const showStrip =
-    tabs.length > 0 || floatingWindows.length > 0 || Boolean(routeTarget);
+  const visibleTabs = acceptTab ? tabs.filter(acceptTab) : tabs;
+  const showStrip = visibleTabs.length > 0;
 
   return (
     <div
@@ -262,7 +278,10 @@ export function CollabRoutePageShell({
     >
       {showStrip ? (
         <div className="collab-workspace-bar">
-          <CollabWorkspaceTabStrip routeTabId={descriptor?.id} />
+          <CollabWorkspaceTabStrip
+            routeTabId={descriptor?.id}
+            acceptTab={acceptTab}
+          />
         </div>
       ) : null}
       <div className="collab-workspace-page-body">

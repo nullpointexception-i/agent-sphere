@@ -157,10 +157,21 @@ function CollabPageContent() {
     );
   };
 
-  const showStrip =
-    tabs.length > 0 ||
-    floatingWindows.length > 0 ||
-    Boolean(descriptor);
+  const acceptTab = (tab: { kind: string }) => {
+    if (activeTab === COLLAB_TAB.CONVERSATIONS) {
+      return tab.kind === COLLAB_WORKSPACE_TAB_KIND.CONVERSATION;
+    }
+    if (activeTab === COLLAB_TAB.AVATARS) {
+      return (
+        tab.kind === COLLAB_WORKSPACE_TAB_KIND.AVATAR ||
+        tab.kind === COLLAB_WORKSPACE_TAB_KIND.TRAINING
+      );
+    }
+    return false;
+  };
+  const sectionHasTabs =
+    tabs.some(acceptTab) || floatingWindows.some((window) => acceptTab(window));
+  const showStrip = activeTab !== COLLAB_TAB.CONTACTS && sectionHasTabs;
 
   return (
     <div className="page-surface collab-page collab-workspace">
@@ -188,7 +199,10 @@ function CollabPageContent() {
         <div className="collab-stage">
           {showStrip ? (
             <div className="collab-workspace-bar">
-              <CollabWorkspaceTabStrip routeTabId={descriptor?.id} />
+              <CollabWorkspaceTabStrip
+                routeTabId={descriptor?.id}
+                acceptTab={acceptTab}
+              />
             </div>
           ) : null}
           {activeTab === COLLAB_TAB.CONVERSATIONS ? (

@@ -4904,6 +4904,19 @@
   overflow: visible;
 }
 
+.collab-avatar-drawer.is-inline {
+  flex: 1;
+  width: 100%;
+  max-width: 820px;
+  min-height: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
 .collab-floating-chat {
   flex: 1;
   min-width: 0;

@@ -501,7 +501,9 @@ export function AvatarDetailDrawer({
         )}
       </div>
   );
-  if (variant === 'inline') return body;
+  if (variant === 'inline') {
+    return <div className="collab-avatar-drawer is-inline">{body}</div>;
+  }
   return (
     <Drawer
       open={open}
