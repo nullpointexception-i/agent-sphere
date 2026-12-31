@@ -1475,7 +1475,10 @@ function ChatWorkspaceContent({
               />
             ) : null}
             {showInlineDock ? (
-              <WorkspaceRightWorkspaceSurface className="chat-right-workspace">
+              <WorkspaceRightWorkspaceSurface
+                className="chat-right-workspace"
+                style={showFullWidthDock ? undefined : { width: dockWidth }}
+              >
                 {showDockedMain ? (
                   <div className="obs-resizer" onPointerDown={startResize}>
                     <span />
