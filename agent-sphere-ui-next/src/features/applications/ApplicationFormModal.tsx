@@ -14,6 +14,7 @@ import {
   Select,
 } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { hasPermission, PERMISSIONS } from '@/constants/permissions';
 import {
   APPLICATION_ENTRY_MODE,
   APPLICATION_STATUS,
@@ -23,8 +24,10 @@ import {
   RESOURCE_SCOPE_LABEL_KEYS,
   RESOURCE_SCOPE_UNKNOWN_LABEL_KEY,
 } from '@/constants/status';
+import { useAuth } from '@/contexts/AuthContext';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
+import { ApplicationSigningSettings } from './ApplicationSigningSettings';
 import { AppIconUpload } from './components/AppIconUpload';
 import {
   ACTIVE_RULE_PATTERN,
@@ -75,6 +78,11 @@ export function ApplicationFormModal({
   onSaved,
 }: ApplicationFormModalProps) {
   const intl = useIntl();
+  const { permissions } = useAuth();
+  const canManageTenant = hasPermission(
+    permissions,
+    PERMISSIONS.APPLICATION_TENANT_MANAGE,
+  );
   const { message } = AntApp.useApp();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
@@ -446,6 +454,11 @@ export function ApplicationFormModal({
             ) : null}
           </div>
 
+          {open && app && external && canManageTenant ? (
+            <Form.Item>
+              <ApplicationSigningSettings appId={app.id} />
+            </Form.Item>
+          ) : null}
           <div className="app-config-mcp-head">
             <div>
               <div className="app-config-mcp-title">

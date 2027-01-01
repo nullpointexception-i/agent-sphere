@@ -37,6 +37,7 @@ public class AuditLogService {
     public void handleAuditEvent(AuditEvent event) {
         AgentAuditLog entity = new AgentAuditLog();
         entity.setUserId(event.getUserId());
+        entity.setTenantId(event.getTenantId());
         entity.setUsername(event.getUsername());
         entity.setAction(event.getAction());
         entity.setResourceType(event.getResourceType());

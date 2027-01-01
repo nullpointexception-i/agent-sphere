@@ -1,4 +1,28 @@
 export default {
+  'applications.signing.title': '服务签名配置',
+  'applications.signing.description':
+    '管理应用调用 AgentSphere 时使用的 HMAC 密钥。',
+  'applications.signing.serviceName': '签名服务名',
+  'applications.signing.encryptionUnavailable':
+    '平台需配置 AS_APPLICATION_SIGNING_ENCRYPTION_KEY 后才能保存凭据或启用签名。',
+  'applications.signing.enabled': '启用签名',
+  'applications.signing.hmacSecret': 'HMAC 密钥',
+  'applications.signing.configured': '已配置 HMAC 密钥，留空保留。',
+  'applications.signing.showCredential': '查看凭据',
+  'applications.signing.hideCredential': '隐藏凭据',
+  'applications.signing.revealFailed':
+    '读取已保存的凭据失败，请刷新签名配置后重试。',
+  'applications.signing.credentialsMissing': 'HMAC 密钥至少 24 字符。',
+  'applications.signing.generateCredentials': '随机生成密钥',
+  'applications.signing.generateCredentialsHint':
+    '生成后可点击眼睛查看。保存生效后，请同步更新调用方。',
+  'applications.signing.loadFailed': '加载签名配置失败，请检查权限后重新打开。',
+  'applications.signing.saveUnavailable':
+    '签名配置缓存暂不可用或正在更新，请稍后重试。',
+  'applications.signing.saveFailed': '保存签名配置失败，请检查凭据后重试。',
+  'applications.signing.saved': '签名配置已保存',
+  'applications.signing.save': '保存签名配置',
+  'applications.signing.close': '关闭',
   'applications.title': '应用管理',
   'applications.subtitle': '维护应用、场景、成员与运行记录。',
   'applications.create': '新建应用',

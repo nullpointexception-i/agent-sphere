@@ -30,14 +30,11 @@ public class VisionCalls {
     private final ObjectMapper mapper;
 
     ChatCompletionsResp once(CompletionsInput input, Long owner, String domain, Supplier<ChatCompletionsResp> action) {
-        String scope = "finance:vision:" + input.getVerifiedTenant() + ":" + owner + ":" + domain + ":" + input.getRequestKey();
+        String scope = "completions:vision:" + input.getVerifiedService() + ":" + input.getVerifiedTenant() + ":" + owner + ":" + domain + ":" + input.getRequestKey();
         RLock lock = redis.getLock(scope + ":lock");
         try {
             if (!lock.tryLock(0,90,TimeUnit.SECONDS)) throw new CompletionFault(409,"IN_PROGRESS");
             try {
-                RBucket<String> hash = redis.getBucket(scope+":digest",StringCodec.INSTANCE);
-                if (!hash.setIfAbsent(input.getDigest(),TTL) && !input.getDigest().equals(hash.get()))
-                    throw new CompletionFault(409,"KEY_CONFLICT");
                 RBucket<String> cache = redis.getBucket(scope+":response",StringCodec.INSTANCE);
                 String previous = cache.get();
                 if (previous != null) {
@@ -45,6 +42,11 @@ public class VisionCalls {
                     if(!input.getDigest().equals(entry.path("digest").asText())) throw new CompletionFault(409,"KEY_CONFLICT");
                     return mapper.treeToValue(entry.path("result"),ChatCompletionsResp.class);
                 }
+                // The completed response owns the digest for its entire cache lifetime.
+                // Keep the separate reservation only for requests without a completed response.
+                RBucket<String> hash = redis.getBucket(scope+":digest",StringCodec.INSTANCE);
+                if (!hash.setIfAbsent(input.getDigest(),TTL) && !input.getDigest().equals(hash.get()))
+                    throw new CompletionFault(409,"KEY_CONFLICT");
                 ChatCompletionsResp result = action.get();
                 cache.set(mapper.writeValueAsString(new Cached(input.getDigest(),result)),TTL);
                 return result;
@@ -88,7 +90,7 @@ public class VisionCalls {
                         .setImageUrl(new ChatMessagePartDTO.ImageUrl().setUrl(url))));
     }
 
-    void validate(String schema, Object value, String code) {
+    JsonNode validate(String schema, Object value, String code) {
         try {
             JsonNode definition = mapper.readTree(schema);
             if(!definition.isObject() || !definition.path("type").asText().equals("object")
@@ -98,6 +100,7 @@ public class VisionCalls {
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(text) : mapper.valueToTree(value);
             if(!JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(definition).validate(data).isEmpty())
                 throw new CompletionFault(422,code);
+            return data;
         } catch (CompletionFault fault) {
             throw fault;
         } catch (Exception invalid) {

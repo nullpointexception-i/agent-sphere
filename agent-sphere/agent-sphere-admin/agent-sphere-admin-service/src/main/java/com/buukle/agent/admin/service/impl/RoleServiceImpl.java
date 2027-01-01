@@ -125,6 +125,19 @@ public class RoleServiceImpl implements RoleSpi {
                 .toList();
     }
 
+    @Override
+    public List<String> activeCodesInTenant(Long userId, Long tenantId) {
+        List<Long> roleIds = userRoleMapper.selectList(Wrappers.lambdaQuery(SysUserRole.class)
+                        .eq(SysUserRole::getUserId, userId).eq(SysUserRole::getTenantId, tenantId)
+                        .eq(SysUserRole::getStatus, TenantConstants.STATUS_ACTIVE))
+                .stream().map(SysUserRole::getRoleId).distinct().toList();
+        if (roleIds.isEmpty()) return List.of();
+        return roleMapper.selectList(Wrappers.lambdaQuery(SysRole.class)
+                        .in(SysRole::getId, roleIds).eq(SysRole::getTenantId, tenantId)
+                        .eq(SysRole::getStatus, TenantConstants.STATUS_ACTIVE))
+                .stream().map(SysRole::getCode).toList();
+    }
+
     private static boolean isPlatformTenant(Long tenantId) {
         return Long.valueOf(TenantConstants.PLATFORM_TENANT_ID).equals(tenantId);
     }

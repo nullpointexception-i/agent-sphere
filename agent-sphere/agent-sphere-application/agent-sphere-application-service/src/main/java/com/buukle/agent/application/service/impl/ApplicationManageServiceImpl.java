@@ -27,6 +27,7 @@ import com.buukle.agent.application.service.ApplicationManageService;
 import com.buukle.agent.application.service.validation.SceneConfigValidator;
 import com.buukle.agent.application.service.ApplicationInstanceService;
 import com.buukle.agent.application.service.support.ApplicationAccessPolicy;
+import com.buukle.agent.application.service.support.ApplicationSigningCache;
 import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.context.AuthContext;
@@ -76,6 +77,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                     + " where delete_flag = false and user_id = ";
 
     private final BizApplicationMapper applicationMapper;
+    private final ApplicationSigningCache signingCache;
     private final BizApplicationSceneMapper sceneMapper;
     private final BizApplicationMemberMapper memberMapper;
     private final BizApplicationRunMapper runMapper;
@@ -277,6 +279,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         }
         app.setStatus(normalized);
         applicationMapper.updateById(app);
+        if (APP_TYPE_EXTERNAL.equals(app.getAppType())) {
+            signingCache.invalidateOnCommit();
+        }
     }
 
     @Override
@@ -298,6 +303,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
                 .eq(BizApplicationMember::getApplicationId, id));
         applicationInstanceService.archiveApplication(id);
         applicationMapper.deleteById(id);
+        if (APP_TYPE_EXTERNAL.equals(app.getAppType())) {
+            signingCache.invalidateOnCommit();
+        }
     }
 
     @Override

@@ -21,6 +21,7 @@ import {
   applicationManageApi,
   type CreateApplicationInput,
 } from '@/services/agentSphere/application';
+import { ApplicationSigningSettings } from './ApplicationSigningSettings';
 import {
   APPLICATION_ENTRY_MODE_OPTIONS,
   APPLICATION_STATUS_OPTIONS,
@@ -541,6 +542,13 @@ export function ApplicationFormModal({ open, app, onClose, onSaved }: Props) {
               <Input.TextArea rows={2} />
             </Form.Item>
           </Col>
+          {open && app && external && canManageTenant ? (
+            <Col span={24}>
+              <Form.Item>
+                <ApplicationSigningSettings appId={app.id} />
+              </Form.Item>
+            </Col>
+          ) : null}
           {external ? (
             <>
               <Col span={12}>

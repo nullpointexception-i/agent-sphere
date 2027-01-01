@@ -42,7 +42,9 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -93,10 +95,10 @@ class VisionRoutingTest {
         var resolver = mock(ExternalTenantResolver.class);
         var routeSpi = mock(RouteSpi.class);
         var service = new CompletionsServiceImpl(configs, prompts, null, calls, routes, keys, model,
-                new VisionCalls(redis, new ObjectMapper()), sso, tenants, resolver, routeSpi);
+                new VisionCalls(redis, new ObjectMapper()), sso, tenants, resolver, routeSpi, mock(CompletionActorResolver.class));
         ReflectionTestUtils.setField(service, "callTimeout", Duration.ofSeconds(60));
-        var auth = CallerAuth.of("demo", "subject", "ap_extract_v1");
-        when(sso.resolveByCodeSubject("demo", "subject")).thenReturn(ResolvedIdentityVO.of(5L, "owner", "Owner"));
+        var auth = CallerAuth.of("demo", "subject", "document_read");
+        when(sso.resolveForSignedService("demo", "subject", "document-reader")).thenReturn(ResolvedIdentityVO.of(5L, "owner", "Owner"));
         when(resolver.resolveForCaller("demo", 5L)).thenReturn(
                 new ExternalTenantContext(3L, "acme", "Acme", "ENTERPRISE", 3L));
         var config = new AgentCompletions();
@@ -137,6 +139,7 @@ class VisionRoutingTest {
         input.setRequestKey("doc");
         input.setDigest("hash");
         input.setVerifiedTenant(3L);
+        input.setVerifiedService("document-reader");
         assertEquals("NO_MODEL_ROUTE", assertThrows(CompletionFault.class, () -> service.execute(auth, input)).getMessage());
         route.setSupportsAttachment(true);
         var output = new KernelLlmService.InvokeResult();
@@ -147,13 +150,24 @@ class VisionRoutingTest {
         ChatCompletionsResp first = service.execute(auth, input);
         assertEquals(8L, first.getPromptId());
         assertEquals(output.getContent(), first.getContent());
-        assertEquals(output.getContent(), service.execute(auth, input).getContent());
+        assertTrue(first.getResult().path("sensitive").asBoolean());
+        assertEquals(first.getResult(), service.execute(auth, input).getResult());
         verify(model).invokeSync(any(), any(), any(), eq("vision"), argThat(request -> request.isSensitive()
                 && "json_object".equals(request.getResponseFormat().getType())
                 && request.getResponseFormat().getJson_schema() == null
                 && request.getMessages().getLast().getContent() instanceof List<?>), argThat(meta -> meta.isSensitive()), anyLong());
         verify(calls).record(argThat((AgentCompletionsCall c) -> "{}".equals(c.getOutput()) && !c.getInput().contains("2026-11")));
+        // The original reservation can expire before the completed response does.
+        storedDigest.set(null);
+        String originalDigest = input.getDigest();
         input.setDigest("different");
-        assertEquals(409, assertThrows(CompletionFault.class, () -> service.execute(auth, input)).status);
+        var conflict = assertThrows(CompletionFault.class, () -> service.execute(auth, input));
+        assertEquals(409, conflict.status);
+        assertEquals("KEY_CONFLICT", conflict.getMessage());
+        assertNull(storedDigest.get());
+
+        input.setDigest(originalDigest);
+        assertEquals(first.getResult(), service.execute(auth, input).getResult());
+        assertNull(storedDigest.get());
     }
 }

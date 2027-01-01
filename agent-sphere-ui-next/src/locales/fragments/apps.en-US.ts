@@ -1,4 +1,32 @@
 export default {
+  'apps.signing.title': 'Service signing settings',
+  'apps.signing.description':
+    'Manage the HMAC secret used to sign requests to AgentSphere.',
+  'apps.signing.serviceName': 'Signing service name',
+  'apps.signing.encryptionUnavailable':
+    'Configure AS_APPLICATION_SIGNING_ENCRYPTION_KEY on the server to save credentials or enable signing.',
+  'apps.signing.enabled': 'Enable signing',
+  'apps.signing.hmacSecret': 'HMAC secret',
+  'apps.signing.configured':
+    'An HMAC secret is configured. Leave blank to keep it.',
+  'apps.signing.showCredential': 'Show credential',
+  'apps.signing.hideCredential': 'Hide credential',
+  'apps.signing.revealFailed':
+    'Could not read the saved credential. Reload the signing settings and try again.',
+  'apps.signing.credentialsMissing':
+    'Use at least 24 characters for the HMAC secret.',
+  'apps.signing.generateCredentials': 'Generate secret',
+  'apps.signing.generateCredentialsHint':
+    'Use the visibility button to view the new value. Update the caller after saving.',
+  'apps.signing.loadFailed':
+    'Could not load signing settings. Check permissions and reopen the settings.',
+  'apps.signing.saveUnavailable':
+    'The signing settings cache is unavailable or busy. Try again shortly.',
+  'apps.signing.saveFailed':
+    'Could not save signing settings. Check the credentials and try again.',
+  'apps.signing.saved': 'Signing settings saved',
+  'apps.signing.save': 'Save signing settings',
+  'apps.signing.close': 'Close',
   'apps.description':
     'Browse available applications and manage their scenes, members, and runs.',
   'apps.discover': 'Discover',

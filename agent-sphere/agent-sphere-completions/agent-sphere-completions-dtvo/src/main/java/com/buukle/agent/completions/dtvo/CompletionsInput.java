@@ -4,6 +4,7 @@ import lombok.Data;
 
 import java.io.Serializable;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -15,7 +16,10 @@ public class CompletionsInput implements Serializable {
     private java.util.List<CompletionImage> images;
     private Map<String, Object> values;
 
+    private String verifiedService;
     private Long verifiedTenant;
+    private Long verifiedActor;
+    private List<String> verifiedActorRoles;
     private String requestKey;
     private String digest;
 

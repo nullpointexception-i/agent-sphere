@@ -21,6 +21,7 @@ import com.buukle.agent.application.repository.SysI18nTextMapper;
 import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
 import com.buukle.agent.application.service.ApplicationService;
 import com.buukle.agent.application.service.support.ApplicationAccessPolicy;
+import com.buukle.agent.application.service.support.ApplicationSigningCache;
 import com.buukle.agent.application.service.support.ExternalAppRules;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.context.LocaleContext;
@@ -71,6 +72,7 @@ public class ApplicationServiceImpl implements ApplicationService {
     private static final String CFG_CONTEXT_SCOPES = "contextScopes";
 
     private final BizApplicationMapper applicationMapper;
+    private final ApplicationSigningCache signingCache;
     private final BizApplicationSceneMapper sceneMapper;
     private final BizApplicationMemberMapper memberMapper;
     private final SysI18nTextMapper i18nTextMapper;
@@ -232,6 +234,9 @@ public class ApplicationServiceImpl implements ApplicationService {
         }
         app.setStatus(STATUS_DISABLED);
         applicationMapper.updateById(app);
+        if (APP_TYPE_EXTERNAL.equals(app.getAppType())) {
+            signingCache.invalidateOnCommit();
+        }
     }
 
     @Override

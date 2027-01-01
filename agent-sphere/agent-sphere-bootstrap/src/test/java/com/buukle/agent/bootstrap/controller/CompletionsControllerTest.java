@@ -1,5 +1,9 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.common.config.ApplicationSigningRegistry;
+import com.buukle.agent.common.config.ServiceAuthProperties;
+import com.buukle.agent.common.config.ServiceClients;
+import com.buukle.agent.completions.controller.CompletionRequestAuthenticator;
 import com.buukle.agent.completions.controller.CompletionsController;
 import com.buukle.agent.completions.dtvo.ChatCompletionsResp;
 import com.buukle.agent.completions.dtvo.CompletionsInput;
@@ -15,7 +19,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -45,11 +48,13 @@ class CompletionsControllerTest {
 
     @BeforeEach
     void setUp() {
+        ServiceAuthProperties properties = new ServiceAuthProperties();
         completionsController = new CompletionsController(
                 completionsService,
                 objectMapper,
                 Validation.buildDefaultValidatorFactory().getValidator(),
-                new MockEnvironment());
+                new CompletionRequestAuthenticator(properties,
+                        new ServiceClients(properties, org.mockito.Mockito.mock(ApplicationSigningRegistry.class))));
         mockMvc = MockMvcBuilders.standaloneSetup(completionsController).build();
     }
 

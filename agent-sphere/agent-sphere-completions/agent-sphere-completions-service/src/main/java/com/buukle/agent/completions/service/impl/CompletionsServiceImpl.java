@@ -79,7 +79,7 @@ public class CompletionsServiceImpl implements CompletionsService {
     private static final String OUTPUT_SCHEMA_HINT = "\n\nReturn the final result strictly according to the following JSON Schema (output only JSON that matches the schema, with no extra explanation):\n";
     private static final String RESPONSE_FORMAT_TYPE_JSON_OBJECT = "json_object";
     private static final String JSON_SCHEMA_NAME = "output";
-    private record VisionAudit(String key, long durationMs) {}
+    private record VisionAudit(String key, long durationMs, String service, Long userId) {}
 
     private final CompletionsMapper completionsMapper;
     private final CompletionsPromptMapper promptMapper;
@@ -93,28 +93,31 @@ public class CompletionsServiceImpl implements CompletionsService {
     private final TenantScopeSpi tenantScopeSpi;
     private final ExternalTenantResolver externalTenantResolver;
     private final RouteSpi routeSpi;
+    private final CompletionActorResolver actorResolver;
 
     @Value("${hri-ai.completions.call-timeout:60s}")
     private Duration callTimeout;
 
     @Override
     public ChatCompletionsResp execute(CallerAuth auth, CompletionsInput input) {
-        ResolvedIdentityVO identity = resolveCallerIdentity(auth);
+        boolean visual = input != null && input.getImages() != null;
+        if (visual && (input.getVerifiedService() == null || input.getVerifiedTenant() == null
+                || input.getRequestKey() == null || input.getImages().size() != 1)) {
+            throw new CompletionFault(403, "UNVERIFIED_CALLER");
+        }
         if (!StringUtils.hasText(auth.businessType())) {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "businessType must not be empty");
         }
-        ExternalTenantContext externalTenant =
-                externalTenantResolver.resolveForCaller(auth.code(), identity.getAgentUserId());
+        boolean delegated = visual && input.getVerifiedActor() != null;
+        var actor = delegated ? actorResolver.resolve(input) : resolveExternalActor(auth, visual, input);
+        ResolvedIdentityVO identity = actor.identity();
+        ExternalTenantContext externalTenant = actor.tenant();
         if (externalTenant == null || externalTenant.tenantId() == null
                 || externalTenant.enterpriseRootId() == null) {
             throw new BizException(CommonErrorCode.PARAM_INVALID,
                     "Tenant is not available for external completions");
         }
-        boolean visual = input != null && input.getImages() != null;
         if (visual) {
-            if (input.getVerifiedTenant() == null || input.getRequestKey() == null || input.getImages().size() != 1) {
-                throw new CompletionFault(403, "UNVERIFIED_CALLER");
-            }
             if (!verifiedTenantMatches(input.getVerifiedTenant(), externalTenant)) {
                 throw new CompletionFault(403, "FORBIDDEN");
             }
@@ -122,6 +125,12 @@ public class CompletionsServiceImpl implements CompletionsService {
                     () -> executeResolved(auth, identity, externalTenant, input, true));
         }
         return executeResolved(auth, identity, externalTenant, input, false);
+    }
+
+    private CompletionActorResolver.Actor resolveExternalActor(CallerAuth auth, boolean visual, CompletionsInput input) {
+        var identity = resolveCallerIdentity(auth, visual ? input.getVerifiedService() : null);
+        return new CompletionActorResolver.Actor(identity,
+                externalTenantResolver.resolveForCaller(auth.code(), identity.getAgentUserId()));
     }
 
     private ChatCompletionsResp executeResolved(
@@ -279,12 +288,13 @@ public class CompletionsServiceImpl implements CompletionsService {
                     }
                 }
             }
+            com.fasterxml.jackson.databind.JsonNode result = null;
             if (visual) {
                 try {
                     if (content == null) {
                         throw new CompletionFault(faultStatus, "MODEL_UNAVAILABLE");
                     }
-                    visionCalls.validate(c.getOutputSchema(), content, "INVALID_OUTPUT");
+                    result = visionCalls.validate(c.getOutputSchema(), content, "INVALID_OUTPUT");
                 } catch (CompletionFault failure) {
                     AgentCompletionsCall failed = new AgentCompletionsCall();
                     failed.setCompletionsId(c.getId());
@@ -293,7 +303,8 @@ public class CompletionsServiceImpl implements CompletionsService {
                     failed.setCallerTenantId(externalTenant.tenantId());
                     failed.setCaller(identity.getUsername());
                     failed.setInput(JsonUtils.toJson(new VisionAudit(
-                            input.getRequestKey(), Duration.ofNanos(System.nanoTime() - start).toMillis())));
+                            input.getRequestKey(), Duration.ofNanos(System.nanoTime() - start).toMillis(),
+                            input.getVerifiedService(), identity.getAgentUserId())));
                     failed.setOutput("{}");
                     failed.setStatus(CompletionsEnum.CALL_STATUS_FAILED);
                     failed.setRemark(failure.getMessage());
@@ -311,7 +322,8 @@ public class CompletionsServiceImpl implements CompletionsService {
             call.setPromptId(prompt.getId());
             if (visual) {
                 call.setInput(JsonUtils.toJson(new VisionAudit(
-                        input.getRequestKey(), Duration.ofNanos(System.nanoTime() - start).toMillis())));
+                        input.getRequestKey(), Duration.ofNanos(System.nanoTime() - start).toMillis(),
+                            input.getVerifiedService(), identity.getAgentUserId())));
                 call.setOutput("{}");
             } else {
                 call.setInput(input == null ? null : JsonUtils.toJson(inputMap));
@@ -329,6 +341,7 @@ public class CompletionsServiceImpl implements CompletionsService {
             if (visual) {
                 resp.setCompletionsId(c.getId());
                 resp.setPromptId(prompt.getId());
+                resp.setResult(result);
             }
             resp.setContent(content);
             resp.setModel(model);
@@ -564,8 +577,10 @@ public class CompletionsServiceImpl implements CompletionsService {
     }
 
     /** Resolve the external caller identity: look up the SSO identity by code+subject; on failure 401. */
-    private ResolvedIdentityVO resolveCallerIdentity(CallerAuth auth) {
-        ResolvedIdentityVO identity = ssoIdentitySpi.resolveByCodeSubject(auth.code(), auth.subject());
+    private ResolvedIdentityVO resolveCallerIdentity(CallerAuth auth, String verifiedService) {
+        ResolvedIdentityVO identity = verifiedService == null
+                ? ssoIdentitySpi.resolveByCodeSubject(auth.code(), auth.subject())
+                : ssoIdentitySpi.resolveForSignedService(auth.code(), auth.subject(), verifiedService);
         if (identity == null) {
             throw new BizException(CommonErrorCode.UNAUTHORIZED);
         }
