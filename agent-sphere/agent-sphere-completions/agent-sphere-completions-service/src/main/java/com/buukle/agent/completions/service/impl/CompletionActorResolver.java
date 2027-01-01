@@ -1,6 +1,5 @@
 package com.buukle.agent.completions.service.impl;
 
-import com.buukle.agent.admin.spi.RoleSpi;
 import com.buukle.agent.common.event.AuditEvent;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.common.resource.ExternalTenantContext;
@@ -21,7 +20,6 @@ import java.time.LocalDateTime;
 class CompletionActorResolver {
 
     private final UserSpi users;
-    private final RoleSpi roles;
     private final ExternalTenantResolver tenants;
     private final ApplicationEventPublisher events;
 
@@ -38,11 +36,6 @@ class CompletionActorResolver {
         }
         var user = users.getByUserId(userId);
         if (user == null || !UserEnum.STATUS_ACTIVE.equals(user.getStatus())) {
-            throw forbidden(input);
-        }
-        var allowedRoles = input.getVerifiedActorRoles();
-        if (allowedRoles != null && !allowedRoles.isEmpty()
-                && roles.activeCodesInTenant(userId, tenantId).stream().noneMatch(allowedRoles::contains)) {
             throw forbidden(input);
         }
         return new Actor(ResolvedIdentityVO.of(userId, user.getUsername(), user.getDisplayName()), tenant);

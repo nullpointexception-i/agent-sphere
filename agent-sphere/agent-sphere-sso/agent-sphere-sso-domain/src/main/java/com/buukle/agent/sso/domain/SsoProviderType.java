@@ -6,8 +6,7 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum SsoProviderType {
-    OIDC("OIDC"),
-    SERVICE("SERVICE");
+    OIDC("OIDC");
 
     private final String value;
 }

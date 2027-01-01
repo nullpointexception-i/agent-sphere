@@ -109,7 +109,7 @@ public class CompletionsServiceImpl implements CompletionsService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "businessType must not be empty");
         }
         boolean delegated = visual && input.getVerifiedActor() != null;
-        var actor = delegated ? actorResolver.resolve(input) : resolveExternalActor(auth, visual, input);
+        var actor = delegated ? actorResolver.resolve(input) : resolveExternalActor(auth);
         ResolvedIdentityVO identity = actor.identity();
         ExternalTenantContext externalTenant = actor.tenant();
         if (externalTenant == null || externalTenant.tenantId() == null
@@ -127,8 +127,8 @@ public class CompletionsServiceImpl implements CompletionsService {
         return executeResolved(auth, identity, externalTenant, input, false);
     }
 
-    private CompletionActorResolver.Actor resolveExternalActor(CallerAuth auth, boolean visual, CompletionsInput input) {
-        var identity = resolveCallerIdentity(auth, visual ? input.getVerifiedService() : null);
+    private CompletionActorResolver.Actor resolveExternalActor(CallerAuth auth) {
+        var identity = resolveCallerIdentity(auth);
         return new CompletionActorResolver.Actor(identity,
                 externalTenantResolver.resolveForCaller(auth.code(), identity.getAgentUserId()));
     }
@@ -577,10 +577,8 @@ public class CompletionsServiceImpl implements CompletionsService {
     }
 
     /** Resolve the external caller identity: look up the SSO identity by code+subject; on failure 401. */
-    private ResolvedIdentityVO resolveCallerIdentity(CallerAuth auth, String verifiedService) {
-        ResolvedIdentityVO identity = verifiedService == null
-                ? ssoIdentitySpi.resolveByCodeSubject(auth.code(), auth.subject())
-                : ssoIdentitySpi.resolveForSignedService(auth.code(), auth.subject(), verifiedService);
+    private ResolvedIdentityVO resolveCallerIdentity(CallerAuth auth) {
+        ResolvedIdentityVO identity = ssoIdentitySpi.resolveByCodeSubject(auth.code(), auth.subject());
         if (identity == null) {
             throw new BizException(CommonErrorCode.UNAUTHORIZED);
         }

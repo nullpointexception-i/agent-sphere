@@ -6,7 +6,6 @@ import com.buukle.agent.common.config.SystemConfigKeys;
 import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.common.context.AuthContext;
 import com.buukle.agent.common.error.CommonErrorCode;
-import com.buukle.agent.instance.dtvo.enums.UserEnum;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
 import com.buukle.agent.instance.spi.UserSpi;
@@ -114,7 +113,6 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
         SsoIdentity identity = ssoIdentityMapper.selectOne(
                 new LambdaQueryWrapper<SsoIdentity>()
                         .eq(SsoIdentity::getAgentUserId, userId)
-                        .isNull(SsoIdentity::getManagedServiceName)
                         .orderByDesc(SsoIdentity::getId)
                         .last("LIMIT 1"));
         if (identity == null) {
@@ -139,7 +137,6 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
         List<SsoIdentity> identities = ssoIdentityMapper.selectList(
                 new LambdaQueryWrapper<SsoIdentity>()
                         .in(SsoIdentity::getAgentUserId, ids)
-                        .isNull(SsoIdentity::getManagedServiceName)
                         .orderByDesc(SsoIdentity::getId));
         java.util.List<SsoUserLabelVO> labels = new java.util.ArrayList<>();
         java.util.Set<Long> seen = new java.util.HashSet<>();
@@ -168,34 +165,12 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
                 new LambdaQueryWrapper<SsoIdentity>()
                         .eq(SsoIdentity::getProviderCode, providerCode)
                         .eq(SsoIdentity::getSubject, subject)
-                        .isNull(SsoIdentity::getManagedServiceName)
                         .last("LIMIT 1"));
         if (identity == null) {
             return null;
         }
         UserVO user = userSpi.getByUserId(identity.getAgentUserId());
         if (user == null) {
-            return null;
-        }
-        return ResolvedIdentityVO.of(user.getId(), user.getUsername(), user.getDisplayName());
-    }
-
-    @Override
-    public ResolvedIdentityVO resolveForSignedService(String providerCode, String subject, String verifiedService) {
-        if (!StringUtils.hasText(providerCode) || !StringUtils.hasText(subject)
-                || !StringUtils.hasText(verifiedService)) {
-            return null;
-        }
-        SsoIdentity managed = ssoIdentityMapper.selectOne(new LambdaQueryWrapper<SsoIdentity>()
-                .eq(SsoIdentity::getProviderCode, providerCode)
-                .eq(SsoIdentity::getSubject, subject)
-                .eq(SsoIdentity::getManagedServiceName, verifiedService)
-                .eq(SsoIdentity::getStatus, SsoProviderEnum.STATUS_ACTIVE));
-        if (managed == null) {
-            return resolveByCodeSubject(providerCode, subject);
-        }
-        UserVO user = userSpi.getByUserId(managed.getAgentUserId());
-        if (user == null || !UserEnum.STATUS_ACTIVE.equals(user.getStatus())) {
             return null;
         }
         return ResolvedIdentityVO.of(user.getId(), user.getUsername(), user.getDisplayName());

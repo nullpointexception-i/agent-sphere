@@ -150,8 +150,7 @@ class CompletionsControllerTest {
     void omittedCallerIdentityUsesTheSignedUserWithoutConfiguredRoles() throws Exception {
         controller.execute(signed(delegatedRequest(), PRODUCTION, "8", "sample", "test-key"));
         verify(service).execute(argThat(auth -> auth.code() == null && auth.subject() == null),
-                argThat(input -> input.getVerifiedActor() == 8L
-                        && input.getVerifiedActorRoles().isEmpty()));
+                argThat(input -> input.getVerifiedActor() == 8L));
 
         var invalidSignature = assertThrows(CompletionFault.class, () -> controller.execute(
                 signed(delegatedRequest(), PRODUCTION, "8", "sample", "incorrect")));
@@ -172,12 +171,11 @@ class CompletionsControllerTest {
     }
 
     @Test
-    void delegatedCallsUseOnlyTheSignedUserAndConfiguredRoles() throws Exception {
+    void delegatedCallsUseOnlyTheSignedUser() throws Exception {
         properties.client(PRODUCTION).getCompletions().setActorRoles(List.of("OPERATIONS"));
         controller.execute(signed(delegatedRequest(), PRODUCTION, "8", "sample", "test-key"));
         verify(service).execute(argThat(auth -> auth.code() == null && auth.subject() == null),
-                argThat(input -> input.getVerifiedActor() == 8L
-                        && input.getVerifiedActorRoles().equals(List.of("OPERATIONS"))));
+                argThat(input -> input.getVerifiedActor() == 8L));
 
         assertEquals(403, assertThrows(CompletionFault.class, () -> controller.execute(
                 signed(READER, PRODUCTION, "8", "sample", "test-key", "structured"))).status);

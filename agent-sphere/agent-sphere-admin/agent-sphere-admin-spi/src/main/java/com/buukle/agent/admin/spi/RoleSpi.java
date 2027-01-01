@@ -21,9 +21,6 @@ public interface RoleSpi {
         return listByUserId(userId);
     }
 
-    /** Active role codes with active assignments in exactly the requested tenant. */
-    List<String> activeCodesInTenant(Long userId, Long tenantId);
-
     /** All role assignments of a user across tenants, used by platform admins. */
     default List<SysRoleVO> listAssignments(Long userId) {
         return listByUserId(userId);

@@ -18,7 +18,6 @@ public class SsoIdentity {
     private String subject;
     /** Third-party login username (for example the IdP's preferred_username), shown as provider@username in the top-right corner; falls back to subject when empty */
     private String displaySubject;
-    private String managedServiceName;
     private Long agentUserId;
     private String status;
     private String remark;

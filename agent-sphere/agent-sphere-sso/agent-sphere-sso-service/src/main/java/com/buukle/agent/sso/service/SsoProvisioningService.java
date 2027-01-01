@@ -39,9 +39,6 @@ public class SsoProvisioningService {
                         .eq(SsoIdentity::getSubject, subject)
                         .last("LIMIT 1"));
         if (existing != null) {
-            if (existing.getManagedServiceName() != null) {
-                throw new BizException(SsoErrorCode.PROVIDER_NOT_ENABLED);
-            }
             // Refresh the third-party username (displaySubject) on every login, so a renamed user syncs automatically on the next login
             String displaySubject = resolveDisplaySubject(preferredUsername, displayName, subject);
             if (!java.util.Objects.equals(existing.getDisplaySubject(), displaySubject)) {

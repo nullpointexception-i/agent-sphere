@@ -98,7 +98,7 @@ class VisionRoutingTest {
                 new VisionCalls(redis, new ObjectMapper()), sso, tenants, resolver, routeSpi, mock(CompletionActorResolver.class));
         ReflectionTestUtils.setField(service, "callTimeout", Duration.ofSeconds(60));
         var auth = CallerAuth.of("demo", "subject", "document_read");
-        when(sso.resolveForSignedService("demo", "subject", "document-reader")).thenReturn(ResolvedIdentityVO.of(5L, "owner", "Owner"));
+        when(sso.resolveByCodeSubject("demo", "subject")).thenReturn(ResolvedIdentityVO.of(5L, "owner", "Owner"));
         when(resolver.resolveForCaller("demo", 5L)).thenReturn(
                 new ExternalTenantContext(3L, "acme", "Acme", "ENTERPRISE", 3L));
         var config = new AgentCompletions();

@@ -92,7 +92,6 @@ public class CompletionRequestAuthenticator {
             } catch (NumberFormatException invalid) {
                 throw new CompletionFault(403, "FORBIDDEN");
             }
-            input.setVerifiedActorRoles(access.getActorRoles());
             return;
         }
         if (!StringUtils.hasText(req.getCode()) || !StringUtils.hasText(req.getSubject())

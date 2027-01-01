@@ -16,9 +16,6 @@ public interface SsoIdentitySpi {
      */
     ResolvedIdentityVO resolveByCodeSubject(String providerCode, String subject);
 
-    /** Resolve a managed subject using the service name from a verified request. */
-    ResolvedIdentityVO resolveForSignedService(String providerCode, String subject, String verifiedService);
-
     /**
      * Look up an identity provider's tenant binding. The caller validates enabled/status and
      * resolves the effective tenant and membership.
