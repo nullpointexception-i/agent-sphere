@@ -1,3 +1,4 @@
+import { CloseOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIntl } from '@umijs/max';
 import { App as AntApp, Button, Spin } from 'antd';
@@ -46,9 +47,13 @@ const RUN_STATUS_TONES: Record<string, TagTone> = {
 
 export interface AppDetailSidePanelProps {
   target: AppsDetailTarget;
+  onClose?: () => void;
 }
 
-export function AppDetailSidePanel({ target }: AppDetailSidePanelProps) {
+export function AppDetailSidePanel({
+  target,
+  onClose,
+}: AppDetailSidePanelProps) {
   const intl = useIntl();
   const queryClient = useQueryClient();
   const tenantId = useTenantId();
@@ -64,7 +69,11 @@ export function AppDetailSidePanel({ target }: AppDetailSidePanelProps) {
   }, [target.appKey, target.appId, target.sceneId]);
 
   const appQuery = useQuery({
-    queryKey: applicationQueryKeys.detail(tenantId, target.appKey, target.appId),
+    queryKey: applicationQueryKeys.detail(
+      tenantId,
+      target.appKey,
+      target.appId,
+    ),
     queryFn: async (): Promise<ApplicationVO | null> => {
       if (target.appId) return applicationApi.detail(target.appId);
       if (!target.appKey) return null;
@@ -165,6 +174,21 @@ export function AppDetailSidePanel({ target }: AppDetailSidePanelProps) {
               <span>{app.appKey}</span>
             ) : null}
           </div>
+          {onClose ? (
+            <button
+              type="button"
+              className="app-detail-panel-toggle apps-detail-side-close"
+              aria-label={intl.formatMessage({
+                id: 'apps.workspace.closeDetailPanel',
+              })}
+              title={intl.formatMessage({
+                id: 'apps.workspace.closeDetailPanel',
+              })}
+              onClick={onClose}
+            >
+              <CloseOutlined />
+            </button>
+          ) : null}
         </div>
         <div className="apps-detail-side-tags">
           <TagPill
@@ -228,7 +252,9 @@ export function AppDetailSidePanel({ target }: AppDetailSidePanelProps) {
                   {scene.name || scene.nameKey || scene.sceneKey || '-'}
                 </strong>
                 <TagPill tone="teal">
-                  {intl.formatMessage({ id: sceneTypeLabelKey(scene.sceneType) })}
+                  {intl.formatMessage({
+                    id: sceneTypeLabelKey(scene.sceneType),
+                  })}
                 </TagPill>
               </div>
               <p className="apps-detail-side-desc">

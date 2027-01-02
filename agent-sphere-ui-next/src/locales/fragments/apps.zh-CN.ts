@@ -418,5 +418,8 @@ export default {
   'apps.workspace.minimizedBar': '最小化的窗口',
   'apps.workspace.restoreWindow': '恢复窗口',
   'apps.workspace.rightPanel': '应用详情与运行',
+  'apps.workspace.showDetailPanel': '查看应用详情',
+  'apps.workspace.hideDetailPanel': '收起应用详情',
+  'apps.workspace.closeDetailPanel': '关闭应用详情',
   'apps.workspace.sceneInfo': '场景详情',
 } as const;

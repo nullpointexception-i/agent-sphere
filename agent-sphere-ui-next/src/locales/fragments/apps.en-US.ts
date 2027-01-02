@@ -452,5 +452,8 @@ export default {
   'apps.workspace.minimizedBar': 'Minimized windows',
   'apps.workspace.restoreWindow': 'Restore window',
   'apps.workspace.rightPanel': 'Application details and runs',
+  'apps.workspace.showDetailPanel': 'View app details',
+  'apps.workspace.hideDetailPanel': 'Hide app details',
+  'apps.workspace.closeDetailPanel': 'Close app details',
   'apps.workspace.sceneInfo': 'Scene details',
 } as const;

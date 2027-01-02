@@ -25,6 +25,8 @@ if (typeof window.PointerEvent === 'undefined') {
   });
 }
 
+jest.mock('@ant-design/icons', () => new Proxy({}, { get: () => () => null }));
+
 const mockHistoryPush = jest.fn();
 const mockI18n = {
   locale: 'en-US',
@@ -77,7 +79,13 @@ jest.mock('../AppDetailPage', () => {
 jest.mock('../AppDetailSidePanel', () => {
   const React = require('react');
   return {
-    AppDetailSidePanel: ({ target }: { target: AppsDetailTarget }) =>
+    AppDetailSidePanel: ({
+      target,
+      onClose,
+    }: {
+      target: AppsDetailTarget;
+      onClose?: () => void;
+    }) =>
       React.createElement(
         'div',
         {
@@ -85,6 +93,17 @@ jest.mock('../AppDetailSidePanel', () => {
           'data-app-key': String(target.appKey ?? target.appId ?? ''),
         },
         'side-panel',
+        onClose
+          ? React.createElement(
+              'button',
+              {
+                type: 'button',
+                'data-testid': 'close-side-panel',
+                onClick: onClose,
+              },
+              'close-side-panel',
+            )
+          : null,
       ),
   };
 });
@@ -212,6 +231,17 @@ describe('AppsWorkspaceShell', () => {
     expect(
       screen.getByTestId('app-detail').getAttribute('data-hide-runs'),
     ).toBe('true');
+    expect(screen.queryByTestId('app-side-panel')).toBeNull();
+    const openPanelButton = screen.getByRole('button', {
+      name: 'apps.workspace.showDetailPanel',
+    });
+    expect(openPanelButton.getAttribute('aria-expanded')).toBe('false');
+    expect(openPanelButton.closest('.apps-workspace-bar')).toBeTruthy();
+
+    fireEvent.click(openPanelButton);
+    await waitFor(() => {
+      expect(screen.getByTestId('app-side-panel')).toBeTruthy();
+    });
     expect(
       screen.getByTestId('app-side-panel').getAttribute('data-app-key'),
     ).toBe('demo');
@@ -220,6 +250,29 @@ describe('AppsWorkspaceShell', () => {
         .querySelector('.apps-workspace-right')
         ?.classList.contains('is-full-width'),
     ).toBe(false);
+    expect(
+      screen
+        .getByRole('button', { name: 'apps.workspace.hideDetailPanel' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+
+    fireEvent.click(screen.getByTestId('close-side-panel'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('app-side-panel')).toBeNull();
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.workspace.showDetailPanel' }),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('app-side-panel')).toBeTruthy();
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.workspace.hideDetailPanel' }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId('app-side-panel')).toBeNull();
+    });
 
     rerender(renderShell(second, appTarget(second)));
     await waitFor(() => {
@@ -334,7 +387,7 @@ describe('AppsWorkspaceShell', () => {
     expect(
       within(floating).getByTestId('app-detail').getAttribute('data-app-key'),
     ).toBe('sales');
-    expect(container.querySelector('.apps-workspace-right')).toBeTruthy();
+    expect(container.querySelector('.apps-workspace-right')).toBeNull();
 
     detachTab(container, 'application:demo');
     await waitFor(() => {
@@ -404,11 +457,26 @@ describe('AppsWorkspaceShell', () => {
       expect(screen.getAllByRole('tab')).toHaveLength(1);
     });
 
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.workspace.showDetailPanel' }),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('app-side-panel')).toBeTruthy();
+    });
+
     detachTab(container, only.id);
     await waitFor(() => {
       expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
     });
     expect(screen.getByTestId('apps-index')).toBeTruthy();
+    expect(
+      within(
+        document.querySelector('.workspace-floating-window') as HTMLElement,
+      ).queryByRole('button', { name: 'apps.workspace.showDetailPanel' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'apps.workspace.showDetailPanel' }),
+    ).toBeNull();
 
     mockHistoryPush.mockClear();
     const dockButton = within(
@@ -423,6 +491,10 @@ describe('AppsWorkspaceShell', () => {
       'demo',
     );
     expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.queryByTestId('app-side-panel')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'apps.workspace.showDetailPanel' }),
+    ).toBeTruthy();
   });
 
   it('renders scene tabs with SceneChatContent and dims the overlapping right workspace', async () => {
@@ -466,6 +538,13 @@ describe('AppsWorkspaceShell', () => {
     expect(screen.getByTestId('scene-chat').getAttribute('data-scene-id')).toBe(
       '4',
     );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'apps.workspace.showDetailPanel' }),
+    );
+    await waitFor(() => {
+      expect(container.querySelector('.apps-workspace-right')).toBeTruthy();
+    });
 
     detachTab(container, sceneTab.id);
     await waitFor(() => {

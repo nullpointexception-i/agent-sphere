@@ -39,8 +39,8 @@ textarea {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 28px;
-  padding: 0 22px;
+  gap: 18px;
+  padding: 0 18px;
   background: transparent;
   position: relative;
   z-index: 60;
@@ -82,23 +82,23 @@ textarea {
 .main-nav {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
 }
 
 .topnav-item {
-  height: 34px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 10px;
   border: none;
   background: transparent;
   border-radius: 8px;
   color: #6a7487;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 550;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -124,7 +124,7 @@ textarea {
 .top-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   flex: none;
   min-width: 0;
   margin-left: auto;
@@ -135,7 +135,7 @@ textarea {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  max-width: 320px;
+  max-width: 240px;
 }
 
 .tenant-path {
@@ -150,7 +150,7 @@ textarea {
 
 .top-right .tenant-switcher.ant-select {
   min-width: 0;
-  max-width: 220px;
+  max-width: 200px;
 }
 
 .top-right .tenant-switcher.ant-select .ant-select-content,
@@ -163,8 +163,34 @@ textarea {
 }
 
 .top-right .top-locale-select.ant-select {
-  width: 104px;
+  width: 96px;
   flex: none;
+}
+
+.avatar-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  flex: none;
+  box-shadow: 0 0 0 1px rgba(29, 42, 69, 0.08);
+  transition: filter 0.15s ease;
+}
+.avatar-btn:hover {
+  filter: brightness(0.96);
+}
+.avatar-btn:focus-visible {
+  outline: 2px solid rgba(85, 102, 245, 0.45);
+  outline-offset: 2px;
 }
 
 @media (max-width: 1024px) {
@@ -242,8 +268,8 @@ textarea {
   }
 
   .avatar-btn {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
   }
 }
 
@@ -273,34 +299,9 @@ textarea {
   }
 
   .avatar-btn {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
   }
-}
-
-.avatar-btn {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: #fff;
-  font-weight: 700;
-  font-size: 13px;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  cursor: pointer;
-  flex: none;
-  transition: filter 0.15s ease;
-}
-.avatar-btn:hover {
-  filter: brightness(0.96);
-}
-.avatar-btn:focus-visible {
-  outline: 2px solid rgba(85, 102, 245, 0.45);
-  outline-offset: 2px;
 }
 
 .workspace-card {
