@@ -107,14 +107,20 @@ textarea {
 }
 
 .topnav-item:hover {
-  color: #1b2238;
-  background: #f6f8fc;
+  color: #344054;
+  background: #e8edf5;
 }
 
 .topnav-item.active {
-  color: #1b2238;
-  font-weight: 700;
-  background: #f3f6fd;
+  color: var(--brand);
+  font-weight: 600;
+  background: rgba(85, 102, 245, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(85, 102, 245, 0.12);
+}
+
+.topnav-item.active:hover {
+  color: var(--brand);
+  background: rgba(85, 102, 245, 0.16);
 }
 
 .topnav-item.active .anticon {
