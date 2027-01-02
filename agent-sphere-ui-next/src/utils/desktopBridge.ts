@@ -244,15 +244,23 @@ export interface DesktopBridgeBookmark {
 
 export interface DesktopBridge {
   tabs?: {
-    list(): Promise<DesktopBridgeTab[]>;
-    active(): Promise<string>;
-    createBrowser(options?: { url?: string }): Promise<DesktopBridgeTab>;
+    list(sessionId?: number): Promise<DesktopBridgeTab[]>;
+    active(sessionId?: number): Promise<string>;
+    activeBySession?(): Promise<Record<string, string>>;
+    createBrowser(options?: {
+      url?: string;
+      sessionId?: number;
+    }): Promise<DesktopBridgeTab>;
     createLocalFile(): Promise<DesktopBridgeTab[]>;
     createLocalDirectory(): Promise<DesktopBridgeTab | null>;
     showAddMenu?(): Promise<void>;
-    activate(tabId: string): Promise<void>;
-    close(tabId: string): Promise<void>;
-    setBrowserBounds(bounds: DesktopBridgeBounds): Promise<void>;
+    activate(tabId: string, sessionId?: number): Promise<void>;
+    close(tabId: string, sessionId?: number): Promise<void>;
+    releaseSession?(sessionId: number): Promise<void>;
+    setBrowserBounds(
+      bounds: DesktopBridgeBounds,
+      sessionId?: number,
+    ): Promise<void>;
     /** Hide or restore the native browser view without changing the active tab. */
     setBrowserVisibility?(visible: boolean): Promise<void>;
     /** Temporarily hide the native view while a DOM floating window overlaps it. */
@@ -262,6 +270,8 @@ export interface DesktopBridge {
       callback: (state: {
         tabs: DesktopBridgeTab[];
         activeTabId: string;
+        activeTabIdBySession?: Record<string, string>;
+        sourceWindowId?: number | null;
       }) => void,
     ): () => void;
   };

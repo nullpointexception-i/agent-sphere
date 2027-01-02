@@ -270,6 +270,13 @@ export class BrowserDataStore {
     void this.persistSessions();
   }
 
+  clearSessionState(sessionId: number | string): void {
+    const key = String(sessionId);
+    if (!(key in this.sessions)) return;
+    delete this.sessions[key];
+    void this.persistSessions();
+  }
+
   get pendingCount(): number {
     return this.ops.length;
   }

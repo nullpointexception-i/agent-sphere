@@ -11,8 +11,25 @@ import type {
 } from '../shared/types';
 import { IPC } from '../main/ipc/channels';
 
-const bootstrap = ipcRenderer.sendSync(IPC.bootstrap) as BootstrapConfig;
-contextBridge.exposeInMainWorld('__AS_RUNTIME__', bootstrap);
+const isFallbackPage =
+  window.location.protocol === 'app:' &&
+  window.location.hostname === 'fallback';
+const bootstrap = isFallbackPage
+  ? null
+  : (ipcRenderer.sendSync(IPC.bootstrap) as BootstrapConfig | null);
+
+if (isFallbackPage) {
+  contextBridge.exposeInMainWorld('agentSphereFallback', {
+    state: () => ipcRenderer.invoke(IPC.fallbackState),
+    retry: () => ipcRenderer.invoke(IPC.fallbackRetry),
+    setServer: (origin: string) =>
+      ipcRenderer.invoke(IPC.fallbackSetServer, origin),
+    openLogs: () => ipcRenderer.invoke(IPC.fallbackOpenLogs),
+    quit: () => ipcRenderer.invoke(IPC.fallbackQuit),
+  });
+} else if (bootstrap) {
+  contextBridge.exposeInMainWorld('__AS_RUNTIME__', bootstrap);
+}
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: Electron.IpcRendererEvent, payload: T): void => callback(payload);
@@ -22,15 +39,18 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 
 const bridge: DesktopBridge = {
   tabs: {
-    list: () => ipcRenderer.invoke(IPC.tabsList),
-    active: () => ipcRenderer.invoke(IPC.tabsActive),
+    list: (sessionId) => ipcRenderer.invoke(IPC.tabsList, sessionId),
+    active: (sessionId) => ipcRenderer.invoke(IPC.tabsActive, sessionId),
+    activeBySession: () => ipcRenderer.invoke(IPC.tabsActiveBySession),
     createBrowser: (options) => ipcRenderer.invoke(IPC.tabsCreateBrowser, options),
     createLocalFile: () => ipcRenderer.invoke(IPC.tabsCreateLocalFile),
     createLocalDirectory: () => ipcRenderer.invoke(IPC.tabsCreateLocalDirectory),
     showAddMenu: () => ipcRenderer.invoke(IPC.tabsShowAddMenu),
-    activate: (tabId) => ipcRenderer.invoke(IPC.tabsActivate, tabId),
-    close: (tabId) => ipcRenderer.invoke(IPC.tabsClose, tabId),
-    setBrowserBounds: (bounds) => ipcRenderer.invoke(IPC.tabsSetBrowserBounds, bounds),
+    activate: (tabId, sessionId) => ipcRenderer.invoke(IPC.tabsActivate, tabId, sessionId),
+    close: (tabId, sessionId) => ipcRenderer.invoke(IPC.tabsClose, tabId, sessionId),
+    releaseSession: (sessionId) => ipcRenderer.invoke(IPC.tabsReleaseSession, sessionId),
+    setBrowserBounds: (bounds, sessionId) =>
+      ipcRenderer.invoke(IPC.tabsSetBrowserBounds, bounds, sessionId),
     setBrowserVisibility: (visible) =>
       ipcRenderer.invoke(IPC.tabsSetBrowserVisibility, visible),
     setBrowserOcclusion: (occluded) =>
@@ -123,4 +143,6 @@ const bridge: DesktopBridge = {
   },
 };
 
-contextBridge.exposeInMainWorld('agentSphereDesktop', bridge);
+if (!isFallbackPage && bootstrap) {
+  contextBridge.exposeInMainWorld('agentSphereDesktop', bridge);
+}

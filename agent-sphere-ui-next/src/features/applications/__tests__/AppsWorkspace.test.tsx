@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { WorkspaceTabDescriptor } from '@/features/workspace';
 import type { AppsDetailTarget } from '../appsWorkspaceAdapter';
 
@@ -196,9 +202,7 @@ describe('AppsWorkspaceShell', () => {
     expect(screen.getByTestId('apps-index')).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
 
-    rerender(
-      renderShell(first, appTarget(first)),
-    );
+    rerender(renderShell(first, appTarget(first)));
     await waitFor(() => {
       expect(screen.getByRole('tablist')).toBeTruthy();
     });
@@ -212,7 +216,9 @@ describe('AppsWorkspaceShell', () => {
       screen.getByTestId('app-side-panel').getAttribute('data-app-key'),
     ).toBe('demo');
     expect(
-      container.querySelector('.apps-workspace-right')?.classList.contains('is-full-width'),
+      container
+        .querySelector('.apps-workspace-right')
+        ?.classList.contains('is-full-width'),
     ).toBe(false);
 
     rerender(renderShell(second, appTarget(second)));
@@ -228,9 +234,9 @@ describe('AppsWorkspaceShell', () => {
     fireEvent.click(screen.getByTestId('rename-app'));
     await waitFor(() => {
       expect(
-        container
-          .querySelector('.workspace-tab[data-tab-id="application:sales"]')
-          ?.textContent,
+        container.querySelector(
+          '.workspace-tab[data-tab-id="application:sales"]',
+        )?.textContent,
       ).toContain('Renamed App');
     });
 
@@ -239,9 +245,9 @@ describe('AppsWorkspaceShell', () => {
     ) as HTMLElement;
     fireEvent.click(firstTabButton);
     await waitFor(() => {
-      expect(screen.getByTestId('app-detail').getAttribute('data-app-key')).toBe(
-        'demo',
-      );
+      expect(
+        screen.getByTestId('app-detail').getAttribute('data-app-key'),
+      ).toBe('demo');
     });
     expect(mockHistoryPush).toHaveBeenCalledWith('/apps/demo');
 
@@ -252,9 +258,9 @@ describe('AppsWorkspaceShell', () => {
     ) as HTMLElement;
     fireEvent.click(salesTabButton);
     await waitFor(() => {
-      expect(screen.getByTestId('app-detail').getAttribute('data-app-key')).toBe(
-        'sales',
-      );
+      expect(
+        screen.getByTestId('app-detail').getAttribute('data-app-key'),
+      ).toBe('sales');
     });
     mockHistoryPush.mockClear();
     const closeButtons = container.querySelectorAll(
@@ -270,7 +276,30 @@ describe('AppsWorkspaceShell', () => {
     expect(mockHistoryPush).toHaveBeenCalledWith('/apps/demo');
   });
 
-  it('detaches tabs into floating windows and fills the right workspace when no docked tabs remain', async () => {
+  it('opens a docked tab in a separate window from the tab action', async () => {
+    const openSpy = jest
+      .spyOn(window, 'open')
+      .mockReturnValue({ focus: jest.fn() } as unknown as Window);
+    const only = appDescriptor('demo');
+    const { container } = render(renderShell(only, appTarget(only)));
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab')).toHaveLength(1);
+    });
+
+    mockHistoryPush.mockClear();
+    fireEvent.click(
+      screen.getByLabelText('apps.workspace.openInSeparateWindow'),
+    );
+    expect(openSpy).toHaveBeenCalled();
+    expect(String(openSpy.mock.calls[0][0])).toContain('/popout/');
+    await waitFor(() => {
+      expect(screen.queryAllByRole('tab')).toHaveLength(0);
+      expect(container.querySelector('.apps-workspace-bar')).toBeNull();
+    });
+    expect(mockHistoryPush).toHaveBeenCalledWith('/apps');
+  });
+
+  it('keeps remaining docked tabs and returns to the app list when the last docked tab is detached', async () => {
     const first = appDescriptor('demo');
     const second = appDescriptor('sales');
     const { container, rerender } = render(
@@ -284,10 +313,12 @@ describe('AppsWorkspaceShell', () => {
       expect(screen.getAllByRole('tab')).toHaveLength(2);
     });
 
+    mockHistoryPush.mockClear();
     detachTab(container, 'application:sales');
     await waitFor(() => {
       expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
     });
+    expect(mockHistoryPush).toHaveBeenCalledWith('/apps/demo');
     expect(screen.getAllByRole('tab')).toHaveLength(1);
     expect(
       container
@@ -297,35 +328,24 @@ describe('AppsWorkspaceShell', () => {
     const floating = document.querySelector(
       '.workspace-floating-window',
     ) as HTMLElement;
-    expect(within(floating).getByTestId('app-detail').getAttribute('data-variant')).toBe(
-      'floating',
-    );
+    expect(
+      within(floating).getByTestId('app-detail').getAttribute('data-variant'),
+    ).toBe('floating');
     expect(
       within(floating).getByTestId('app-detail').getAttribute('data-app-key'),
     ).toBe('sales');
-    expect(
-      container
-        .querySelector('.apps-workspace-right')
-        ?.classList.contains('is-full-width'),
-    ).toBe(false);
+    expect(container.querySelector('.apps-workspace-right')).toBeTruthy();
 
     detachTab(container, 'application:demo');
     await waitFor(() => {
-      expect(document.querySelectorAll('.workspace-floating-window')).toHaveLength(
-        2,
-      );
+      expect(
+        document.querySelectorAll('.workspace-floating-window'),
+      ).toHaveLength(2);
     });
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(container.querySelector('.apps-workspace-main')).toBeNull();
-    const rightSurface = container.querySelector(
-      '.apps-workspace-right',
-    ) as HTMLElement;
-    expect(rightSurface.classList.contains('is-full-width')).toBe(true);
-    expect(
-      rightSurface.querySelector('[data-testid="app-side-panel"]')?.getAttribute(
-        'data-app-key',
-      ),
-    ).toBe('demo');
+    expect(container.querySelector('.apps-workspace-bar')).toBeNull();
+    expect(container.querySelector('.apps-workspace-right')).toBeNull();
+    expect(screen.getByTestId('apps-index')).toBeTruthy();
 
     const closeWindowButton = within(
       document.querySelector(
@@ -334,10 +354,75 @@ describe('AppsWorkspaceShell', () => {
     ).getByLabelText('apps.workspace.closeWindow');
     fireEvent.click(closeWindowButton);
     await waitFor(() => {
-      expect(document.querySelectorAll('.workspace-floating-window')).toHaveLength(
-        1,
-      );
+      expect(
+        document.querySelectorAll('.workspace-floating-window'),
+      ).toHaveLength(1);
     });
+    expect(screen.getByTestId('apps-index')).toBeTruthy();
+  });
+
+  it('returns to the app list when detaching or closing the route detail window', async () => {
+    const only = appDescriptor('demo');
+    const { container } = render(renderShell(only, appTarget(only)));
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab')).toHaveLength(1);
+    });
+    expect(screen.getByTestId('app-detail').getAttribute('data-app-key')).toBe(
+      'demo',
+    );
+
+    mockHistoryPush.mockClear();
+    detachTab(container, only.id);
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
+    });
+    expect(mockHistoryPush).toHaveBeenCalledWith('/apps');
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(container.querySelector('.apps-workspace-bar')).toBeNull();
+    expect(container.querySelector('.apps-workspace-right')).toBeNull();
+    expect(screen.getByTestId('apps-index')).toBeTruthy();
+
+    const closeWindowButton = within(
+      document.querySelector(
+        `.workspace-floating-window[data-tab-id="${only.id}"]`,
+      ) as HTMLElement,
+    ).getByLabelText('apps.workspace.closeWindow');
+    fireEvent.click(closeWindowButton);
+    await waitFor(() => {
+      expect(
+        document.querySelectorAll('.workspace-floating-window'),
+      ).toHaveLength(0);
+    });
+    expect(mockHistoryPush).toHaveBeenCalledWith('/apps');
+    expect(screen.getByTestId('apps-index')).toBeTruthy();
+  });
+
+  it('returns to the app detail when docking the floating window back', async () => {
+    const only = appDescriptor('demo');
+    const { container } = render(renderShell(only, appTarget(only)));
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab')).toHaveLength(1);
+    });
+
+    detachTab(container, only.id);
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-floating-window')).toBeTruthy();
+    });
+    expect(screen.getByTestId('apps-index')).toBeTruthy();
+
+    mockHistoryPush.mockClear();
+    const dockButton = within(
+      document.querySelector('.workspace-floating-window') as HTMLElement,
+    ).getByLabelText('apps.workspace.dockBack');
+    fireEvent.click(dockButton);
+    await waitFor(() => {
+      expect(document.querySelector('.workspace-floating-window')).toBeNull();
+    });
+    expect(mockHistoryPush).toHaveBeenCalledWith('/apps/demo');
+    expect(screen.getByTestId('app-detail').getAttribute('data-app-key')).toBe(
+      'demo',
+    );
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
   });
 
   it('renders scene tabs with SceneChatContent and dims the overlapping right workspace', async () => {
@@ -367,13 +452,20 @@ describe('AppsWorkspaceShell', () => {
       toJSON: () => ({}),
     })) as any;
 
-    const { container } = render(renderShell(sceneTab, sceneTarget));
+    const appTab = appDescriptor('demo');
+    const { container, rerender } = render(
+      renderShell(appTab, appTarget(appTab)),
+    );
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab')).toHaveLength(1);
+    });
+    rerender(renderShell(sceneTab, sceneTarget));
     await waitFor(() => {
       expect(screen.getByTestId('scene-chat')).toBeTruthy();
     });
-    expect(
-      screen.getByTestId('scene-chat').getAttribute('data-scene-id'),
-    ).toBe('4');
+    expect(screen.getByTestId('scene-chat').getAttribute('data-scene-id')).toBe(
+      '4',
+    );
 
     detachTab(container, sceneTab.id);
     await waitFor(() => {
@@ -382,6 +474,7 @@ describe('AppsWorkspaceShell', () => {
     const rightSurface = container.querySelector(
       '.apps-workspace-right',
     ) as HTMLElement;
+    expect(rightSurface).toBeTruthy();
     await waitFor(() => {
       expect(rightSurface.classList.contains('is-dimmed')).toBe(true);
     });

@@ -439,6 +439,7 @@ export default {
   'apps.sceneInstance.sampling.clear': 'Clear',
   'apps.workspace.tabs': 'Application tabs',
   'apps.workspace.openInNewWindow': 'Open in new window',
+  'apps.workspace.openInSeparateWindow': 'Open in separate window',
   'apps.workspace.closeTab': 'Close tab',
   'apps.workspace.minimize': 'Minimize',
   'apps.workspace.maximize': 'Maximize',

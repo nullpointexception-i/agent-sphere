@@ -142,6 +142,13 @@ function DesktopTabsProbe() {
       >
         occlude
       </button>
+      <button
+        type="button"
+        data-testid="host-browser-floating"
+        onClick={() => ctx.setBrowserHost('floating')}
+      >
+        host floating
+      </button>
     </div>
   );
 }
@@ -252,6 +259,44 @@ describe('DesktopTabShell agent browser chrome', () => {
       (container.querySelector('.desktop-aux-pane') as HTMLElement).style
         .display,
     ).toBe('flex');
+    const backButton = container.querySelector(
+      '.desktop-collapsed-return',
+    ) as HTMLButtonElement;
+    expect(backButton).toBeTruthy();
+    expect(backButton.textContent).toContain('desktop.browser.backToConsole');
+    fireEvent.click(backButton);
+    await waitFor(() => {
+      expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console');
+    });
+  });
+
+  it('keeps the main console visible when the browser is hosted in a floating window', async () => {
+    const { container } = render(
+      <shellModule.DesktopTabShell>
+        <DesktopTabsProbe />
+      </shellModule.DesktopTabShell>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.desktop-splitter')).toBeTruthy();
+    });
+    fireEvent.click(
+      container.querySelector(
+        '[data-testid="host-browser-floating"]',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      const consoleEl = container.querySelector(
+        '.desktop-console',
+      ) as HTMLElement;
+      expect(consoleEl.style.display).toBe('flex');
+      expect(consoleEl.style.width).toBe('100%');
+    });
+    expect(container.querySelector('.desktop-splitter')).toBeNull();
+    expect(
+      (container.querySelector('.desktop-aux-pane') as HTMLElement).style
+        .display,
+    ).toBe('none');
   });
 
   it('hides the native view and shows a dim placeholder while occluded', async () => {
@@ -271,7 +316,9 @@ describe('DesktopTabShell agent browser chrome', () => {
     );
     await waitFor(() => {
       expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenCalledWith(true);
-      expect(container.querySelector('.desktop-browser-occlusion')).toBeTruthy();
+      expect(
+        container.querySelector('.desktop-browser-occlusion'),
+      ).toBeTruthy();
     });
   });
 });

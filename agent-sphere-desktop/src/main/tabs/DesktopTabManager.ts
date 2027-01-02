@@ -87,6 +87,9 @@ const CONSOLE_TAB: ConsoleTabInternal = {
 };
 
 const BROWSER_PAGE_BACKGROUND = '#f1f4f9';
+/** Logical 16:9 fullscreen viewport; embedded pages are scaled to fit the dock. */
+const BROWSER_PAGE_VIEWPORT_WIDTH = 1920;
+const BROWSER_PAGE_VIEWPORT_HEIGHT = 1080;
 const AGENT_OPERATION_LINGER_MS = 900;
 const COMMAND_LEASE_MS = 60_000;
 const SYNC_RETRY_MS = 15_000;
@@ -172,9 +175,14 @@ function isRetryableSyncError(error: unknown): boolean {
 export class DesktopTabManager {
   private tabs: AnyTab[] = [{ ...CONSOLE_TAB }];
   private activeTabId = 'console';
+  private readonly activeTabIdBySession = new Map<string, string>();
   private browserBounds: BrowserBounds | null = null;
   private browserVisible = true;
   private browserOccluded = false;
+  private hostWindow: BrowserWindow | null = null;
+  private hostWindowClosedListener: (() => void) | null = null;
+  private presentedSessionId: number | null = null;
+  private readonly viewHosts = new WeakMap<WebContentsView, BrowserWindow>();
   private readonly automation: BrowserAutomation;
   private readonly files = new Map<string, string>();
   private readonly directories = new Map<string, DirectoryRecord>();
@@ -194,7 +202,7 @@ export class DesktopTabManager {
   private flushing = false;
   private flushRequested = false;
   private viewRecycler: BaseWindow | null = null;
-  private commandLease: CommandLease | null = null;
+  private readonly commandLeases = new Map<string, CommandLease>();
   private leaseSeq = 0;
 
   constructor(
@@ -202,7 +210,12 @@ export class DesktopTabManager {
       api: LocalApiClient;
       settings: SettingsStore;
       window: () => BrowserWindow | null;
-      events: (state: { tabs: DesktopTab[]; activeTabId: string }) => void;
+      events: (state: {
+        tabs: DesktopTab[];
+        activeTabId: string;
+        activeTabIdBySession?: Record<string, string>;
+        sourceWindowId?: number | null;
+      }) => void;
       dataChanged?: (kind: 'history' | 'bookmarks') => void;
     },
   ) {
@@ -272,12 +285,54 @@ export class DesktopTabManager {
     await this.flushQueue();
   }
 
-  listTabs(): DesktopTab[] {
-    return this.tabs.map((tab) => this.publicTab(tab));
+  listTabs(sessionId?: number | null): DesktopTab[] {
+    const list = this.tabs
+      .filter((tab) => tab.id === 'console' || tab.kind !== 'BROWSER' || sessionId == null || tab.sessionId === sessionId)
+      .map((tab) => this.publicTab(tab));
+    return list;
   }
 
-  active(): string {
-    return this.activeTabId;
+  active(sessionId?: number | null): string {
+    if (sessionId == null) return this.activeTabId;
+    return this.getSessionActiveTabId(sessionId);
+  }
+
+  activeBySession(): Record<string, string> {
+    const result: Record<string, string> = {};
+    for (const [key, tabId] of this.activeTabIdBySession) result[key] = tabId;
+    result.global = this.activeTabId;
+    return result;
+  }
+
+  private activeSessionKey(sessionId?: number | null): string {
+    return sessionId != null ? String(sessionId) : 'global';
+  }
+
+  private tabSessionKey(tab: AnyTab): string {
+    if (tab.kind === 'BROWSER' && tab.sessionId != null) return String(tab.sessionId);
+    return 'global';
+  }
+
+  private getSessionActiveTabId(sessionId?: number | null): string {
+    const key = this.activeSessionKey(sessionId);
+    const candidate = this.activeTabIdBySession.get(key);
+    if (!candidate) return 'console';
+    if (candidate === 'console') return 'console';
+    const tab = this.findTab(candidate);
+    if (!tab) return 'console';
+    if (tab.kind === 'BROWSER' && sessionId != null && tab.sessionId !== sessionId) return 'console';
+    return candidate;
+  }
+
+  private setSessionActiveTabId(sessionId: number | null | undefined, tabId: string): void {
+    this.activeTabIdBySession.set(this.activeSessionKey(sessionId), tabId);
+  }
+
+  private removeSessionActiveTab(tab: AnyTab): void {
+    const key = this.tabSessionKey(tab);
+    if (this.activeTabIdBySession.get(key) === tab.id) {
+      this.activeTabIdBySession.delete(key);
+    }
   }
 
   private publicTab(tab: AnyTab): DesktopTab {
@@ -330,8 +385,13 @@ export class DesktopTabManager {
     return { ...tab };
   }
 
-  private emit(): void {
-    this.deps.events({ tabs: this.listTabs(), activeTabId: this.activeTabId });
+  private emit(sourceWindowId?: number | null): void {
+    this.deps.events({
+      tabs: this.listTabs(),
+      activeTabId: this.activeTabId,
+      activeTabIdBySession: this.activeBySession(),
+      ...(sourceWindowId != null ? { sourceWindowId } : {}),
+    });
   }
 
   private beginAgentOperation(tab: BrowserTabInternal): void {
@@ -379,9 +439,10 @@ export class DesktopTabManager {
   async createBrowserTab(options: {
     url?: string;
     title?: string;
-    sessionId?: number;
+    sessionId?: number | null;
     owner?: 'USER' | 'AGENT';
     activate?: boolean;
+    sourceWindowId?: number | null;
   } = {}): Promise<DesktopTab> {
     const tab = this.createBrowserTabInternal({ ...options });
     if (options.url) {
@@ -395,12 +456,14 @@ export class DesktopTabManager {
   private createBrowserTabInternal(options: {
     url?: string;
     title?: string;
-    sessionId?: number;
+    sessionId?: number | null;
     owner?: 'USER' | 'AGENT';
     activate?: boolean;
     targetOrigin?: string;
+    sourceWindowId?: number | null;
   }): BrowserTabInternal {
     const owner = options.owner ?? 'USER';
+    const sessionId = options.sessionId ?? undefined;
     const tab: BrowserTabInternal = {
       id: randomUUID(),
       kind: 'BROWSER',
@@ -412,20 +475,23 @@ export class DesktopTabManager {
       loading: false,
       canGoBack: false,
       canGoForward: false,
-      sessionId: options.sessionId,
+      sessionId,
       owner,
       controlledByAgent: owner === 'AGENT',
-      groupKey: owner === 'AGENT' && options.sessionId != null ? `session:${options.sessionId}` : undefined,
+      groupKey: owner === 'AGENT' && sessionId != null ? `session:${sessionId}` : undefined,
       targetOrigin: options.targetOrigin,
     };
     this.tabs.push(tab);
     if (options.activate !== false) {
-      this.activeTabId = tab.id;
-      this.syncViewVisibility();
+      if (sessionId != null) this.setSessionActiveTabId(sessionId, tab.id);
+      if (owner !== 'AGENT') {
+        this.activeTabId = tab.id;
+        this.syncViewVisibility();
+      }
     }
-    this.emit();
-    if (owner === 'AGENT' && options.sessionId != null) {
-      this.bindControlledTab(options.sessionId, tab);
+    this.emit(options.sourceWindowId ?? null);
+    if (owner === 'AGENT' && sessionId != null) {
+      this.bindControlledTab(sessionId, tab);
     }
     return tab;
   }
@@ -439,7 +505,7 @@ export class DesktopTabManager {
       .catch(() => undefined);
   }
 
-  async createLocalFileTab(): Promise<DesktopTab[]> {
+  async createLocalFileTab(sourceWindowId?: number | null): Promise<DesktopTab[]> {
     const win = this.deps.window();
     const result = await (win
       ? dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] })
@@ -472,12 +538,14 @@ export class DesktopTabManager {
     if (created.length) {
       this.activeTabId = created[created.length - 1].id;
       this.syncViewVisibility();
-      this.emit();
+      this.emit(sourceWindowId ?? null);
     }
     return created;
   }
 
-  async createLocalDirectoryTab(): Promise<DesktopTab | null> {
+  async createLocalDirectoryTab(
+    sourceWindowId?: number | null,
+  ): Promise<DesktopTab | null> {
     const win = this.deps.window();
     const result = await (win
       ? dialog.showOpenDialog(win, { properties: ['openDirectory'] })
@@ -500,7 +568,7 @@ export class DesktopTabManager {
     this.tabs.push(tab);
     this.activeTabId = tab.id;
     this.syncViewVisibility();
-    this.emit();
+    this.emit(sourceWindowId ?? null);
     return this.publicTab(tab);
   }
 
@@ -611,40 +679,176 @@ export class DesktopTabManager {
     };
   }
 
-  async activateTab(id: string): Promise<void> {
+  async activateTab(
+    id: string,
+    sourceWindowId?: number | null,
+    sessionId?: number | null,
+  ): Promise<void> {
+    if (id === 'console') {
+      if (sessionId != null) this.setSessionActiveTabId(sessionId, 'console');
+      this.activeTabId = 'console';
+      this.syncViewVisibility();
+      this.emit(sourceWindowId ?? null);
+      return;
+    }
     const tab = this.findTab(id);
     if (!tab) return;
+    if (
+      sessionId != null &&
+      tab.kind === 'BROWSER' &&
+      tab.sessionId != null &&
+      tab.sessionId !== sessionId
+    ) {
+      return;
+    }
     this.activeTabId = id;
+    if (tab.kind === 'BROWSER' && tab.sessionId != null) {
+      this.setSessionActiveTabId(tab.sessionId, id);
+    }
     this.syncViewVisibility();
     if (tab.kind === 'BROWSER' && tab.view && !tab.view.webContents.isDestroyed()) {
       tab.view.webContents.focus();
     }
-    this.emit();
+    this.emit(sourceWindowId ?? null);
   }
 
   private syncViewVisibility(): void {
     const hidden = !this.browserVisible || this.browserOccluded;
+    const target = this.browserHostWindow();
     for (const tab of this.tabs) {
       if (tab.kind !== 'BROWSER') continue;
       const view = tab.view;
       if (!view) continue;
       const active = tab.id === this.activeTabId;
-      if (!active || hidden) {
+      if (!active || hidden || !target || !this.browserBounds) {
         view.setVisible(false);
         continue;
       }
-      if (this.browserBounds) {
-        view.setBounds(this.browserBounds);
-      }
+      this.attachViewToWindow(view, target);
+      view.setBounds(this.browserBounds);
+      this.applyViewportZoom(view, this.browserBounds.width);
       view.setVisible(true);
     }
   }
 
-  async closeTab(id: string): Promise<void> {
+  /**
+   * Keep pages in a logical 1920x1080 fullscreen viewport and scale them to fit
+   * inside the physical dock area (letterboxed when the aspect ratio differs).
+   */
+  private applyViewportZoom(view: WebContentsView, physicalWidth: number): void {
+    const wc = view.webContents;
+    if (wc.isDestroyed() || physicalWidth <= 0) return;
+    const zoom = Math.min(
+      3,
+      Math.max(0.05, physicalWidth / BROWSER_PAGE_VIEWPORT_WIDTH),
+    );
+    try {
+      if (Math.abs(wc.getZoomFactor() - zoom) > 0.001) {
+        wc.setZoomFactor(zoom);
+      }
+    } catch (error) {
+      logger.warn(`browser viewport zoom failed: ${String(error)}`);
+    }
+  }
+
+  private fitBrowserViewportBounds(bounds: BrowserBounds): BrowserBounds {
+    const availableWidth = Math.max(0, Math.round(bounds.width));
+    const availableHeight = Math.max(0, Math.round(bounds.height));
+    if (availableWidth <= 0 || availableHeight <= 0) {
+      return {
+        x: Math.max(0, Math.round(bounds.x)),
+        y: Math.max(0, Math.round(bounds.y)),
+        width: 0,
+        height: 0,
+      };
+    }
+    const scale = Math.min(
+      availableWidth / BROWSER_PAGE_VIEWPORT_WIDTH,
+      availableHeight / BROWSER_PAGE_VIEWPORT_HEIGHT,
+    );
+    const width = Math.max(1, Math.round(BROWSER_PAGE_VIEWPORT_WIDTH * scale));
+    const height = Math.max(1, Math.round(BROWSER_PAGE_VIEWPORT_HEIGHT * scale));
+    return {
+      x: Math.max(
+        0,
+        Math.round(bounds.x) + Math.round((availableWidth - width) / 2),
+      ),
+      y: Math.max(
+        0,
+        Math.round(bounds.y) + Math.round((availableHeight - height) / 2),
+      ),
+      width,
+      height,
+    };
+  }
+
+  private browserHostWindow(): BrowserWindow | null {
+    const host = this.hostWindow;
+    if (host && !host.isDestroyed()) return host;
+    const main = this.deps.window();
+    if (main && !main.isDestroyed()) return main;
+    return null;
+  }
+
+  private setBrowserHostWindow(host: BrowserWindow | null): void {
+    if (host === this.hostWindow) return;
+    if (this.hostWindow && this.hostWindowClosedListener) {
+      try {
+        this.hostWindow.removeListener('closed', this.hostWindowClosedListener);
+      } catch {
+        // Ignore listener cleanup failures.
+      }
+    }
+    this.hostWindow = host;
+    this.hostWindowClosedListener = null;
+    if (!host) return;
+    const listener = (): void => {
+      if (this.hostWindow !== host) return;
+      this.hostWindow = null;
+      this.hostWindowClosedListener = null;
+      this.browserBounds = null;
+      this.syncViewVisibility();
+    };
+    this.hostWindowClosedListener = listener;
+    host.once('closed', listener);
+  }
+
+  private attachViewToWindow(view: WebContentsView, window: BrowserWindow): void {
+    if (!window || window.isDestroyed()) return;
+    const current = this.viewHosts.get(view);
+    if (current === window) return;
+    if (current && !current.isDestroyed()) {
+      try {
+        current.contentView.removeChildView(view);
+      } catch (error) {
+        logger.warn(`browser view detach from previous window failed: ${String(error)}`);
+      }
+    }
+    try {
+      window.contentView.addChildView(view);
+      this.viewHosts.set(view, window);
+    } catch (error) {
+      logger.warn(`browser view attach failed: ${String(error)}`);
+    }
+  }
+
+  async closeTab(
+    id: string,
+    sourceWindowId?: number | null,
+    sessionId?: number | null,
+  ): Promise<void> {
     if (id === 'console') return;
     const index = this.tabs.findIndex((tab) => tab.id === id);
     if (index < 0) return;
     const tab = this.tabs[index];
+    if (
+      sessionId != null &&
+      tab.kind === 'BROWSER' &&
+      tab.sessionId != null &&
+      tab.sessionId !== sessionId
+    ) {
+      return;
+    }
     this.clearRiskLocksForTab(tab);
     this.clearAgentOperation(tab);
     const view = tab.kind === 'BROWSER' ? tab.view : undefined;
@@ -663,18 +867,58 @@ export class DesktopTabManager {
       }
     }
     this.tabs.splice(index, 1);
-    if (this.activeTabId === id) {
+    this.removeSessionActiveTab(tab);
+    if (tab.kind === 'BROWSER' && tab.sessionId != null) {
+      const siblings = this.tabs.filter(
+        (item): item is BrowserTabInternal =>
+          item.kind === 'BROWSER' && item.sessionId === tab.sessionId,
+      );
+      const sessionActive = this.getSessionActiveTabId(tab.sessionId);
+      if (sessionActive === id || sessionActive === 'console') {
+        const next =
+          siblings.length > 0 ? (siblings[Math.max(0, Math.min(index - 1, siblings.length - 1))]?.id ?? 'console') : 'console';
+        this.setSessionActiveTabId(tab.sessionId, next);
+        if (this.activeTabId === id) this.activeTabId = next;
+      } else if (this.activeTabId === id) {
+        this.activeTabId = sessionActive;
+      }
+    } else if (this.activeTabId === id) {
       this.activeTabId = this.tabs[Math.max(0, index - 1)]?.id || 'console';
     }
     this.syncViewVisibility();
-    this.emit();
+    this.emit(sourceWindowId ?? null);
     if (view) this.disposeDetachedView(view);
+  }
+
+  async releaseSession(sessionId: number, sourceWindowId?: number | null): Promise<void> {
+    const closedIds = this.tabs
+      .filter((tab): tab is BrowserTabInternal => tab.kind === 'BROWSER' && tab.sessionId === sessionId)
+      .map((tab) => tab.id);
+    for (const tabId of closedIds) {
+      await this.closeTab(tabId, sourceWindowId, sessionId);
+    }
+    this.activeTabIdBySession.delete(this.activeSessionKey(sessionId));
+    const prefix = `session:${sessionId}`;
+    for (const key of [...this.riskLocks.keys()]) {
+      if (key === prefix || key.startsWith(`${prefix}:`)) this.riskLocks.delete(key);
+    }
+    for (const key of [...this.pendingFollow.keys()]) {
+      if (key === prefix || key.startsWith(`${prefix}:`)) this.pendingFollow.delete(key);
+    }
+    for (const key of [...this.commandLeases.keys()]) {
+      if (key === prefix) this.commandLeases.delete(key);
+    }
+    await this.storePromise
+      .then((store) => store.clearSessionState(sessionId))
+      .catch(() => undefined);
+    this.emit(sourceWindowId ?? null);
   }
 
   private detachViewFromMainWindow(view: WebContentsView): void {
     try {
-      const win = this.deps.window();
-      if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+      const owner = this.viewHosts.get(view) ?? this.deps.window();
+      if (owner && !owner.isDestroyed()) owner.contentView.removeChildView(view);
+      this.viewHosts.delete(view);
       view.setVisible(false);
     } catch (error) {
       logger.warn(`browser view detach failed: ${String(error)}`);
@@ -762,13 +1006,23 @@ export class DesktopTabManager {
     this.releaseViewRecycler();
   }
 
-  async setBrowserBounds(bounds: BrowserBounds): Promise<void> {
-    this.browserBounds = {
-      x: Math.max(0, Math.round(bounds.x)),
-      y: Math.max(0, Math.round(bounds.y)),
-      width: Math.max(0, Math.round(bounds.width)),
-      height: Math.max(0, Math.round(bounds.height)),
-    };
+  async setBrowserBounds(
+    bounds: BrowserBounds,
+    hostWindow?: BrowserWindow | null,
+    sessionId?: number | null,
+  ): Promise<void> {
+    if (sessionId !== undefined) {
+      this.presentedSessionId = sessionId;
+    }
+    this.browserBounds = this.fitBrowserViewportBounds({
+      x: Math.max(0, bounds.x),
+      y: Math.max(0, bounds.y),
+      width: Math.max(0, bounds.width),
+      height: Math.max(0, bounds.height),
+    });
+    if (hostWindow && !hostWindow.isDestroyed()) {
+      this.setBrowserHostWindow(hostWindow);
+    }
     this.syncViewVisibility();
   }
 
@@ -786,8 +1040,9 @@ export class DesktopTabManager {
 
   private ensureView(tab: BrowserTabInternal): WebContentsView {
     if (tab.view) return tab.view;
-    const win = this.deps.window();
-    if (!win || win.isDestroyed()) throw new Error('main window not ready');
+    const mainWindow = this.deps.window();
+    if (!mainWindow || mainWindow.isDestroyed()) throw new Error('main window not ready');
+    const hostWindow = this.browserHostWindow() ?? mainWindow;
     const settings = this.deps.settings.get();
     const connectionId = this.deps.settings.getConnectionId();
     const view = new WebContentsView({
@@ -810,7 +1065,7 @@ export class DesktopTabManager {
     this.hardenSession(wc.session);
     // Keep timers/rAF running when the tab is hidden behind another tab, minimized, or in the tray.
     wc.setBackgroundThrottling(false);
-    win.contentView.addChildView(view);
+    this.attachViewToWindow(view, hostWindow);
     view.setVisible(false);
     if (this.browserBounds) view.setBounds(this.browserBounds);
     this.wireViewEvents(tab, view);
@@ -917,6 +1172,7 @@ export class DesktopTabManager {
         title: 'Agent Browser',
         activate: this.activeTabId === sourceTab.id,
         targetOrigin: sourceTab.targetOrigin,
+        sourceWindowId: this.browserHostWindow()?.id ?? null,
       });
       this.bindControlledTab(sessionId, followTab);
       this.pendingFollow.set(key, { tabId: followTab.id, numericId: followTab.numericId, url });
@@ -925,7 +1181,12 @@ export class DesktopTabManager {
       });
       return;
     }
-    const userTab = this.createBrowserTabInternal({ owner: 'USER', activate: true });
+    const userTab = this.createBrowserTabInternal({
+      owner: 'USER',
+      sessionId: sourceTab.sessionId,
+      activate: true,
+      sourceWindowId: this.browserHostWindow()?.id ?? null,
+    });
     void this.navigate(userTab.id, url).catch((error) => {
       logger.warn(`user new tab navigate failed: ${String(error)}`);
     });
@@ -1350,6 +1611,7 @@ export class DesktopTabManager {
     }
     if (this.activeTabId !== 'console') {
       this.activeTabId = 'console';
+      this.activeTabIdBySession.clear();
       this.syncViewVisibility();
       this.emit();
     }
@@ -1454,15 +1716,35 @@ export class DesktopTabManager {
     await this.executeBrowserCommand(command);
   }
 
+  private commandLeaseKey(command: BrowserCommand): string {
+    if (command.sessionId != null) return `session:${command.sessionId}`;
+    if (command.tabId != null) return `tab:${command.tabId}`;
+    return 'global';
+  }
+
   private async executeBrowserCommand(command: BrowserCommand): Promise<void> {
     const now = Date.now();
-    if (this.commandLease && now - this.commandLease.startedAt < COMMAND_LEASE_MS) {
-      const retryAfterMs = Math.max(0, COMMAND_LEASE_MS - (now - this.commandLease.startedAt));
+    const leaseKey = this.commandLeaseKey(command);
+    const existingLease = this.commandLeases.get(leaseKey);
+    if (existingLease && now - existingLease.startedAt < COMMAND_LEASE_MS) {
+      const retryAfterMs = Math.max(0, COMMAND_LEASE_MS - (now - existingLease.startedAt));
       await this.sendBrowserCallback(command, {
         success: false,
-        error: `Previous command still running (concurrency guard): ${this.commandLease.action} is still running; call getContent first`,
+        error: `Previous command still running (concurrency guard): ${existingLease.action} is still running; call getContent first`,
         errorCategory: 'unknown',
-        data: { _runningAction: this.commandLease.action, retryAfterMs },
+        data: { _runningAction: existingLease.action, retryAfterMs },
+      });
+      return;
+    }
+    if (existingLease) {
+      logger.warn('desktop browser command lease expired, releasing stuck guard');
+      this.commandLeases.delete(leaseKey);
+    }
+    if (command.sessionId == null) {
+      await this.sendBrowserCallback(command, {
+        success: false,
+        error: 'Browser command is missing session scope',
+        errorCategory: 'no_tab',
       });
       return;
     }
@@ -1471,7 +1753,7 @@ export class DesktopTabManager {
       startedAt: now,
       action: command.action || '',
     };
-    this.commandLease = lease;
+    this.commandLeases.set(leaseKey, lease);
     const key = this.sessionKey(command.sessionId, command.tabId);
     const riskKey = this.riskKey(command);
     let tab: BrowserTabInternal | null = null;
@@ -1557,22 +1839,30 @@ export class DesktopTabManager {
         errorCategory: this.classifyError(message),
       });
     } finally {
-      if (this.commandLease?.token === lease.token) {
-        this.commandLease = null;
+      if (this.commandLeases.get(leaseKey)?.token === lease.token) {
+        this.commandLeases.delete(leaseKey);
       }
     }
   }
 
-  private activateAgentTab(tab: BrowserTabInternal): BrowserTabInternal {
-    if (tab.id !== this.activeTabId) {
-      this.activeTabId = tab.id;
-      this.syncViewVisibility();
-      this.emit();
+  private touchAgentTab(tab: BrowserTabInternal): BrowserTabInternal {
+    if (tab.sessionId != null) {
+      const sessionKey = this.activeSessionKey(tab.sessionId);
+      const previous = this.activeTabIdBySession.get(sessionKey);
+      if (previous !== tab.id) {
+        this.setSessionActiveTabId(tab.sessionId, tab.id);
+        if (this.presentedSessionId === tab.sessionId) {
+          this.activeTabId = tab.id;
+          this.syncViewVisibility();
+        }
+        this.emit();
+      }
     }
     return tab;
   }
 
   private async resolveAgentTab(command: BrowserCommand): Promise<BrowserTabInternal | null> {
+    if (command.sessionId == null) return null;
     const store = await this.storePromise;
     if (command.tabId != null) {
       const found = this.tabs.find(
@@ -1580,33 +1870,28 @@ export class DesktopTabManager {
       );
       if (!found || found.kind !== 'BROWSER') return null;
       if (found.owner !== 'AGENT') return null;
-      if (command.sessionId != null && found.sessionId != null && found.sessionId !== command.sessionId) {
-        return null;
-      }
-      return this.activateAgentTab(found);
+      if (found.sessionId !== command.sessionId) return null;
+      return this.touchAgentTab(found);
     }
-    if (command.sessionId != null) {
-      const state = store.getSessionState(command.sessionId);
-      if (state.controlledTabId) {
-        const controlled = this.findTab(state.controlledTabId);
-        if (controlled?.kind === 'BROWSER' && controlled.owner === 'AGENT'
-          && (controlled.sessionId == null || controlled.sessionId === command.sessionId)) {
-          if (!controlled.targetOrigin && state.targetOrigin) controlled.targetOrigin = state.targetOrigin;
-          return this.activateAgentTab(controlled);
-        }
+    const state = store.getSessionState(command.sessionId);
+    if (state.controlledTabId) {
+      const controlled = this.findTab(state.controlledTabId);
+      if (controlled?.kind === 'BROWSER' && controlled.owner === 'AGENT'
+        && controlled.sessionId === command.sessionId) {
+        if (!controlled.targetOrigin && state.targetOrigin) controlled.targetOrigin = state.targetOrigin;
+        return this.touchAgentTab(controlled);
       }
-      const existing = [...this.tabs].reverse().find(
-        (tab) => tab.kind === 'BROWSER' && (tab as BrowserTabInternal).owner === 'AGENT'
-          && (tab as BrowserTabInternal).sessionId === command.sessionId,
-      ) as BrowserTabInternal | undefined;
-      if (existing) {
-        if (!existing.targetOrigin && state.targetOrigin) existing.targetOrigin = state.targetOrigin;
-        this.bindControlledTab(command.sessionId, existing);
-        return this.activateAgentTab(existing);
-      }
+    }
+    const existing = [...this.tabs].reverse().find(
+      (tab) => tab.kind === 'BROWSER' && (tab as BrowserTabInternal).owner === 'AGENT'
+        && (tab as BrowserTabInternal).sessionId === command.sessionId,
+    ) as BrowserTabInternal | undefined;
+    if (existing) {
+      if (!existing.targetOrigin && state.targetOrigin) existing.targetOrigin = state.targetOrigin;
+      this.bindControlledTab(command.sessionId, existing);
+      return this.touchAgentTab(existing);
     }
     if (command.action === 'navigate') {
-      const state = command.sessionId != null ? store.getSessionState(command.sessionId) : {};
       const tab = this.createBrowserTabInternal({
         owner: 'AGENT',
         sessionId: command.sessionId,
@@ -1614,7 +1899,7 @@ export class DesktopTabManager {
         activate: true,
         targetOrigin: state.targetOrigin,
       });
-      if (command.sessionId != null) this.bindControlledTab(command.sessionId, tab);
+      this.bindControlledTab(command.sessionId, tab);
       return tab;
     }
     return null;

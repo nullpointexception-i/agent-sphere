@@ -14,6 +14,7 @@ import { WORKSPACE_DRAG_THRESHOLD_PX } from './workspaceConstants';
 
 export interface WorkspaceTabStripLabels {
   openInNewWindow?: string;
+  openInSeparateWindow?: string;
   closeTab?: string;
   closeMenu?: string;
   tabStrip?: string;
@@ -28,6 +29,7 @@ export interface WorkspaceTabStripProps {
     tab: WorkspaceTabDescriptor,
     window: WorkspaceFloatingWindow,
   ) => void;
+  onPopOutTab?: (tab: WorkspaceTabDescriptor) => void;
   reorderable?: boolean;
   className?: string;
   ariaLabel?: string;
@@ -39,6 +41,26 @@ interface ContextMenuState {
   tab: WorkspaceTabDescriptor;
   x: number;
   y: number;
+}
+
+function OpenInWindowIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 2.5h4.5V7" />
+      <path d="M13.5 2.5 7.5 8.5" />
+      <path d="M11.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H6" />
+    </svg>
+  );
 }
 
 interface DragState {
@@ -55,6 +77,7 @@ export function WorkspaceTabStrip({
   onActivate,
   onCloseTab,
   onDetachTab,
+  onPopOutTab,
   reorderable = true,
   className,
   ariaLabel,
@@ -271,8 +294,11 @@ export function WorkspaceTabStrip({
     !workspace.compact && tab.detachable !== false;
   const canCloseTab = (tab: WorkspaceTabDescriptor) =>
     Boolean(onCloseTab) && tab.closable !== false;
+  const canPopOutTab = (tab: WorkspaceTabDescriptor) =>
+    Boolean(onPopOutTab) && canDetachTab(tab);
 
   const openLabel = labels?.openInNewWindow ?? 'Open in new window';
+  const popOutLabel = labels?.openInSeparateWindow ?? 'Open in separate window';
   const closeLabel = labels?.closeTab ?? 'Close';
   const closeMenuLabel = labels?.closeMenu ?? 'Close tab';
 
@@ -295,7 +321,7 @@ export function WorkspaceTabStrip({
                 if (element) tabElementsRef.current.set(tab.id, element);
                 else tabElementsRef.current.delete(tab.id);
               }}
-              className={`workspace-tab${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}`}
+              className={`workspace-tab${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}${canPopOutTab(tab) ? ' has-popout' : ''}`}
               data-tab-id={tab.id}
               data-tab-kind={tab.kind}
               onContextMenu={(event) => {
@@ -324,6 +350,21 @@ export function WorkspaceTabStrip({
                 {tab.icon ?? <span className="workspace-tab__dot" />}
                 <span className="workspace-tab__title">{tab.title}</span>
               </button>
+              {canPopOutTab(tab) ? (
+                <button
+                  type="button"
+                  className="workspace-tab__popout"
+                  title={popOutLabel}
+                  aria-label={popOutLabel}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onPopOutTab?.(tab);
+                  }}
+                >
+                  <OpenInWindowIcon />
+                </button>
+              ) : null}
               {canCloseTab(tab) ? (
                 <button
                   type="button"

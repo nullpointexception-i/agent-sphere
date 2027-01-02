@@ -1,3 +1,4 @@
+import { isDesktop } from '@/utils/runtimeEnv';
 import type {
   FloatingWindowBounds,
   FloatingWindowResizeDirection,
@@ -11,6 +12,7 @@ import {
   FLOATING_WINDOW_CASCADE_OFFSET,
   FLOATING_WINDOW_DEFAULT_HEIGHT,
   FLOATING_WINDOW_DEFAULT_WIDTH,
+  FLOATING_WINDOW_DESKTOP_TOP_INSET,
   FLOATING_WINDOW_MIN_HEIGHT,
   FLOATING_WINDOW_MIN_WIDTH,
   FLOATING_WINDOW_RESIZE_DIRECTIONS,
@@ -119,16 +121,21 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
+function floatingTopInset(): number {
+  return isDesktop() ? FLOATING_WINDOW_DESKTOP_TOP_INSET : 0;
+}
+
 export function maximizedWindowBounds(
   viewportInput?: Partial<WorkspaceViewport>,
 ): FloatingWindowBounds {
   const viewport = normalizeViewport(viewportInput);
   const margin = FLOATING_WINDOW_VIEWPORT_MARGIN;
+  const top = margin + floatingTopInset();
   return {
     x: margin,
-    y: margin,
+    y: top,
     width: Math.max(0, viewport.width - margin * 2),
-    height: Math.max(0, viewport.height - margin * 2),
+    height: Math.max(0, viewport.height - top - margin),
   };
 }
 
@@ -145,20 +152,25 @@ export function createDefaultFloatingBounds(
 ): FloatingWindowBounds {
   const viewport = normalizeViewport(viewportInput);
   const margin = FLOATING_WINDOW_VIEWPORT_MARGIN;
+  const topMargin = margin + floatingTopInset();
   const availableWidth = Math.max(0, viewport.width - margin * 2);
-  const availableHeight = Math.max(0, viewport.height - margin * 2);
+  const availableHeight = Math.max(0, viewport.height - topMargin - margin);
   const width = Math.min(FLOATING_WINDOW_DEFAULT_WIDTH, availableWidth);
   const height = Math.min(FLOATING_WINDOW_DEFAULT_HEIGHT, availableHeight);
   const cascade =
     (Math.max(0, cascadeIndex) % 8) * FLOATING_WINDOW_CASCADE_OFFSET;
   const centeredX = margin + Math.max(0, (availableWidth - width) / 2);
-  const centeredY = margin + Math.max(0, (availableHeight - height) / 2);
+  const centeredY = topMargin + Math.max(0, (availableHeight - height) / 2);
   return {
     x: Math.round(
       clamp(centeredX + cascade, margin, viewport.width - width - margin),
     ),
     y: Math.round(
-      clamp(centeredY + cascade, margin, viewport.height - height - margin),
+      clamp(
+        centeredY + cascade,
+        topMargin,
+        Math.max(topMargin, viewport.height - height - margin),
+      ),
     ),
     width: Math.round(width),
     height: Math.round(height),
@@ -171,13 +183,14 @@ export function clampWindowPosition(
 ): FloatingWindowBounds {
   const viewport = normalizeViewport(viewportInput);
   const margin = FLOATING_WINDOW_VIEWPORT_MARGIN;
+  const topMargin = margin + floatingTopInset();
   const width = Math.max(FLOATING_WINDOW_MIN_WIDTH, bounds.width);
   const height = Math.max(FLOATING_WINDOW_MIN_HEIGHT, bounds.height);
   const maxX = Math.max(margin, viewport.width - width - margin);
-  const maxY = Math.max(margin, viewport.height - height - margin);
+  const maxY = Math.max(topMargin, viewport.height - height - margin);
   return {
     x: clamp(Math.round(bounds.x), margin, maxX),
-    y: clamp(Math.round(bounds.y), margin, maxY),
+    y: clamp(Math.round(bounds.y), topMargin, maxY),
     width: Math.round(width),
     height: Math.round(height),
   };
@@ -189,8 +202,9 @@ export function clampWindowBounds(
 ): FloatingWindowBounds {
   const viewport = normalizeViewport(viewportInput);
   const margin = FLOATING_WINDOW_VIEWPORT_MARGIN;
+  const topMargin = margin + floatingTopInset();
   const availableWidth = Math.max(0, viewport.width - margin * 2);
-  const availableHeight = Math.max(0, viewport.height - margin * 2);
+  const availableHeight = Math.max(0, viewport.height - topMargin - margin);
   const minWidth = Math.min(FLOATING_WINDOW_MIN_WIDTH, availableWidth);
   const minHeight = Math.min(FLOATING_WINDOW_MIN_HEIGHT, availableHeight);
   const maxWidth = Math.max(minWidth, availableWidth);
@@ -198,10 +212,10 @@ export function clampWindowBounds(
   const width = clamp(Math.round(bounds.width), minWidth, maxWidth);
   const height = clamp(Math.round(bounds.height), minHeight, maxHeight);
   const maxX = Math.max(margin, viewport.width - width - margin);
-  const maxY = Math.max(margin, viewport.height - height - margin);
+  const maxY = Math.max(topMargin, viewport.height - height - margin);
   return {
     x: clamp(Math.round(bounds.x), margin, maxX),
-    y: clamp(Math.round(bounds.y), margin, maxY),
+    y: clamp(Math.round(bounds.y), topMargin, maxY),
     width,
     height,
   };
@@ -222,12 +236,13 @@ export function resizeWindowBoundsByDelta(
 ): FloatingWindowBounds {
   const viewport = normalizeViewport(viewportInput);
   const margin = FLOATING_WINDOW_VIEWPORT_MARGIN;
+  const topMargin = margin + floatingTopInset();
   const minWidth = FLOATING_WINDOW_MIN_WIDTH;
   const minHeight = FLOATING_WINDOW_MIN_HEIGHT;
   let left = start.x;
-  let top = start.y;
+  let top = Math.max(start.y, topMargin);
   let right = start.x + start.width;
-  let bottom = start.y + start.height;
+  let bottom = Math.max(start.y + start.height, top + minHeight);
 
   if (direction.includes('e')) {
     right = clamp(
@@ -241,13 +256,13 @@ export function resizeWindowBoundsByDelta(
   }
   if (direction.includes('s')) {
     bottom = clamp(
-      start.y + start.height + dy,
+      top + (start.y + start.height - top) + dy,
       top + minHeight,
       Math.max(top + minHeight, viewport.height - margin),
     );
   }
   if (direction.includes('n')) {
-    top = clamp(start.y + dy, margin, bottom - minHeight);
+    top = clamp(start.y + dy, topMargin, bottom - minHeight);
   }
 
   return {
@@ -856,8 +871,15 @@ export function createInitialWorkspaceState(options?: {
     options?.activeTabId && tabs.some((tab) => tab.id === options.activeTabId)
       ? options.activeTabId
       : undefined;
+  const viewport = normalizeViewport(options?.viewport);
   const floatingWindows = options?.floatingWindows
-    ? options.floatingWindows.map((window) => ({ ...window }))
+    ? options.floatingWindows.map((window) => ({
+        ...window,
+        bounds: clampWindowBounds(window.bounds, viewport),
+        restoredBounds: window.restoredBounds
+          ? clampWindowBounds(window.restoredBounds, viewport)
+          : undefined,
+      }))
     : [];
   const rightWorkspaceMode = VALID_RIGHT_WORKSPACE_MODES.has(
     String(options?.rightWorkspaceMode),
@@ -870,7 +892,7 @@ export function createInitialWorkspaceState(options?: {
     floatingWindows,
     focusedSurface: 'workspace',
     rightWorkspaceMode,
-    viewport: normalizeViewport(options?.viewport),
+    viewport,
   };
 }
 

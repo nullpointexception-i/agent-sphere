@@ -9,7 +9,15 @@ import type {
 } from '../shared/types';
 import { paths } from './config/paths';
 import { ProfileStore } from './config/profiles';
-import { SettingsStore } from './config/settings';
+import { normalizeServerUrl, SettingsStore } from './config/settings';
+import {
+  DEFAULT_CONSOLE_PATH,
+  getTrustedWebOrigins,
+  isFallbackUrl,
+  isUrlFromOrigins,
+  resolveRemoteEntryUrl,
+  resolveWebOrigin,
+} from './config/webEntry';
 import { DriverRegistry } from './runtime/drivers/registry';
 import { ApprovalBroker } from './runtime/approval';
 import { RuntimeManager } from './runtime/manager';
@@ -23,9 +31,15 @@ import { browserProfileDirectoryName } from './browser/BrowserIdentity';
 import { resolveDesktopLocale } from './i18n/desktopMessages';
 import { IPC } from './ipc/channels';
 import { logger } from './logging/logger';
+import {
+  APP_HOST,
+  APP_SCHEME,
+  FALLBACK_ENTRY_URL,
+} from './protocol/appProtocol';
+import { setLocalFileAllowedOrigins } from './protocol/localFileProtocol';
+import type { DesktopFallbackState } from '../shared/types';
 
-/** Default console landing route; use the full web console shell on desktop. */
-export const DEFAULT_CONSOLE_PATH = '/chat';
+export { DEFAULT_CONSOLE_PATH };
 
 export class AppController {
   private readonly settings = new SettingsStore();
@@ -38,11 +52,15 @@ export class AppController {
   private tray: TrayController | null = null;
   private updater: UpdaterController | null = null;
   private quitting = false;
+  private fallbackVisible = false;
+  private fallbackError = '';
+  private remoteTargetUrl = '';
 
   async start(): Promise<void> {
     await this.settings.load();
     await this.profiles.load();
     await migrateLegacyBrowserProfile(this.settings);
+    this.refreshTrustedOrigins();
 
     this.drivers = new DriverRegistry(this.settings);
     const api = new LocalApiClient(this.settings);
@@ -101,8 +119,8 @@ export class AppController {
       api,
       settings: this.settings,
       window: () => this.window,
-      events: (state) => this.send(IPC.eventTabs, state),
-      dataChanged: (kind) => this.send(IPC.eventBrowserData, kind),
+      events: (state) => this.broadcast(IPC.eventTabs, state),
+      dataChanged: (kind) => this.broadcast(IPC.eventBrowserData, kind),
     });
 
     registerIpc({
@@ -121,18 +139,16 @@ export class AppController {
         await shell.openPath(paths.logsDir());
       },
       exportLogs: () => this.exportLogs(),
+      isTrustedWebUrl: (url) => this.isTrustedWebUrl(url),
+      isFallbackUrl: (url) => isFallbackUrl(url),
+      refreshTrustedOrigins: () => this.refreshTrustedOrigins(),
+      fallbackState: () => this.fallbackState(),
+      retryRemote: () => this.loadHome(),
+      setServerFromFallback: (origin) => this.setServerFromFallback(origin),
     });
 
-    this.window = createMainWindow(DEFAULT_CONSOLE_PATH);
-    this.window.on('close', (event) => {
-      if (!this.quitting && this.settings.get().closeToTray) {
-        event.preventDefault();
-        this.window?.hide();
-      }
-    });
-    this.window.on('closed', () => {
-      this.window = null;
-    });
+    this.window = this.createWindow();
+    void this.loadHome();
 
     this.updater = createUpdater(() => this.window);
 
@@ -159,7 +175,8 @@ export class AppController {
 
   show(): void {
     if (!this.window) {
-      this.window = createMainWindow(DEFAULT_CONSOLE_PATH);
+      this.window = this.createWindow();
+      void this.loadHome();
     }
     if (this.window.isMinimized()) this.window.restore();
     this.window.show();
@@ -170,14 +187,129 @@ export class AppController {
     this.quitting = true;
   }
 
+  private createWindow(): BrowserWindow {
+    const window = createMainWindow({
+      isTrustedWebUrl: (url) => this.isTrustedWebUrl(url),
+      isFallbackUrl: (url) => isFallbackUrl(url),
+    });
+    window.on('close', (event) => {
+      if (!this.quitting && this.settings.get().closeToTray) {
+        event.preventDefault();
+        this.window?.hide();
+      }
+    });
+    window.on('closed', () => {
+      if (this.window === window) this.window = null;
+    });
+    this.attachLoadHandlers(window);
+    return window;
+  }
+
+  private attachLoadHandlers(window: BrowserWindow): void {
+    const contents = window.webContents;
+    contents.on(
+      'did-fail-load',
+      (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+        if (!isMainFrame || errorCode === -3) return;
+        if (this.fallbackVisible) return;
+        const failedUrl = validatedURL || this.remoteTargetUrl;
+        if (!failedUrl || isFallbackUrl(failedUrl)) return;
+        if (!this.isTrustedWebUrl(failedUrl)) return;
+        logger.warn(
+          `remote UI failed to load (${errorCode}): ${errorDescription} ${failedUrl}`,
+        );
+        void this.showFallback(`${errorDescription} (${errorCode})`);
+      },
+    );
+    contents.on('did-navigate', (_event, url, httpResponseCode) => {
+      if (isFallbackUrl(url)) {
+        this.fallbackVisible = true;
+        return;
+      }
+      if (!this.isTrustedWebUrl(url)) return;
+      if (httpResponseCode >= 400) {
+        void this.showFallback(`HTTP ${httpResponseCode}`);
+        return;
+      }
+      this.fallbackVisible = false;
+      this.fallbackError = '';
+    });
+  }
+
   private loadHome(): void {
     if (!this.window || this.window.isDestroyed()) return;
-    const devUrl = process.env.AS_DEV_URL;
-    void this.window.loadURL(
-      devUrl
-        ? `${devUrl.replace(/\/+$/, '')}${DEFAULT_CONSOLE_PATH}`
-        : `app://bundle${DEFAULT_CONSOLE_PATH}`,
+    const targetUrl = resolveRemoteEntryUrl(
+      this.settings.get(),
+      DEFAULT_CONSOLE_PATH,
+      process.env.AS_DEV_URL,
     );
+    this.remoteTargetUrl = targetUrl;
+    if (!targetUrl) {
+      void this.showFallback('服务器地址无效');
+      return;
+    }
+    this.fallbackVisible = false;
+    this.fallbackError = '';
+    void this.window.loadURL(targetUrl).catch((error: unknown) => {
+      if (this.fallbackVisible) return;
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(`remote UI load failed: ${message}`);
+      void this.showFallback(message);
+    });
+  }
+
+  private async showFallback(reason?: string): Promise<void> {
+    if (!this.window || this.window.isDestroyed()) return;
+    if (this.fallbackVisible) return;
+    this.fallbackVisible = true;
+    this.fallbackError = reason || '';
+    try {
+      await this.window.loadURL(FALLBACK_ENTRY_URL);
+    } catch (error) {
+      logger.error(`fallback UI failed to load: ${String(error)}`);
+    }
+  }
+
+  private isTrustedWebUrl(url?: string | null): boolean {
+    return isUrlFromOrigins(
+      url ?? '',
+      getTrustedWebOrigins(this.settings.get(), process.env.AS_DEV_URL),
+    );
+  }
+
+  private refreshTrustedOrigins(): void {
+    const origins = getTrustedWebOrigins(
+      this.settings.get(),
+      process.env.AS_DEV_URL,
+    );
+    origins.add(`${APP_SCHEME}://${APP_HOST}`);
+    setLocalFileAllowedOrigins(origins);
+  }
+
+  private fallbackState(): DesktopFallbackState {
+    const settings = this.settings.get();
+    return {
+      appVersion: app.getVersion(),
+      serverUrl: settings.serverUrl,
+      webOrigin: resolveWebOrigin(settings) || settings.serverUrl,
+      targetUrl:
+        this.remoteTargetUrl ||
+        resolveRemoteEntryUrl(
+          settings,
+          DEFAULT_CONSOLE_PATH,
+          process.env.AS_DEV_URL,
+        ),
+      error: this.fallbackError || undefined,
+    };
+  }
+
+  private async setServerFromFallback(rawOrigin: string): Promise<void> {
+    const origin = normalizeServerUrl(rawOrigin);
+    await this.settings.update({ serverUrl: origin, webOrigin: origin });
+    this.refreshTrustedOrigins();
+    await this.runtime.restart();
+    await this.tabs.restart().catch(() => undefined);
+    this.loadHome();
   }
 
   dispose(): void {
@@ -227,6 +359,21 @@ export class AppController {
     if (!this.window || this.window.isDestroyed()) return;
     if (this.window.webContents.isDestroyed()) return;
     this.window.webContents.send(channel, payload);
+  }
+
+  /** Deliver main-window events (tabs etc.) to the console and every popout window. */
+  private broadcast(
+    channel: string,
+    payload: TaskView | RuntimeStatus | unknown,
+  ): void {
+    const delivered = new Set<number>();
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
+      const id = window.webContents.id;
+      if (delivered.has(id)) continue;
+      delivered.add(id);
+      window.webContents.send(channel, payload);
+    }
   }
 
   private togglePause(): void {

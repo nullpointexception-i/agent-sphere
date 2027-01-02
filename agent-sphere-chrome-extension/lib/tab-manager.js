@@ -45,6 +45,8 @@ export class TabManager {
     this.sessionTabIds = [];
     this.sessionTabIdsBySession = new Map();
     this.controlledBySession = new Map();
+    this.tabFollowPendingBySession = new Map();
+    this.tabFollowResolveBySession = new Map();
     // Cache of tabs that already have content scripts injected (avoids re-injecting + a 300ms pause on every command)
     this.injectedTabs = new Set();
 
@@ -61,10 +63,15 @@ export class TabManager {
       void (async () => {
         await this.hydrate();
         const wid = await this.getPluginWindowId();
+        const ownerSessionKey = this.getControlledSessionForTab(tab.openerTabId);
+        const ownerControlledId = ownerSessionKey != null
+          ? this.getControlled(ownerSessionKey)
+          : null;
         const opener = tab.openerTabId == null
           ? null
           : await chrome.tabs.get(tab.openerTabId).catch(() => null);
-        if (tab.openerTabId !== this.controlledTabId || !opener) return;
+        if (ownerSessionKey == null || ownerControlledId == null
+          || Number(tab.openerTabId) !== Number(ownerControlledId) || !opener) return;
         if (wid == null || Number(opener.windowId) !== Number(wid)) {
           // The first windows.create may inherit the extension caller's openerTabId.
           // Follow it only when the opener itself is inside a verified plugin window; the new window must not be moved back into the user's window.
@@ -82,7 +89,7 @@ export class TabManager {
           fromWindowId: tab.windowId,
           pluginWindowId: wid,
         });
-        await this.followOpenedTab(tab);
+        await this.followOpenedTab(tab, ownerSessionKey);
       })();
     });
 
@@ -105,12 +112,15 @@ export class TabManager {
         }
       }
       for (const [key, id] of this.controlledBySession) {
-        if (id != null && Number(id) === Number(tabId)) this.controlledBySession.delete(key);
+        if (id != null && Number(id) === Number(tabId)) {
+          this.controlledBySession.set(key, null);
+        }
       }
       if (tabId === this.controlledTabId) {
         this.controlledTabId = null;
         clearSessionState('controlledTabId');
       }
+      this.persistSessionMaps();
     });
 
     chrome.tabGroups.onRemoved.addListener((groupId) => {
@@ -148,16 +158,97 @@ export class TabManager {
     if (this.pluginGroupId == null && st.pluginGroupId != null) {
       this.pluginGroupId = st.pluginGroupId;
     }
-    if (this.controlledTabId == null && st.controlledTabId != null) {
-      this.controlledTabId = st.controlledTabId;
+    this.restoreSessionMaps(st);
+    if (this.controlledTabId == null) {
+      const restored = st.controlledBySession && st.tabSessionId != null
+        ? st.controlledBySession[String(st.tabSessionId)]
+        : st.controlledTabId;
+      if (restored != null) this.controlledTabId = restored;
     }
-    // Only restore when there is no session in memory yet: beginSession has already declared this session, and it must not be overwritten by an old value.
+    // Only restore when there is no session in memory yet.
     if (this.sessionId == null) {
       if (st.tabSessionId != null) this.sessionId = st.tabSessionId;
       if (Array.isArray(st.tabSessionTabIds)) {
         this.sessionTabIds = st.tabSessionTabIds.filter((id) => id != null);
       }
     }
+    if (this.sessionId != null) {
+      const restoredIds = this.sessionTabIdsBySession.get(String(this.sessionId));
+      if (Array.isArray(restoredIds)) this.sessionTabIds = [...restoredIds];
+      if (this.controlledTabId == null) {
+        this.controlledTabId = this.controlledBySession.get(String(this.sessionId)) ?? null;
+        this.trustedTabId = this.controlledTabId;
+      }
+    }
+  }
+
+  restoreSessionMaps(st) {
+    if (st.controlledBySession && typeof st.controlledBySession === 'object') {
+      for (const [key, value] of Object.entries(st.controlledBySession)) {
+        if (value != null) this.controlledBySession.set(String(key), value);
+      }
+    } else if (st.tabSessionId != null && st.controlledTabId != null) {
+      this.controlledBySession.set(String(st.tabSessionId), st.controlledTabId);
+    }
+    if (st.tabSessionTabIdsBySession && typeof st.tabSessionTabIdsBySession === 'object') {
+      for (const [key, ids] of Object.entries(st.tabSessionTabIdsBySession)) {
+        if (Array.isArray(ids)) {
+          this.sessionTabIdsBySession.set(
+            String(key),
+            ids.filter((id) => id != null),
+          );
+        }
+      }
+    } else if (st.tabSessionId != null && Array.isArray(st.tabSessionTabIds)) {
+      this.sessionTabIdsBySession.set(
+        String(st.tabSessionId),
+        st.tabSessionTabIds.filter((id) => id != null),
+      );
+    }
+    if (this.sessionId != null) {
+      const key = String(this.sessionId);
+      if (!this.sessionTabIdsBySession.has(key)) {
+        this.sessionTabIdsBySession.set(key, this.sessionTabIds);
+      }
+    }
+  }
+
+  persistSessionMaps() {
+    const tabSessionTabIdsBySession = {};
+    for (const [key, ids] of this.sessionTabIdsBySession) {
+      tabSessionTabIdsBySession[key] = [...ids];
+    }
+    const controlledBySession = {};
+    for (const [key, id] of this.controlledBySession) {
+      if (id != null) controlledBySession[key] = id;
+    }
+    void saveSessionState({ tabSessionTabIdsBySession, controlledBySession });
+  }
+
+  resolveSessionKey(sessionId) {
+    if (sessionId !== undefined) {
+      return sessionId === null || sessionId === '' ? 'global' : String(sessionId);
+    }
+    return this.sessionId != null ? String(this.sessionId) : 'global';
+  }
+
+  getSessionTabIds(sessionId) {
+    const key = this.resolveSessionKey(sessionId);
+    if (this.sessionId != null && String(this.sessionId) === key) {
+      return this.sessionTabIds;
+    }
+    return this.sessionTabIdsBySession.get(key) || [];
+  }
+
+  getControlledSessionForTab(tabId) {
+    if (tabId == null) return null;
+    for (const [key, id] of this.controlledBySession) {
+      if (id != null && Number(id) === Number(tabId)) return key;
+    }
+    if (this.controlledTabId != null && Number(this.controlledTabId) === Number(tabId)) {
+      return this.sessionId != null ? String(this.sessionId) : 'global';
+    }
+    return null;
   }
 
   /**
@@ -177,7 +268,7 @@ export class TabManager {
       this.controlledBySession.set(prevKey, this.controlledTabId);
     }
     this.sessionId = sessionId;
-    this.sessionTabIds = this.sessionTabIdsBySession.get(key) || [];
+    this.sessionTabIds = [...(this.sessionTabIdsBySession.get(key) || [])];
     this.controlledTabId = this.controlledBySession.get(key) ?? null;
     this.trustedTabId = this.controlledTabId;
     void saveSessionState({ tabSessionId: sessionId, tabSessionTabIds: this.sessionTabIds });
@@ -186,22 +277,28 @@ export class TabManager {
     } else {
       void clearSessionState('controlledTabId');
     }
+    this.persistSessionMaps();
   }
 
-  /** Register a tab as belonging to this session; only registered tabs may be reused by this session. */
-  registerSessionTab(tabId) {
+  /** Register a tab as belonging to a session; only registered tabs may be reused by that session. */
+  registerSessionTab(tabId, sessionId) {
     if (tabId == null) return;
-    if (this.isSessionTab(tabId)) return;
-    this.sessionTabIds = [...this.sessionTabIds, tabId];
-    if (this.sessionId != null) {
-      this.sessionTabIdsBySession.set(String(this.sessionId), this.sessionTabIds);
+    if (this.isSessionTab(tabId, sessionId)) return;
+    const key = this.resolveSessionKey(sessionId);
+    const ids = this.getSessionTabIds(sessionId);
+    const next = [...ids, tabId];
+    this.sessionTabIdsBySession.set(key, next);
+    if (this.sessionId != null && String(this.sessionId) === key) {
+      this.sessionTabIds = next;
+      void saveSessionState({ tabSessionTabIds: next });
     }
-    void saveSessionState({ tabSessionTabIds: this.sessionTabIds });
+    this.persistSessionMaps();
   }
 
-  isSessionTab(tabId) {
+  isSessionTab(tabId, sessionId) {
     if (tabId == null) return false;
-    return this.sessionTabIds.some((id) => Number(id) === Number(tabId));
+    const ids = this.getSessionTabIds(sessionId);
+    return ids.some((id) => Number(id) === Number(tabId));
   }
 
   /**
@@ -260,6 +357,7 @@ export class TabManager {
     await clearSessionState('pluginGroupId');
     await clearSessionState('controlledTabId');
     await clearSessionState('tabSessionTabIds');
+    this.persistSessionMaps();
   }
 
   /**
@@ -407,8 +505,9 @@ export class TabManager {
     return this.trustedTabId != null && Number(this.trustedTabId) === Number(tabId);
   }
 
-  async followOpenedTab(tab) {
+  async followOpenedTab(tab, sessionId) {
     try {
+      const sessionKey = this.resolveSessionKey(sessionId);
       await this.hydrate();
       const wid = await this.getPluginWindowId();
       if (wid == null || !await this.windowLooksLikePlugin(wid)) {
@@ -439,19 +538,25 @@ export class TabManager {
         });
         return;
       }
-      this.controlledTabId = tab.id;
-      this.trustedTabId = tab.id;
-      this.registerSessionTab(tab.id);
+      this.setControlled(tab.id, sessionKey);
+      this.registerSessionTab(tab.id, sessionKey);
       await saveSessionState({ controlledTabId: tab.id });
       await this.injectContentScript(tab.id);
       await this.groupTab(tab.id);
       // A followed child tab may start loading while hidden; lift throttling the same way navigate does.
       await this.ensureForeground(tab.id);
-      this.tabFollowPending = {
+      const pending = {
         newTabId: tab.id,
         url: tab.pendingUrl || tab.url || '',
         time: Date.now(),
       };
+      this.tabFollowPendingBySession.set(sessionKey, pending);
+      this.tabFollowPending = pending;
+      const resolve = this.tabFollowResolveBySession.get(sessionKey);
+      if (resolve) {
+        this.tabFollowResolveBySession.delete(sessionKey);
+        resolve();
+      }
       if (this.tabFollowResolve) {
         this.tabFollowResolve();
         this.tabFollowResolve = null;
@@ -461,19 +566,34 @@ export class TabManager {
     }
   }
 
-  setControlled(tabId) {
-    this.controlledTabId = tabId;
-    this.trustedTabId = tabId;
+  setControlled(tabId, sessionId) {
+    const key = this.resolveSessionKey(sessionId);
     if (tabId != null) {
-      this.registerSessionTab(tabId);
-      if (this.sessionId != null) {
-        this.controlledBySession.set(String(this.sessionId), tabId);
-      }
+      this.controlledBySession.set(key, tabId);
+      this.registerSessionTab(tabId, key);
+    } else {
+      this.controlledBySession.delete(key);
     }
-    saveSessionState({ controlledTabId: tabId });
+    const isCurrent =
+      sessionId === undefined ||
+      this.sessionId == null ||
+      String(this.sessionId) === key;
+    if (isCurrent) {
+      this.controlledTabId = tabId;
+      this.trustedTabId = tabId;
+    }
+    if (tabId != null) {
+      void saveSessionState({ controlledTabId: tabId });
+    } else if (isCurrent) {
+      void clearSessionState('controlledTabId');
+    }
+    this.persistSessionMaps();
   }
 
-  getControlled() {
+  getControlled(sessionId) {
+    if (sessionId !== undefined) {
+      return this.controlledBySession.get(this.resolveSessionKey(sessionId)) ?? null;
+    }
     return this.controlledTabId;
   }
 
@@ -638,21 +758,23 @@ export class TabManager {
    * <p>Never reuse across sessions either: the plugin window is globally shared, so only tabs registered to this session count.
    * The old implementation fell back to "any tab in the window", so production treated a page left over from the previous task as this session's controlled page.
    */
-  async findReusableTab(url) {
+  async findReusableTab(url, sessionId) {
     const want = this.normalizeUrl(url);
     if (!want) return null;
-    if (!this.sessionTabIds.length) return null;
+    const sessionTabIds = this.getSessionTabIds(sessionId);
+    if (!sessionTabIds.length) return null;
     const wid = await this.getPluginWindowId();
     if (wid == null) return null;
     if (!await this.windowLooksLikePlugin(wid)) return null;
-    const allowed = new Set(this.sessionTabIds.map((id) => Number(id)));
+    const controlledTabId = this.getControlled(sessionId);
+    const allowed = new Set(sessionTabIds.map((id) => Number(id)));
     const tabs = await chrome.tabs.query({ windowId: wid }).catch(() => []);
     const usable = tabs.filter(
       (t) => t.id != null && allowed.has(Number(t.id)) && /^https?:/.test(t.url || t.pendingUrl || ''),
     );
     const ranked = [
-      ...usable.filter((t) => t.id === this.controlledTabId),
-      ...usable.filter((t) => t.id !== this.controlledTabId),
+      ...usable.filter((t) => Number(t.id) === Number(controlledTabId)),
+      ...usable.filter((t) => Number(t.id) !== Number(controlledTabId)),
     ];
     for (const t of ranked) {
       if (this.normalizeUrl(t.url || t.pendingUrl) === want) return t;

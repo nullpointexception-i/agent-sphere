@@ -1,4 +1,8 @@
-import { HistoryOutlined, LoadingOutlined } from '@ant-design/icons';
+import {
+  ArrowDownOutlined,
+  HistoryOutlined,
+  LoadingOutlined,
+} from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Spin } from 'antd';
 import {
@@ -122,6 +126,8 @@ interface TimelineProps {
   sessionId?: number;
   rows: TimelineRow[];
   streaming: StreamingDeltaMap;
+  /** Increment to force the timeline back to the latest message (e.g. user sent a message). */
+  scrollToBottomSignal?: number;
   instanceName?: string;
   modelName?: string;
   loading: boolean;
@@ -186,7 +192,39 @@ export function Timeline(props: TimelineProps) {
   const [navActiveKey, setNavActiveKey] = useState<string | undefined>(
     undefined,
   );
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const navRafRef = useRef<number | undefined>(undefined);
+  const lastScrollSignalRef = useRef<number | undefined>(
+    props.scrollToBottomSignal,
+  );
+
+  const syncScrollToBottomVisibility = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) {
+        setShowScrollToBottom(false);
+        return;
+      }
+      const visible =
+        node.scrollHeight - node.scrollTop - node.clientHeight >
+        CHAT_TIMELINE_STICK_THRESHOLD;
+      setShowScrollToBottom((previous) =>
+        previous === visible ? previous : visible,
+      );
+    },
+    [],
+  );
+
+  const handleScrollToBottom = useCallback(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    stickToBottomRef.current = true;
+    setShowScrollToBottom(false);
+    if (typeof node.scrollTo === 'function') {
+      node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' });
+    } else {
+      node.scrollTop = node.scrollHeight;
+    }
+  }, []);
 
   const measureVisibleNav = useCallback(() => {
     const scroller = scrollRef.current;
@@ -233,7 +271,13 @@ export function Timeline(props: TimelineProps) {
     const node = scrollRef.current;
     if (!node || props.loading) return;
     const previous = previousRef.current;
-    if (previous.sessionId !== props.sessionId) {
+    const forceScrollToBottom =
+      props.scrollToBottomSignal !== undefined &&
+      props.scrollToBottomSignal !== lastScrollSignalRef.current;
+    if (forceScrollToBottom) {
+      lastScrollSignalRef.current = props.scrollToBottomSignal;
+    }
+    if (previous.sessionId !== props.sessionId || forceScrollToBottom) {
       node.scrollTop = node.scrollHeight;
       stickToBottomRef.current = true;
     } else {
@@ -254,14 +298,17 @@ export function Timeline(props: TimelineProps) {
       scrollHeight: node.scrollHeight,
       scrollTop: node.scrollTop,
     };
+    syncScrollToBottomVisibility(node);
     scheduleNavMeasure();
   }, [
     props.sessionId,
     props.loading,
+    props.scrollToBottomSignal,
     rows,
     props.streaming,
     firstSeq,
     scheduleNavMeasure,
+    syncScrollToBottomVisibility,
   ]);
 
   useEffect(() => {
@@ -295,6 +342,7 @@ export function Timeline(props: TimelineProps) {
       CHAT_TIMELINE_STICK_THRESHOLD;
     previousRef.current.scrollHeight = node.scrollHeight;
     previousRef.current.scrollTop = node.scrollTop;
+    syncScrollToBottomVisibility(node);
     scheduleNavMeasure();
   };
 
@@ -329,6 +377,17 @@ export function Timeline(props: TimelineProps) {
       <div className="timeline-scroll" ref={scrollRef} onScroll={handleScroll}>
         {content}
       </div>
+      {showScrollToBottom ? (
+        <button
+          type="button"
+          className="timeline-scroll-bottom"
+          title={intl.formatMessage({ id: 'chat.scrollToBottom' })}
+          aria-label={intl.formatMessage({ id: 'chat.scrollToBottom' })}
+          onClick={handleScrollToBottom}
+        >
+          <ArrowDownOutlined />
+        </button>
+      ) : null}
       {ladder}
     </div>
   );

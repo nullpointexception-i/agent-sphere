@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { WorkspaceTabDescriptor } from '@/features/workspace';
 import type { CollabDetailTarget } from '../collabWorkspaceAdapter';
 
@@ -103,7 +109,11 @@ jest.mock('../TrainingTabContent', () => {
 jest.mock('../components/ConversationDetailPanel', () => {
   const React = require('react');
   return {
-    ConversationDetailPanel: ({ conversationId }: { conversationId?: number }) =>
+    ConversationDetailPanel: ({
+      conversationId,
+    }: {
+      conversationId?: number;
+    }) =>
       React.createElement(
         'div',
         {
@@ -115,10 +125,15 @@ jest.mock('../components/ConversationDetailPanel', () => {
   };
 });
 
-const { WorkspaceProvider } = require('@/features/workspace') as typeof import('@/features/workspace');
+const { WorkspaceProvider } =
+  require('@/features/workspace') as typeof import('@/features/workspace');
 const { CollabRoutePageShell, CollabWorkspaceTabStrip } =
   require('../CollabWorkspace') as typeof import('../CollabWorkspace');
-const { COLLAB_WORKSPACE_TAB_KIND, buildCollabAvatarTab, buildCollabConversationTab } =
+const {
+  COLLAB_WORKSPACE_TAB_KIND,
+  buildCollabAvatarTab,
+  buildCollabConversationTab,
+} =
   require('../collabWorkspaceAdapter') as typeof import('../collabWorkspaceAdapter');
 
 const convTab = buildCollabConversationTab(11, 'Chat 11');
@@ -225,14 +240,18 @@ describe('Collab workspace shell', () => {
     ) as HTMLElement;
     fireEvent.click(avatarButton);
     await waitFor(() => {
-      expect(screen.getByTestId('collab-main').getAttribute('data-tab-id')).toBe(
-        avatarTab.id,
-      );
+      expect(
+        screen.getByTestId('collab-main').getAttribute('data-tab-id'),
+      ).toBe(avatarTab.id);
     });
-    expect(mockHistoryPush).toHaveBeenCalledWith('/collab?tab=avatars&agentId=5');
-    expect(container.querySelector('.workspace-tab.is-active')?.getAttribute('data-tab-id')).toBe(
-      avatarTab.id,
+    expect(mockHistoryPush).toHaveBeenCalledWith(
+      '/collab?tab=avatars&agentId=5',
     );
+    expect(
+      container
+        .querySelector('.workspace-tab.is-active')
+        ?.getAttribute('data-tab-id'),
+    ).toBe(avatarTab.id);
 
     const activeClose = container.querySelector(
       '.workspace-tab.is-active .workspace-tab__close',
@@ -245,6 +264,33 @@ describe('Collab workspace shell', () => {
       convTab.id,
     );
     expect(mockHistoryPush).toHaveBeenCalledWith('/collab/11');
+  });
+
+  it('opens a docked tab in a separate window from the tab action', async () => {
+    const openSpy = jest
+      .spyOn(window, 'open')
+      .mockReturnValue({ focus: jest.fn() } as unknown as Window);
+    const { container } = render(
+      renderShell({
+        tabs: [convTab],
+        activeTabId: convTab.id,
+        descriptor: convTab,
+      }),
+    );
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+
+    mockHistoryPush.mockClear();
+    fireEvent.click(
+      screen.getByLabelText('collab.workspace.openInSeparateWindow'),
+    );
+    expect(openSpy).toHaveBeenCalled();
+    expect(String(openSpy.mock.calls[0][0])).toContain('/popout/');
+    await waitFor(() => {
+      expect(screen.queryAllByRole('tab')).toHaveLength(0);
+      expect(screen.queryByTestId('collab-main')).toBeNull();
+    });
+    expect(mockHistoryPush).toHaveBeenCalledWith('/collab');
+    expect(container.querySelector('.workspace-floating-window')).toBeNull();
   });
 
   it('detaches conversation tabs to floating windows, fills the right workspace and toggles dimming', async () => {

@@ -131,7 +131,9 @@ export interface SessionConversationObservability {
   onToggle: (tab: ObsTab) => void;
   onConsoleClick?: () => void;
   consoleActive?: boolean;
-  onBrowserTabActivate?: () => void;
+  browserActive?: boolean;
+  browserSessionId?: number;
+  onBrowserToggle?: () => void;
 }
 
 export interface SessionComposerPreferences {
@@ -215,6 +217,7 @@ export function SessionConversationView({
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [timelineScrollSignal, setTimelineScrollSignal] = useState(0);
   const [streamingDeltas, setStreamingDeltas] = useState<StreamingDeltaMap>({});
   const [compactionStreams, setCompactionStreams] =
     useState<CompactionStreamMap>({});
@@ -1164,6 +1167,7 @@ export function SessionConversationView({
         createdAt: Date.now(),
       },
     ]);
+    setTimelineScrollSignal((value) => value + 1);
     setInput('');
     setAttachments([]);
     try {
@@ -1513,7 +1517,9 @@ export function SessionConversationView({
               onToggle={observability.onToggle}
               onConsoleClick={observability.onConsoleClick}
               consoleActive={observability.consoleActive}
-              onBrowserTabActivate={observability.onBrowserTabActivate}
+              browserActive={observability.browserActive}
+              browserSessionId={observability.browserSessionId}
+              onBrowserToggle={observability.onBrowserToggle}
             />
           ) : null}
         </div>
@@ -1546,6 +1552,7 @@ export function SessionConversationView({
               sessionId={activeSessionId}
               rows={visibleRows}
               streaming={streamingDeltas}
+              scrollToBottomSignal={timelineScrollSignal}
               instanceName={activeInstance?.name}
               modelName={selectedRoute?.modelName}
               loading={timelineLoading}

@@ -405,6 +405,7 @@ export default {
   'apps.sceneInstance.sampling.clear': '清除',
   'apps.workspace.tabs': '应用标签页',
   'apps.workspace.openInNewWindow': '在新窗口打开',
+  'apps.workspace.openInSeparateWindow': '在独立窗口打开',
   'apps.workspace.closeTab': '关闭标签页',
   'apps.workspace.minimize': '最小化',
   'apps.workspace.maximize': '最大化',

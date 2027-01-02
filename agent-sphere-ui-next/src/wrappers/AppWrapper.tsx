@@ -12,7 +12,10 @@ function isPublicPath(pathname: string): boolean {
 
 function isMinimalSurfacePath(pathname: string): boolean {
   return (
-    pathname === ROUTES.CHAT_LITE || pathname.startsWith(`${ROUTES.CHAT_LITE}/`)
+    pathname === ROUTES.CHAT_LITE ||
+    pathname.startsWith(`${ROUTES.CHAT_LITE}/`) ||
+    pathname === '/popout' ||
+    pathname.startsWith('/popout/')
   );
 }
 

@@ -38,23 +38,31 @@ const DEFAULT_SETTINGS = {
   browserMetricAudit: false,
   browserMetricSample: 5,
 };
-// Target origin of the last navigate: if the controlled tab leaves that site, refuse further actions (prevents wandering off).
+// Target origin per session: if the controlled tab leaves that site, refuse further actions (prevents wandering off).
 // Persisted to storage.session - if kept only in memory, assertControlledHost silently stops working after an SW restart.
 let targetOrigin = null;
-// Command concurrency guard: commands left dangling while navigation rebuilds content scripts no longer pile up, avoiding a 10s empty wait on the backend.
-// Uses a timestamp lease: it auto-releases after the single-command timeout (60s), so one stuck command cannot lock the whole session.
-// 60s > the backend's 30s executeJS limit: if the lease expired before the command, the concurrency guard would let a second command through,
-// with two commands operating the same tab at once.
+const targetOriginBySession = new Map();
+function sessionKeyOf(sessionId) {
+  return sessionId != null && sessionId !== '' ? String(sessionId) : 'global';
+}
+function getTargetOrigin(sessionId) {
+  return targetOriginBySession.get(sessionKeyOf(sessionId)) ?? null;
+}
+function setTargetOrigin(sessionId, origin) {
+  const key = sessionKeyOf(sessionId);
+  if (origin) targetOriginBySession.set(key, origin);
+  else targetOriginBySession.delete(key);
+  targetOrigin = origin || targetOrigin;
+  void saveSessionState({ targetOriginBySession: Object.fromEntries(targetOriginBySession) });
+}
+// Per-session command concurrency guard: same session stays protected, different sessions run independently.
+const commandLeaseBySession = new Map();
 const COMMAND_LEASE_MS = 60000;
 // Extension-side deadline for executeJS. Deliberately 3s below the backend EXECUTEJS_TIMEOUT_SECONDS (30s):
 // equal values create a race - if the backend times out first it returns immediately and releases the pending future while the extension is still running
 // and still holds the lease; the late callback is silently dropped and the next command hits the concurrency guard again.
 // 27s lets the extension reliably return a clean errorCategory='timeout' first and release the lease normally.
 const EXECJS_TIMEOUT_MS = 27000;
-let commandInFlightAt = 0;
-// The command currently running (action + start time), so a guard rejection can explain what is executing and how long until it is released,
-// letting the backend LLM decide whether to wait or verify with getContent first instead of firing blindly again and again.
-let commandActive = null;
 
 // ---- Risk-control hit (unattended: stop on hit) ----
 // Detection: the controlled tab was redirected to a security center/captcha page. On a hit it **locks per session**;
@@ -141,6 +149,14 @@ function startSseHost() {
     // Self-heal after SW restart: restore the controlled-site guard and re-aggregate
     // the plugin's tabs into the AgentSphere group (both live in storage.session).
     loadSessionState().then((st) => {
+      if (st.targetOriginBySession && typeof st.targetOriginBySession === 'object') {
+        for (const [key, origin] of Object.entries(st.targetOriginBySession)) {
+          if (typeof origin === 'string' && origin) targetOriginBySession.set(String(key), origin);
+        }
+      } else if (st.targetOrigin) {
+        const key = st.tabSessionId != null ? String(st.tabSessionId) : 'global';
+        targetOriginBySession.set(key, st.targetOrigin);
+      }
       if (st.targetOrigin) targetOrigin = st.targetOrigin;
       return tabManager.regroupControlledTabs();
     }).catch((e) => console.warn('[AgentSphere] session restore failed:', e?.message));
@@ -405,28 +421,34 @@ function fetchSsoDisplayName() {
  * left over from the previous session (possibly another site) as this session's target page. Better to return null and report NO_TAB
  * than to read a page that does not belong to this session.
  */
-async function getActiveTabId() {
-  const controlled = tabManager.getControlled();
-  if (controlled != null && await tabManager.isPluginTab(controlled)) return controlled;
+async function getActiveTabId(sessionId) {
+  const controlled = tabManager.getControlled(sessionId);
+  if (
+    controlled != null &&
+    await tabManager.isSessionTab(controlled, sessionId) &&
+    await tabManager.isPluginTab(controlled)
+  ) {
+    return controlled;
+  }
   return null;
 }
 
-/** Resolve the target tab for this action: an explicit tabId must belong to the plugin window, otherwise user tabs are left untouched. */
-async function resolveTargetTabId(params) {
+/** Resolve the target tab for this action: explicit tabId must belong to the same session and plugin window. */
+async function resolveTargetTabId(params, sessionId) {
+  const isOwnedTarget = async (tabId) =>
+    tabId != null &&
+    await tabManager.isSessionTab(tabId, sessionId) &&
+    await tabManager.isPluginTab(tabId);
   if (params?.tabId != null) {
-    if (await tabManager.isPluginTab(params.tabId)) return params.tabId;
-    // An explicit tabId may come from a closed old plugin window; leave user tabs alone and fall back to the current controlled plugin tab.
-    const controlled = tabManager.getControlled();
-    if (controlled != null && await tabManager.isPluginTab(controlled)) {
-      return controlled;
-    }
+    if (await isOwnedTarget(params.tabId)) return params.tabId;
+    // Explicit tabId may came from another session or a closed old plugin window; never touch it, fall back to this session's controlled tab.
+    const controlled = tabManager.getControlled(sessionId);
+    if (await isOwnedTarget(controlled)) return controlled;
     return null;
   }
-  const controlled = tabManager.getControlled();
-  if (controlled != null && await tabManager.isPluginTab(controlled)) {
-    return controlled;
-  }
-  return getActiveTabId();
+  const controlled = tabManager.getControlled(sessionId);
+  if (await isOwnedTarget(controlled)) return controlled;
+  return getActiveTabId(sessionId);
 }
 
 async function waitIdle(tabId) {
@@ -447,11 +469,15 @@ function mapErrorCategory(e) {
 
 // --- Command execution ---
 async function executeInPage(commandId, action, params, sessionId) {
-  // Declare session ownership first: the plugin window is globally shared, so the previous session's tab must not be read/reused by this session.
-  // This must run before the risk-control check - otherwise another session's tab title/URL would be used for the decision.
-  tabManager.beginSession(sessionId);
+  if (sessionId == null || sessionId === '') {
+    const res = failResult('Browser command is missing session scope', ErrorCategory.UNKNOWN);
+    sendCallbackSafe(commandId, res, null, sessionId);
+    return;
+  }
   // Risk-control hit: lock per session, then reject every command outright (stop on hit, no waiting/retry/detour)
-  const checkTabId = params.tabId || tabManager.getControlled();
+  const explicitOwned =
+    params.tabId != null && await tabManager.isSessionTab(params.tabId, sessionId);
+  const checkTabId = explicitOwned ? params.tabId : tabManager.getControlled(sessionId);
   if (sessionId && riskLockedSessions.has(sessionId)) {
     const res = failResult('Risk-control hit (session locked): the page was redirected to a security center/captcha page. End the task immediately; do not retry or detour.', 'risk_challenge');
     sendCallbackSafe(commandId, res, checkTabId, sessionId);
@@ -469,42 +495,47 @@ async function executeInPage(commandId, action, params, sessionId) {
     return;
   }
 
-  if (commandInFlightAt && Date.now() - commandInFlightAt < COMMAND_LEASE_MS) {
-    const elapsed = Date.now() - commandInFlightAt;
-    const running = (commandActive && commandActive.action) || 'unknown';
+  const leaseKey = sessionKeyOf(sessionId);
+  const existingLease = commandLeaseBySession.get(leaseKey);
+  if (existingLease && Date.now() - existingLease.startedAt < COMMAND_LEASE_MS) {
+    const elapsed = Date.now() - existingLease.startedAt;
+    const running = existingLease.action || 'unknown';
     const retryAfterMs = Math.max(0, COMMAND_LEASE_MS - elapsed);
     const res = failResult(
       `Previous command still running (concurrency guard): ${running} has been running for ${Math.round(elapsed / 1000)}s and is released in about ${Math.ceil(retryAfterMs / 1000)}s; call getContent first to verify the current state`,
       ErrorCategory.UNKNOWN,
     );
     res.data = { _runningAction: running, elapsedMs: elapsed, retryAfterMs };
-    sendCallbackSafe(commandId, res, tabManager.getControlled(), sessionId);
+    sendCallbackSafe(commandId, res, tabManager.getControlled(sessionId), sessionId);
     return;
   }
-  if (commandInFlightAt) {
+  if (existingLease) {
     console.warn('[AgentSphere] command lease expired, releasing stuck guard');
+    commandLeaseBySession.delete(leaseKey);
   }
-  commandInFlightAt = Date.now();
-  commandActive = { action, at: commandInFlightAt };
+  const lease = { startedAt: Date.now(), action };
+  commandLeaseBySession.set(leaseKey, lease);
   const t0 = Date.now();
   try {
     await executeInPageInner(commandId, action, params, sessionId);
   } finally {
-    commandInFlightAt = 0;
-    commandActive = null;
-    console.log(`[ChromeCmd] action=${action} tab=${params.tabId || tabManager.getControlled() || '-'} ms=${Date.now() - t0}`);
+    if (commandLeaseBySession.get(leaseKey) === lease) {
+      commandLeaseBySession.delete(leaseKey);
+    }
+    console.log(`[ChromeCmd] action=${action} tab=${params.tabId || tabManager.getControlled(sessionId) || '-'} ms=${Date.now() - t0}`);
   }
 }
 
 // The controlled tab must still be on the target site, otherwise refuse (run 26 once wandered off to localhost:8001).
-async function assertControlledHost(tabId) {
-  if (!targetOrigin) return null;
+async function assertControlledHost(tabId, sessionId) {
+  const expectedOrigin = getTargetOrigin(sessionId);
+  if (!expectedOrigin) return null;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || !tab.url) return null;
   try {
     const host = new URL(tab.url).host;
-    if (host !== new URL(targetOrigin).host) {
-      return `Controlled tab left the target site (actual ${tab.url}, target ${targetOrigin}). Navigate back to the main site before continuing; do not operate on the wrong page.`;
+    if (host !== new URL(expectedOrigin).host) {
+      return `Controlled tab left the target site (actual ${tab.url}, target ${expectedOrigin}). Navigate back to the main site before continuing; do not operate on the wrong page.`;
     }
   } catch (e) { /* ignore */ }
   return null;
@@ -989,11 +1020,11 @@ async function executeInPageInner(commandId, action, params, sessionId) {
     // executeJS / screenshot / getContent and the write actions' stability waits all depend on render frames -
     // in the background every action slows down many times over and hits the backend action timeout. Placing it before all branches covers everything.
     // The target tab can only come from the isolated plugin window; when an explicit tabId points at a user tab, return NO_TAB directly.
-    const resolvedTabId = await resolveTargetTabId(params);
+    const resolvedTabId = await resolveTargetTabId(params, sessionId);
     if (!resolvedTabId) {
       console.warn('[AgentSphere] no target tab in plugin window', {
         tabId: params.tabId,
-        controlled: tabManager.getControlled(),
+        controlled: tabManager.getControlled(sessionId),
         pluginWindowId: tabManager.pluginWindowId,
         pluginGroupId: tabManager.pluginGroupId,
       });
@@ -1008,7 +1039,7 @@ async function executeInPageInner(commandId, action, params, sessionId) {
         sendCallbackSafe(commandId, failResult('No target tab', ErrorCategory.NO_TAB), null, sessionId);
         return;
       }
-      const hostErr = await assertControlledHost(targetTabId);
+      const hostErr = await assertControlledHost(targetTabId, sessionId);
       if (hostErr) {
         sendCallbackSafe(commandId, failResult(hostErr, ErrorCategory.WRONG_SITE), targetTabId, sessionId);
         return;
@@ -1030,7 +1061,7 @@ async function executeInPageInner(commandId, action, params, sessionId) {
         sendCallbackSafe(commandId, failResult('No target tab', ErrorCategory.NO_TAB), null, sessionId);
         return;
       }
-      const hostErr = await assertControlledHost(targetTabId);
+      const hostErr = await assertControlledHost(targetTabId, sessionId);
       if (hostErr) {
         sendCallbackSafe(commandId, failResult(hostErr, ErrorCategory.WRONG_SITE), targetTabId, sessionId);
         return;
@@ -1101,7 +1132,7 @@ const { nodes } = await cdpClient.sendCommand(targetTabId, 'Accessibility.getFul
         sendCallbackSafe(commandId, failResult('No target tab', ErrorCategory.NO_TAB), null, sessionId);
         return;
       }
-      const hostErr = await assertControlledHost(targetTabId);
+      const hostErr = await assertControlledHost(targetTabId, sessionId);
       if (hostErr) {
         sendCallbackSafe(commandId, failResult(hostErr, ErrorCategory.WRONG_SITE), targetTabId, sessionId);
         return;
@@ -1117,7 +1148,7 @@ const { nodes } = await cdpClient.sendCommand(targetTabId, 'Accessibility.getFul
         sendCallbackSafe(commandId, failResult('No target tab', ErrorCategory.NO_TAB), null, sessionId);
         return;
       }
-      const hostErr = await assertControlledHost(targetTabId);
+      const hostErr = await assertControlledHost(targetTabId, sessionId);
       if (hostErr) {
         sendCallbackSafe(commandId, failResult(hostErr, ErrorCategory.WRONG_SITE), targetTabId, sessionId);
         return;
@@ -1154,7 +1185,7 @@ const { nodes } = await cdpClient.sendCommand(targetTabId, 'Accessibility.getFul
       sendCallbackSafe(commandId, failResult('No target tab', ErrorCategory.NO_TAB), null, sessionId);
       return;
     }
-    const hostErr = await assertControlledHost(targetTabId);
+    const hostErr = await assertControlledHost(targetTabId, sessionId);
     if (hostErr) {
       sendCallbackSafe(commandId, failResult(hostErr, ErrorCategory.WRONG_SITE), targetTabId, sessionId);
       return;
@@ -1189,7 +1220,7 @@ const { nodes } = await cdpClient.sendCommand(targetTabId, 'Accessibility.getFul
     sendCallbackSafe(commandId, { ...result, action, detail: params.selector || params.url || '' }, targetTabId, sessionId);
   } catch (e) {
     console.error('[AgentSphere] executeInPage error:', e.message);
-    sendCallbackSafe(commandId, failResult(e.message, mapErrorCategory(e)), tabManager.getControlled(), sessionId);
+    sendCallbackSafe(commandId, failResult(e.message, mapErrorCategory(e)), tabManager.getControlled(sessionId), sessionId);
   }
 }
 
@@ -1224,9 +1255,9 @@ async function completeNavigate(commandId, sessionId, tabId, navT0, requestedUrl
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const actualUrl = await resolveActualUrl(tabId, tab?.url || requestedUrl);
   const redirected = !sameUrl(actualUrl, requestedUrl, true);
-  targetOrigin = originOf(actualUrl) || targetOrigin;
-  await saveSessionState({ targetOrigin });
-  tabManager.setControlled(tabId);
+  const origin = originOf(actualUrl);
+  if (origin) setTargetOrigin(sessionId, origin);
+  tabManager.setControlled(tabId, sessionId);
   await tabManager.ensureForeground(tabId);
   await tabManager.groupTab(tabId);
   const data = { tabId, url: actualUrl, redirected, ...extra };
@@ -1262,11 +1293,16 @@ async function navigateExistingTab(commandId, sessionId, tabId, params, navT0, e
 
 async function handleNavigate(commandId, params, sessionId) {
   const navT0 = Date.now();
-  tabManager.beginSession(sessionId);
-  // If tabId specified, update that tab instead of creating a new one.
-  // Only a tab already inside the AgentSphere window is eligible; a tabId that
-  // points at the user's tab is ignored (we never navigate the user's tab).
-  if (params.tabId && await tabManager.isPluginTab(params.tabId)) {
+  if (!sessionId) {
+    sendCallbackSafe(commandId, failResult('Browser command is missing session scope', ErrorCategory.UNKNOWN), null, sessionId);
+    return;
+  }
+  // If tabId specified, update that tab only when it is already owned by this session inside the plugin window.
+  if (
+    params.tabId &&
+    await tabManager.isSessionTab(params.tabId, sessionId) &&
+    await tabManager.isPluginTab(params.tabId)
+  ) {
     try {
       await navigateExistingTab(commandId, sessionId, params.tabId, params, navT0);
       return;
@@ -1277,7 +1313,7 @@ async function handleNavigate(commandId, params, sessionId) {
 
   // Reuse an already-open tab showing this URL **inside the plugin window and this session**.
   // User tabs are never reused, and neither are tabs left behind by another session.
-  const reusable = await tabManager.findReusableTab(params.url);
+  const reusable = await tabManager.findReusableTab(params.url, sessionId);
   if (reusable) {
     try {
       await navigateExistingTab(commandId, sessionId, reusable.id, params, navT0, { reused: true });
@@ -1296,8 +1332,8 @@ async function handleNavigate(commandId, params, sessionId) {
     return;
   }
   // Adopt first, then self-check: isPluginTab can self-heal via trustedTabId when window state is briefly missing.
-  tabManager.setControlled(tab.id);
-  if (!await tabManager.isPluginTab(tab.id)) {
+  tabManager.setControlled(tab.id, sessionId);
+  if (!await tabManager.isPluginTab(tab.id) || !await tabManager.isSessionTab(tab.id, sessionId)) {
     sendCallbackSafe(commandId, failResult('AgentSphere window state is not initialized; reload the extension', ErrorCategory.NO_TAB), tab.id, sessionId);
     return;
   }

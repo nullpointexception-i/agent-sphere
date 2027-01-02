@@ -239,6 +239,8 @@ export interface BootstrapConfig {
   configured: boolean;
   /** Resolved UI/chrome locale from desktop settings plus system locale fallback. */
   locale: 'zh-CN' | 'en-US';
+  /** BrowserWindow.id of the renderer that received this bootstrap. */
+  windowId?: number;
 }
 
 export interface RuntimeConfigureInput {
@@ -331,23 +333,48 @@ export interface BrowserBounds {
   height: number;
 }
 
+export interface DesktopFallbackState {
+  appVersion: string;
+  serverUrl: string;
+  webOrigin: string;
+  targetUrl: string;
+  error?: string;
+}
+
+export interface DesktopFallbackBridge {
+  state(): Promise<DesktopFallbackState>;
+  retry(): Promise<void>;
+  setServer(origin: string): Promise<void>;
+  openLogs(): Promise<void>;
+  quit(): Promise<void>;
+}
+
 export interface DesktopBridge {
   tabs: {
-    list(): Promise<DesktopTab[]>;
-    active(): Promise<string>;
-    createBrowser(options?: { url?: string }): Promise<DesktopTab>;
+    list(sessionId?: number): Promise<DesktopTab[]>;
+    active(sessionId?: number): Promise<string>;
+    activeBySession(): Promise<Record<string, string>>;
+    createBrowser(options?: { url?: string; sessionId?: number }): Promise<DesktopTab>;
     createLocalFile(): Promise<DesktopTab[]>;
     createLocalDirectory(): Promise<DesktopTab | null>;
     showAddMenu(): Promise<void>;
-    activate(tabId: string): Promise<void>;
-    close(tabId: string): Promise<void>;
-    setBrowserBounds(bounds: BrowserBounds): Promise<void>;
+    activate(tabId: string, sessionId?: number): Promise<void>;
+    close(tabId: string, sessionId?: number): Promise<void>;
+    releaseSession(sessionId: number): Promise<void>;
+    setBrowserBounds(bounds: BrowserBounds, sessionId?: number): Promise<void>;
     /** Hide or restore the native browser view without changing the active tab. */
     setBrowserVisibility(visible: boolean): Promise<void>;
     /** Temporarily hide the native view while a DOM floating window overlaps it. */
     setBrowserOcclusion(occluded: boolean): Promise<void>;
     reset(): Promise<void>;
-    onChanged(callback: (state: { tabs: DesktopTab[]; activeTabId: string }) => void): () => void;
+    onChanged(
+      callback: (state: {
+        tabs: DesktopTab[];
+        activeTabId: string;
+        activeTabIdBySession?: Record<string, string>;
+        sourceWindowId?: number | null;
+      }) => void,
+    ): () => void;
   };
   browser: {
     navigate(tabId: string, url: string): Promise<void>;

@@ -1,23 +1,20 @@
 import { history, useIntl } from '@umijs/max';
-import {
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-} from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  useWorkspace,
   WorkspaceFloatingLayer,
+  type WorkspaceFloatingWindow,
   WorkspaceProvider,
   WorkspaceRightWorkspaceSurface,
-  WorkspaceTabStrip,
-  useWorkspace,
-  type WorkspaceFloatingWindow,
   type WorkspaceTabDescriptor,
+  WorkspaceTabStrip,
 } from '@/features/workspace';
 import { workspaceReducer } from '@/features/workspace/workspaceModel';
+import { openWorkspacePopout } from '@/features/workspace/workspacePopout';
 import { useTenantId } from '@/hooks/useTenantId';
 import { AvatarDetailTab, AvatarWorkspaceSidePanel } from './AvatarWorkspace';
+import { ConversationDetailPane } from './ConversationDetailPane';
 import { CollabRealtimeProvider } from './collabRealtime';
 import {
   COLLAB_WORKSPACE_NAMESPACE,
@@ -30,7 +27,6 @@ import {
   nextCollabRouteAfterRemoval,
   resolveCollabDetailTarget,
 } from './collabWorkspaceAdapter';
-import { ConversationDetailPane } from './ConversationDetailPane';
 import { ConversationDetailPanel } from './components/ConversationDetailPanel';
 import { TrainingTabContent } from './TrainingTabContent';
 import './collab.css';
@@ -83,6 +79,32 @@ export function CollabWorkspaceTabStrip({
   const visibleTabs = acceptTab
     ? workspace.tabs.filter(acceptTab)
     : workspace.tabs;
+  const removeTabAndNavigate = (tab: WorkspaceTabDescriptor) => {
+    const nextState = workspaceReducer(workspace.state, {
+      type: 'removeTab',
+      tabId: tab.id,
+    });
+    const closingActive = workspace.activeTabId === tab.id;
+    const closingRoute = routeTabId === tab.id;
+    workspace.closeTab(tab.id);
+    if (closingActive || closingRoute) {
+      const nextVisibleTabs = acceptTab
+        ? nextState.tabs.filter(acceptTab)
+        : nextState.tabs;
+      const nextActive = nextVisibleTabs.some(
+        (item) => item.id === nextState.activeTabId,
+      )
+        ? nextState.activeTabId
+        : undefined;
+      history.push(
+        nextCollabRouteAfterRemoval(
+          nextVisibleTabs,
+          nextActive,
+          collabFallbackRouteForTabKind(tab.kind),
+        ),
+      );
+    }
+  };
   if (visibleTabs.length === 0) return null;
   const activeVisibleTabId = visibleTabs.some(
     (tab) => tab.id === workspace.activeTabId,
@@ -99,6 +121,9 @@ export function CollabWorkspaceTabStrip({
         openInNewWindow: intl.formatMessage({
           id: 'collab.workspace.openInNewWindow',
         }),
+        openInSeparateWindow: intl.formatMessage({
+          id: 'collab.workspace.openInSeparateWindow',
+        }),
         closeTab: intl.formatMessage({ id: 'collab.workspace.closeTab' }),
         closeMenu: intl.formatMessage({ id: 'collab.workspace.closeTab' }),
         tabStrip: intl.formatMessage({ id: 'collab.workspace.tabs' }),
@@ -108,32 +133,16 @@ export function CollabWorkspaceTabStrip({
         workspace.focusWorkspace();
         history.push(collabTabRoute(tab));
       }}
-      onCloseTab={(tab) => {
-        const nextState = workspaceReducer(workspace.state, {
-          type: 'removeTab',
-          tabId: tab.id,
+      onPopOutTab={(tab) => {
+        const opened = openWorkspacePopout({
+          kind: tab.kind,
+          title: tab.title,
+          payload: tab.payload ?? {},
         });
-        const closingActive = workspace.activeTabId === tab.id;
-        const closingRoute = routeTabId === tab.id;
-        workspace.closeTab(tab.id);
-        if (closingActive || closingRoute) {
-          const nextVisibleTabs = acceptTab
-            ? nextState.tabs.filter(acceptTab)
-            : nextState.tabs;
-          const nextActive = nextVisibleTabs.some(
-            (item) => item.id === nextState.activeTabId,
-          )
-            ? nextState.activeTabId
-            : undefined;
-          history.push(
-            nextCollabRouteAfterRemoval(
-              nextVisibleTabs,
-              nextActive,
-              collabFallbackRouteForTabKind(tab.kind),
-            ),
-          );
-        }
+        if (!opened) return;
+        removeTabAndNavigate(tab);
       }}
+      onCloseTab={removeTabAndNavigate}
     />
   );
 }
@@ -148,6 +157,7 @@ export function CollabWorkspaceFloatingLayer() {
       restore: intl.formatMessage({ id: 'collab.workspace.restore' }),
       dockBack: intl.formatMessage({ id: 'collab.workspace.dockBack' }),
       closeWindow: intl.formatMessage({ id: 'collab.workspace.closeWindow' }),
+      popOut: intl.formatMessage({ id: 'collab.workspace.openInNewWindow' }),
       minimizedBar: intl.formatMessage({ id: 'collab.workspace.minimizedBar' }),
       restoreWindow: intl.formatMessage({
         id: 'collab.workspace.restoreWindow',
@@ -223,9 +233,7 @@ export function CollabTargetSidePanel({
     );
   }
   if (target.kind === COLLAB_WORKSPACE_TAB_KIND.CONVERSATION) {
-    return (
-      <ConversationDetailPanel conversationId={target.conversationId} />
-    );
+    return <ConversationDetailPanel conversationId={target.conversationId} />;
   }
   return <AvatarWorkspaceSidePanel agentId={target.agentId} />;
 }

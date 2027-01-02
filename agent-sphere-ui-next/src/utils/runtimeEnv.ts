@@ -9,6 +9,8 @@ export interface DesktopRuntimeConfig {
   configured?: boolean;
   /** Main-process resolved desktop locale (explicit setting or system fallback). */
   locale?: AppLocale;
+  /** Electron BrowserWindow id for the current renderer window. */
+  windowId?: number;
 }
 
 declare global {
@@ -21,6 +23,13 @@ declare global {
 export function isDesktop(): boolean {
   if (typeof window === 'undefined') return false;
   return Boolean(window.__AS_RUNTIME__?.desktop);
+}
+
+/** BrowserWindow id supplied by the desktop main process when available. */
+export function getDesktopWindowId(): number | null {
+  if (typeof window === 'undefined' || !isDesktop()) return null;
+  const id = window.__AS_RUNTIME__?.windowId;
+  return typeof id === 'number' && Number.isFinite(id) ? id : null;
 }
 
 /** Resolved desktop locale supplied by the main process bootstrap. */

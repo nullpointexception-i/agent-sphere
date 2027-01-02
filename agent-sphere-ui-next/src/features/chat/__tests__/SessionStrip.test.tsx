@@ -190,6 +190,18 @@ describe('SessionStrip with workspace tab strip', () => {
     expect(workspaceApi.tabs).toHaveLength(2);
   });
 
+  test('popout button delegates to the dedicated-window handler', () => {
+    const onPopOutSession = jest.fn();
+    renderStrip({ onPopOutSession });
+    const popoutButtons = screen.getAllByRole('button', {
+      name: 'chat.workspace.openInSeparateWindow',
+    });
+    expect(popoutButtons.length).toBe(2);
+    fireEvent.click(popoutButtons[0]);
+    expect(workspaceApi.tabs.map((tab) => tab.id)).toEqual(['1', '2']);
+    expect(onPopOutSession).toHaveBeenCalled();
+  });
+
   test('context menu "open in new window" detaches the tab from the strip', () => {
     renderStrip();
     fireEvent.contextMenu(screen.getByRole('tab', { name: 'Alpha' }), {

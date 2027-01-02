@@ -473,6 +473,7 @@ export default {
   'collab.selectAvatar': '选择数字员工查看详情',
   'collab.workspace.tabs': '协作标签页',
   'collab.workspace.openInNewWindow': '在新窗口打开',
+  'collab.workspace.openInSeparateWindow': '在独立窗口打开',
   'collab.workspace.closeTab': '关闭标签页',
   'collab.workspace.minimize': '最小化',
   'collab.workspace.maximize': '最大化',

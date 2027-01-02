@@ -121,6 +121,23 @@ export function clampDockWidth(value: number, viewportWidth: number): number {
   return Math.min(max, Math.max(DOCK_LAYOUT.MIN_WIDTH, safeValue));
 }
 
+/** Minimum width reserved for the chat column while the browser dock is open. */
+export const BROWSER_DOCK_MIN_CHAT_WIDTH = 320;
+
+/** Browser docks can expand further than observability docks so the page gets room. */
+export function clampBrowserDockWidth(
+  value: number,
+  viewportWidth: number,
+): number {
+  const viewport = Math.max(1, viewportWidth);
+  const max = Math.max(
+    DOCK_LAYOUT.MIN_WIDTH,
+    viewport - BROWSER_DOCK_MIN_CHAT_WIDTH,
+  );
+  const safeValue = Number.isFinite(value) ? value : DOCK_LAYOUT.DEFAULT_WIDTH;
+  return Math.min(max, Math.max(DOCK_LAYOUT.MIN_WIDTH, safeValue));
+}
+
 export function validateChatAttachment(
   file: { type?: string | null; size?: number | null } | null | undefined,
 ): 'ok' | 'type' | 'size' {

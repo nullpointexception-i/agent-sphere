@@ -2,6 +2,7 @@ import type { WorkspaceTabDescriptor } from '@/features/workspace/types';
 import {
   FLOATING_WINDOW_DEFAULT_HEIGHT,
   FLOATING_WINDOW_DEFAULT_WIDTH,
+  FLOATING_WINDOW_DESKTOP_TOP_INSET,
   FLOATING_WINDOW_MIN_HEIGHT,
   FLOATING_WINDOW_MIN_WIDTH,
   FLOATING_WINDOW_VIEWPORT_MARGIN,
@@ -76,6 +77,32 @@ describe('workspace layout helpers', () => {
     const second = createDefaultFloatingBounds(VIEWPORT, 1);
     expect(second.x).toBeGreaterThan(first.x);
     expect(second.y).toBeGreaterThan(first.y);
+  });
+
+  test('reserves the desktop titlebar inset for floating windows', () => {
+    window.__AS_RUNTIME__ = { desktop: true };
+    try {
+      const maximized = maximizedWindowBounds(VIEWPORT);
+      expect(maximized.y).toBe(
+        FLOATING_WINDOW_VIEWPORT_MARGIN + FLOATING_WINDOW_DESKTOP_TOP_INSET,
+      );
+      expect(maximized.y + maximized.height).toBe(
+        VIEWPORT.height - FLOATING_WINDOW_VIEWPORT_MARGIN,
+      );
+      const defaults = createDefaultFloatingBounds(VIEWPORT, 0);
+      expect(defaults.y).toBeGreaterThanOrEqual(
+        FLOATING_WINDOW_VIEWPORT_MARGIN + FLOATING_WINDOW_DESKTOP_TOP_INSET,
+      );
+      const clamped = clampWindowBounds(
+        { x: 100, y: 0, width: 600, height: 400 },
+        VIEWPORT,
+      );
+      expect(clamped.y).toBe(
+        FLOATING_WINDOW_VIEWPORT_MARGIN + FLOATING_WINDOW_DESKTOP_TOP_INSET,
+      );
+    } finally {
+      window.__AS_RUNTIME__ = undefined;
+    }
   });
 
   test('clamps window position and bounds inside viewport', () => {

@@ -24,7 +24,11 @@ const directoryTab = {
 };
 
 let emitTabs:
-  | ((state: { tabs: any[]; activeTabId: string }) => void)
+  | ((state: {
+      tabs: any[];
+      activeTabId: string;
+      activeTabIdBySession?: Record<string, string>;
+    }) => void)
   | undefined;
 
 const mockTabs = [
@@ -49,6 +53,7 @@ const mockBridge = {
       emitTabs?.({ tabs: mockTabs, activeTabId: tabId });
     }),
     close: jest.fn(async () => undefined),
+    releaseSession: jest.fn(async () => undefined),
     setBrowserBounds: jest.fn(async () => undefined),
     setBrowserVisibility: jest.fn(async () => undefined),
     setBrowserOcclusion: jest.fn(async () => undefined),
@@ -96,10 +101,9 @@ describe('DesktopTabsProvider', () => {
   );
 
   it('loads desktop tabs and exposes the active browser tab', async () => {
-    const { result } = renderHook(
-      () => tabsContextModule.useDesktopTabs(),
-      { wrapper },
-    );
+    const { result } = renderHook(() => tabsContextModule.useDesktopTabs(), {
+      wrapper,
+    });
 
     await waitFor(() => {
       expect(result.current.enabled).toBe(true);
@@ -113,10 +117,9 @@ describe('DesktopTabsProvider', () => {
   });
 
   it('collapses the console via showConsole and hides the native view', async () => {
-    const { result } = renderHook(
-      () => tabsContextModule.useDesktopTabs(),
-      { wrapper },
-    );
+    const { result } = renderHook(() => tabsContextModule.useDesktopTabs(), {
+      wrapper,
+    });
     await waitFor(() => expect(result.current.activeTabId).toBe('agent-tab'));
 
     await act(async () => {
@@ -128,14 +131,15 @@ describe('DesktopTabsProvider', () => {
       expect(result.current.activeTabId).toBe('console');
       expect(result.current.browserSplitActive).toBe(false);
     });
-    expect(mockBridge.tabs.setBrowserVisibility).toHaveBeenLastCalledWith(false);
+    expect(mockBridge.tabs.setBrowserVisibility).toHaveBeenLastCalledWith(
+      false,
+    );
   });
 
   it('forwards tab creation, local openers, activation, closing and collapse state', async () => {
-    const { result } = renderHook(
-      () => tabsContextModule.useDesktopTabs(),
-      { wrapper },
-    );
+    const { result } = renderHook(() => tabsContextModule.useDesktopTabs(), {
+      wrapper,
+    });
     await waitFor(() => expect(result.current.enabled).toBe(true));
 
     await act(async () => {
@@ -160,10 +164,9 @@ describe('DesktopTabsProvider', () => {
   });
 
   it('hides and restores the native view through occlusion and notifies browser listeners', async () => {
-    const { result } = renderHook(
-      () => tabsContextModule.useDesktopTabs(),
-      { wrapper },
-    );
+    const { result } = renderHook(() => tabsContextModule.useDesktopTabs(), {
+      wrapper,
+    });
     await waitFor(() => expect(result.current.enabled).toBe(true));
 
     const listener = jest.fn();
@@ -201,5 +204,59 @@ describe('DesktopTabsProvider', () => {
     });
     await waitFor(() => expect(result.current.activeTabId).toBe('agent-tab'));
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('tracks active browser tabs per session and passes session scope to IPC', async () => {
+    const { result } = renderHook(() => tabsContextModule.useDesktopTabs(), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.enabled).toBe(true));
+
+    const sessionTabs = [
+      { id: 'console', kind: 'CONSOLE', title: 'Console', closable: false },
+      {
+        id: 'browser-a',
+        kind: 'BROWSER',
+        title: 'A',
+        closable: true,
+        sessionId: 1,
+        owner: 'USER',
+      },
+      {
+        id: 'browser-b',
+        kind: 'BROWSER',
+        title: 'B',
+        closable: true,
+        sessionId: 2,
+        owner: 'USER',
+      },
+    ];
+    act(() => {
+      emitTabs?.({
+        tabs: sessionTabs,
+        activeTabId: 'browser-a',
+        activeTabIdBySession: { '1': 'browser-a', '2': 'browser-b' },
+      });
+    });
+    await waitFor(() => {
+      expect(result.current.activeTabIdBySession).toEqual({
+        '1': 'browser-a',
+        '2': 'browser-b',
+      });
+    });
+
+    await act(async () => {
+      await result.current.createBrowserTab({ sessionId: 2 });
+      await result.current.activateTab('browser-b', 2);
+      await result.current.showConsole(1);
+      await result.current.releaseSession(2);
+    });
+
+    expect(mockBridge.tabs.createBrowser).toHaveBeenCalledWith({
+      sessionId: 2,
+    });
+    expect(mockBridge.tabs.activate).toHaveBeenCalledWith('browser-b', 2);
+    expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console', 1);
+    expect(mockBridge.tabs.releaseSession).toHaveBeenCalledWith(2);
   });
 });

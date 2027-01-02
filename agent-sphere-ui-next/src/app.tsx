@@ -5,6 +5,7 @@ import { type ReactNode, useEffect } from 'react';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { DesktopRegistrationProvider } from '@/features/desktop/DesktopRegistrationProvider';
 import { DesktopTabShell } from '@/features/desktop/DesktopTabShell';
+import { DesktopTabsProvider } from '@/features/desktop/DesktopTabsContext';
 import { resolveInitialDesktopLocale } from '@/features/desktop/desktopLocale';
 import './styles/tokens.css';
 import './styles/base.css';
@@ -25,6 +26,9 @@ const APP_THEME = {
   token: {
     fontFamily: 'var(--font-sans)',
     fontFamilyCode: 'var(--font-mono)',
+    // Keep AntD popups (Popover/Select/Dropdown/Tooltip) above workspace
+    // floating windows, whose z-index starts at 1200.
+    zIndexPopupBase: 3000,
   },
 };
 
@@ -39,15 +43,23 @@ function DesktopLocaleBootstrapper() {
 }
 
 export function rootContainer(container: ReactNode) {
+  const isPopoutWindow =
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/popout' ||
+      window.location.pathname.startsWith('/popout/'));
   return (
     <QueryClientProvider client={queryClient}>
       <ConfigProvider theme={APP_THEME} button={{ autoInsertSpace: false }}>
         <AntApp>
           <DesktopLocaleBootstrapper />
           <AuthProvider>
-            <DesktopRegistrationProvider>
-              <DesktopTabShell>{container}</DesktopTabShell>
-            </DesktopRegistrationProvider>
+            {isPopoutWindow ? (
+              <DesktopTabsProvider>{container}</DesktopTabsProvider>
+            ) : (
+              <DesktopRegistrationProvider>
+                <DesktopTabShell>{container}</DesktopTabShell>
+              </DesktopRegistrationProvider>
+            )}
           </AuthProvider>
         </AntApp>
       </ConfigProvider>

@@ -509,6 +509,7 @@ export default {
   'collab.selectAvatar': 'Select an avatar to see details',
   'collab.workspace.tabs': 'Collaboration tabs',
   'collab.workspace.openInNewWindow': 'Open in new window',
+  'collab.workspace.openInSeparateWindow': 'Open in separate window',
   'collab.workspace.closeTab': 'Close tab',
   'collab.workspace.minimize': 'Minimize',
   'collab.workspace.maximize': 'Maximize',

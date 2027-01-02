@@ -67,29 +67,22 @@ export function registerLocalFileScheme(): void {
   ]);
 }
 
-function allowedAppOrigins(): Set<string> {
-  const origins = new Set<string>([`${APP_SCHEME}://${APP_HOST}`]);
-  const devUrl = process.env.AS_DEV_URL;
-  if (devUrl) {
-    try {
-      origins.add(new URL(devUrl).origin);
-    } catch {
-      // Ignore malformed dev URL.
-    }
-  }
-  return origins;
+let allowedAppOrigins = new Set<string>([`${APP_SCHEME}://${APP_HOST}`]);
+
+export function setLocalFileAllowedOrigins(origins: Iterable<string>): void {
+  allowedAppOrigins = new Set(origins);
+  allowedAppOrigins.add(`${APP_SCHEME}://${APP_HOST}`);
 }
 
 function isAllowedAppRequest(request: Request): boolean {
-  const allowed = allowedAppOrigins();
   const origin = request.headers.get('origin');
   if (origin) {
-    return allowed.has(origin);
+    return allowedAppOrigins.has(origin);
   }
   const referer = request.headers.get('referer');
   if (referer) {
     try {
-      return allowed.has(new URL(referer).origin);
+      return allowedAppOrigins.has(new URL(referer).origin);
     } catch {
       return false;
     }
@@ -153,7 +146,7 @@ export function installLocalFileProtocol(resolve: LocalFileResolver): void {
       const fileName = path.basename(filePath);
       const mime = mimeForFileName(fileName);
       const requestOrigin = request.headers.get('origin');
-      const allowOrigin = requestOrigin && allowedAppOrigins().has(requestOrigin)
+      const allowOrigin = requestOrigin && allowedAppOrigins.has(requestOrigin)
         ? requestOrigin : null;
       const baseHeaders: Record<string, string> = {
         'Content-Type': mime,

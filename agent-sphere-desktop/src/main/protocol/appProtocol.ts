@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const APP_SCHEME = 'app';
-export const APP_HOST = 'bundle';
+export const APP_HOST = 'fallback';
+export const FALLBACK_ENTRY_URL = `${APP_SCHEME}://${APP_HOST}/index.html`;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -40,8 +41,8 @@ export function registerAppScheme(): void {
   ]);
 }
 
-export function installAppProtocol(rendererDir: string): void {
-  const root = path.resolve(rendererDir);
+export function installAppProtocol(fallbackDir: string): void {
+  const root = path.resolve(fallbackDir);
   protocol.handle(APP_SCHEME, async (request) => {
     try {
       const url = new URL(request.url);
@@ -62,10 +63,10 @@ export function installAppProtocol(rendererDir: string): void {
         : path.join(root, 'index.html');
 
       if (!existsSync(file)) {
-        return new Response(
-          'Renderer bundle is missing. Run `npm run build:ui` first.',
-          { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } },
-        );
+        return new Response('Fallback page is missing.', {
+          status: 500,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
       }
 
       const data = await readFile(file);

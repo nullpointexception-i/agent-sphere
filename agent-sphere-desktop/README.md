@@ -1,7 +1,9 @@
 # AgentSphere Desktop
 
-Electron client for AgentSphere. It packages the `agent-sphere-ui-next` bundle and
-acts as a local runtime connector for opencode and Codex.
+Electron client for AgentSphere. It acts as a local runtime connector for
+opencode and Codex and loads the AgentSphere web console from the configured
+server (`webOrigin` / `serverUrl`), so normal UI updates only require deploying
+the frontend and do not require a new Desktop release.
 
 ## Prerequisites
 
@@ -22,22 +24,24 @@ npm run dev          # starts UI Next dev server (:8002) and Electron together
 and launches Electron with `AS_DEV_URL=http://localhost:8002`. `npm run build:main`
 bundles the main process and preload only.
 
-The app loads `app://bundle/chat` in production and `AS_DEV_URL` in development.
-Both the Electron shell and the UI Next bundle are built from this repository; the
-old `agent-sphere-ui` project is kept only as a fallback reference.
+The app loads the remote console from `webOrigin` / `serverUrl` (default
+`https://as.buukle.top/chat`) in production and `AS_DEV_URL` in development.
+The Electron main/preload shell is built from this repository. The UI Next bundle
+is deployed with the frontend service and is not packaged into the installer.
+If the remote page cannot be loaded, the app shows a small bundled fallback page
+with retry / server address controls; that fallback page uses no remote assets.
 
 ## Build
 
 ```bash
 npm run typecheck
 npm run build:main
-npm run build:ui       # writes ../agent-sphere-ui-next/dist-desktop
 npm run package:win    # NSIS installer under release/
 ```
 
-`electron-builder.yml` maps `../agent-sphere-ui-next/dist-desktop` to the `renderer`
-resource. `npm run build:ui` runs `npm run build:desktop` in `agent-sphere-ui-next`
-(`UMI_ENV=desktop`, output directory `dist-desktop`).
+`electron-builder.yml` only packages the desktop main/preload output and the
+local fallback page. Building or packaging Desktop no longer requires building
+`agent-sphere-ui-next`.
 
 ## Configuration
 
@@ -80,16 +84,17 @@ to avoid coupling the build to a user's Codex installation.
 ## External apps
 
 The workspace embeds external MICRO apps with qiankun, in the browser and in the
-desktop client. In the desktop client the renderer runs from `app://bundle`, so an
-app's entry assets (and any API it calls) must answer cross-origin requests from
-that origin. The Insight UI image ships `Access-Control-Allow-Origin: *` and its
-API adds CORS headers; apps that cannot be embedded keep using IFRAME or NEW_TAB
-entry modes.
+desktop client. In the desktop client the renderer runs from the configured web
+origin (for example `https://as.buukle.top`), so external app entry assets and APIs
+must allow that origin through CORS. Apps that cannot be embedded keep using
+IFRAME or NEW_TAB entry modes.
 
 ## Security model
 
 - `contextIsolation`, `sandbox`, `nodeIntegration: false`
 - device token never reaches the renderer
+- remote UI is loaded only from the configured `webOrigin` / `serverUrl`; navigation, IPC and popout windows validate the sender origin
+- the bundled fallback page is served from `app://fallback` and only exposes a minimal retry/server-address bridge
 - server payloads contain no commands; commands and workspaces come from local profiles
 - write/shell/network approvals are declined by default
 - logs redact authorization headers and tokens

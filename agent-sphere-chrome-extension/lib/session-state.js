@@ -20,9 +20,12 @@ const KEYS = [
   'pluginWindowId',
   'pluginWindowLayout',
   'targetOrigin',
+  'targetOriginBySession',
   'controlledTabId',
+  'controlledBySession',
   'tabSessionId',
   'tabSessionTabIds',
+  'tabSessionTabIdsBySession',
   'focusOwned',
   'focusRestoreWindowId',
 ];

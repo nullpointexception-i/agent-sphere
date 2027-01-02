@@ -280,7 +280,11 @@ export function AppDetailPage(props: AppDetailPageProps) {
       <ProjectWorkspace
         initialProjectId={props.projectId}
         initialRequirementId={props.requirementId}
-        onBack={() => history.push(ROUTES.APPS)}
+        onBack={
+          props.variant === 'floating'
+            ? undefined
+            : () => history.push(ROUTES.APPS)
+        }
       />
     );
   }

@@ -36,6 +36,12 @@ import { DesktopBrowserNewTab } from './DesktopBrowserNewTab';
 import { DesktopBrowserSidePanel } from './DesktopBrowserSidePanel';
 import { DesktopBrowserSiteIcon } from './DesktopBrowserSiteIcon';
 import {
+  DesktopTabsProvider,
+  desktopErrorMessage,
+  desktopTabLabel,
+  useDesktopTabs,
+} from './DesktopTabsContext';
+import {
   buildOmniboxSuggestions,
   comparableUrl,
   type DesktopOmniboxSuggestion,
@@ -43,12 +49,6 @@ import {
   hostOfUrl,
 } from './desktopBrowserModel';
 import { DESKTOP_SHELL } from './desktopConstants';
-import {
-  desktopErrorMessage,
-  desktopTabLabel,
-  DesktopTabsProvider,
-  useDesktopTabs,
-} from './DesktopTabsContext';
 import { isAuthRoute } from './desktopTabModel';
 
 type PanelKind = 'history' | 'bookmarks' | null;
@@ -70,11 +70,7 @@ export function DesktopTabShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DesktopTabShellContent({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function DesktopTabShellContent({ children }: { children: React.ReactNode }) {
   const intl = getIntl();
   const bridge = getDesktopBridge();
   const tabsApi = bridge?.tabs;
@@ -87,6 +83,7 @@ function DesktopTabShellContent({
     activeTabId,
     activeTab,
     consoleCollapsed,
+    browserHost,
     browserOccluded,
     createBrowserTab,
     createLocalDirectory,
@@ -559,7 +556,9 @@ function DesktopTabShellContent({
     updateSplitFromClientX(event.clientX);
   };
 
-  const splitActive = Boolean(activeTab && activeTab.kind !== 'CONSOLE');
+  const floatingHosted = browserHost !== 'main';
+  const splitActive =
+    !floatingHosted && Boolean(activeTab && activeTab.kind !== 'CONSOLE');
   const consoleCollapsedActive = splitActive && consoleCollapsed;
 
   return (
@@ -584,20 +583,18 @@ function DesktopTabShellContent({
           >
             <button
               type="button"
-              className="head-icon-btn workspace-right-toolbar__button"
-              title={translate(intl, 'chat.consoleTab')}
-              aria-label={translate(intl, 'chat.consoleTab')}
+              className="desktop-collapsed-return"
+              title={translate(intl, 'desktop.browser.backToConsole')}
+              aria-label={translate(intl, 'desktop.browser.backToConsole')}
               onClick={() => void showConsole()}
             >
               <DesktopOutlined />
+              <span>{translate(intl, 'desktop.browser.backToConsole')}</span>
             </button>
             {tabs
               .filter((tab) => tab.kind !== 'CONSOLE')
               .map((tab) => (
-                <span
-                  key={tab.id}
-                  className="desktop-toolbar-tab"
-                >
+                <span key={tab.id} className="desktop-toolbar-tab">
                   <button
                     type="button"
                     className="head-icon-btn workspace-right-toolbar__button desktop-toolbar-tab__main"
@@ -668,7 +665,7 @@ function DesktopTabShellContent({
           className="desktop-aux-pane"
           style={{ display: splitActive ? 'flex' : 'none' }}
         >
-          {activeBrowser && (
+          {splitActive && activeBrowser && (
             <DesktopBrowserErrorBoundary
               resetKey={`${activeBrowser.id}:${panel ?? ''}`}
             >
@@ -1030,7 +1027,9 @@ function DesktopTabShellContent({
               key={activeFile.id}
               tab={activeFile}
               filesApi={filesApi}
-              onError={(error) => message.error(desktopErrorMessage(intl, error))}
+              onError={(error) =>
+                message.error(desktopErrorMessage(intl, error))
+              }
             />
           )}
 
@@ -1039,7 +1038,9 @@ function DesktopTabShellContent({
               key={activeDirectory.id}
               tab={activeDirectory}
               filesApi={filesApi}
-              onError={(error) => message.error(desktopErrorMessage(intl, error))}
+              onError={(error) =>
+                message.error(desktopErrorMessage(intl, error))
+              }
             />
           )}
         </div>

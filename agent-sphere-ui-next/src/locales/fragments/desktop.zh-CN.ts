@@ -281,6 +281,7 @@ export default {
   'desktop.browser.clearAddress': '清空',
   'desktop.browser.invalidUrl': '请输入有效的 http/https 地址',
   'desktop.browser.invalidBookmarkUrl': '仅支持收藏 http/https 地址',
+  'desktop.browser.loadFailed': '页面加载失败，请检查网络或地址（{reason}）',
   'desktop.browser.localFile': '本地文件',
   'desktop.browser.localDirectory': '本地目录',
   'desktop.browser.addMenu': '新建标签页或打开本地目录',
@@ -314,6 +315,7 @@ export default {
   'desktop.browser.occludedPlaceholder':
     '浮动窗口遮挡了浏览器视图，移开后自动恢复',
   'desktop.browser.splitterLabel': '调整控制台与辅助面板宽度',
+  'desktop.browser.backToConsole': '返回应用',
   'desktop.browser.localFile.loading': '加载中',
   'desktop.browser.localFile.unpreviewable': '无法预览此文件',
   'desktop.browser.localFile.binaryHint':

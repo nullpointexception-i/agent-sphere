@@ -1,21 +1,21 @@
 import { history, useIntl } from '@umijs/max';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  useWorkspace,
   WorkspaceFloatingLayer,
+  type WorkspaceFloatingWindow,
   WorkspaceProvider,
   WorkspaceRightWorkspaceSurface,
-  WorkspaceTabStrip,
-  useWorkspace,
-  type WorkspaceFloatingWindow,
   type WorkspaceTabDescriptor,
+  WorkspaceTabStrip,
 } from '@/features/workspace';
-import { ROUTES } from '@/constants/routes';
-import { useTenantId } from '@/hooks/useTenantId';
 import { workspaceReducer } from '@/features/workspace/workspaceModel';
+import { openWorkspacePopout } from '@/features/workspace/workspacePopout';
+import { useTenantId } from '@/hooks/useTenantId';
 import { AppDetailPage } from './AppDetailPage';
 import { AppDetailSidePanel } from './AppDetailSidePanel';
-import { SceneChatContent } from './SceneChatContent';
 import {
   APPS_WORKSPACE_NAMESPACE,
   APPS_WORKSPACE_TAB_KIND,
@@ -28,6 +28,7 @@ import {
   nextAppsRouteAfterRemoval,
   resolveAppsDetailTarget,
 } from './appsWorkspaceAdapter';
+import { SceneChatContent } from './SceneChatContent';
 import './apps.css';
 
 export function AppsWorkspaceRoot({ children }: { children: ReactNode }) {
@@ -90,8 +91,7 @@ export function AppsWorkspaceShell({
     tabs.find((tab) => tab.id === activeTabId && isAppsTab(tab)) ??
     tabs.filter(isAppsTab).slice(-1)[0];
   const isDetailRoute = Boolean(routeTarget);
-  const hasAnyTab = tabs.length > 0 || floatingWindows.length > 0;
-  const showStrip = isDetailRoute || hasAnyTab;
+  const showStrip = tabs.length > 0;
 
   const lastTargetRef = useRef<AppsDetailTarget | undefined>(routeTarget);
   const target = resolveAppsDetailTarget({
@@ -111,6 +111,9 @@ export function AppsWorkspaceShell({
       openInNewWindow: intl.formatMessage({
         id: 'apps.workspace.openInNewWindow',
       }),
+      openInSeparateWindow: intl.formatMessage({
+        id: 'apps.workspace.openInSeparateWindow',
+      }),
       closeTab: intl.formatMessage({ id: 'apps.workspace.closeTab' }),
       closeMenu: intl.formatMessage({ id: 'apps.workspace.closeTab' }),
       tabStrip: intl.formatMessage({ id: 'apps.workspace.tabs' }),
@@ -125,6 +128,7 @@ export function AppsWorkspaceShell({
       restore: intl.formatMessage({ id: 'apps.workspace.restore' }),
       dockBack: intl.formatMessage({ id: 'apps.workspace.dockBack' }),
       closeWindow: intl.formatMessage({ id: 'apps.workspace.closeWindow' }),
+      popOut: intl.formatMessage({ id: 'apps.workspace.openInNewWindow' }),
       minimizedBar: intl.formatMessage({ id: 'apps.workspace.minimizedBar' }),
       restoreWindow: intl.formatMessage({
         id: 'apps.workspace.restoreWindow',
@@ -217,9 +221,7 @@ export function AppsWorkspaceShell({
         projectId={windowTarget.projectId}
         requirementId={windowTarget.requirementId}
         variant="floating"
-        onTitleChange={(title) =>
-          workspace.updateTab(window.tabId, { title })
-        }
+        onTitleChange={(title) => workspace.updateTab(window.tabId, { title })}
       />
     );
   };
@@ -245,12 +247,55 @@ export function AppsWorkspaceShell({
     }
   };
 
-  const showDockedMain = isDetailRoute && Boolean(activeDockedTab);
+  const handlePopOutTab = (tab: WorkspaceTabDescriptor) => {
+    const opened = openWorkspacePopout({
+      kind: tab.kind,
+      title: tab.title,
+      payload: tab.payload ?? {},
+    });
+    if (!opened) return;
+    handleCloseTab(tab);
+  };
+
+  const handleDetachTab = (tab: WorkspaceTabDescriptor) => {
+    if (routeDescriptor?.id !== tab.id) return;
+    const nextState = workspaceReducer(workspace.state, {
+      type: 'detachTab',
+      tabId: tab.id,
+    });
+    history.push(
+      nextAppsRouteAfterRemoval(nextState.tabs, nextState.activeTabId),
+    );
+  };
+
+  const handleCloseFloatingWindow = (window: WorkspaceFloatingWindow) => {
+    const nextState = workspaceReducer(workspace.state, {
+      type: 'closeWindow',
+      windowId: window.id,
+    });
+    workspace.closeWindow(window.id);
+    if (routeDescriptor?.id !== window.tabId) return;
+    history.push(
+      nextAppsRouteAfterRemoval(nextState.tabs, nextState.activeTabId),
+    );
+  };
+
+  const handleDockFloatingWindow = (window: WorkspaceFloatingWindow) => {
+    const nextState = workspaceReducer(workspace.state, {
+      type: 'dockWindow',
+      windowId: window.id,
+    });
+    workspace.dockWindow(window.id);
+    const dockedTab =
+      nextState.tabs.find((tab) => tab.id === nextState.activeTabId) ??
+      nextState.tabs[nextState.tabs.length - 1];
+    if (dockedTab) history.push(appsTabAddress(dockedTab));
+  };
+
+  const showDetail = isDetailRoute && Boolean(activeDockedTab);
 
   return (
-    <div
-      className={`apps-workspace${isDetailRoute ? ' is-detail' : ' is-index'}${isDetailRoute && !activeDockedTab ? ' is-full-width' : ''}`}
-    >
+    <div className={`apps-workspace${showDetail ? ' is-detail' : ' is-index'}`}>
       {showStrip ? (
         <div className="apps-workspace-bar">
           <WorkspaceTabStrip
@@ -261,22 +306,22 @@ export function AppsWorkspaceShell({
             labels={stripLabels}
             onActivate={handleActivateTab}
             onCloseTab={handleCloseTab}
+            onDetachTab={handleDetachTab}
+            onPopOutTab={handlePopOutTab}
           />
         </div>
       ) : null}
       <div className="apps-workspace-body">
-        {isDetailRoute ? (
+        {showDetail && activeDockedTab ? (
           <>
-            {showDockedMain && activeDockedTab ? (
-              <main
-                className="apps-workspace-main"
-                onPointerDownCapture={() => workspace.focusWorkspace()}
-              >
-                {renderDockedTab(activeDockedTab)}
-              </main>
-            ) : null}
+            <main
+              className="apps-workspace-main"
+              onPointerDownCapture={() => workspace.focusWorkspace()}
+            >
+              {renderDockedTab(activeDockedTab)}
+            </main>
             <WorkspaceRightWorkspaceSurface
-              className={`apps-workspace-right${showDockedMain ? '' : ' is-full-width'}`}
+              className="apps-workspace-right"
               aria-label={intl.formatMessage({
                 id: 'apps.workspace.rightPanel',
               })}
@@ -293,6 +338,9 @@ export function AppsWorkspaceShell({
       <WorkspaceFloatingLayer
         labels={floatingLabels}
         renderContent={renderFloatingContent}
+        onCloseWindow={handleCloseFloatingWindow}
+        onDockWindow={handleDockFloatingWindow}
+        onPopOutWindow={handleCloseFloatingWindow}
       />
     </div>
   );

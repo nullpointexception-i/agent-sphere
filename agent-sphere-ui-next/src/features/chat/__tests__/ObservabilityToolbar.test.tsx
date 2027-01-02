@@ -114,23 +114,30 @@ describe('ObservabilityToolbar unified right toolbar', () => {
       'chat.runsTab',
       'chat.contextTab',
     ]) {
-      expect(container.querySelector(`button[aria-label="${label}"]`)).toBeTruthy();
+      expect(
+        container.querySelector(`button[aria-label="${label}"]`),
+      ).toBeTruthy();
     }
     fireEvent.click(getByRole('button', { name: 'chat.usageTab' }));
     expect(props.onToggle).toHaveBeenCalledWith('usage');
 
     expect(container.querySelector('.desktop-toolbar-tabs')).toBeNull();
     expect(
-      container.querySelector('button[aria-label="desktop.browser.newBrowserTab"]'),
+      container.querySelector(
+        'button[aria-label="desktop.browser.newBrowserTab"]',
+      ),
     ).toBeNull();
     expect(container.querySelectorAll('.desktop-toolbar-tab')).toHaveLength(0);
+    expect(
+      container.querySelector('.workspace-right-toolbar__browser'),
+    ).toBeNull();
   });
 
-  it('renders desktop browser tabs and the add button when the bridge is enabled', async () => {
+  it('renders a single desktop browser toggle that expands the right dock', async () => {
     const { ObservabilityToolbar } = toolbarModule;
     const { DesktopTabsProvider } = tabsContextModule;
     const props = baseProps();
-    const onBrowserTabActivate = jest.fn();
+    const onBrowserToggle = jest.fn();
     const onConsoleClick = jest.fn();
     const wrapper = ({ children }: { children: ReactNode }) => (
       <DesktopTabsProvider>{children}</DesktopTabsProvider>
@@ -141,42 +148,28 @@ describe('ObservabilityToolbar unified right toolbar', () => {
           <ObservabilityToolbar
             {...props}
             onConsoleClick={onConsoleClick}
-            onBrowserTabActivate={onBrowserTabActivate}
+            onBrowserToggle={onBrowserToggle}
           />
         ),
       }),
     );
 
     await waitFor(() => {
-      expect(container.querySelectorAll('.desktop-toolbar-tab')).toHaveLength(3);
+      const button = container.querySelector(
+        '.workspace-right-toolbar__browser',
+      ) as HTMLButtonElement | null;
+      expect(button).toBeTruthy();
+      expect(button?.className).toContain('active');
     });
-    const tabButtons = container.querySelectorAll('.desktop-toolbar-tab__main');
-    expect(tabButtons[0].getAttribute('aria-selected')).toBe('true');
-    expect(tabButtons[1].getAttribute('aria-selected')).toBe('false');
-    expect(tabButtons[2].getAttribute('title')).toBe('notes.txt');
-
-    fireEvent.click(tabButtons[1]);
-    await waitFor(() => {
-      expect(mockBridge.tabs.activate).toHaveBeenCalledWith('dir-tab');
-    });
-    expect(onBrowserTabActivate).toHaveBeenCalled();
-
-    const firstTab = container.querySelectorAll('.desktop-toolbar-tab')[0];
-    const closeButton = firstTab.querySelector(
-      '.desktop-toolbar-tab__close',
+    expect(container.querySelector('.desktop-toolbar-tabs')).toBeNull();
+    expect(container.querySelectorAll('.desktop-toolbar-tab')).toHaveLength(0);
+    const browserButton = container.querySelector(
+      '.workspace-right-toolbar__browser',
     ) as HTMLButtonElement;
-    fireEvent.click(closeButton);
-    await waitFor(() => {
-      expect(mockBridge.tabs.close).toHaveBeenCalledWith('agent-tab');
-    });
-
-    const addButton = container.querySelector(
-      '.desktop-toolbar-tabs-add',
-    ) as HTMLButtonElement;
-    fireEvent.click(addButton);
-    await waitFor(() => {
-      expect(mockBridge.tabs.createBrowser).toHaveBeenCalledTimes(1);
-    });
+    expect(browserButton.getAttribute('aria-label')).toBe('chat.browserTab');
+    expect(browserButton.className).toContain('active');
+    fireEvent.click(browserButton);
+    expect(onBrowserToggle).toHaveBeenCalledTimes(1);
 
     fireEvent.click(getByRole('button', { name: 'chat.usageTab' }));
     await waitFor(() => {
@@ -186,5 +179,32 @@ describe('ObservabilityToolbar unified right toolbar', () => {
 
     fireEvent.click(getByRole('button', { name: 'chat.consoleTab' }));
     expect(onConsoleClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles the desktop browser through the default handler when no override is given', async () => {
+    const { ObservabilityToolbar } = toolbarModule;
+    const { DesktopTabsProvider } = tabsContextModule;
+    const props = baseProps();
+    const { container } = render(
+      <DesktopTabsProvider>
+        <ObservabilityToolbar {...props} />
+      </DesktopTabsProvider>,
+    );
+
+    await waitFor(() => {
+      const button = container.querySelector(
+        '.workspace-right-toolbar__browser',
+      ) as HTMLButtonElement | null;
+      expect(button).toBeTruthy();
+      expect(button?.className).toContain('active');
+    });
+    fireEvent.click(
+      container.querySelector(
+        '.workspace-right-toolbar__browser',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console');
+    });
   });
 });

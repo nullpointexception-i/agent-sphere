@@ -23,10 +23,9 @@ export const paths = {
   preload(): string {
     return path.join(app.getAppPath(), 'dist', 'preload', 'index.cjs');
   },
-  rendererDir(): string {
-    if (process.env.AS_RENDERER_DIR) return process.env.AS_RENDERER_DIR;
-    if (app.isPackaged) return path.join(process.resourcesPath, 'renderer');
-    return path.resolve(app.getAppPath(), '..', 'agent-sphere-ui', 'dist-desktop');
+  fallbackDir(): string {
+    if (app.isPackaged) return path.join(process.resourcesPath, 'fallback');
+    return path.join(app.getAppPath(), 'resources', 'fallback');
   },
   resource(...parts: string[]): string {
     const root = app.isPackaged

@@ -101,6 +101,16 @@ export default [
     wrappers: [APP_WRAPPER],
   },
   {
+    path: '/popout',
+    component: './popout/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
+    path: '/popout/:token',
+    component: './popout/index',
+    wrappers: [APP_WRAPPER],
+  },
+  {
     path: '/tenant-admin',
     component: './tenant-admin/index',
     wrappers: [APP_WRAPPER],

@@ -6,13 +6,8 @@ import {
 import { history, useIntl, useLocation, useParams } from '@umijs/max';
 import { useEffect, useMemo, useState } from 'react';
 import { ROUTES } from '@/constants/routes';
-import {
-  WorkspaceRightWorkspaceSurface,
-  useWorkspace,
-} from '@/features/workspace';
-import { workspaceReducer } from '@/features/workspace/workspaceModel';
+import { useWorkspace } from '@/features/workspace';
 import { parsePositiveInt } from '@/utils/number';
-import { AvatarDetailTab, AvatarWorkspaceSidePanel } from './AvatarWorkspace';
 import {
   CollabWorkspaceFloatingLayer,
   CollabWorkspaceRoot,
@@ -21,10 +16,6 @@ import {
 } from './CollabWorkspace';
 import {
   COLLAB_WORKSPACE_TAB_KIND,
-  collabDetailTargetFromTab,
-  nextCollabRouteAfterRemoval,
-  resolveCollabDetailTarget,
-  resolveCollabRouteContext,
   resolveCollabRouteTab,
 } from './collabWorkspaceAdapter';
 import { AvatarsTab } from './components/AvatarsTab';
@@ -53,24 +44,28 @@ const TABS: { key: CollabTab; labelId: string; icon: React.ReactNode }[] = [
   },
 ];
 
+const AVATAR_WORKSPACE_KINDS = new Set<string>([
+  COLLAB_WORKSPACE_TAB_KIND.AVATAR,
+  COLLAB_WORKSPACE_TAB_KIND.TRAINING,
+]);
+const isAvatarWorkspaceKind = (kind: string) =>
+  AVATAR_WORKSPACE_KINDS.has(kind);
+
 function CollabPageContent() {
   const intl = useIntl();
   const params = useParams<{ conversationId?: string }>();
   const location = useLocation();
   const workspace = useWorkspace();
+  const { tabs, floatingWindows, closeTab, closeWindow } = workspace;
   const routeConversationId = normalizeConversationId(params.conversationId);
-  const routeContext = useMemo(
-    () => resolveCollabRouteContext(params.conversationId, location.search),
-    [params.conversationId, location.search],
-  );
-  const descriptor = useMemo(
+  const resolvedDescriptor = useMemo(
     () => resolveCollabRouteTab(params.conversationId, location.search),
     [params.conversationId, location.search],
   );
-  const routeTarget = useMemo(
-    () => (descriptor ? collabDetailTargetFromTab(descriptor) : undefined),
-    [descriptor],
-  );
+  const descriptor =
+    resolvedDescriptor?.kind === COLLAB_WORKSPACE_TAB_KIND.CONVERSATION
+      ? resolvedDescriptor
+      : undefined;
   useCollabRouteTab(descriptor);
 
   const search = new URLSearchParams(location.search || '');
@@ -106,72 +101,26 @@ function CollabPageContent() {
     history.push(ROUTES.COLLAB);
   };
 
-  const openAvatar = (id: number) => {
-    setActiveTab(COLLAB_TAB.AVATARS);
-    history.push(ROUTES.COLLAB_AVATAR(id));
-  };
+  const hasLegacyAvatarWorkspace =
+    tabs.some((tab) => isAvatarWorkspaceKind(tab.kind)) ||
+    floatingWindows.some((window) => isAvatarWorkspaceKind(window.kind));
 
-  const {
-    tabs,
-    activeTabId,
-    floatingWindows,
-    focusedSurface,
-  } = workspace;
-  const avatarTarget = resolveCollabDetailTarget({
-    tabs,
-    activeTabId,
-    floatingWindows,
-    focusedSurface,
-    routeTarget:
-      routeContext.kind === 'avatar' ? routeTarget : undefined,
-    kindFilter: COLLAB_WORKSPACE_TAB_KIND.AVATAR,
-  });
-  const activeDockedAvatarTab =
-    tabs.find(
-      (tab) =>
-        tab.id === activeTabId &&
-        tab.kind === COLLAB_WORKSPACE_TAB_KIND.AVATAR,
-    ) ??
-    tabs
-      .filter((tab) => tab.kind === COLLAB_WORKSPACE_TAB_KIND.AVATAR)
-      .slice(-1)[0];
-  const avatarAgentId =
-    avatarTarget?.agentId ??
-    (routeContext.kind === 'avatar' ? routeContext.agentId : undefined);
-  const avatarWorkspaceMode =
-    activeTab === COLLAB_TAB.AVATARS &&
-    Boolean(avatarAgentId || activeDockedAvatarTab);
-
-  const closeAvatarTab = (tabId: string) => {
-    const nextState = workspaceReducer(workspace.state, {
-      type: 'removeTab',
-      tabId,
-    });
-    workspace.closeTab(tabId);
-    history.push(
-      nextCollabRouteAfterRemoval(
-        nextState.tabs,
-        nextState.activeTabId,
-        `${ROUTES.COLLAB}?tab=${COLLAB_TAB.AVATARS}`,
-      ),
-    );
-  };
-
-  const acceptTab = (tab: { kind: string }) => {
-    if (activeTab === COLLAB_TAB.CONVERSATIONS) {
-      return tab.kind === COLLAB_WORKSPACE_TAB_KIND.CONVERSATION;
+  useEffect(() => {
+    if (!hasLegacyAvatarWorkspace) return;
+    for (const tab of tabs) {
+      if (isAvatarWorkspaceKind(tab.kind)) closeTab(tab.id);
     }
-    if (activeTab === COLLAB_TAB.AVATARS) {
-      return (
-        tab.kind === COLLAB_WORKSPACE_TAB_KIND.AVATAR ||
-        tab.kind === COLLAB_WORKSPACE_TAB_KIND.TRAINING
-      );
+    for (const window of floatingWindows) {
+      if (isAvatarWorkspaceKind(window.kind)) closeWindow(window.id);
     }
-    return false;
-  };
+  }, [closeTab, closeWindow, floatingWindows, hasLegacyAvatarWorkspace, tabs]);
+
+  const acceptTab = (tab: { kind: string }) =>
+    activeTab === COLLAB_TAB.CONVERSATIONS &&
+    tab.kind === COLLAB_WORKSPACE_TAB_KIND.CONVERSATION;
   const sectionHasTabs =
     tabs.some(acceptTab) || floatingWindows.some((window) => acceptTab(window));
-  const showStrip = activeTab !== COLLAB_TAB.CONTACTS && sectionHasTabs;
+  const showStrip = activeTab === COLLAB_TAB.CONVERSATIONS && sectionHasTabs;
 
   return (
     <div className="page-surface collab-page collab-workspace">
@@ -214,43 +163,10 @@ function CollabPageContent() {
             />
           ) : null}
           {activeTab === COLLAB_TAB.AVATARS ? (
-            avatarWorkspaceMode ? (
-              <div
-                className={`collab-workspace-body${activeDockedAvatarTab ? '' : ' is-full-width'}`}
-              >
-                {activeDockedAvatarTab && avatarAgentId ? (
-                  <main
-                    className="collab-workspace-main"
-                    onPointerDownCapture={() => workspace.focusWorkspace()}
-                  >
-                    <AvatarDetailTab
-                      key={activeDockedAvatarTab.id}
-                      agentId={avatarAgentId}
-                      onClose={() => closeAvatarTab(activeDockedAvatarTab.id)}
-                      onTitleChange={(title) =>
-                        workspace.updateTab(activeDockedAvatarTab.id, {
-                          title,
-                        })
-                      }
-                    />
-                  </main>
-                ) : null}
-                <WorkspaceRightWorkspaceSurface
-                  className={`collab-workspace-right${activeDockedAvatarTab ? '' : ' is-full-width'}`}
-                  aria-label={intl.formatMessage({
-                    id: 'collab.workspace.details',
-                  })}
-                >
-                  <AvatarWorkspaceSidePanel agentId={avatarAgentId} />
-                </WorkspaceRightWorkspaceSurface>
-              </div>
-            ) : (
-              <AvatarsTab
-                onOpenConversation={openConversation}
-                onOpenAvatar={openAvatar}
-                initialAgentId={queryAgentId}
-              />
-            )
+            <AvatarsTab
+              onOpenConversation={openConversation}
+              initialAgentId={queryAgentId}
+            />
           ) : null}
           {activeTab === COLLAB_TAB.CONTACTS ? (
             <ContactsTab

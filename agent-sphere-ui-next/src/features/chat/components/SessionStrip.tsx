@@ -51,6 +51,7 @@ export interface SessionStripProps {
   onInstanceChange: (id: number) => void;
   onSelectSession: (id: number) => void;
   onCloseSession?: (session: any) => void;
+  onPopOutSession?: (session: any) => void;
   onRenameSession?: (sessionId: number, title: string) => Promise<boolean>;
   onCloseSessionPermanent?: (session: any) => Promise<boolean>;
   onBatchCloseSessions?: (ids: number[]) => Promise<boolean>;
@@ -229,6 +230,9 @@ export function SessionStrip(props: SessionStripProps) {
           openInNewWindow: intl.formatMessage({
             id: 'chat.workspace.openInNewWindow',
           }),
+          openInSeparateWindow: intl.formatMessage({
+            id: 'chat.workspace.openInSeparateWindow',
+          }),
           closeTab: intl.formatMessage({ id: 'chat.closeSession' }),
           closeMenu: intl.formatMessage({ id: 'chat.closeSessionTitle' }),
           tabStrip: intl.formatMessage({ id: 'chat.workspace.sessionTabs' }),
@@ -241,6 +245,16 @@ export function SessionStrip(props: SessionStripProps) {
           ) : null
         }
         onActivate={(tab) => props.onSelectSession(Number(tab.id))}
+        onPopOutTab={
+          props.onPopOutSession
+            ? (tab) => {
+                const target = props.sessions.find(
+                  (session) => Number(session.id) === Number(tab.id),
+                );
+                if (target) props.onPopOutSession?.(target);
+              }
+            : undefined
+        }
         onCloseTab={
           props.onCloseSession
             ? (tab) => {

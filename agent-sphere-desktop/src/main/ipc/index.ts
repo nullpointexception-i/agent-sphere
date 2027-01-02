@@ -1,13 +1,23 @@
 import { mkdir } from 'node:fs/promises';
-import { app, clipboard, dialog, ipcMain, Menu, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from 'electron';
 import { resolveDesktopLocale, getDesktopMessages } from '../i18n/desktopMessages';
-import type { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import type {
   AgentProfile,
   ApprovalDecision,
   BootstrapConfig,
   ConnectionTestResult,
+  DesktopFallbackState,
   DesktopInfo,
   DesktopSettings,
   LocalToolSecretsStatus,
@@ -150,22 +160,87 @@ export interface IpcDependencies {
   refreshTray: () => void;
   openLogs: () => Promise<void>;
   exportLogs: () => Promise<string>;
+  isTrustedWebUrl: (url?: string | null) => boolean;
+  isFallbackUrl: (url?: string | null) => boolean;
+  refreshTrustedOrigins: () => void;
+  fallbackState: () => DesktopFallbackState;
+  retryRemote: () => void;
+  setServerFromFallback: (origin: string) => Promise<void>;
 }
 
 export function registerIpc(deps: IpcDependencies): void {
+  const senderUrl = (event: IpcMainEvent | IpcMainInvokeEvent): string => {
+    try {
+      return event.senderFrame?.url || event.sender.getURL() || '';
+    } catch {
+      return '';
+    }
+  };
+  const senderWindow = (
+    event: IpcMainEvent | IpcMainInvokeEvent,
+  ): BrowserWindow | null => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      return win && !win.isDestroyed() ? win : null;
+    } catch {
+      return null;
+    }
+  };
+  const senderWindowId = (
+    event: IpcMainEvent | IpcMainInvokeEvent,
+  ): number | null => senderWindow(event)?.id ?? null;
+  const trustedHandle = (
+    channel: string,
+    listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown,
+  ): void => {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!deps.isTrustedWebUrl(senderUrl(event))) {
+        throw new Error('Untrusted IPC sender');
+      }
+      return listener(event, ...args);
+    });
+  };
+  const fallbackHandle = (
+    channel: string,
+    listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown,
+  ): void => {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!deps.isFallbackUrl(senderUrl(event))) {
+        throw new Error('Untrusted fallback IPC sender');
+      }
+      return listener(event, ...args);
+    });
+  };
+
   ipcMain.on(IPC.bootstrap, (event) => {
-    event.returnValue = deps.bootstrap();
+    event.returnValue = deps.isTrustedWebUrl(senderUrl(event))
+      ? { ...deps.bootstrap(), windowId: senderWindowId(event) ?? undefined }
+      : null;
   });
 
-  ipcMain.handle(IPC.info, () => deps.info());
-  ipcMain.handle(IPC.settingsGet, () => deps.settings.get());
+  fallbackHandle(IPC.fallbackState, () => deps.fallbackState());
+  fallbackHandle(IPC.fallbackRetry, () => {
+    deps.retryRemote();
+  });
+  fallbackHandle(IPC.fallbackSetServer, async (_event, raw: unknown) => {
+    const origin = normalizeServerUrl(z.string().min(1).parse(raw));
+    await deps.setServerFromFallback(origin);
+  });
+  fallbackHandle(IPC.fallbackOpenLogs, () => deps.openLogs());
+  fallbackHandle(IPC.fallbackQuit, () => {
+    app.quit();
+  });
 
-  ipcMain.handle(IPC.settingsUpdate, async (_event, raw: unknown) => {
+  trustedHandle(IPC.info, () => deps.info());
+  trustedHandle(IPC.settingsGet, () => deps.settings.get());
+
+  trustedHandle(IPC.settingsUpdate, async (_event, raw: unknown) => {
     const patch = settingsPatchSchema.parse(raw) as Partial<DesktopSettings>;
     if (patch.serverUrl) patch.serverUrl = normalizeServerUrl(patch.serverUrl);
     if (patch.webOrigin) patch.webOrigin = normalizeServerUrl(patch.webOrigin);
     const before = deps.settings.get();
     const next = await deps.settings.update(patch);
+    deps.refreshTrustedOrigins();
     applyLoginItem(next);
     if (before.language !== next.language) {
       deps.refreshTray();
@@ -184,13 +259,13 @@ export function registerIpc(deps: IpcDependencies): void {
     return next;
   });
 
-  ipcMain.handle(IPC.settingsTest, (_event, raw: unknown) => testConnection(raw));
+  trustedHandle(IPC.settingsTest, (_event, raw: unknown) => testConnection(raw));
 
-  ipcMain.handle(IPC.settingsPickDirectory, () => pickDirectory(deps.window));
+  trustedHandle(IPC.settingsPickDirectory, () => pickDirectory(deps.window));
 
-  ipcMain.handle(IPC.runtimeStatus, () => deps.runtime.getStatus());
+  trustedHandle(IPC.runtimeStatus, () => deps.runtime.getStatus());
 
-  ipcMain.handle(IPC.runtimeConfigure, async (_event, raw: unknown) => {
+  trustedHandle(IPC.runtimeConfigure, async (_event, raw: unknown) => {
     const input = configureSchema.parse(raw) as RuntimeConfigureInput;
     const serverUrl = normalizeServerUrl(input.serverUrl);
     await deps.settings.update({
@@ -198,6 +273,7 @@ export function registerIpc(deps: IpcDependencies): void {
       webOrigin: serverUrl,
       ...(input.runtimeName ? { runtimeName: input.runtimeName } : {}),
     });
+    deps.refreshTrustedOrigins();
     const connectionId = input.connectionId;
     const connectionToken = input.connectionToken;
     if (!connectionId || !connectionToken) {
@@ -221,37 +297,37 @@ export function registerIpc(deps: IpcDependencies): void {
     return deps.runtime.getStatus();
   });
 
-  ipcMain.handle(IPC.runtimeReconnect, async () => {
+  trustedHandle(IPC.runtimeReconnect, async () => {
     await deps.runtime.reconnect();
     return deps.runtime.getStatus();
   });
 
-  ipcMain.handle(IPC.runtimePause, () => deps.runtime.pause());
-  ipcMain.handle(IPC.runtimeResume, () => deps.runtime.resume());
-  ipcMain.handle(IPC.driversDetect, () => deps.runtime.detectDrivers());
-  ipcMain.handle(IPC.driversModels, (_event, kind: unknown) =>
+  trustedHandle(IPC.runtimePause, () => deps.runtime.pause());
+  trustedHandle(IPC.runtimeResume, () => deps.runtime.resume());
+  trustedHandle(IPC.driversDetect, () => deps.runtime.detectDrivers());
+  trustedHandle(IPC.driversModels, (_event, kind: unknown) =>
     deps.drivers.listModels(z.enum(['OPENCODE', 'CODEX']).parse(kind)),
   );
 
-  ipcMain.handle(IPC.profilesList, () => deps.profiles.list());
-  ipcMain.handle(IPC.profilesSave, async (_event, raw: unknown) => {
+  trustedHandle(IPC.profilesList, () => deps.profiles.list());
+  trustedHandle(IPC.profilesSave, async (_event, raw: unknown) => {
     const profile = profileSchema.parse(raw) as AgentProfile;
     return deps.profiles.save(profile);
   });
-  ipcMain.handle(IPC.profilesRemove, async (_event, agentId: unknown) => {
+  trustedHandle(IPC.profilesRemove, async (_event, agentId: unknown) => {
     const id = z.number().int().positive().parse(agentId);
     return deps.profiles.remove(id);
   });
-  ipcMain.handle(IPC.profilesPickWorkspace, () => pickDirectory(deps.window));
+  trustedHandle(IPC.profilesPickWorkspace, () => pickDirectory(deps.window));
 
-  ipcMain.handle(IPC.tasksList, () => deps.runtime.listTasks());
-  ipcMain.handle(IPC.taskCancel, async (_event, taskId: unknown) => {
+  trustedHandle(IPC.tasksList, () => deps.runtime.listTasks());
+  trustedHandle(IPC.taskCancel, async (_event, taskId: unknown) => {
     const id = z.number().int().positive().parse(taskId);
     await deps.runtime.cancelTask(id);
   });
 
-  ipcMain.handle(IPC.approvalsList, () => deps.approvals.list());
-  ipcMain.handle(IPC.approvalRespond, (_event, raw: unknown) => {
+  trustedHandle(IPC.approvalsList, () => deps.approvals.list());
+  trustedHandle(IPC.approvalRespond, (_event, raw: unknown) => {
     const parsed = approvalSchema.parse(raw) as {
       id: string;
       decision: ApprovalDecision;
@@ -259,18 +335,18 @@ export function registerIpc(deps: IpcDependencies): void {
     deps.approvals.respond(parsed.id, parsed.decision);
   });
 
-  ipcMain.handle(IPC.localToolsOpenWorkspace, async () => {
+  trustedHandle(IPC.localToolsOpenWorkspace, async () => {
     const root = localWorkspaceRoot(deps.settings.get());
     await mkdir(root, { recursive: true });
     await shell.openPath(root);
     return root;
   });
 
-  ipcMain.handle(IPC.localToolsListApplications, async () => listInstalledApplications());
+  trustedHandle(IPC.localToolsListApplications, async () => listInstalledApplications());
 
-  ipcMain.handle(IPC.localToolsSecrets, () => secretStatus(deps.settings));
+  trustedHandle(IPC.localToolsSecrets, () => secretStatus(deps.settings));
 
-  ipcMain.handle(IPC.localToolsSetMinimaxKey, async (_event, raw: unknown) => {
+  trustedHandle(IPC.localToolsSetMinimaxKey, async (_event, raw: unknown) => {
     const key = minimaxKeySchema.parse(raw);
     await deps.settings.updateSecrets({
       minimaxApiKey: key && key.trim() ? key.trim() : undefined,
@@ -278,14 +354,14 @@ export function registerIpc(deps: IpcDependencies): void {
     return secretStatus(deps.settings);
   });
 
-  ipcMain.handle(IPC.clipboardWriteText, (_event, raw: unknown) => {
+  trustedHandle(IPC.clipboardWriteText, (_event, raw: unknown) => {
     const text = z.string().max(5_000_000).parse(raw);
     clipboard.writeText(text);
     return true;
   });
 
-  ipcMain.handle(IPC.logsOpen, () => deps.openLogs());
-  ipcMain.handle(IPC.logsExport, () => deps.exportLogs());
+  trustedHandle(IPC.logsOpen, () => deps.openLogs());
+  trustedHandle(IPC.logsExport, () => deps.exportLogs());
 
   // ---- desktop tabs / embedded browser ----
   const tabIdSchema = z.string().min(1).max(100);
@@ -295,15 +371,32 @@ export function registerIpc(deps: IpcDependencies): void {
     width: z.number().finite().min(0),
     height: z.number().finite().min(0),
   });
-  ipcMain.handle(IPC.tabsList, () => deps.tabs.listTabs());
-  ipcMain.handle(IPC.tabsActive, () => deps.tabs.active());
-  ipcMain.handle(IPC.tabsCreateBrowser, (_event, raw: unknown) => {
-    const opts = (raw ?? {}) as { url?: string };
-    return deps.tabs.createBrowserTab({ url: typeof opts.url === 'string' ? opts.url : undefined });
+  const optionalSessionIdSchema = z.number().int().positive().optional();
+  trustedHandle(IPC.tabsList, (_event, raw: unknown) =>
+    deps.tabs.listTabs(optionalSessionIdSchema.parse(raw ?? undefined)),
+  );
+  trustedHandle(IPC.tabsActive, (_event, raw: unknown) =>
+    deps.tabs.active(optionalSessionIdSchema.parse(raw ?? undefined)),
+  );
+  trustedHandle(IPC.tabsActiveBySession, () => deps.tabs.activeBySession());
+  trustedHandle(IPC.tabsCreateBrowser, (event, raw: unknown) => {
+    const opts = (raw ?? {}) as { url?: string; sessionId?: number | null };
+    return deps.tabs.createBrowserTab({
+      url: typeof opts.url === 'string' ? opts.url : undefined,
+      sessionId:
+        opts.sessionId != null && Number.isInteger(opts.sessionId) && opts.sessionId > 0
+          ? opts.sessionId
+          : null,
+      sourceWindowId: senderWindowId(event),
+    });
   });
-  ipcMain.handle(IPC.tabsCreateLocalFile, () => deps.tabs.createLocalFileTab());
-  ipcMain.handle(IPC.tabsCreateLocalDirectory, () => deps.tabs.createLocalDirectoryTab());
-  ipcMain.handle(IPC.tabsShowAddMenu, () => {
+  trustedHandle(IPC.tabsCreateLocalFile, (event) =>
+    deps.tabs.createLocalFileTab(senderWindowId(event)),
+  );
+  trustedHandle(IPC.tabsCreateLocalDirectory, (event) =>
+    deps.tabs.createLocalDirectoryTab(senderWindowId(event)),
+  );
+  trustedHandle(IPC.tabsShowAddMenu, () => {
     const win = deps.window();
     if (!win || win.isDestroyed()) return;
     const labels = browserMenuLabels(deps.settings.get().language);
@@ -320,21 +413,44 @@ export function registerIpc(deps: IpcDependencies): void {
     ]);
     menu.popup({ window: win });
   });
-  ipcMain.handle(IPC.tabsActivate, (_event, raw: unknown) => deps.tabs.activateTab(tabIdSchema.parse(raw)));
-  ipcMain.handle(IPC.tabsClose, (_event, raw: unknown) => deps.tabs.closeTab(tabIdSchema.parse(raw)));
-  ipcMain.handle(IPC.tabsReset, () => deps.tabs.reset());
-  ipcMain.handle(IPC.tabsSetBrowserBounds, (_event, raw: unknown) =>
-    deps.tabs.setBrowserBounds(boundsSchema.parse(raw)));
-  ipcMain.handle(IPC.tabsSetBrowserVisibility, (_event, raw: unknown) =>
+  trustedHandle(IPC.tabsActivate, (event, raw: unknown, sessionId: unknown) =>
+    deps.tabs.activateTab(
+      tabIdSchema.parse(raw),
+      senderWindowId(event),
+      optionalSessionIdSchema.parse(sessionId ?? undefined),
+    ),
+  );
+  trustedHandle(IPC.tabsClose, (event, raw: unknown, sessionId: unknown) =>
+    deps.tabs.closeTab(
+      tabIdSchema.parse(raw),
+      senderWindowId(event),
+      optionalSessionIdSchema.parse(sessionId ?? undefined),
+    ),
+  );
+  trustedHandle(IPC.tabsReleaseSession, (event, raw: unknown) =>
+    deps.tabs.releaseSession(
+      z.number().int().positive().parse(raw),
+      senderWindowId(event),
+    ),
+  );
+  trustedHandle(IPC.tabsReset, () => deps.tabs.reset());
+  trustedHandle(IPC.tabsSetBrowserBounds, (event, raw: unknown, sessionId: unknown) =>
+    deps.tabs.setBrowserBounds(
+      boundsSchema.parse(raw),
+      senderWindow(event),
+      sessionId == null ? undefined : optionalSessionIdSchema.parse(sessionId),
+    ),
+  );
+  trustedHandle(IPC.tabsSetBrowserVisibility, (_event, raw: unknown) =>
     deps.tabs.setBrowserVisibility(z.boolean().parse(raw)));
-  ipcMain.handle(IPC.tabsSetBrowserOcclusion, (_event, raw: unknown) =>
+  trustedHandle(IPC.tabsSetBrowserOcclusion, (_event, raw: unknown) =>
     deps.tabs.setBrowserOcclusion(z.boolean().parse(raw)));
-  ipcMain.handle(IPC.browserNavigate, (_event, tabId: unknown, url: unknown) =>
+  trustedHandle(IPC.browserNavigate, (_event, tabId: unknown, url: unknown) =>
     deps.tabs.navigate(tabIdSchema.parse(tabId), z.string().min(1).max(4096).parse(url)));
-  ipcMain.handle(IPC.browserBack, (_event, tabId: unknown) => deps.tabs.back(tabIdSchema.parse(tabId)));
-  ipcMain.handle(IPC.browserForward, (_event, tabId: unknown) => deps.tabs.forward(tabIdSchema.parse(tabId)));
-  ipcMain.handle(IPC.browserReload, (_event, tabId: unknown) => deps.tabs.reload(tabIdSchema.parse(tabId)));
-  ipcMain.handle(IPC.browserStop, (_event, tabId: unknown) => deps.tabs.stop(tabIdSchema.parse(tabId)));
+  trustedHandle(IPC.browserBack, (_event, tabId: unknown) => deps.tabs.back(tabIdSchema.parse(tabId)));
+  trustedHandle(IPC.browserForward, (_event, tabId: unknown) => deps.tabs.forward(tabIdSchema.parse(tabId)));
+  trustedHandle(IPC.browserReload, (_event, tabId: unknown) => deps.tabs.reload(tabIdSchema.parse(tabId)));
+  trustedHandle(IPC.browserStop, (_event, tabId: unknown) => deps.tabs.stop(tabIdSchema.parse(tabId)));
   const historyQuerySchema = z.object({
     keyword: z.string().max(500).optional(),
     deviceId: z.number().int().positive().optional(),
@@ -344,15 +460,15 @@ export function registerIpc(deps: IpcDependencies): void {
     keyword: z.string().max(500).optional(),
     folder: z.string().max(128).optional(),
   });
-  ipcMain.handle(IPC.browserHistory, (_event, raw: unknown) =>
+  trustedHandle(IPC.browserHistory, (_event, raw: unknown) =>
     deps.tabs.listHistory(historyQuerySchema.parse(raw ?? {})));
-  ipcMain.handle(IPC.browserDeleteHistory, (_event, raw: unknown) =>
+  trustedHandle(IPC.browserDeleteHistory, (_event, raw: unknown) =>
     deps.tabs.deleteHistory(z.string().min(1).max(100).parse(raw)));
-  ipcMain.handle(IPC.browserClearHistory, (_event, raw: unknown) =>
+  trustedHandle(IPC.browserClearHistory, (_event, raw: unknown) =>
     deps.tabs.clearHistory(z.number().finite().optional().parse(raw ?? undefined)));
-  ipcMain.handle(IPC.browserBookmarks, (_event, raw: unknown) =>
+  trustedHandle(IPC.browserBookmarks, (_event, raw: unknown) =>
     deps.tabs.listBookmarks(bookmarkQuerySchema.parse(raw ?? {})));
-  ipcMain.handle(IPC.browserAddBookmark, (_event, raw: unknown) => {
+  trustedHandle(IPC.browserAddBookmark, (_event, raw: unknown) => {
     const entry = z.object({
       url: z.string().min(1).max(4096),
       title: z.string().optional(),
@@ -362,13 +478,13 @@ export function registerIpc(deps: IpcDependencies): void {
     }).parse(raw);
     return deps.tabs.addBookmark(entry);
   });
-  ipcMain.handle(IPC.browserDeleteBookmark, (_event, raw: unknown) =>
+  trustedHandle(IPC.browserDeleteBookmark, (_event, raw: unknown) =>
     deps.tabs.deleteBookmark(z.string().min(1).max(100).parse(raw)));
-  ipcMain.handle(IPC.filesUrl, (_event, raw: unknown) => {
+  trustedHandle(IPC.filesUrl, (_event, raw: unknown) => {
     const fileId = z.string().min(1).max(100).parse(raw);
     return `as-local-file://file/${encodeURIComponent(fileId)}`;
   });
-  ipcMain.handle(IPC.filesOpen, async (_event, raw: unknown) => {
+  trustedHandle(IPC.filesOpen, async (_event, raw: unknown) => {
     const fileId = z.string().min(1).max(100).parse(raw);
     await deps.tabs.openFileExternally(fileId);
   });
@@ -376,11 +492,11 @@ export function registerIpc(deps: IpcDependencies): void {
     directoryId: z.string().min(1).max(100),
     relativePath: z.string().max(4_096).optional(),
   });
-  ipcMain.handle(IPC.filesListDirectory, (_event, raw: unknown) => {
+  trustedHandle(IPC.filesListDirectory, (_event, raw: unknown) => {
     const query = directoryQuerySchema.parse(raw ?? {});
     return deps.tabs.listDirectory(query.directoryId, query.relativePath);
   });
-  ipcMain.handle(IPC.filesSearchDirectory, (_event, raw: unknown) => {
+  trustedHandle(IPC.filesSearchDirectory, (_event, raw: unknown) => {
     const query = z.object({
       directoryId: z.string().min(1).max(100),
       keyword: z.string().min(1).max(200),

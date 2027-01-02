@@ -293,6 +293,8 @@ export default {
   'desktop.browser.invalidUrl': 'Enter a valid http/https URL',
   'desktop.browser.invalidBookmarkUrl':
     'Only http/https URLs can be bookmarked',
+  'desktop.browser.loadFailed':
+    'Page failed to load. Check the network or URL ({reason}).',
   'desktop.browser.localFile': 'Local file',
   'desktop.browser.localDirectory': 'Local folder',
   'desktop.browser.addMenu': 'New tab or open local folder',
@@ -327,6 +329,7 @@ export default {
   'desktop.browser.occludedPlaceholder':
     'The browser view is hidden while a floating window overlaps it and restores automatically.',
   'desktop.browser.splitterLabel': 'Resize console and side panel',
+  'desktop.browser.backToConsole': 'Back to app',
   'desktop.browser.localFile.loading': 'Loading',
   'desktop.browser.localFile.unpreviewable': 'Cannot preview this file',
   'desktop.browser.localFile.binaryHint':

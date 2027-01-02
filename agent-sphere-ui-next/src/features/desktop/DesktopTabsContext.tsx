@@ -12,6 +12,7 @@ import {
 } from 'react';
 import type { DesktopBridgeTab } from '@/utils/desktopBridge';
 import { getDesktopBridge } from '@/utils/desktopBridge';
+import { getDesktopWindowId } from '@/utils/runtimeEnv';
 import {
   DESKTOP_ERROR_INVALID_BOOKMARK_URL,
   DESKTOP_ERROR_INVALID_URL,
@@ -43,8 +44,22 @@ function matchesLocalizedLabel(
   return false;
 }
 
+function rawErrorMessage(error: unknown): string {
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object') {
+    const record = error as { message?: unknown; error?: unknown };
+    if (typeof record.message === 'string' && record.message.trim()) {
+      return record.message;
+    }
+    if (typeof record.error === 'string' && record.error.trim()) {
+      return record.error;
+    }
+  }
+  return error instanceof Error ? error.message : '';
+}
+
 export function desktopErrorMessage(intl: IntlLike, error: unknown): string {
-  const raw = error instanceof Error ? error.message : '';
+  let raw = rawErrorMessage(error).trim();
   if (raw) {
     if (raw.includes(DESKTOP_ERROR_INVALID_URL)) {
       return translate(intl, 'desktop.browser.invalidUrl');
@@ -52,15 +67,22 @@ export function desktopErrorMessage(intl: IntlLike, error: unknown): string {
     if (raw.includes(DESKTOP_ERROR_INVALID_BOOKMARK_URL)) {
       return translate(intl, 'desktop.browser.invalidBookmarkUrl');
     }
-    return raw;
+    const networkCode = raw.match(/ERR_[A-Z0-9_]+/)?.[0];
+    if (networkCode) {
+      return translate(intl, 'desktop.browser.loadFailed', {
+        reason: networkCode,
+      });
+    }
+    raw = raw
+      .replace(/^Error invoking remote method '[^']+':\s*/i, '')
+      .replace(/^Error:\s*/i, '')
+      .trim();
+    if (raw) return raw;
   }
   return translate(intl, 'desktop.common.unknownError');
 }
 
-export function desktopTabLabel(
-  tab: DesktopBridgeTab,
-  intl: IntlLike,
-): string {
+export function desktopTabLabel(tab: DesktopBridgeTab, intl: IntlLike): string {
   if (tab.kind === 'CONSOLE') {
     return translate(intl, 'desktop.nav.console');
   }
@@ -87,41 +109,69 @@ export function desktopTabLabel(
   return tab.title || translate(intl, 'desktop.browser.newTab');
 }
 
+export interface DesktopBrowserActivationEvent {
+  sessionId?: number | null;
+  tabId?: string;
+  sourceWindowId?: number | null;
+}
+
+export function browserSessionKey(sessionId?: number | null): string {
+  return sessionId != null ? String(sessionId) : 'global';
+}
+
 export interface DesktopTabsContextValue {
   /** True only when the Electron desktop tabs bridge is available. */
   enabled: boolean;
   tabs: DesktopBridgeTab[];
   activeTabId: string;
+  activeTabIdBySession: Record<string, string>;
   activeTab?: DesktopBridgeTab;
   activeBrowserTab: DesktopBridgeTab | null;
   /** True while a non-console desktop tab is active and the aux pane is split out. */
   browserSplitActive: boolean;
   /** True when the host layout has no docked sessions and wants the aux pane full-width. */
   consoleCollapsed: boolean;
+  /** Where the active desktop browser surface is hosted. */
+  browserHost: 'main' | 'chat' | 'floating' | 'external';
+  /** Floating window id owning the browser dock while browserHost is floating. */
+  browserHostWindowId: string | null;
   /** True while a DOM floating window overlaps the native browser view. */
   browserOccluded: boolean;
-  createBrowserTab(options?: { url?: string }): Promise<DesktopBridgeTab | null>;
+  createBrowserTab(options?: {
+    url?: string;
+    sessionId?: number;
+  }): Promise<DesktopBridgeTab | null>;
   createLocalDirectory(): Promise<DesktopBridgeTab | null>;
   createLocalFile(): Promise<DesktopBridgeTab[]>;
-  activateTab(tabId: string): Promise<void>;
-  closeTab(tabId: string): Promise<void>;
+  activateTab(tabId: string, sessionId?: number): Promise<void>;
+  closeTab(tabId: string, sessionId?: number): Promise<void>;
   /** Activate the console tab, leaving the browser split layout. */
-  showConsole(): Promise<void>;
+  showConsole(sessionId?: number): Promise<void>;
+  releaseSession(sessionId: number): Promise<void>;
   setBrowserVisibility(visible: boolean): Promise<void>;
   setBrowserOcclusion(occluded: boolean): Promise<void>;
   setConsoleCollapsed(collapsed: boolean): void;
+  setBrowserHost(
+    host: 'main' | 'chat' | 'floating' | 'external',
+    windowId?: string,
+  ): void;
   /** Subscribe to browser/local tab activation (new tab, toolbar click, agent-created tab). */
-  onBrowserActivated(listener: () => void): () => void;
+  onBrowserActivated(
+    listener: (event?: DesktopBrowserActivationEvent) => void,
+  ): () => void;
 }
 
 const DISABLED_DESKTOP_TABS: DesktopTabsContextValue = {
   enabled: false,
   tabs: [],
   activeTabId: 'console',
+  activeTabIdBySession: {},
   activeTab: undefined,
   activeBrowserTab: null,
   browserSplitActive: false,
   consoleCollapsed: false,
+  browserHost: 'main',
+  browserHostWindowId: null,
   browserOccluded: false,
   createBrowserTab: async () => null,
   createLocalDirectory: async () => null,
@@ -129,9 +179,11 @@ const DISABLED_DESKTOP_TABS: DesktopTabsContextValue = {
   activateTab: async () => undefined,
   closeTab: async () => undefined,
   showConsole: async () => undefined,
+  releaseSession: async () => undefined,
   setBrowserVisibility: async () => undefined,
   setBrowserOcclusion: async () => undefined,
   setConsoleCollapsed: () => undefined,
+  setBrowserHost: () => undefined,
   onBrowserActivated: () => () => undefined,
 };
 
@@ -151,10 +203,30 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
   const { message } = AntdApp.useApp();
   const [tabs, setTabs] = useState<DesktopBridgeTab[]>([]);
   const [activeTabId, setActiveTabId] = useState('console');
+  const [activeTabIdBySession, setActiveTabIdBySession] = useState<
+    Record<string, string>
+  >({});
+  const [pendingActivationEvents, setPendingActivationEvents] = useState<
+    DesktopBrowserActivationEvent[]
+  >([]);
   const [consoleCollapsed, setConsoleCollapsedState] = useState(false);
+  const [browserHost, setBrowserHostState] = useState<
+    'main' | 'chat' | 'floating' | 'external'
+  >('main');
+  const [browserHostWindowId, setBrowserHostWindowId] = useState<string | null>(
+    null,
+  );
   const [browserOccluded, setBrowserOccludedState] = useState(false);
-  const listenersRef = useRef<Set<() => void>>(new Set());
+  const listenersRef = useRef<
+    Set<(event?: DesktopBrowserActivationEvent) => void>
+  >(new Set());
   const previousActiveRef = useRef('console');
+  const activeTabIdRef = useRef('console');
+  const previousSessionActiveRef = useRef<Record<string, string>>({});
+  const pendingSourceRef = useRef<{
+    activeTabId: string;
+    sourceWindowId: number | null;
+  } | null>(null);
   const browserPresentedRef = useRef(false);
 
   useEffect(() => {
@@ -163,16 +235,70 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
     const apply = (state: {
       tabs: DesktopBridgeTab[];
       activeTabId: string;
+      activeTabIdBySession?: Record<string, string>;
+      sourceWindowId?: number | null;
     }) => {
       if (!alive) return;
-      setTabs(state.tabs || []);
-      setActiveTabId(state.activeTabId || 'console');
+      const nextTabs = state.tabs || [];
+      const nextActive = state.activeTabId || 'console';
+      const nextSessionMap = state.activeTabIdBySession || {};
+      const sessionEvents: DesktopBrowserActivationEvent[] = [];
+      for (const [key, tabId] of Object.entries(nextSessionMap)) {
+        if (previousSessionActiveRef.current[key] === tabId) continue;
+        if (!tabId || tabId === 'console') continue;
+        const tab = nextTabs.find((item) => item.id === tabId);
+        if (tab?.kind !== 'BROWSER') continue;
+        const numericSession =
+          key !== 'global' && Number.isFinite(Number(key)) ? Number(key) : null;
+        sessionEvents.push({
+          sessionId: numericSession,
+          tabId,
+          sourceWindowId: state.sourceWindowId ?? null,
+        });
+      }
+      previousSessionActiveRef.current = { ...nextSessionMap };
+      if (sessionEvents.length) {
+        setPendingActivationEvents((previous) => [
+          ...previous,
+          ...sessionEvents,
+        ]);
+      }
+      if (nextActive !== activeTabIdRef.current) {
+        activeTabIdRef.current = nextActive;
+        pendingSourceRef.current = {
+          activeTabId: nextActive,
+          sourceWindowId: state.sourceWindowId ?? null,
+        };
+        const ownWindowId = getDesktopWindowId();
+        if (
+          nextActive !== 'console' &&
+          state.sourceWindowId != null &&
+          ownWindowId != null &&
+          state.sourceWindowId !== ownWindowId
+        ) {
+          // Another renderer window (for example a popout) owns this tab.
+          setBrowserHostState('external');
+          setBrowserHostWindowId(null);
+        }
+      }
+      setTabs(nextTabs);
+      setActiveTabId(nextActive);
+      setActiveTabIdBySession(nextSessionMap);
     };
-    void Promise.all([tabsApi.list(), tabsApi.active()])
-      .then(([list, activeId]) => {
+    void Promise.all([
+      tabsApi.list(),
+      tabsApi.active(),
+      tabsApi.activeBySession?.() ?? Promise.resolve({}),
+    ])
+      .then(([list, activeId, activeMap]) => {
         if (!alive) return;
+        activeTabIdRef.current = activeId || 'console';
+        pendingSourceRef.current = null;
+        const nextMap = activeMap || {};
+        previousSessionActiveRef.current = { ...nextMap };
         setTabs(list || []);
         setActiveTabId(activeId || 'console');
+        setActiveTabIdBySession(nextMap);
       })
       .catch(() => undefined);
     const off = tabsApi.onChanged(apply);
@@ -181,6 +307,21 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
       off?.();
     };
   }, [enabled, tabsApi]);
+
+  useEffect(() => {
+    if (!pendingActivationEvents.length) return;
+    const events = pendingActivationEvents;
+    setPendingActivationEvents([]);
+    for (const event of events) {
+      for (const listener of Array.from(listenersRef.current)) {
+        try {
+          listener(event);
+        } catch {
+          // Listeners are best-effort notifications; never break tab state.
+        }
+      }
+    }
+  }, [pendingActivationEvents]);
 
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeTabId) || tabs[0],
@@ -204,14 +345,26 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
     if (previous === activeTabId) return;
     previousActiveRef.current = activeTabId;
     if (activeTabId === 'console') return;
+    const pending = pendingSourceRef.current;
+    const sourceWindowId =
+      pending?.activeTabId === activeTabId ? pending.sourceWindowId : null;
+    if (activeTab?.kind === 'BROWSER' && activeTab.sessionId != null) {
+      // Session-scoped browser activations are delivered through activeTabIdBySession.
+      return;
+    }
+    const event: DesktopBrowserActivationEvent = {
+      sessionId: activeTab?.sessionId ?? null,
+      tabId: activeTabId,
+      sourceWindowId,
+    };
     for (const listener of Array.from(listenersRef.current)) {
       try {
-        listener();
+        listener(event);
       } catch {
         // Listeners are best-effort notifications; never break tab state.
       }
     }
-  }, [activeTabId]);
+  }, [activeTabId, activeTab]);
 
   const applyOcclusion = useCallback(
     (occluded: boolean) => {
@@ -242,11 +395,19 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
     applyOcclusion(false);
   }, [browserSplitActive, browserOccluded, applyOcclusion]);
 
+  useEffect(() => {
+    if (browserSplitActive || browserHost !== 'external') return;
+    setBrowserHostState('main');
+    setBrowserHostWindowId(null);
+  }, [browserHost, browserSplitActive]);
+
   const createBrowserTab = useCallback(
-    async (options?: { url?: string }) => {
+    async (options?: { url?: string; sessionId?: number }) => {
       if (!enabled || !tabsApi) return null;
       try {
-        const created = await tabsApi.createBrowser(options);
+        const created = await tabsApi.createBrowser(
+          options && Object.keys(options).length ? options : undefined,
+        );
         applyOcclusion(false);
         return created ?? null;
       } catch (error) {
@@ -282,10 +443,11 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
   }, [enabled, tabsApi, applyOcclusion, message]);
 
   const activateTab = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, sessionId?: number) => {
       if (!enabled || !tabsApi) return;
       try {
-        await tabsApi.activate(tabId);
+        if (sessionId != null) await tabsApi.activate(tabId, sessionId);
+        else await tabsApi.activate(tabId);
         applyOcclusion(false);
       } catch (error) {
         message.error(desktopErrorMessage(getIntl(), error));
@@ -295,10 +457,11 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
   );
 
   const closeTab = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, sessionId?: number) => {
       if (!enabled || !tabsApi) return;
       try {
-        await tabsApi.close(tabId);
+        if (sessionId != null) await tabsApi.close(tabId, sessionId);
+        else await tabsApi.close(tabId);
       } catch (error) {
         message.error(desktopErrorMessage(getIntl(), error));
       }
@@ -306,15 +469,32 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
     [enabled, tabsApi, message],
   );
 
-  const showConsole = useCallback(async () => {
-    if (!enabled || !tabsApi) return;
-    try {
-      await tabsApi.activate('console');
-      applyOcclusion(false);
-    } catch (error) {
-      message.error(desktopErrorMessage(getIntl(), error));
-    }
-  }, [enabled, tabsApi, applyOcclusion, message]);
+  const showConsole = useCallback(
+    async (sessionId?: number) => {
+      if (!enabled || !tabsApi) return;
+      try {
+        if (sessionId != null) await tabsApi.activate('console', sessionId);
+        else await tabsApi.activate('console');
+        applyOcclusion(false);
+      } catch (error) {
+        message.error(desktopErrorMessage(getIntl(), error));
+      }
+    },
+    [enabled, tabsApi, applyOcclusion, message],
+  );
+
+  const releaseSession = useCallback(
+    async (sessionId: number) => {
+      if (!enabled || !tabsApi?.releaseSession) return;
+      try {
+        await tabsApi.releaseSession(sessionId);
+        applyOcclusion(false);
+      } catch (error) {
+        message.error(desktopErrorMessage(getIntl(), error));
+      }
+    },
+    [enabled, tabsApi, applyOcclusion, message],
+  );
 
   const setBrowserVisibility = useCallback(
     async (visible: boolean) => {
@@ -339,22 +519,36 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
     setConsoleCollapsedState(Boolean(collapsed));
   }, []);
 
-  const onBrowserActivated = useCallback((listener: () => void) => {
-    listenersRef.current.add(listener);
-    return () => {
-      listenersRef.current.delete(listener);
-    };
-  }, []);
+  const setBrowserHost = useCallback(
+    (host: 'main' | 'chat' | 'floating' | 'external', windowId?: string) => {
+      setBrowserHostState(host);
+      setBrowserHostWindowId(host === 'floating' ? (windowId ?? null) : null);
+    },
+    [],
+  );
+
+  const onBrowserActivated = useCallback(
+    (listener: (event?: DesktopBrowserActivationEvent) => void) => {
+      listenersRef.current.add(listener);
+      return () => {
+        listenersRef.current.delete(listener);
+      };
+    },
+    [],
+  );
 
   const value = useMemo<DesktopTabsContextValue>(
     () => ({
       enabled,
       tabs,
       activeTabId,
+      activeTabIdBySession,
       activeTab,
       activeBrowserTab,
       browserSplitActive,
       consoleCollapsed,
+      browserHost,
+      browserHostWindowId,
       browserOccluded,
       createBrowserTab,
       createLocalDirectory,
@@ -362,19 +556,24 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
       activateTab,
       closeTab,
       showConsole,
+      releaseSession,
       setBrowserVisibility,
       setBrowserOcclusion,
       setConsoleCollapsed,
+      setBrowserHost,
       onBrowserActivated,
     }),
     [
       enabled,
       tabs,
       activeTabId,
+      activeTabIdBySession,
       activeTab,
       activeBrowserTab,
       browserSplitActive,
       consoleCollapsed,
+      browserHost,
+      browserHostWindowId,
       browserOccluded,
       createBrowserTab,
       createLocalDirectory,
@@ -382,9 +581,11 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
       activateTab,
       closeTab,
       showConsole,
+      releaseSession,
       setBrowserVisibility,
       setBrowserOcclusion,
       setConsoleCollapsed,
+      setBrowserHost,
       onBrowserActivated,
     ],
   );
@@ -410,12 +611,14 @@ export function useDesktopConsoleCollapsed(collapsed: boolean): void {
 }
 
 /** Run a callback whenever a desktop browser/local tab becomes active. */
-export function useDesktopBrowserActivated(listener: () => void): void {
+export function useDesktopBrowserActivated(
+  listener: (event?: DesktopBrowserActivationEvent) => void,
+): void {
   const { enabled, onBrowserActivated } = useDesktopTabs();
   const listenerRef = useRef(listener);
   listenerRef.current = listener;
   useEffect(() => {
     if (!enabled) return;
-    return onBrowserActivated(() => listenerRef.current());
+    return onBrowserActivated((event) => listenerRef.current(event));
   }, [enabled, onBrowserActivated]);
 }

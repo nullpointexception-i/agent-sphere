@@ -21,10 +21,10 @@
   -webkit-app-region: drag;
   padding-right: calc(
     22px +
-      max(
-        0px,
-        calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
-      )
+    max(
+      0px,
+      calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+    )
   );
 }
 
@@ -2090,27 +2090,485 @@
   font-size: 13px;
 }
 
-/* Toolbar kept accessible while the native browser aux pane fills the workspace */
+/* Keep a reachable top bar while the native browser aux pane fills the workspace */
 .desktop-shell-body {
   position: relative;
 }
 
+.desktop-shell-body.is-console-collapsed {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.desktop-shell-body.is-console-collapsed .desktop-aux-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .desktop-collapsed-toolbar {
-  position: absolute;
-  top: 10px;
-  right: 16px;
+  flex: none;
+  position: relative;
   z-index: 40;
+  min-height: 46px;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 4px 18px rgba(28, 45, 92, 0.14);
-  -webkit-app-region: no-drag;
+  padding: 6px 12px;
+  padding-right: calc(
+    22px +
+    max(
+      0px,
+      calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+    )
+  );
+  border-bottom: 1px solid #e9eef6;
+  background: var(--surface);
+  -webkit-app-region: drag;
+}
+
+.desktop-shell.desktop-platform-darwin .desktop-collapsed-toolbar {
+  padding-left: 82px;
 }
 
 .desktop-collapsed-toolbar .desktop-toolbar-tabs {
-  margin-left: 0;
-  padding-left: 6px;
+  margin-left: 4px;
+  padding-left: 8px;
+  -webkit-app-region: no-drag;
+}
+
+/* Native desktop browser hosted inside a floating chat window dock */
+.chat-floating-dock .floating-browser-dock,
+.chat-right-workspace .floating-browser-dock {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.floating-browser-dock {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px 6px;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.chat-floating-dock .floating-browser-dock,
+.chat-dock-drawer .floating-browser-dock {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.floating-browser-dock__tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 1px 2px 3px;
+  border-bottom: 1px solid #eef2f8;
+}
+
+.floating-browser-dock__tabs-list {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.floating-browser-dock__tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.floating-browser-dock__tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 9px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+
+.floating-browser-dock__tab:hover,
+.floating-browser-dock__tab.is-active {
+  background: #eef1ff;
+}
+
+.floating-browser-dock__tab-main {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.floating-browser-dock__tab:hover .floating-browser-dock__tab-main,
+.floating-browser-dock__tab.is-active .floating-browser-dock__tab-main {
+  color: var(--brand);
+}
+
+.floating-browser-dock__tab-icon.desktop-site-icon {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+}
+
+.floating-browser-dock__tab-agent {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 1.5px var(--surface);
+  pointer-events: none;
+}
+
+.floating-browser-dock__tab-close {
+  width: 18px;
+  height: 18px;
+  display: none;
+  place-items: center;
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.floating-browser-dock__tab-close:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.floating-browser-dock__tab.is-active .floating-browser-dock__tab-close,
+.floating-browser-dock__tab:hover .floating-browser-dock__tab-close,
+.floating-browser-dock__tab:focus-within .floating-browser-dock__tab-close {
+  display: inline-grid;
+}
+
+.floating-browser-dock__tabs-add {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.floating-browser-dock__tabs-add:hover {
+  background: #f1f4fa;
+  color: var(--ink);
+}
+
+.floating-browser-dock__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 2px 6px;
+  border-bottom: 1px solid #eef2f8;
+}
+
+.floating-browser-dock__nav {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.floating-browser-dock__icon-btn.ant-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.floating-browser-dock__icon-btn.ant-btn:not(:disabled):hover {
+  background: #f1f4fa;
+  color: var(--ink);
+}
+
+.floating-browser-dock__icon-btn.ant-btn:disabled {
+  color: var(--faint);
+  opacity: 0.55;
+}
+
+.floating-browser-dock__address-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #f4f7fb;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.floating-browser-dock__address-wrap:hover {
+  background: #f0f4fa;
+}
+
+.floating-browser-dock__address-wrap.is-focused {
+  border-color: var(--brand-line, #d8dfff);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px rgba(85, 102, 245, 0.08);
+}
+
+.floating-browser-dock__address-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.floating-browser-dock__address-wrap.is-focused
+  .floating-browser-dock__address-icon {
+  color: var(--brand);
+}
+
+.floating-browser-dock__address.ant-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.floating-browser-dock__address.ant-input:focus,
+.floating-browser-dock__address.ant-input:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.floating-browser-dock__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.floating-browser-dock__actions .floating-browser-dock__icon-btn.ant-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+
+.floating-browser-dock__icon-btn.is-starred.ant-btn {
+  color: #e6a23c;
+}
+
+.floating-browser-dock__icon-btn.is-starred.ant-btn:not(:disabled):hover {
+  background: #fff5e6;
+  color: #d48806;
+}
+
+.floating-browser-dock__icon-btn.is-active.ant-btn,
+.floating-browser-dock__icon-btn.is-active.ant-btn:not(:disabled):hover {
+  background: var(--brand-soft, #eef1ff);
+  color: var(--brand);
+}
+
+.floating-browser-dock__close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.floating-browser-dock__close:hover {
+  background: #f1f4fa;
+  color: var(--ink);
+}
+
+.floating-browser-dock__body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.floating-browser-dock__viewport {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.floating-browser-dock__empty {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.floating-browser-dock__viewport.is-blank {
+  display: block;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.floating-browser-dock__newtab {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--surface);
+}
+
+.floating-browser-dock__newtab .desktop-browser-blank.desktop-newtab {
+  padding: 20px 14px 28px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-inner {
+  gap: 16px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-hero {
+  gap: 10px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-hero-copy h2 {
+  font-size: 17px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-hero-copy p {
+  font-size: 11px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-search {
+  min-height: 40px;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 12px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-search input {
+  height: 30px;
+  font-size: 12px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-search button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 11px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-quick-actions {
+  gap: 6px;
+}
+
+.floating-browser-dock__newtab .desktop-newtab-quick-actions button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.floating-browser-dock__newtab .desktop-shortcut-grid,
+.floating-browser-dock__newtab .desktop-recent-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.floating-browser-dock__body > .desktop-browser-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  max-width: none;
+  border-left: none;
+  background: var(--surface);
+}
+
+.floating-browser-dock__occluded {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  backdrop-filter: blur(2px);
+}
+
+.chat-dock-drawer .floating-browser-dock {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.desktop-collapsed-return {
+  flex: none;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 8px;
+  background: var(--brand-soft, #eef1ff);
+  color: var(--brand, #4052e2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.desktop-collapsed-return:hover {
+  background: #e4e9ff;
 }

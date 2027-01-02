@@ -87,7 +87,12 @@
   min-width: 0;
 }
 
-.workspace-tab__close {
+.workspace-tab.has-popout {
+  max-width: 214px;
+}
+
+.workspace-tab__close,
+.workspace-tab__popout {
   width: 18px;
   height: 18px;
   flex: none;
@@ -104,7 +109,18 @@
   padding: 0;
 }
 
-.workspace-tab__close:hover {
+.workspace-tab__popout {
+  font-size: 11px;
+}
+
+.workspace-tab__popout svg {
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+.workspace-tab__close:hover,
+.workspace-tab__popout:hover {
   opacity: 1;
   background: rgba(64, 82, 200, 0.1);
 }
@@ -258,12 +274,24 @@
 }
 
 .workspace-floating-window__body {
+  position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* Make fixed-position drawers/modals mounted inside the window stay local. */
+  transform: translateZ(0);
+}
+
+.workspace-floating-window__body .ant-drawer .ant-drawer-content-wrapper {
+  max-width: 100% !important;
+}
+
+.workspace-floating-window__body .ant-modal,
+.workspace-floating-window__body .ant-modal .ant-modal-content {
+  max-width: calc(100% - 24px) !important;
 }
 
 .workspace-floating-window__resize-handle {

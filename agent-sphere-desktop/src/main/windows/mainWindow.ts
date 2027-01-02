@@ -1,6 +1,5 @@
 import { BrowserWindow, screen, shell } from 'electron';
 import { paths } from '../config/paths';
-import { APP_HOST, APP_SCHEME } from '../protocol/appProtocol';
 
 const WINDOW_CHROME_COLOR = '#f1f4f9';
 const WINDOW_SYMBOL_COLOR = '#1d2a45';
@@ -11,6 +10,11 @@ const DEFAULT_WINDOW_HEIGHT = 1000;
 const WINDOW_WORK_AREA_MARGIN = 48;
 const MIN_WINDOW_WIDTH = 1024;
 const MIN_WINDOW_HEIGHT = 700;
+
+export interface MainWindowOptions {
+  isTrustedWebUrl: (url?: string | null) => boolean;
+  isFallbackUrl: (url?: string | null) => boolean;
+}
 
 export function resolveInitialWindowSize(workArea: {
   width: number;
@@ -30,7 +34,9 @@ export function resolveInitialWindowSize(workArea: {
   };
 }
 
-function platformTitleBarOptions(isMac: boolean): Electron.BrowserWindowConstructorOptions {
+function platformTitleBarOptions(
+  isMac: boolean,
+): Electron.BrowserWindowConstructorOptions {
   if (isMac) {
     return {
       titleBarStyle: 'hiddenInset',
@@ -47,7 +53,99 @@ function platformTitleBarOptions(isMac: boolean): Electron.BrowserWindowConstruc
   };
 }
 
-export function createMainWindow(initialPath = '/index.html'): BrowserWindow {
+function isPopoutPath(pathname: string): boolean {
+  return pathname === '/popout' || pathname.startsWith('/popout/');
+}
+
+function configureWindowSecurity(
+  window: BrowserWindow,
+  options: MainWindowOptions,
+): void {
+  const isAllowedNavigation = (url?: string | null): boolean =>
+    options.isTrustedWebUrl(url) || options.isFallbackUrl(url);
+
+  window.webContents.setWindowOpenHandler(({ url, features }) => {
+    let target: URL | null = null;
+    try {
+      target = new URL(url);
+    } catch {
+      target = null;
+    }
+    if (
+      target &&
+      options.isTrustedWebUrl(url) &&
+      isPopoutPath(target.pathname)
+    ) {
+      const featureMap = new Map<string, string>();
+      for (const part of String(features || '').split(',')) {
+        const separator = part.indexOf('=');
+        if (separator <= 0) continue;
+        const key = part.slice(0, separator).trim();
+        const value = part.slice(separator + 1).trim();
+        if (key && value) featureMap.set(key, value);
+      }
+      const parsedWidth = Number(featureMap.get('width'));
+      const parsedHeight = Number(featureMap.get('height'));
+      const parsedLeft = Number(featureMap.get('left'));
+      const parsedTop = Number(featureMap.get('top'));
+      const width = Math.min(
+        2400,
+        Math.max(480, Number.isFinite(parsedWidth) ? parsedWidth : 1024),
+      );
+      const height = Math.min(
+        1600,
+        Math.max(360, Number.isFinite(parsedHeight) ? parsedHeight : 720),
+      );
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width,
+          height,
+          ...(Number.isFinite(parsedLeft)
+            ? { x: Math.round(parsedLeft) }
+            : {}),
+          ...(Number.isFinite(parsedTop) ? { y: Math.round(parsedTop) } : {}),
+          minWidth: 480,
+          minHeight: 360,
+          show: true,
+          autoHideMenuBar: true,
+          backgroundColor: '#f7f9fc',
+          icon: paths.resource(process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+          webPreferences: {
+            preload: paths.preload(),
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+            spellcheck: false,
+            backgroundThrottling: false,
+          },
+        },
+      };
+    }
+    if (
+      target &&
+      (target.protocol === 'https:' || target.protocol === 'http:')
+    ) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedNavigation(url)) {
+      event.preventDefault();
+      if (url.startsWith('https://') || url.startsWith('http://')) {
+        void shell.openExternal(url);
+      }
+    }
+  });
+
+  window.webContents.on('did-create-window', (childWindow) => {
+    configureWindowSecurity(childWindow, options);
+  });
+}
+
+export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   const isMac = process.platform === 'darwin';
   const iconFile = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
   const initialSize = resolveInitialWindowSize(
@@ -74,63 +172,29 @@ export function createMainWindow(initialPath = '/index.html'): BrowserWindow {
     },
   });
   window.webContents.setBackgroundThrottling(false);
-
   window.once('ready-to-show', () => window.show());
 
-  const devUrl = process.env.AS_DEV_URL;
-  if (devUrl) {
-    void window.loadURL(`${devUrl.replace(/\/+$/, '')}${initialPath}`);
-  } else {
-    void window.loadURL(`${APP_SCHEME}://${APP_HOST}${initialPath}`);
-  }
-
-  const isTrustedRendererUrl = (url?: string | null): boolean => {
-    if (!url) return false;
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol === `${APP_SCHEME}:` && parsed.hostname === APP_HOST) {
-        return true;
-      }
-      if (devUrl) {
-        const dev = new URL(devUrl);
-        return parsed.origin === dev.origin;
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  };
-
-  // Allow the trusted console renderer to use the sanitized clipboard write
-  // permission; all other web permissions stay denied by default.
+  // Allow the trusted remote console renderer to use the sanitized clipboard
+  // write permission; all other web permissions stay denied by default.
   const rendererSession = window.webContents.session;
-  rendererSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
-    if (permission !== 'clipboard-sanitized-write') return false;
-    return isTrustedRendererUrl(requestingOrigin) || isTrustedRendererUrl(webContents?.getURL());
-  });
-  rendererSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(permission === 'clipboard-sanitized-write' && isTrustedRendererUrl(webContents.getURL()));
-  });
+  rendererSession.setPermissionCheckHandler(
+    (webContents, permission, requestingOrigin) => {
+      if (permission !== 'clipboard-sanitized-write') return false;
+      return (
+        options.isTrustedWebUrl(requestingOrigin) ||
+        options.isTrustedWebUrl(webContents?.getURL())
+      );
+    },
+  );
+  rendererSession.setPermissionRequestHandler(
+    (webContents, permission, callback) => {
+      callback(
+        permission === 'clipboard-sanitized-write' &&
+          options.isTrustedWebUrl(webContents.getURL()),
+      );
+    },
+  );
 
-  const isAllowed = (url: string): boolean => {
-    return isTrustedRendererUrl(url);
-  };
-
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://') || url.startsWith('http://')) {
-      void shell.openExternal(url);
-    }
-    return { action: 'deny' };
-  });
-
-  window.webContents.on('will-navigate', (event, url) => {
-    if (!isAllowed(url)) {
-      event.preventDefault();
-      if (url.startsWith('https://') || url.startsWith('http://')) {
-        void shell.openExternal(url);
-      }
-    }
-  });
-
+  configureWindowSecurity(window, options);
   return window;
 }

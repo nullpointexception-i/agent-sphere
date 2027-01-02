@@ -1,3 +1,4 @@
+import { ConfigProvider } from 'antd';
 import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -22,6 +23,7 @@ import {
   resizeWindowBoundsByDelta,
   windowDisplayBounds,
 } from './workspaceModel';
+import { openWorkspacePopout } from './workspacePopout';
 
 export interface WorkspaceFloatingLabels {
   minimize?: string;
@@ -29,6 +31,7 @@ export interface WorkspaceFloatingLabels {
   restore?: string;
   dockBack?: string;
   closeWindow?: string;
+  popOut?: string;
   minimizedBar?: string;
   restoreWindow?: string;
 }
@@ -39,6 +42,7 @@ const DEFAULT_LABELS = {
   restore: 'Restore',
   dockBack: 'Dock back to tabs',
   closeWindow: 'Close window',
+  popOut: 'Open in separate window',
   minimizedBar: 'Minimized windows',
   restoreWindow: 'Restore window',
 } as const;
@@ -68,6 +72,9 @@ export interface WorkspaceFloatingWindowProps {
   window: WorkspaceFloatingWindowModel;
   labels?: WorkspaceFloatingLabels;
   className?: string;
+  onClose?: () => void;
+  onDockBack?: () => void;
+  onPopOut?: () => void;
   children: ReactNode;
 }
 
@@ -75,6 +82,9 @@ export function WorkspaceFloatingWindow({
   window: floatingWindow,
   labels: labelsProp,
   className,
+  onClose,
+  onDockBack,
+  onPopOut,
   children,
 }: WorkspaceFloatingWindowProps) {
   const workspace = useWorkspace();
@@ -97,6 +107,11 @@ export function WorkspaceFloatingWindow({
   const cleanupRef = useRef<(() => void) | undefined>(undefined);
   const windowRef = useRef(floatingWindow);
   windowRef.current = floatingWindow;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const getPopupContainer = useCallback(
+    () => bodyRef.current ?? document.body,
+    [],
+  );
 
   useEffect(() => {
     return () => {
@@ -110,6 +125,25 @@ export function WorkspaceFloatingWindow({
     : windowDisplayBounds(floatingWindow, viewport);
   const focused = focusedSurface === `floating:${floatingWindow.id}`;
   const dimmed = isWindowDimmed(floatingWindow.id);
+
+  const popOutWindow = (): boolean => {
+    const current = windowRef.current;
+    const opened = openWorkspacePopout({
+      kind: current.kind,
+      title: current.title,
+      payload: current.payload,
+      bounds: {
+        width: current.bounds.width,
+        height: current.bounds.height,
+      },
+    });
+    if (!opened) return false;
+    cleanupRef.current?.();
+    cleanupRef.current = undefined;
+    if (onPopOut) onPopOut();
+    else closeWindow(current.id);
+    return true;
+  };
 
   const startTitlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -125,6 +159,14 @@ export function WorkspaceFloatingWindow({
     let moved = false;
     const windowId = floatingWindow.id;
     const handleMove = (moveEvent: PointerEvent) => {
+      if (
+        moveEvent.clientX <= 1 ||
+        moveEvent.clientY <= 1 ||
+        moveEvent.clientX >= window.innerWidth - 1 ||
+        moveEvent.clientY >= window.innerHeight - 1
+      ) {
+        if (popOutWindow()) return;
+      }
       const dx = moveEvent.clientX - startX;
       const dy = moveEvent.clientY - startY;
       if (!moved && Math.hypot(dx, dy) === 0) return;
@@ -261,6 +303,18 @@ export function WorkspaceFloatingWindow({
           <button
             type="button"
             className="workspace-floating-window__action"
+            aria-label={labels.popOut}
+            title={labels.popOut}
+            onClick={(event) => {
+              event.stopPropagation();
+              popOutWindow();
+            }}
+          >
+            <span aria-hidden="true">↗</span>
+          </button>
+          <button
+            type="button"
+            className="workspace-floating-window__action"
             aria-label={labels.minimize}
             title={labels.minimize}
             onClick={(event) => {
@@ -293,7 +347,8 @@ export function WorkspaceFloatingWindow({
             title={labels.dockBack}
             onClick={(event) => {
               event.stopPropagation();
-              dockWindow(floatingWindow.id);
+              if (onDockBack) onDockBack();
+              else dockWindow(floatingWindow.id);
             }}
           >
             <span aria-hidden="true">⇱</span>
@@ -305,14 +360,19 @@ export function WorkspaceFloatingWindow({
             title={labels.closeWindow}
             onClick={(event) => {
               event.stopPropagation();
-              closeWindow(floatingWindow.id);
+              if (onClose) onClose();
+              else closeWindow(floatingWindow.id);
             }}
           >
             <span aria-hidden="true">×</span>
           </button>
         </div>
       </div>
-      <div className="workspace-floating-window__body">{children}</div>
+      <div ref={bodyRef} className="workspace-floating-window__body">
+        <ConfigProvider getPopupContainer={getPopupContainer}>
+          {children}
+        </ConfigProvider>
+      </div>
       {FLOATING_WINDOW_RESIZE_DIRECTIONS.map((direction) => (
         <div
           key={direction}
@@ -332,6 +392,9 @@ export interface WorkspaceFloatingLayerProps {
   renderContent: (window: WorkspaceFloatingWindowModel) => ReactNode;
   labels?: WorkspaceFloatingLabels;
   className?: string;
+  onCloseWindow?: (window: WorkspaceFloatingWindowModel) => void;
+  onDockWindow?: (window: WorkspaceFloatingWindowModel) => void;
+  onPopOutWindow?: (window: WorkspaceFloatingWindowModel) => void;
 }
 
 export function WorkspaceMinimizedBar({
@@ -376,6 +439,9 @@ export function WorkspaceFloatingLayer({
   renderContent,
   labels,
   className,
+  onCloseWindow,
+  onDockWindow,
+  onPopOutWindow,
 }: WorkspaceFloatingLayerProps) {
   const workspace = useWorkspace();
   if (typeof document === 'undefined') return null;
@@ -390,6 +456,9 @@ export function WorkspaceFloatingLayer({
             key={window.id}
             window={window}
             labels={labels}
+            onClose={onCloseWindow ? () => onCloseWindow(window) : undefined}
+            onDockBack={onDockWindow ? () => onDockWindow(window) : undefined}
+            onPopOut={onPopOutWindow ? () => onPopOutWindow(window) : undefined}
           >
             {renderContent(window)}
           </WorkspaceFloatingWindow>

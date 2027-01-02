@@ -290,11 +290,18 @@
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
+  color: var(--ink);
+  font: inherit;
   text-align: left;
   cursor: pointer;
   transition:
     transform 0.15s ease,
     box-shadow 0.15s ease;
+}
+
+.apps-section .app-card-vertical:focus-visible {
+  outline: 2px solid rgba(85, 102, 245, 0.45);
+  outline-offset: 2px;
 }
 
 .apps-section .app-card-vertical:hover {
@@ -413,6 +420,39 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: 12px;
+}
+
+.app-card-foot-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-card-popout {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #e4e9f5;
+  border-radius: 9px;
+  background: var(--surface);
+  color: #6f7d95;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.app-card-popout:hover,
+.app-card-popout:focus-visible {
+  border-color: rgba(85, 102, 245, 0.35);
+  background: var(--brand-soft);
+  color: var(--brand);
+  outline: none;
 }
 
 .app-card-meta {

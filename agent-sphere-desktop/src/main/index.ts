@@ -51,7 +51,7 @@ if (!gotLock) {
     .then(async () => {
       app.setAppUserModelId('top.buukle.agentsphere');
       initializeLogger();
-      installAppProtocol(paths.rendererDir());
+      installAppProtocol(paths.fallbackDir());
       controller = new AppController();
       await controller.start();
     })

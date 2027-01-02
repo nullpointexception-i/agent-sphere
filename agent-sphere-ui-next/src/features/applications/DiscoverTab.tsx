@@ -1,4 +1,4 @@
-import { ArrowRightOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, ExportOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { history, useIntl } from '@umijs/max';
 import { Input, Spin } from 'antd';
@@ -9,6 +9,7 @@ import { TagPill } from '@/components/ui/TagPill';
 import { PAGINATION } from '@/constants/pagination';
 import { ROUTES } from '@/constants/routes';
 import { APPLICATION_TYPE, SYSTEM_PROJECTS_APP_KEY } from '@/constants/status';
+import { openWorkspacePopout } from '@/features/workspace/workspacePopout';
 import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
@@ -22,9 +23,11 @@ import './apps.css';
 function DiscoverAppCard({
   app,
   onOpen,
+  onPopOut,
 }: {
   app: ApplicationVO;
   onOpen: () => void;
+  onPopOut: () => void;
 }) {
   const intl = useIntl();
   const name = app.name || app.nameKey || app.appKey;
@@ -36,12 +39,7 @@ function DiscoverAppCard({
       ? intl.formatMessage({ id: 'apps.openProjectWorkspace' })
       : intl.formatMessage({ id: 'apps.openApp' });
   return (
-    <button
-      type="button"
-      className="app-card app-card-vertical"
-      key={app.id}
-      onClick={onOpen}
-    >
+    <div className="app-card app-card-vertical" key={app.id} onClick={onOpen}>
       <div className="app-card-top">
         <div className="app-card-title-row">
           <AppIcon icon={app.icon} name={name} className="app-card-icon" />
@@ -62,12 +60,28 @@ function DiscoverAppCard({
           {app.appKey} ·{' '}
           {intl.formatMessage({ id: entryModeLabelKey(app.entryMode) })}
         </span>
-        <span className="app-card-cta">
-          {cta}
-          <ArrowRightOutlined />
+        <span className="app-card-foot-actions">
+          <button
+            type="button"
+            className="app-card-popout"
+            title={intl.formatMessage({ id: 'apps.workspace.openInNewWindow' })}
+            aria-label={intl.formatMessage({
+              id: 'apps.workspace.openInNewWindow',
+            })}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPopOut();
+            }}
+          >
+            <ExportOutlined />
+          </button>
+          <span className="app-card-cta">
+            {cta}
+            <ArrowRightOutlined />
+          </span>
         </span>
       </div>
-    </button>
+    </div>
   );
 }
 
@@ -105,6 +119,19 @@ export function DiscoverTab() {
     history.push(ROUTES.APP_DETAIL(app.appKey));
   };
 
+  const popOutApp = (app: ApplicationVO) => {
+    const title = app.name || app.nameKey || app.appKey;
+    const opened = openWorkspacePopout({
+      kind: 'application',
+      title,
+      payload: {
+        appKey: app.appKey,
+        appId: app.id,
+      },
+    });
+    if (!opened) openApp(app);
+  };
+
   const renderSection = (
     labelId: string,
     emptyId: string,
@@ -128,6 +155,7 @@ export function DiscoverTab() {
               key={app.id}
               app={app}
               onOpen={() => openApp(app)}
+              onPopOut={() => popOutApp(app)}
             />
           ))}
         </div>

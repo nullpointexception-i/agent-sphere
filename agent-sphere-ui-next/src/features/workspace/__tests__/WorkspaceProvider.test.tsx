@@ -5,7 +5,8 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import { ConfigProvider } from 'antd';
+import { type ComponentProps, useContext, useEffect, useState } from 'react';
 import {
   useWorkspace,
   type WorkspaceContextValue,
@@ -72,6 +73,18 @@ function Probe() {
   return null;
 }
 
+function PopupContainerProbe() {
+  const config = useContext(ConfigProvider.ConfigContext);
+  const [local, setLocal] = useState('false');
+  useEffect(() => {
+    const container = config.getPopupContainer?.();
+    setLocal(
+      container?.closest('.workspace-floating-window__body') ? 'true' : 'false',
+    );
+  }, [config]);
+  return <div data-testid="popup-container-probe" data-local={local} />;
+}
+
 function Harness() {
   const workspace = useWorkspace();
   return (
@@ -94,7 +107,10 @@ function Harness() {
       <WorkspaceFloatingLayer
         labels={LABELS}
         renderContent={(window) => (
-          <div data-testid={`content-${window.tabId}`}>{window.title}</div>
+          <div data-testid={`content-${window.tabId}`}>
+            {window.title}
+            <PopupContainerProbe />
+          </div>
         )}
       />
     </>
@@ -201,6 +217,38 @@ describe('WorkspaceProvider + WorkspaceTabStrip', () => {
     expect(screen.getByTestId('content-1')).toBeTruthy();
     expect(onTabDetached).toHaveBeenCalledTimes(1);
     expect(onTabDetached.mock.calls[0][0].id).toBe('1');
+  });
+
+  test('scopes AntD popup portals to the floating window body', () => {
+    renderWorkspace();
+    detach('1');
+    expect(
+      screen.getByTestId('popup-container-probe').getAttribute('data-local'),
+    ).toBe('true');
+  });
+
+  test('pops a floating window out into a separate browser window', () => {
+    const openSpy = jest.fn(() => ({ focus: jest.fn() }));
+    const originalOpen = window.open;
+    window.open = openSpy as unknown as typeof window.open;
+    try {
+      renderWorkspace();
+      detach('1');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Open in separate window' }),
+      );
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      const openedUrl = String(
+        (openSpy.mock.calls as unknown[][])[0]?.[0] ?? '',
+      );
+      expect(openedUrl).toMatch(/^\/popout\/[a-z0-9]+$/);
+      expect(openedUrl).not.toContain('payload');
+      expect(openedUrl).not.toContain('title');
+      expect(openedUrl).not.toContain('Session');
+      expect(workspaceApi.floatingWindows).toHaveLength(0);
+    } finally {
+      window.open = originalOpen;
+    }
   });
 
   test('does not detach when pointer moves below the drag threshold', () => {
