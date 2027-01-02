@@ -194,8 +194,62 @@
 }
 
 .app-host-micro {
+  position: relative;
+  isolation: isolate;
   min-height: 420px;
   height: calc(100vh - 200px);
+  /* Cut off typography and token inheritance from the AgentSphere shell. */
+  color: initial;
+  font: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  white-space: normal;
+  -webkit-font-smoothing: auto;
+  --page-bg: initial;
+  --surface: initial;
+  --surface-2: initial;
+  --surface-3: initial;
+  --surface-blue: initial;
+  --ink: initial;
+  --ink-2: initial;
+  --muted: initial;
+  --faint: initial;
+  --brand: initial;
+  --brand-hover: initial;
+  --brand-soft: initial;
+  --brand-line: initial;
+  --green: initial;
+  --green-soft: initial;
+  --amber: initial;
+  --amber-soft: initial;
+  --red: initial;
+  --red-soft: initial;
+  --purple: initial;
+  --purple-soft: initial;
+  --teal: initial;
+  --teal-soft: initial;
+  --radius-sm: initial;
+  --radius-md: initial;
+  --radius-lg: initial;
+  --radius-xl: initial;
+  --shadow-sm: initial;
+  --shadow-md: initial;
+  --shadow-lg: initial;
+  --font-sans: initial;
+  --font-mono: initial;
+  --font-brand: initial;
+  --brand-logo-spin-duration: initial;
+  --desktop-titlebar-height: initial;
+  --topnav-height: initial;
+  --session-strip-height: initial;
+  --workspace-margin: initial;
+  --composer-max-width: initial;
+  --chat-thread-max-width: initial;
+  --dock-min-width: initial;
+  --dock-default-width: initial;
+  --control-height: initial;
 }
 
 .app-host-frame {
@@ -209,7 +263,8 @@
 /* Application detail buttons: borderless color blocks */
 
 .app-detail-page .ant-btn,
-.app-host .ant-btn,
+.app-host-head .ant-btn,
+.app-host-result .ant-btn,
 .app-detail-drawer .ant-btn {
   border: none !important;
   box-shadow: none !important;
@@ -219,35 +274,40 @@
 }
 
 .app-detail-page .ant-btn-primary,
-.app-host .ant-btn-primary,
+.app-host-head .ant-btn-primary,
+.app-host-result .ant-btn-primary,
 .app-detail-drawer .ant-btn-primary {
   background: var(--brand) !important;
   color: #fff !important;
 }
 
 .app-detail-page .ant-btn-dangerous,
-.app-host .ant-btn-dangerous,
+.app-host-head .ant-btn-dangerous,
+.app-host-result .ant-btn-dangerous,
 .app-detail-drawer .ant-btn-dangerous {
   background: var(--red-soft) !important;
   color: var(--red) !important;
 }
 
 .app-detail-page .ant-btn:not(:disabled):hover,
-.app-host .ant-btn:not(:disabled):hover,
+.app-host-head .ant-btn:not(:disabled):hover,
+.app-host-result .ant-btn:not(:disabled):hover,
 .app-detail-drawer .ant-btn:not(:disabled):hover {
   background: #e4ecff !important;
   color: var(--brand) !important;
 }
 
 .app-detail-page .ant-btn-primary:not(:disabled):hover,
-.app-host .ant-btn-primary:not(:disabled):hover,
+.app-host-head .ant-btn-primary:not(:disabled):hover,
+.app-host-result .ant-btn-primary:not(:disabled):hover,
 .app-detail-drawer .ant-btn-primary:not(:disabled):hover {
   background: var(--brand-hover) !important;
   color: #fff !important;
 }
 
 .app-detail-page .ant-btn-dangerous:not(:disabled):hover,
-.app-host .ant-btn-dangerous:not(:disabled):hover,
+.app-host-head .ant-btn-dangerous:not(:disabled):hover,
+.app-host-result .ant-btn-dangerous:not(:disabled):hover,
 .app-detail-drawer .ant-btn-dangerous:not(:disabled):hover {
   background: #ffe0e4 !important;
   color: var(--red) !important;

@@ -15,6 +15,8 @@
   background: transparent;
 }
 
+/* Keep AgentSphere's Ant Design overrides out of mounted external apps. */
+@scope (:root) to (.app-host-micro) {
 button:focus-visible,
 [role="button"]:focus-visible {
   outline: 2px solid rgba(85, 102, 245, 0.38);
@@ -1879,4 +1881,5 @@ textarea.ant-input {
   font-weight: 700;
   flex: none;
   margin-top: 1px;
+}
 }

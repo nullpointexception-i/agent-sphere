@@ -151,6 +151,7 @@ export function ExternalAppHost({ app }: { app: ApplicationVO }) {
       <div className="app-host">
         {header}
         <Result
+          className="app-host-result"
           status="info"
           title={app.name || app.nameKey || app.appKey}
           subTitle={intl.formatMessage({ id: 'apps.external.openHint' })}
@@ -171,6 +172,7 @@ export function ExternalAppHost({ app }: { app: ApplicationVO }) {
       {header}
       {error ? (
         <Result
+          className="app-host-result"
           status="warning"
           title={intl.formatMessage({ id: 'apps.external.loadFailed' })}
           subTitle={intl.formatMessage({ id: 'apps.external.loadFailedDesc' })}

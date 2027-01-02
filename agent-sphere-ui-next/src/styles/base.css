@@ -1,4 +1,4 @@
-* {
+*:not(.app-host-micro *) {
   box-sizing: border-box;
 }
 
@@ -17,10 +17,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-button,
-input,
-select,
-textarea {
+button:not(.app-host-micro *),
+input:not(.app-host-micro *),
+select:not(.app-host-micro *),
+textarea:not(.app-host-micro *) {
   font: inherit;
 }
 

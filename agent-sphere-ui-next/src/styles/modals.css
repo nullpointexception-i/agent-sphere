@@ -1,4 +1,6 @@
 /* Shared C-end form modal visual language. */
+/* Keep AgentSphere's Ant Design overrides out of mounted external apps. */
+@scope (:root) to (.app-host-micro) {
 
 .ant-modal-root .ant-modal .ant-modal-content {
   padding: 0;
@@ -457,4 +459,6 @@
   .app-config-mcp-remove {
     margin-bottom: 12px;
   }
+}
+
 }
