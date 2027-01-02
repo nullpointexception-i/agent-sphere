@@ -191,6 +191,8 @@ jest.mock('@/features/chat/chatSurface', () => ({
 }));
 
 jest.mock('@/features/chat/model', () => ({
+  BROWSER_DOCK_MIN_CHAT_WIDTH: 320,
+  clampBrowserDockWidth: (value: number) => value,
   clampDockWidth: (value: number) => value,
   parsePositiveInt: (raw: unknown) => {
     const value = Number(raw);
@@ -352,6 +354,11 @@ function createMockDesktopBridge() {
         }
       }),
       releaseSession: jest.fn(async () => undefined),
+      __agentActivate: (sessionId: number, tabId: string) => {
+        const tab = tabs.find((item) => item.id === tabId);
+        if (tab) activeBySession[String(sessionId)] = tabId;
+        emit();
+      },
       setBrowserBounds: jest.fn(async () => undefined),
       setBrowserVisibility: jest.fn(async () => undefined),
       setBrowserOcclusion: jest.fn(async () => undefined),
@@ -791,6 +798,10 @@ describe('SessionChat workspace integration', () => {
   });
 
   test('hosts the desktop browser inside the main chat right dock', async () => {
+    window.localStorage.setItem(
+      'agent-sphere-ui-next:browser-dock-width',
+      '980',
+    );
     mockDesktopBridge = createMockDesktopBridge();
     seedTabs([{ id: 1, title: 'S1' }]);
     renderDesktopChat();
@@ -834,6 +845,10 @@ describe('SessionChat workspace integration', () => {
       ).toBeTruthy();
     });
     expect(screen.queryByTestId('obs-dock')).toBeNull();
+    expect(
+      (document.querySelector('.chat-right-workspace') as HTMLElement).style
+        .width,
+    ).toBe('704px');
 
     fireEvent.click(
       document.querySelector(
@@ -847,6 +862,32 @@ describe('SessionChat workspace integration', () => {
       expect(document.querySelector('.floating-browser-dock')).toBeNull();
     });
     expect(mockDesktopBridge.tabs.activate).toHaveBeenCalledWith('console', 1);
+  });
+
+  test('auto-opens the right browser dock when an agent activates a browser tab', async () => {
+    mockDesktopBridge = createMockDesktopBridge();
+    seedTabs([{ id: 1, title: 'S1' }]);
+    renderDesktopChat();
+    await screen.findByRole('tab', { name: 'S1' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByTestId('desktop-probe').getAttribute('data-host')).toBe(
+      'main',
+    );
+
+    act(() => {
+      mockDesktopBridge.tabs.__agentActivate(1, 'browser-1');
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('desktop-probe').getAttribute('data-host'),
+      ).toBe('chat');
+      expect(
+        document.querySelector('.chat-right-workspace .floating-browser-dock'),
+      ).toBeTruthy();
+    });
   });
 
   test('moves the desktop browser dock with the session when dragged to a floating window', async () => {

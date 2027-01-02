@@ -48,6 +48,7 @@ export const IPC = {
   tabsSetBrowserBounds: 'tabs:set-browser-bounds',
   tabsSetBrowserVisibility: 'tabs:set-browser-visibility',
   tabsSetBrowserOcclusion: 'tabs:set-browser-occlusion',
+  taskbarSetWorking: 'taskbar:set-working',
   browserNavigate: 'browser:navigate',
   browserBack: 'browser:back',
   browserForward: 'browser:forward',

@@ -72,6 +72,7 @@ import {
   type OptimisticUserMessage,
   removeSettledOptimisticMessages,
 } from '@/features/chat/optimistic';
+import { seedNewSessionCaches } from '@/features/chat/sessionCache';
 import {
   fetchPersonalChatInstances,
   fetchPersonalModelRoutes,
@@ -170,6 +171,7 @@ export interface SessionConversationViewProps {
   }) => void;
   onModelRouteChange?: (modelRouteId?: number) => void;
   onPreferencesChange?: (preferences: SessionComposerPreferences) => void;
+  onWorkingChange?: (sessionId: number | undefined, working: boolean) => void;
 }
 
 function releaseAttachmentPreview(
@@ -200,6 +202,7 @@ export function SessionConversationView({
   onSessionCreated,
   onModelRouteChange,
   onPreferencesChange,
+  onWorkingChange,
 }: SessionConversationViewProps) {
   const intl = useIntl();
   const { message } = AntApp.useApp();
@@ -257,6 +260,8 @@ export function SessionConversationView({
   onModelRouteChangeRef.current = onModelRouteChange;
   const onPreferencesChangeRef = useRef(onPreferencesChange);
   onPreferencesChangeRef.current = onPreferencesChange;
+  const onWorkingChangeRef = useRef(onWorkingChange);
+  onWorkingChangeRef.current = onWorkingChange;
 
   const locked = Boolean(lockedInstance?.id);
   const instancesQuery = useQuery({
@@ -323,12 +328,24 @@ export function SessionConversationView({
     (preferredInstanceAvailable ? preferredInstanceId : undefined) ??
     instances[0]?.id;
   const activeSession = routeSession;
-  const activeSessionId = activeSession?.id;
+  const activeSessionId = routeSessionQuery.isError
+    ? activeSession?.id
+    : (resolvedSessionId ?? activeSession?.id);
   const currentInstanceId =
     activeSession?.agentInstanceId ?? resolvedInstanceId;
   const activeInstance = instances.find(
     (item) => item.id === currentInstanceId,
   );
+  // A session bound to a shared/enterprise instance (for example the Project Assistant)
+  // is not part of the user's personal instances. In that case the backend must resolve
+  // the model route from the instance itself; passing a personal route override would
+  // fail the enterprise/shared-instance ownership check.
+  const hideModelSelector =
+    Boolean(activeSession) &&
+    !activeInstance &&
+    !locked &&
+    !instancesQuery.isLoading;
+  const effectiveModelRouteId = hideModelSelector ? undefined : modelRouteId;
 
   useEffect(() => {
     if (!activeSession?.id) return;
@@ -396,13 +413,13 @@ export function SessionConversationView({
       tenantId,
       'session-reasoning',
       activeSessionId,
-      modelRouteId,
+      effectiveModelRouteId,
     ),
     queryFn: ({ signal }) =>
-      sessionApi.reasoning(activeSessionId as number, modelRouteId, {
+      sessionApi.reasoning(activeSessionId as number, effectiveModelRouteId, {
         signal,
       }),
-    enabled: Boolean(activeSessionId && modelRouteId),
+    enabled: Boolean(activeSessionId),
   });
   const usageForRingQuery = useQuery({
     queryKey: tenantQueryKey(tenantId, 'session-usage', activeSessionId),
@@ -507,9 +524,9 @@ export function SessionConversationView({
 
   const selectedRoute = useMemo(
     () =>
-      routes.find((route: any) => route.id === modelRouteId) ||
+      routes.find((route: any) => route.id === effectiveModelRouteId) ||
       routes.find((route: any) => route.id === activeInstance?.modelRouteId),
-    [routes, modelRouteId, activeInstance?.modelRouteId],
+    [routes, effectiveModelRouteId, activeInstance?.modelRouteId],
   );
   const maxInputTokens = selectedRoute?.maxInputTokens;
   const isTaskSession = activeSession?.sessionType === SESSION_TYPE.TASK;
@@ -1001,6 +1018,13 @@ export function SessionConversationView({
   }, [activeSession, activeInstance?.modelRouteId, modelRouteId]);
 
   useEffect(() => {
+    if (hideModelSelector) {
+      setModelRouteId(undefined);
+    }
+  }, [hideModelSelector]);
+
+  useEffect(() => {
+    if (!activeInstance) return;
     if (!routes.length) return;
     const available = new Set(routes.map((route: any) => route.id));
     if (modelRouteId != null && available.has(modelRouteId)) return;
@@ -1010,7 +1034,7 @@ export function SessionConversationView({
         ? instanceRoute
         : routes[0]?.id;
     if (preferred != null) setModelRouteId(preferred);
-  }, [routes, activeInstance?.modelRouteId, modelRouteId]);
+  }, [routes, activeInstance?.id, activeInstance?.modelRouteId, modelRouteId]);
 
   useEffect(() => {
     return () => {
@@ -1057,6 +1081,10 @@ export function SessionConversationView({
             created.title || intl.formatMessage({ id: 'chat.newSessionTitle' }),
           agentInstanceId: Number(created.agentInstanceId ?? id),
         };
+        seedNewSessionCaches(queryClient, tenantId, {
+          ...created,
+          ...normalized,
+        });
         onSessionCreatedRef.current?.(normalized);
         void queryClient.invalidateQueries({
           queryKey: tenantQueryKey(tenantId, 'session-search'),
@@ -1078,7 +1106,17 @@ export function SessionConversationView({
     }
   };
 
-  const handlePickFile = async (file: File) => {
+  const uploadCountRef = useRef(0);
+  const beginUpload = () => {
+    uploadCountRef.current += 1;
+    setUploading(true);
+  };
+  const endUpload = () => {
+    uploadCountRef.current = Math.max(0, uploadCountRef.current - 1);
+    if (uploadCountRef.current === 0) setUploading(false);
+  };
+
+  const uploadAttachment = async (file: File) => {
     if (readOnly || sendBlocked) return;
     const validation = validateChatAttachment(file);
     if (validation === 'type') {
@@ -1089,7 +1127,7 @@ export function SessionConversationView({
       message.warning(intl.formatMessage({ id: 'chat.attachmentTooLarge' }));
       return;
     }
-    setUploading(true);
+    beginUpload();
     try {
       const result = await sessionApi.uploadFile(file);
       const previewUrl = URL.createObjectURL(file);
@@ -1107,7 +1145,18 @@ export function SessionConversationView({
         toErrorMessage(error, intl.formatMessage({ id: 'chat.uploadFailed' })),
       );
     } finally {
-      setUploading(false);
+      endUpload();
+    }
+  };
+
+  const handlePickFile = (file: File) => {
+    void uploadAttachment(file);
+  };
+
+  const handlePasteFiles = (files: File[]) => {
+    if (readOnly || sendBlocked) return;
+    for (const file of files) {
+      void uploadAttachment(file);
     }
   };
 
@@ -1193,7 +1242,7 @@ export function SessionConversationView({
       pendingSendSessionIdRef.current = targetSessionId;
       const result = await sessionApi.chat(targetSessionId, {
         message: text || undefined,
-        modelRouteId,
+        modelRouteId: effectiveModelRouteId,
         attachmentKeys: pendingAttachments.map((item) => item.fileKey),
         runMode,
         reasoningEffort: effectiveReasoning,
@@ -1423,6 +1472,20 @@ export function SessionConversationView({
       Boolean(observability) ||
       backgroundableCount > 0 ||
       streamStatus === SSE_STATUS.RECONNECTING);
+  const working = !readOnly && (sending || runtimeRunning || streamingActive);
+
+  useEffect(() => {
+    if (activeSessionId == null) return;
+    onWorkingChangeRef.current?.(activeSessionId, working);
+  }, [activeSessionId, working]);
+
+  useEffect(() => {
+    if (activeSessionId == null) return;
+    return () => {
+      onWorkingChangeRef.current?.(activeSessionId, false);
+    };
+  }, [activeSessionId]);
+
   const composerElement = isTaskSession ? (
     <div className="task-session-readonly-banner" role="status">
       {intl.formatMessage({ id: 'chat.taskSessionReadOnly' })}
@@ -1434,10 +1497,12 @@ export function SessionConversationView({
       onKeyDown={handleComposerKeyDown}
       attachments={attachments}
       uploading={uploading}
-      onPickFile={(file) => void handlePickFile(file)}
+      onPickFile={handlePickFile}
+      onPasteFiles={handlePasteFiles}
       onRemoveAttachment={removeAttachment}
-      modelRouteId={modelRouteId}
+      modelRouteId={effectiveModelRouteId}
       modelOptions={modelOptions}
+      hideModelSelector={hideModelSelector}
       onModelChange={(value) => {
         setModelRouteId(value);
         setReasoningEffort(undefined);
@@ -1462,9 +1527,7 @@ export function SessionConversationView({
       }
       readOnly={readOnly}
       sendBlocked={sendBlocked}
-      sending={sending}
-      running={runtimeRunning}
-      streaming={streamingActive}
+      working={working}
       onSend={() => void send()}
       onStop={() => void stop()}
     />

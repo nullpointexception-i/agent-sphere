@@ -376,6 +376,10 @@ export interface DesktopBridge {
       }) => void,
     ): () => void;
   };
+  taskbar?: {
+    /** Show or clear the animated indeterminate progress bar on the window's taskbar button. */
+    setWorking(working: boolean): Promise<void>;
+  };
   browser: {
     navigate(tabId: string, url: string): Promise<void>;
     back(tabId: string): Promise<void>;

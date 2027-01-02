@@ -10,6 +10,7 @@ export const DOCK_LAYOUT = {
 
 export const UI_STORAGE_KEYS = {
   DOCK_WIDTH: 'agent-sphere-ui-next:dock-width',
+  BROWSER_DOCK_WIDTH: 'agent-sphere-ui-next:browser-dock-width',
   SELECTED_INSTANCE: 'agent-sphere-ui-next:selected-instance',
   SESSION_LIST_OPEN: 'agent-sphere-ui-next:session-list-open',
   OPEN_SESSION_TABS: 'agent-sphere-ui-next:open-session-tabs',

@@ -1,8 +1,8 @@
 import {
   BarChartOutlined,
+  ChromeOutlined,
   DesktopOutlined,
   FileTextOutlined,
-  GlobalOutlined,
   HistoryOutlined,
   KeyOutlined,
   ToolOutlined,
@@ -165,7 +165,7 @@ export function ObservabilityToolbar({
           title={browserLabel}
           aria-label={browserLabel}
         >
-          <GlobalOutlined />
+          <ChromeOutlined />
         </button>
       ) : null}
       <button

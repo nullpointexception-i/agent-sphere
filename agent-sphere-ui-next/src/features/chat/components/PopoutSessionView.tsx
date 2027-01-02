@@ -18,6 +18,7 @@ import {
   browserSessionKey,
   useDesktopTabs,
 } from '@/features/desktop/DesktopTabsContext';
+import { setDesktopTaskbarWorking } from '@/features/desktop/desktopTaskbar';
 import { FloatingBrowserDock } from '@/features/desktop/FloatingBrowserDock';
 import '../chat.css';
 
@@ -50,6 +51,27 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
     writeSessionObservability(sessionId, observability);
   }, [observability, sessionId]);
   const [dockWidth, setDockWidth] = useState<number | null>(null);
+  const [working, setWorking] = useState(false);
+  const handleWorkingChange = useCallback(
+    (targetSessionId: number | undefined, nextWorking: boolean) => {
+      if (
+        targetSessionId != null &&
+        Number(targetSessionId) !== Number(sessionId)
+      ) {
+        return;
+      }
+      setWorking(nextWorking);
+    },
+    [sessionId],
+  );
+  useEffect(() => {
+    setDesktopTaskbarWorking(working);
+  }, [working]);
+  useEffect(() => {
+    return () => {
+      setDesktopTaskbarWorking(false);
+    };
+  }, []);
   const splitRef = useRef<HTMLDivElement | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
   const browserWasActiveRef = useRef(false);
@@ -216,6 +238,7 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
     <SessionConversationView
       sessionId={sessionId}
       variant="floating"
+      onWorkingChange={handleWorkingChange}
       observability={{
         tabs: observability.tabs,
         activeTab: observability.active,

@@ -58,6 +58,10 @@ const bridge: DesktopBridge = {
     reset: () => ipcRenderer.invoke(IPC.tabsReset),
     onChanged: (callback) => subscribe(IPC.eventTabs, callback),
   },
+  taskbar: {
+    setWorking: (working) =>
+      ipcRenderer.invoke(IPC.taskbarSetWorking, working),
+  },
   browser: {
     navigate: (tabId, url) => ipcRenderer.invoke(IPC.browserNavigate, tabId, url),
     back: (tabId) => ipcRenderer.invoke(IPC.browserBack, tabId),

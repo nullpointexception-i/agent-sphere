@@ -90,12 +90,34 @@ jest.mock('@/features/chat/components/ChatComposer', () => {
   const React = require('react');
   return {
     ChatComposer: (props: any) =>
-      React.createElement('textarea', {
-        'data-testid': 'composer-input',
-        value: props.input,
-        readOnly: Boolean(props.readOnly),
-        onChange: (event: any) => props.onInputChange(event.target.value),
-      }),
+      React.createElement(
+        'div',
+        {
+          'data-testid': 'composer-shell',
+          'data-model-route': String(props.modelRouteId ?? ''),
+          'data-hide-model': String(Boolean(props.hideModelSelector)),
+        },
+        React.createElement('textarea', {
+          'data-testid': 'composer-input',
+          value: props.input,
+          readOnly: Boolean(props.readOnly),
+          onChange: (event: any) => props.onInputChange(event.target.value),
+        }),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': 'paste-file',
+            onClick: () =>
+              props.onPasteFiles?.([
+                new File(['image-bytes'], 'pasted.png', {
+                  type: 'image/png',
+                }),
+              ]),
+          },
+          'paste',
+        ),
+      ),
   };
 });
 
@@ -280,6 +302,77 @@ describe('SessionConversationView', () => {
     fireEvent.change(floatingInput, { target: { value: 'draft for two' } });
     expect(dockedInput.value).toBe('draft for one');
     expect(floatingInput.value).toBe('draft for two');
+  });
+
+  test('uses instance route instead of a personal route for shared-instance sessions', async () => {
+    mockSessionGet.mockImplementation(async (id: number) => ({
+      id,
+      title: 'Project Assistant',
+      agentInstanceId: 90,
+      sessionType: 'PROJECT_ROUTER',
+    }));
+    const { SessionConversationView } = conversationModule;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SessionConversationView
+          sessionId={99}
+          trainingMode
+          embedded
+          variant="docked"
+        />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('composer-shell')).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('composer-shell').getAttribute('data-hide-model'),
+      ).toBe('true');
+    });
+    expect(
+      screen.getByTestId('composer-shell').getAttribute('data-model-route'),
+    ).toBe('');
+  });
+
+  test('uploads a file pasted into the composer', async () => {
+    const sessionApiMock = (
+      jest.requireMock('@/services/agentSphere/sessions') as {
+        sessionApi: { uploadFile: jest.Mock };
+      }
+    ).sessionApi;
+    sessionApiMock.uploadFile.mockResolvedValueOnce({
+      fileKey: 'file-pasted',
+      contentType: 'image/png',
+      sizeBytes: 11,
+    });
+    const createObjectURL = jest.fn(() => 'blob:pasted');
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = jest.fn();
+    const { SessionConversationView } = conversationModule;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SessionConversationView
+          sessionId={1}
+          instanceId={1}
+          variant="docked"
+        />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('paste-file')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId('paste-file'));
+    await waitFor(() => {
+      expect(sessionApiMock.uploadFile).toHaveBeenCalledTimes(1);
+    });
+    expect(sessionApiMock.uploadFile.mock.calls[0][0].name).toBe('pasted.png');
   });
 
   test('uses explicit instanceId for floating views before session data loads', async () => {

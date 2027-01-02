@@ -12,6 +12,7 @@ export default {
     'Resolve the pending clarifications or tool approvals first.',
   'chat.send': 'Send',
   'chat.stop': 'Stop',
+  'chat.working': 'Working',
   'chat.welcomeTitle': 'What would you like to accomplish today?',
   'chat.welcomeSubtitle':
     'Describe your goal and the agent will break it down, call tools, and deliver results.',

@@ -44,6 +44,7 @@ export interface SessionStripProps {
   instances: any[];
   sessions: any[];
   activeSessionId?: number;
+  workingSessionIds?: number[];
   activeInstanceId?: number;
   instanceSubtitles?: Record<number, string>;
   loadingInstances: boolean;
@@ -87,6 +88,11 @@ export function SessionStrip(props: SessionStripProps) {
   const activeName =
     activeInstance?.name || intl.formatMessage({ id: 'chat.switchInstance' });
   const sessionTitle = (session: any) => sessionListTitle(intl, session?.title);
+
+  const workingTabIds = useMemo(
+    () => (props.workingSessionIds || []).map((id) => String(id)),
+    [props.workingSessionIds],
+  );
 
   const sessionTabs: WorkspaceTabDescriptor[] = useMemo(
     () =>
@@ -220,6 +226,7 @@ export function SessionStrip(props: SessionStripProps) {
       <WorkspaceTabStrip
         className="session-tabs"
         tabs={sessionTabs}
+        workingTabIds={workingTabIds}
         activeTabId={
           props.activeSessionId != null
             ? String(props.activeSessionId)

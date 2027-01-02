@@ -9,7 +9,14 @@ import {
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Button, Popover, Select, Spin } from 'antd';
-import { type KeyboardEvent, useRef, useState } from 'react';
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  useRef,
+  useState,
+} from 'react';
+import { ImageLightbox } from '@/components/ui/ImageLightbox';
+import { WorkingIndicator } from '@/components/ui/WorkingIndicator';
 import {
   ACTIVE_INPUT_MODE,
   type ActiveInputMode,
@@ -37,9 +44,11 @@ interface ChatComposerProps {
   attachments: ComposerAttachment[];
   uploading: boolean;
   onPickFile: (file: File) => void;
+  onPasteFiles?: (files: File[]) => void;
   onRemoveAttachment: (fileKey: string) => void;
   modelRouteId?: number;
   modelOptions: SelectOption[];
+  hideModelSelector?: boolean;
   onModelChange: (value: number) => void;
   reasoningSupported: boolean;
   reasoningPending?: boolean;
@@ -57,11 +66,9 @@ interface ChatComposerProps {
   onDeviceConnectionChange: (value?: number) => void;
   readOnly: boolean;
   sendBlocked: boolean;
-  sending: boolean;
-  running: boolean;
-  streaming: boolean;
+  working?: boolean;
   onSend: () => void;
-  onStop: () => void;
+  onStop?: () => void;
 }
 
 const RUN_MODE_OPTIONS = [
@@ -83,15 +90,17 @@ export function ChatComposer(props: ChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [modelOpen, setModelOpen] = useState(false);
   const [reasoningOpen, setReasoningOpen] = useState(false);
+  const [previewFileKey, setPreviewFileKey] = useState<string>();
   const controlsDisabled = props.readOnly || props.sendBlocked;
+  const previewAttachment = previewFileKey
+    ? props.attachments.find((file) => file.fileKey === previewFileKey)
+    : undefined;
   const canSend =
     (props.input.trim().length > 0 || props.attachments.length > 0) &&
     !props.uploading &&
     !controlsDisabled;
   const compactRunControls = isEnglishLocale(intl.locale);
   const composerClassName = `composer ${compactRunControls ? 'composer-compact' : ''}`;
-  const showStop =
-    !props.readOnly && (props.sending || props.running || props.streaming);
   const placeholderId = props.readOnly
     ? 'chat.placeholderReadOnly'
     : props.sendBlocked
@@ -132,6 +141,30 @@ export function ChatComposer(props: ChatComposerProps) {
     !props.reasoningSupported ||
     Boolean(props.reasoningPending) ||
     props.reasoningRunning;
+
+  const handleComposerPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (controlsDisabled) return;
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const files: File[] = [];
+    if (clipboard.files?.length) {
+      for (const file of Array.from(clipboard.files)) files.push(file);
+    }
+    if (!files.length && clipboard.items?.length) {
+      for (const item of Array.from(clipboard.items)) {
+        if (item.kind !== 'file') continue;
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+    if (!files.length) return;
+    event.preventDefault();
+    if (props.onPasteFiles) {
+      props.onPasteFiles(files);
+    } else {
+      for (const file of files) props.onPickFile(file);
+    }
+  };
   const modelPopover = (
     <div className="composer-pop">
       <div className="composer-pop-head">
@@ -300,17 +333,51 @@ export function ChatComposer(props: ChatComposerProps) {
 
   return (
     <div className="composer-dock">
+      <ImageLightbox
+        open={Boolean(previewAttachment?.previewUrl)}
+        src={previewAttachment?.previewUrl}
+        alt={
+          previewAttachment?.name ||
+          intl.formatMessage({ id: 'chat.attachment' })
+        }
+        onClose={() => setPreviewFileKey(undefined)}
+      />
+      {props.working ? (
+        <div className="composer-working-status" role="status">
+          <WorkingIndicator />
+          <span>{intl.formatMessage({ id: 'chat.working' })}</span>
+          {props.onStop ? (
+            <button
+              type="button"
+              className="composer-working-stop"
+              onClick={props.onStop}
+              title={intl.formatMessage({ id: 'chat.stop' })}
+              aria-label={intl.formatMessage({ id: 'chat.stop' })}
+            >
+              <StopOutlined />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div className={composerClassName}>
         {props.attachments.length || props.uploading ? (
           <div className="composer-attachments">
             {props.attachments.map((file) => (
               <span className="attachment-chip" key={file.fileKey}>
                 {file.previewUrl ? (
-                  <img
-                    className="attachment-chip-preview"
-                    src={file.previewUrl}
-                    alt={intl.formatMessage({ id: 'chat.attachment' })}
-                  />
+                  <button
+                    type="button"
+                    className="attachment-chip-preview-btn"
+                    title={intl.formatMessage({ id: 'chat.viewImage' })}
+                    aria-label={intl.formatMessage({ id: 'chat.viewImage' })}
+                    onClick={() => setPreviewFileKey(file.fileKey)}
+                  >
+                    <img
+                      className="attachment-chip-preview"
+                      src={file.previewUrl}
+                      alt={intl.formatMessage({ id: 'chat.attachment' })}
+                    />
+                  </button>
                 ) : null}
                 <span className="attachment-chip-name">{file.name}</span>
                 <button
@@ -343,6 +410,7 @@ export function ChatComposer(props: ChatComposerProps) {
           value={props.input}
           onChange={(event) => props.onInputChange(event.target.value)}
           onKeyDown={props.onKeyDown}
+          onPaste={handleComposerPaste}
         />
         <div className="composer-bottom">
           <input
@@ -371,32 +439,34 @@ export function ChatComposer(props: ChatComposerProps) {
           </button>
           <span className="composer-spacer" />
           {runInline}
-          <div className="composer-switch-wrap composer-model-switch">
-            <Popover
-              open={modelOpen}
-              onOpenChange={setModelOpen}
-              trigger="click"
-              placement="topRight"
-              arrow={false}
-              content={modelPopover}
-            >
-              <button
-                type="button"
-                className={`composer-switch-btn ${modelOpen ? 'open' : ''}`}
-                disabled={controlsDisabled}
-                title={
-                  selectedModel?.label ||
-                  intl.formatMessage({ id: 'chat.model' })
-                }
+          {props.hideModelSelector ? null : (
+            <div className="composer-switch-wrap composer-model-switch">
+              <Popover
+                open={modelOpen}
+                onOpenChange={setModelOpen}
+                trigger="click"
+                placement="topRight"
+                arrow={false}
+                content={modelPopover}
               >
-                <strong>
-                  {selectedModel?.label ||
-                    intl.formatMessage({ id: 'chat.model' })}
-                </strong>
-                <DownOutlined />
-              </button>
-            </Popover>
-          </div>
+                <button
+                  type="button"
+                  className={`composer-switch-btn ${modelOpen ? 'open' : ''}`}
+                  disabled={controlsDisabled}
+                  title={
+                    selectedModel?.label ||
+                    intl.formatMessage({ id: 'chat.model' })
+                  }
+                >
+                  <strong>
+                    {selectedModel?.label ||
+                      intl.formatMessage({ id: 'chat.model' })}
+                  </strong>
+                  <DownOutlined />
+                </button>
+              </Popover>
+            </div>
+          )}
           <div className="composer-switch-wrap composer-reasoning-switch">
             <Popover
               open={reasoningOpen}
@@ -443,28 +513,16 @@ export function ChatComposer(props: ChatComposerProps) {
               />
             </Popover>
           </div>
-          {showStop ? (
-            <button
-              type="button"
-              className="composer-send-btn"
-              onClick={props.onStop}
-              title={intl.formatMessage({ id: 'chat.stop' })}
-              aria-label={intl.formatMessage({ id: 'chat.stop' })}
-            >
-              <StopOutlined />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="composer-send-btn"
-              disabled={!canSend}
-              onClick={props.onSend}
-              title={intl.formatMessage({ id: 'chat.send' })}
-              aria-label={intl.formatMessage({ id: 'chat.send' })}
-            >
-              <ArrowUpOutlined />
-            </button>
-          )}
+          <button
+            type="button"
+            className="composer-send-btn"
+            disabled={!canSend}
+            onClick={props.onSend}
+            title={intl.formatMessage({ id: 'chat.send' })}
+            aria-label={intl.formatMessage({ id: 'chat.send' })}
+          >
+            <ArrowUpOutlined />
+          </button>
         </div>
       </div>
     </div>

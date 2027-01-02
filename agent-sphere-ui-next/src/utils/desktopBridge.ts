@@ -275,6 +275,9 @@ export interface DesktopBridge {
       }) => void,
     ): () => void;
   };
+  taskbar?: {
+    setWorking(working: boolean): Promise<void>;
+  };
   browser?: {
     navigate(tabId: string, url: string): Promise<void>;
     back(tabId: string): Promise<void>;

@@ -35,11 +35,17 @@ import {
 import { SessionStrip } from '@/features/chat/components/SessionStrip';
 import { useMediaQuery } from '@/features/chat/hooks/useMediaQuery';
 import {
+  BROWSER_DOCK_MIN_CHAT_WIDTH,
   clampBrowserDockWidth,
   clampDockWidth,
   parsePositiveInt,
 } from '@/features/chat/model';
 import { shouldFallbackToChatOnSessionError } from '@/features/chat/routeSession';
+import { seedNewSessionCaches } from '@/features/chat/sessionCache';
+import {
+  readSessionObservability,
+  writeSessionObservability,
+} from '@/features/chat/sessionObservability';
 import {
   type OpenSessionTab,
   readStoredActiveSessionMap,
@@ -53,6 +59,7 @@ import {
   useDesktopConsoleCollapsed,
   useDesktopTabs,
 } from '@/features/desktop/DesktopTabsContext';
+import { setDesktopTaskbarWorking } from '@/features/desktop/desktopTaskbar';
 import { FloatingBrowserDock } from '@/features/desktop/FloatingBrowserDock';
 import {
   fetchPersonalChatInstances,
@@ -77,10 +84,6 @@ import {
   windowDisplayBounds,
 } from '@/features/workspace';
 import { openWorkspacePopout } from '@/features/workspace/workspacePopout';
-import {
-  readSessionObservability,
-  writeSessionObservability,
-} from '@/features/chat/sessionObservability';
 import { useTenantId } from '@/hooks/useTenantId';
 import { applicationApi } from '@/services/agentSphere/applications';
 import { sessionApi } from '@/services/agentSphere/sessions';
@@ -121,12 +124,21 @@ function readStoredDockWidth(): number {
     const raw = window.localStorage.getItem(UI_STORAGE_KEYS.DOCK_WIDTH);
     const value = Number(raw);
     if (raw != null && raw !== '' && Number.isFinite(value)) {
-      return clampBrowserDockWidth(value, viewportWidth);
+      return clampDockWidth(value, viewportWidth);
     }
   } catch {
     // Ignore unavailable storage.
   }
   return clampDockWidth(DOCK_LAYOUT.DEFAULT_WIDTH, viewportWidth);
+}
+
+function defaultBrowserDockWidth(viewportWidth: number): number {
+  const viewport = Math.max(1, viewportWidth);
+  const preferred = Math.max(
+    DOCK_LAYOUT.MIN_WIDTH,
+    viewport - BROWSER_DOCK_MIN_CHAT_WIDTH,
+  );
+  return clampBrowserDockWidth(preferred, viewport);
 }
 
 interface SessionChatProps {
@@ -330,6 +342,7 @@ interface FloatingSessionWorkspaceProps {
   surface?: ChatSurface;
   basePath?: string;
   enableObservability: boolean;
+  onWorkingChange?: (sessionId: number | undefined, working: boolean) => void;
   onSessionLoaded?: (session: {
     id: number;
     title: string;
@@ -371,6 +384,7 @@ function FloatingSessionWorkspace({
   enableObservability,
   onSessionLoaded,
   onSessionCreated,
+  onWorkingChange,
   preserveBrowserOnUnmount,
 }: FloatingSessionWorkspaceProps) {
   const desktopTabs = useDesktopTabs();
@@ -422,14 +436,27 @@ function FloatingSessionWorkspace({
     !floatingWindow.maximized &&
     showDock &&
     windowWidth < FLOATING_OVERLAY_MAX_WIDTH;
+  const floatingFocused =
+    workspace.focusedSurface === `floating:${floatingWindow.id}`;
 
   useEffect(() => {
     if (!desktopTabs.enabled) return;
     if (browserActive) {
-      if (pendingBrowserRef.current && sessionActiveTab?.kind === 'BROWSER') {
-        pendingBrowserRef.current = false;
+      if (!enableObservability) return;
+      const shouldAutoHost =
+        pendingBrowserRef.current ||
+        (floatingFocused &&
+          (desktopTabs.browserHost === 'main' ||
+            desktopTabs.browserHost === 'chat' ||
+            desktopTabs.browserHost === 'floating'));
+      if (!shouldAutoHost) return;
+      pendingBrowserRef.current = false;
+      if (!browserHostedHere) {
         setBrowserDockOpen(true);
         setBrowserHost('floating', floatingWindow.id);
+        if (desktopTabs.activeTabId !== sessionActiveTabId) {
+          void desktopTabs.activateTab(sessionActiveTabId, sessionId);
+        }
       }
       return;
     }
@@ -438,10 +465,16 @@ function FloatingSessionWorkspace({
     setBrowserHost('main');
   }, [
     desktopTabs.enabled,
+    desktopTabs.browserHost,
+    desktopTabs.activeTabId,
+    desktopTabs.activateTab,
     browserActive,
-    sessionActiveTab?.kind,
-    sessionActiveTabId,
+    browserHostedHere,
+    enableObservability,
+    floatingFocused,
     floatingWindow.id,
+    sessionActiveTabId,
+    sessionId,
     setBrowserHost,
   ]);
 
@@ -649,6 +682,7 @@ function FloatingSessionWorkspace({
       }
       onSessionLoaded={onSessionLoaded}
       onSessionCreated={onSessionCreated}
+      onWorkingChange={onWorkingChange}
     />
   );
 
@@ -681,8 +715,15 @@ function FloatingSessionWorkspace({
         ref={dockRef}
         className="chat-floating-dock"
         style={
-          !narrowOverlay && dockWidth != null
-            ? { flex: '0 0 auto', width: dockWidth }
+          !narrowOverlay
+            ? dockWidth != null
+              ? { flex: '0 0 auto', width: dockWidth }
+              : showBrowserDock
+                ? {
+                    flex: `0 0 calc(100% - ${BROWSER_DOCK_MIN_CHAT_WIDTH}px)`,
+                    width: `calc(100% - ${BROWSER_DOCK_MIN_CHAT_WIDTH}px)`,
+                  }
+                : undefined
             : undefined
         }
       >
@@ -756,7 +797,13 @@ function ChatWorkspaceContent({
   );
   const [obsTabs, setObsTabs] = useState<ObsTab[]>([]);
   const [obsActiveTab, setObsActiveTab] = useState<ObsTab>('usage');
-  const [dockWidth, setDockWidth] = useState<number>(readStoredDockWidth);
+  const [workingSessionMap, setWorkingSessionMap] = useState<
+    Record<number, boolean>
+  >({});
+  const [obsDockWidth, setObsDockWidth] = useState<number>(readStoredDockWidth);
+  const [browserDockWidth, setBrowserDockWidth] = useState<number>(() =>
+    defaultBrowserDockWidth(currentViewportWidth()),
+  );
   const [activeModelRouteId, setActiveModelRouteId] = useState<
     number | undefined
   >(undefined);
@@ -771,6 +818,34 @@ function ChatWorkspaceContent({
   });
   const lastKnownSessionIdRef = useRef<number | undefined>(undefined);
   const popoutFloatingWindowIdsRef = useRef<Set<string>>(new Set());
+  const handleSessionWorkingChange = useCallback(
+    (sessionId: number | undefined, working: boolean) => {
+      if (sessionId == null || !Number.isFinite(Number(sessionId))) return;
+      const key = Number(sessionId);
+      setWorkingSessionMap((previous) => {
+        if (working) {
+          if (previous[key]) return previous;
+          return { ...previous, [key]: true };
+        }
+        if (!(key in previous)) return previous;
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      });
+    },
+    [],
+  );
+  const workingSessionIds = useMemo(
+    () => Object.keys(workingSessionMap).map(Number),
+    [workingSessionMap],
+  );
+  const anySessionWorking = workingSessionIds.length > 0;
+  useEffect(() => {
+    setDesktopTaskbarWorking(anySessionWorking);
+    return () => {
+      if (anySessionWorking) setDesktopTaskbarWorking(false);
+    };
+  }, [anySessionWorking]);
 
   const rememberSelectedInstance = useCallback((id?: number) => {
     if (id == null) return;
@@ -904,7 +979,9 @@ function ChatWorkspaceContent({
   const activeInstance = instances.find(
     (item) => item.id === currentInstanceId,
   );
-  const activeSessionId = routeSession?.id;
+  const activeSessionId = routeSessionQuery.isError
+    ? routeSession?.id
+    : (routeSession?.id ?? routeSessionId);
 
   const sessionDescriptors = useMemo<WorkspaceTabDescriptor[]>(
     () =>
@@ -1068,6 +1145,7 @@ function ChatWorkspaceContent({
 
   const handleSessionCreated = useCallback(
     (session: { id: number; title: string; agentInstanceId: number }) => {
+      const createdTabId = String(Number(session.id));
       setOpenTabs((previous) => {
         const nextTab: OpenSessionTab = {
           id: Number(session.id),
@@ -1080,6 +1158,22 @@ function ChatWorkspaceContent({
         next[index] = nextTab;
         return next;
       });
+      if (!workspaceRef.current.tabs.some((tab) => tab.id === createdTabId)) {
+        workspaceRef.current.addTab(
+          {
+            id: createdTabId,
+            kind: 'session',
+            title: session.title || '',
+            payload: {
+              sessionId: Number(session.id),
+              agentInstanceId: Number(session.agentInstanceId),
+            },
+            closable: true,
+            detachable: true,
+          },
+          true,
+        );
+      }
       rememberActiveSession(
         Number(session.agentInstanceId),
         Number(session.id),
@@ -1186,6 +1280,7 @@ function ChatWorkspaceContent({
     dockSessionId != null &&
     mainSessionActiveTab?.kind === 'BROWSER' &&
     desktopTabs.browserHost === 'chat';
+  const dockWidth = browserHostedInChat ? browserDockWidth : obsDockWidth;
   const hasObsDock =
     !minimal &&
     !floatingOnlyMode &&
@@ -1200,6 +1295,19 @@ function ChatWorkspaceContent({
   const showDockDrawer = hasDock && compactDock;
   const showDockedMain = hasDockedSessions || (!hasAnyOpenSession && !hasDock);
   const showFullWidthDock = showInlineDock && !showDockedMain;
+  const browserWasHostedRef = useRef(false);
+
+  useEffect(() => {
+    if (!browserHostedInChat) {
+      browserWasHostedRef.current = false;
+      return;
+    }
+    if (browserWasHostedRef.current) return;
+    browserWasHostedRef.current = true;
+    // Match the popout window: every time the browser opens in the main
+    // window, start with the chat column at its minimum width.
+    setBrowserDockWidth(defaultBrowserDockWidth(currentViewportWidth()));
+  }, [browserHostedInChat]);
 
   useEffect(() => {
     if (!desktopTabs.enabled) return;
@@ -1367,6 +1475,10 @@ function ChatWorkspaceContent({
               intl.formatMessage({ id: 'chat.newSessionTitle' }),
             agentInstanceId: Number(created.agentInstanceId ?? id),
           };
+          seedNewSessionCaches(queryClient, tenantId, {
+            ...created,
+            ...nextTab,
+          });
           const previous = openTabsRef.current;
           const nextTabs = previous.some((tab) => tab.id === nextTab.id)
             ? previous.map((tab) =>
@@ -1376,6 +1488,26 @@ function ChatWorkspaceContent({
           openTabsRef.current = nextTabs;
           writeStoredSessionTabs(nextTabs);
           setOpenTabs(nextTabs);
+          if (
+            !workspaceRef.current.tabs.some(
+              (tab) => tab.id === String(nextTab.id),
+            )
+          ) {
+            workspaceRef.current.addTab(
+              {
+                id: String(nextTab.id),
+                kind: 'session',
+                title: nextTab.title,
+                payload: {
+                  sessionId: nextTab.id,
+                  agentInstanceId: nextTab.agentInstanceId,
+                },
+                closable: true,
+                detachable: true,
+              },
+              true,
+            );
+          }
           rememberActiveSession(nextTab.agentInstanceId, nextTab.id);
           void queryClient.invalidateQueries({
             queryKey: tenantQueryKey(tenantId, 'session-search'),
@@ -1452,11 +1584,7 @@ function ChatWorkspaceContent({
         lastKnownSessionIdRef.current = undefined;
       }
     },
-    [
-      navigateAfterClosingActive,
-      removeOpenTabs,
-      syncRememberedAfterTabRemoval,
-    ],
+    [navigateAfterClosingActive, removeOpenTabs, syncRememberedAfterTabRemoval],
   );
 
   const handlePopOutSession = useCallback(
@@ -1499,14 +1627,7 @@ function ChatWorkspaceContent({
       workspaceRef.current.closeTab(String(id));
       removeSessionForPopout(id, instanceId);
     },
-    [
-      desktopTabs,
-      intl,
-      message,
-      obsActiveTab,
-      obsTabs,
-      removeSessionForPopout,
-    ],
+    [desktopTabs, intl, message, obsActiveTab, obsTabs, removeSessionForPopout],
   );
 
   const handleFloatingPopOutWindow = useCallback(
@@ -1786,6 +1907,7 @@ function ChatWorkspaceContent({
       return;
     }
     if (!canHostChatBrowser) return;
+    setBrowserDockWidth(defaultBrowserDockWidth(currentViewportWidth()));
     desktopTabs.setBrowserHost('chat');
     if (mainSessionActiveTab?.kind === 'BROWSER') {
       if (desktopTabs.activeTabId !== mainSessionActiveTab.id) {
@@ -1825,11 +1947,11 @@ function ChatWorkspaceContent({
     ) {
       return;
     }
-    const eventTab = event?.tabId
-      ? desktopTabs.tabs.find((tab) => tab.id === event.tabId)
-      : null;
-    if (eventTab) {
-      if (eventTab.kind !== 'BROWSER') return;
+    if (event?.tabId) {
+      const eventTab = desktopTabs.tabs.find((tab) => tab.id === event.tabId);
+      // The tab list may not have caught up with the activation event yet;
+      // only reject when the tab is known to be a non-browser tab.
+      if (eventTab && eventTab.kind !== 'BROWSER') return;
     } else if (desktopTabs.activeTab?.kind !== 'BROWSER') {
       if (desktopTabs.browserHost === 'chat') {
         desktopTabs.setBrowserHost('main');
@@ -1929,6 +2051,9 @@ function ChatWorkspaceContent({
       event.preventDefault();
       const startX = event.clientX;
       const startWidth = dockWidth;
+      const updateDockWidth = browserHostedInChat
+        ? setBrowserDockWidth
+        : setObsDockWidth;
       let latestWidth = startWidth;
       const clampWidth = browserHostedInChat
         ? clampBrowserDockWidth
@@ -1939,7 +2064,7 @@ function ChatWorkspaceContent({
           window.innerWidth,
         );
         latestWidth = next;
-        setDockWidth(next);
+        updateDockWidth(next);
       };
       const finish = () => {
         window.removeEventListener('pointermove', onMove);
@@ -1947,7 +2072,9 @@ function ChatWorkspaceContent({
         window.removeEventListener('pointercancel', finish);
         try {
           window.localStorage.setItem(
-            UI_STORAGE_KEYS.DOCK_WIDTH,
+            browserHostedInChat
+              ? UI_STORAGE_KEYS.BROWSER_DOCK_WIDTH
+              : UI_STORAGE_KEYS.DOCK_WIDTH,
             String(Math.round(latestWidth)),
           );
         } catch {
@@ -2136,6 +2263,7 @@ function ChatWorkspaceContent({
         instances={instances}
         sessions={currentDockedTabs}
         activeSessionId={activeDockedSessionId}
+        workingSessionIds={workingSessionIds}
         activeInstanceId={currentInstanceId}
         instanceSubtitles={buildPersonalInstanceSubtitles(
           instances,
@@ -2208,6 +2336,7 @@ function ChatWorkspaceContent({
                 onSseStatusChange={onSseStatusChange}
                 onSessionLoaded={handleSessionLoaded}
                 onSessionCreated={handleSessionCreated}
+                onWorkingChange={handleSessionWorkingChange}
                 onModelRouteChange={setActiveModelRouteId}
                 onPreferencesChange={handlePreferencesChange}
               />
@@ -2250,7 +2379,6 @@ function ChatWorkspaceContent({
         labels={floatingLabels}
         onPopOutWindow={handleFloatingPopOutWindow}
         renderContent={(window) => {
-          const sessionId = Number(window.payload?.sessionId ?? window.tabId);
           const instanceId = Number(
             window.payload?.agentInstanceId ?? currentInstanceId ?? 0,
           );
@@ -2264,6 +2392,7 @@ function ChatWorkspaceContent({
               enableObservability={!minimal && !embedded}
               onSessionLoaded={handleSessionLoaded}
               onSessionCreated={handleSessionCreated}
+              onWorkingChange={handleSessionWorkingChange}
               preserveBrowserOnUnmount={() => {
                 if (!popoutFloatingWindowIdsRef.current.has(window.id)) {
                   return false;

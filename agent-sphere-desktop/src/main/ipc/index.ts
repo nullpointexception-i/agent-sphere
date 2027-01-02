@@ -445,6 +445,16 @@ export function registerIpc(deps: IpcDependencies): void {
     deps.tabs.setBrowserVisibility(z.boolean().parse(raw)));
   trustedHandle(IPC.tabsSetBrowserOcclusion, (_event, raw: unknown) =>
     deps.tabs.setBrowserOcclusion(z.boolean().parse(raw)));
+  trustedHandle(IPC.taskbarSetWorking, (event, raw: unknown) => {
+    const working = z.boolean().parse(raw);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return;
+    if (working) {
+      win.setProgressBar(2, { mode: 'indeterminate' });
+    } else {
+      win.setProgressBar(-1);
+    }
+  });
   trustedHandle(IPC.browserNavigate, (_event, tabId: unknown, url: unknown) =>
     deps.tabs.navigate(tabIdSchema.parse(tabId), z.string().min(1).max(4096).parse(url)));
   trustedHandle(IPC.browserBack, (_event, tabId: unknown) => deps.tabs.back(tabIdSchema.parse(tabId)));

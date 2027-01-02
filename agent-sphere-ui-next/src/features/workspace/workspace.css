@@ -67,6 +67,12 @@
   touch-action: none;
 }
 
+.workspace-tab__working {
+  --working-dot-size: 3px;
+  --working-dot-gap: 1.5px;
+  color: currentColor;
+}
+
 .workspace-tab__dot {
   width: 6px;
   height: 6px;

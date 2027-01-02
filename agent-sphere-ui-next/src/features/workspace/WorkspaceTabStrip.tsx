@@ -5,9 +5,11 @@ import {
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
+import { WorkingIndicator } from '@/components/ui/WorkingIndicator';
 import type { WorkspaceFloatingWindow, WorkspaceTabDescriptor } from './types';
 import { useWorkspace } from './WorkspaceProvider';
 import { WORKSPACE_DRAG_THRESHOLD_PX } from './workspaceConstants';
@@ -23,6 +25,7 @@ export interface WorkspaceTabStripLabels {
 export interface WorkspaceTabStripProps {
   tabs: WorkspaceTabDescriptor[];
   activeTabId?: string;
+  workingTabIds?: string[];
   onActivate: (tab: WorkspaceTabDescriptor) => void;
   onCloseTab?: (tab: WorkspaceTabDescriptor) => void;
   onDetachTab?: (
@@ -74,6 +77,7 @@ interface DragState {
 export function WorkspaceTabStrip({
   tabs,
   activeTabId,
+  workingTabIds,
   onActivate,
   onCloseTab,
   onDetachTab,
@@ -104,6 +108,10 @@ export function WorkspaceTabStrip({
   labelsRef.current = labels;
   const onDetachRef = useRef(onDetachTab);
   onDetachRef.current = onDetachTab;
+  const workingIds = useMemo(
+    () => new Set(workingTabIds ?? []),
+    [workingTabIds],
+  );
 
   const { registerTabStripElement } = workspace;
   useEffect(() => {
@@ -314,6 +322,7 @@ export function WorkspaceTabStrip({
         {tabs.map((tab) => {
           const active = tab.id === activeTabId;
           const dragging = draggingTabId === tab.id;
+          const working = workingIds.has(tab.id);
           return (
             <div
               key={tab.id}
@@ -321,7 +330,7 @@ export function WorkspaceTabStrip({
                 if (element) tabElementsRef.current.set(tab.id, element);
                 else tabElementsRef.current.delete(tab.id);
               }}
-              className={`workspace-tab${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}${canPopOutTab(tab) ? ' has-popout' : ''}`}
+              className={`workspace-tab${active ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}${working ? ' is-working' : ''}${canPopOutTab(tab) ? ' has-popout' : ''}`}
               data-tab-id={tab.id}
               data-tab-kind={tab.kind}
               onContextMenu={(event) => {
@@ -347,7 +356,11 @@ export function WorkspaceTabStrip({
                   onActivate(tab);
                 }}
               >
-                {tab.icon ?? <span className="workspace-tab__dot" />}
+                {working ? (
+                  <WorkingIndicator className="workspace-tab__working" />
+                ) : (
+                  (tab.icon ?? <span className="workspace-tab__dot" />)
+                )}
                 <span className="workspace-tab__title">{tab.title}</span>
               </button>
               {canPopOutTab(tab) ? (

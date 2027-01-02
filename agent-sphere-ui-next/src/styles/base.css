@@ -1117,6 +1117,44 @@ textarea {
 }
 
 /* Chat */
+.working-indicator {
+  display: inline-grid;
+  grid-template-columns: repeat(3, var(--working-dot-size, 4px));
+  gap: var(--working-dot-gap, 2px);
+  align-items: center;
+  justify-items: center;
+  flex: none;
+  color: #5663e8;
+}
+
+.working-indicator__dot {
+  width: var(--working-dot-size, 4px);
+  height: var(--working-dot-size, 4px);
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.22;
+  animation: working-indicator-pulse 1.05s ease-in-out infinite;
+}
+
+@keyframes working-indicator-pulse {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.9);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .working-indicator__dot {
+    animation: none;
+    opacity: 0.65;
+  }
+}
+
 .chat-page {
   height: 100%;
   min-height: 0;

@@ -10,6 +10,7 @@ export default {
   'chat.placeholderBlockedPending': '请先处理待确认的澄清或工具审批',
   'chat.send': '发送',
   'chat.stop': '停止',
+  'chat.working': '工作中',
   'chat.welcomeTitle': '今天想完成什么？',
   'chat.welcomeSubtitle':
     '直接描述目标，智能体会帮你拆解任务、调用工具并交付结果。',
