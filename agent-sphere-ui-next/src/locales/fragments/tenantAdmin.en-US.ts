@@ -172,6 +172,7 @@ export default {
   'tenantAdmin.apps.entryMode.MICRO': 'Micro frontend',
   'tenantAdmin.apps.entryMode.IFRAME': 'Iframe',
   'tenantAdmin.apps.entryMode.NEW_TAB': 'New tab',
+  'tenantAdmin.apps.entryMode.NATIVE': 'Built-in',
   'tenantAdmin.apps.entryMode.UNKNOWN': 'Unknown',
 
   'tenantAdmin.appStatus.ACTIVE': 'Active',

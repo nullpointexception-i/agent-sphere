@@ -161,7 +161,9 @@ export function AppDetailSidePanel({ target }: AppDetailSidePanelProps) {
           />
           <div className="apps-detail-side-title">
             <strong>{app.name || app.nameKey || app.appKey}</strong>
-            <span>{app.appKey}</span>
+            {app.appType !== APPLICATION_TYPE.SYSTEM ? (
+              <span>{app.appKey}</span>
+            ) : null}
           </div>
         </div>
         <div className="apps-detail-side-tags">

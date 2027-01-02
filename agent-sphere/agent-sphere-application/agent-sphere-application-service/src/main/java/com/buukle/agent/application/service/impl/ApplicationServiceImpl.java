@@ -18,6 +18,7 @@ import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
+import com.buukle.agent.application.dtvo.enums.ApplicationEntryMode;
 import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
 import com.buukle.agent.application.service.ApplicationService;
 import com.buukle.agent.application.service.support.ApplicationAccessPolicy;
@@ -54,9 +55,6 @@ public class ApplicationServiceImpl implements ApplicationService {
     private static final String APP_TYPE_SYSTEM = "SYSTEM";
     private static final String APP_TYPE_CUSTOM = "CUSTOM";
     private static final String APP_TYPE_EXTERNAL = "EXTERNAL";
-    private static final String ENTRY_MODE_MICRO = "MICRO";
-    private static final String ENTRY_MODE_IFRAME = "IFRAME";
-    private static final String ENTRY_MODE_NEW_TAB = "NEW_TAB";
     private static final Set<String> CREATABLE_APP_TYPES =
             Set.of(APP_TYPE_CUSTOM, APP_TYPE_EXTERNAL);
     private static final String STATUS_ACTIVE = ApplicationAccessPolicy.STATUS_ACTIVE;
@@ -454,12 +452,22 @@ public class ApplicationServiceImpl implements ApplicationService {
     }
 
     private static String resolveEntryMode(String raw, boolean external) {
+        String mode = ApplicationEntryMode.normalize(raw);
         if (!external) {
-            return StringUtils.hasText(raw) ? raw.trim().toUpperCase() : "WORKBENCH";
+            if (mode == null || ApplicationEntryMode.WORKBENCH.equals(mode)) {
+                return ApplicationEntryMode.WORKBENCH;
+            }
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "unsupported entry mode for custom application: " + raw);
         }
-        String mode = StringUtils.hasText(raw) ? raw.trim().toUpperCase() : ENTRY_MODE_MICRO;
-        return Set.of(ENTRY_MODE_MICRO, ENTRY_MODE_IFRAME, ENTRY_MODE_NEW_TAB).contains(mode)
-                ? mode : ENTRY_MODE_MICRO;
+        if (mode == null) {
+            return ApplicationEntryMode.MICRO;
+        }
+        if (ApplicationEntryMode.isExternalMode(mode)) {
+            return mode;
+        }
+        throw new BizException(CommonErrorCode.PARAM_INVALID,
+                "unsupported entry mode for external application: " + raw);
     }
 
     private static String trimToNull(String value) {

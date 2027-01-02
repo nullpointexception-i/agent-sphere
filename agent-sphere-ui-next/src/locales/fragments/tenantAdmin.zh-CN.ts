@@ -162,6 +162,7 @@ export default {
   'tenantAdmin.apps.entryMode.MICRO': '微前端',
   'tenantAdmin.apps.entryMode.IFRAME': 'Iframe',
   'tenantAdmin.apps.entryMode.NEW_TAB': '新标签页',
+  'tenantAdmin.apps.entryMode.NATIVE': '内置入口',
   'tenantAdmin.apps.entryMode.UNKNOWN': '未知',
 
   'tenantAdmin.appStatus.ACTIVE': '启用',

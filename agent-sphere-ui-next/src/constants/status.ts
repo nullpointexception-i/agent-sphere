@@ -320,6 +320,7 @@ export const APPLICATION_ENTRY_MODE = {
   MICRO: 'MICRO',
   IFRAME: 'IFRAME',
   NEW_TAB: 'NEW_TAB',
+  NATIVE: 'NATIVE',
 } as const;
 
 export const APPLICATION_ENTRY_MODE_OPTIONS = [

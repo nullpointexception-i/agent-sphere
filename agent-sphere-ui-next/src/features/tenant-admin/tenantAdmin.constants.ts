@@ -4,9 +4,7 @@ import {
   type PermissionCode,
 } from '@/constants/permissions';
 import {
-  APPLICATION_ENTRY_MODE,
   APPLICATION_STATUS,
-  APPLICATION_TYPE,
   HUB_KIND,
   TENANT_STATUS,
 } from '@/constants/status';
@@ -203,22 +201,6 @@ export const APPLICATION_VISIBILITY_LABEL_KEYS: Record<string, string> = {
 };
 export const APPLICATION_VISIBILITY_UNKNOWN_KEY =
   'tenantAdmin.apps.visibility.UNKNOWN';
-
-export const APPLICATION_TYPE_LABEL_KEYS: Record<string, string> = {
-  [APPLICATION_TYPE.SYSTEM]: 'tenantAdmin.apps.type.SYSTEM',
-  [APPLICATION_TYPE.CUSTOM]: 'tenantAdmin.apps.type.CUSTOM',
-  [APPLICATION_TYPE.EXTERNAL]: 'tenantAdmin.apps.type.EXTERNAL',
-};
-export const APPLICATION_TYPE_UNKNOWN_KEY = 'tenantAdmin.apps.type.UNKNOWN';
-
-export const APPLICATION_ENTRY_MODE_LABEL_KEYS: Record<string, string> = {
-  [APPLICATION_ENTRY_MODE.WORKBENCH]: 'tenantAdmin.apps.entryMode.WORKBENCH',
-  [APPLICATION_ENTRY_MODE.MICRO]: 'tenantAdmin.apps.entryMode.MICRO',
-  [APPLICATION_ENTRY_MODE.IFRAME]: 'tenantAdmin.apps.entryMode.IFRAME',
-  [APPLICATION_ENTRY_MODE.NEW_TAB]: 'tenantAdmin.apps.entryMode.NEW_TAB',
-};
-export const APPLICATION_ENTRY_MODE_UNKNOWN_KEY =
-  'tenantAdmin.apps.entryMode.UNKNOWN';
 
 export type HubKind = (typeof HUB_KIND)[keyof typeof HUB_KIND];
 
