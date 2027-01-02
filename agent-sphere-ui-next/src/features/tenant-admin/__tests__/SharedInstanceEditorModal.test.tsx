@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 const mockIntl = {
   locale: 'en-US',
@@ -169,5 +169,20 @@ describe('SharedInstanceEditorModal', () => {
     expect(getRoleSelect().disabled).toBe(true);
     expect(getFieldInput('common.name').disabled).toBe(false);
     expect(getFieldInput('instances.businessType').disabled).toBe(false);
+  });
+
+  it('opens a large editor for the system prompt', () => {
+    render(
+      <SharedInstanceEditorModal
+        open
+        editing={null}
+        routeOptions={[{ value: 22, label: 'Shared / model' }]}
+        onCancel={jest.fn()}
+        onSubmit={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTitle('instances.systemPromptExpand'));
+    expect(screen.getByText('instances.editSystemPromptTitle')).toBeTruthy();
   });
 });

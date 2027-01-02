@@ -121,6 +121,7 @@ export class AppController {
       window: () => this.window,
       events: (state) => this.broadcast(IPC.eventTabs, state),
       dataChanged: (kind) => this.broadcast(IPC.eventBrowserData, kind),
+      insightsChanged: (kind) => this.broadcast(IPC.eventBrowserInsights, kind),
     });
 
     registerIpc({

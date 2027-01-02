@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { UI_STORAGE_KEYS } from '@/constants/ui';
 
 if (typeof window.PointerEvent === 'undefined') {
@@ -108,7 +109,20 @@ jest.mock('antd', () => {
   App.useApp = () => ({
     message: { success: jest.fn(), warning: jest.fn(), error: jest.fn() },
   });
-  return { App, Button, ConfigProvider, Drawer, Input, Popover, Spin };
+  const Empty = () => React.createElement('div', { 'data-empty': 'true' });
+  const Tooltip = ({ children }: { children?: any }) =>
+    React.createElement(React.Fragment, null, children);
+  return {
+    App,
+    Button,
+    ConfigProvider,
+    Drawer,
+    Empty,
+    Input,
+    Popover,
+    Spin,
+    Tooltip,
+  };
 });
 
 jest.mock('@/contexts/AuthContext', () => ({
@@ -159,13 +173,26 @@ jest.mock('@/features/chat/components/SessionConversationView', () => {
       },
       props.observability
         ? React.createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': `open-obs-${props.variant}`,
-              onClick: () => props.observability.onToggle('usage'),
-            },
-            'open-obs',
+            React.Fragment,
+            null,
+            React.createElement(
+              'button',
+              {
+                type: 'button',
+                'data-testid': `open-obs-${props.variant}`,
+                onClick: () => props.observability.onToggle('usage'),
+              },
+              'open-obs',
+            ),
+            React.createElement(
+              'button',
+              {
+                type: 'button',
+                'data-testid': `toggle-local-files-${props.variant}`,
+                onClick: () => props.observability.onLocalFilesToggle?.(),
+              },
+              'toggle-local-files',
+            ),
           )
         : null,
     );
@@ -253,6 +280,7 @@ jest.mock('@/services/http', () => ({
 }));
 
 jest.mock('@/utils/runtimeEnv', () => ({
+  ...jest.requireActual('@/utils/runtimeEnv'),
   desktopOverlayClassName: (className: string) => className,
   isDesktop: () => false,
   getDesktopWindowId: () => 1,
@@ -269,6 +297,30 @@ jest.mock('@/constants/routes', () => ({
 
 let chatModule: typeof import('@/features/chat/SessionChat');
 let desktopTabsModule: typeof import('@/features/desktop/DesktopTabsContext');
+
+function DesktopChatRouteHarness({
+  client,
+  onRouteSetter,
+}: {
+  client: QueryClient;
+  onRouteSetter: (setter: (id: string) => void) => void;
+}) {
+  const [routeId, updateRouteId] = useState('1');
+  useEffect(() => {
+    onRouteSetter(updateRouteId);
+  }, [onRouteSetter]);
+  mockRouteSessionId = routeId;
+  const Chat = chatModule.SessionChat;
+  const { DesktopTabsProvider } = desktopTabsModule;
+  return (
+    <QueryClientProvider client={client}>
+      <DesktopTabsProvider>
+        <DesktopProbe />
+        <Chat />
+      </DesktopTabsProvider>
+    </QueryClientProvider>
+  );
+}
 
 function createMockDesktopBridge() {
   let active = 'console';
@@ -310,6 +362,14 @@ function createMockDesktopBridge() {
     sessionId: 2,
     owner: 'USER',
   };
+  const directoryTab = {
+    id: 'workspace-dir',
+    kind: 'LOCAL_DIRECTORY',
+    title: 'workspace',
+    closable: true,
+    directoryId: 'dir-workspace',
+    directoryName: 'workspace',
+  };
   const tabs = [consoleTab, browserTab, browserTabB];
   const emit = () =>
     listener?.({
@@ -329,6 +389,16 @@ function createMockDesktopBridge() {
         return browserTab;
       }),
       createLocalDirectory: jest.fn(async () => null),
+      openWorkspaceDirectory: jest.fn(async (sessionId?: number) => {
+        if (!tabs.some((tab) => tab.id === directoryTab.id)) {
+          tabs.push(directoryTab);
+        }
+        active = directoryTab.id;
+        if (sessionId != null)
+          activeBySession[String(sessionId)] = directoryTab.id;
+        emit();
+        return directoryTab;
+      }),
       createLocalFile: jest.fn(async () => []),
       activate: jest.fn(async (id: string, sessionId?: number) => {
         active = id;
@@ -375,6 +445,24 @@ function createMockDesktopBridge() {
       forward: jest.fn(async () => undefined),
       reload: jest.fn(async () => undefined),
       stop: jest.fn(async () => undefined),
+    },
+    files: {
+      url: jest.fn(async () => 'as-local-file://file/1'),
+      open: jest.fn(async () => undefined),
+      listDirectory: jest.fn(async () => [
+        {
+          name: 'notes.txt',
+          path: 'notes.txt',
+          isDirectory: false,
+          fileId: 'file-notes',
+          fileName: 'notes.txt',
+          mime: 'text/plain',
+          size: 10,
+          lastModified: 1,
+          fileKind: 'text',
+        },
+      ]),
+      searchDirectory: jest.fn(async () => []),
     },
   };
 }
@@ -444,6 +532,30 @@ function renderChat() {
       <Chat />
     </QueryClientProvider>,
   );
+}
+
+function renderDesktopChatWithRouteSwitch() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let setRouteId: ((id: string) => void) | undefined;
+  const view = render(
+    <DesktopChatRouteHarness
+      client={client}
+      onRouteSetter={(setter) => {
+        setRouteId = setter;
+      }}
+    />,
+  );
+  return {
+    ...view,
+    switchSession: async (id: number) => {
+      await act(async () => {
+        setRouteId?.(String(id));
+        await Promise.resolve();
+      });
+    },
+  };
 }
 
 function mockStripRect(rect: {
@@ -862,6 +974,181 @@ describe('SessionChat workspace integration', () => {
       expect(document.querySelector('.floating-browser-dock')).toBeNull();
     });
     expect(mockDesktopBridge.tabs.activate).toHaveBeenCalledWith('console', 1);
+  });
+
+  test('opens the configured desktop workspace in the local files dock', async () => {
+    mockDesktopBridge = createMockDesktopBridge();
+    seedTabs([{ id: 1, title: 'S1' }]);
+    renderDesktopChat();
+    await screen.findByRole('tab', { name: 'S1' });
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('desktop-probe').getAttribute('data-active'),
+      ).toBe('console');
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    fireEvent.click(screen.getByTestId('toggle-local-files-docked'));
+    await waitFor(() => {
+      expect(
+        mockDesktopBridge.tabs.openWorkspaceDirectory,
+      ).toHaveBeenCalledWith(1);
+      expect(
+        screen.getByTestId('desktop-probe').getAttribute('data-host'),
+      ).toBe('chat');
+      expect(
+        document.querySelector(
+          '.chat-right-workspace .floating-local-files-dock',
+        ),
+      ).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector('.floating-local-files-dock .desktop-directory'),
+      ).toBeTruthy();
+      expect(mockDesktopBridge.files.listDirectory).toHaveBeenCalledWith(
+        'dir-workspace',
+      );
+    });
+
+    fireEvent.click(
+      document.querySelector(
+        '.floating-local-files-dock__close',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      expect(document.querySelector('.floating-local-files-dock')).toBeNull();
+      expect(
+        screen.getByTestId('desktop-probe').getAttribute('data-host'),
+      ).toBe('main');
+    });
+    expect(mockDesktopBridge.tabs.activate).toHaveBeenCalledWith('console', 1);
+  });
+
+  test('caches right observability dock state per session across switches', async () => {
+    mockDesktopBridge = createMockDesktopBridge();
+    seedTabs([
+      { id: 1, title: 'S1' },
+      { id: 2, title: 'S2' },
+    ]);
+    const view = renderDesktopChatWithRouteSwitch();
+    await screen.findByRole('tab', { name: 'S1' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    fireEvent.click(screen.getByTestId('open-obs-docked'));
+    const dock = await screen.findByTestId('obs-dock');
+    expect(dock.getAttribute('data-session-id')).toBe('1');
+
+    await view.switchSession(2);
+    await waitFor(() => {
+      expect(screen.queryByTestId('obs-dock')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByTestId('open-obs-docked'));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('obs-dock').getAttribute('data-session-id'),
+      ).toBe('2');
+    });
+
+    await view.switchSession(1);
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('obs-dock').getAttribute('data-session-id'),
+      ).toBe('1');
+    });
+    await view.switchSession(2);
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('obs-dock').getAttribute('data-session-id'),
+      ).toBe('2');
+    });
+  });
+
+  test('does not leak local files dock across sessions', async () => {
+    mockDesktopBridge = createMockDesktopBridge();
+    seedTabs([
+      { id: 1, title: 'S1' },
+      { id: 2, title: 'S2' },
+    ]);
+    const view = renderDesktopChatWithRouteSwitch();
+    await screen.findByRole('tab', { name: 'S1' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    fireEvent.click(screen.getByTestId('toggle-local-files-docked'));
+    await waitFor(() => {
+      expect(
+        document.querySelector(
+          '.chat-right-workspace .floating-local-files-dock',
+        ),
+      ).toBeTruthy();
+    });
+
+    await view.switchSession(2);
+    await waitFor(() => {
+      expect(document.querySelector('.floating-local-files-dock')).toBeNull();
+    });
+
+    await view.switchSession(1);
+    await waitFor(() => {
+      expect(
+        document.querySelector(
+          '.chat-right-workspace .floating-local-files-dock',
+        ),
+      ).toBeTruthy();
+    });
+  });
+
+  test('keeps browser and local files docks isolated to each session', async () => {
+    mockDesktopBridge = createMockDesktopBridge();
+    seedTabs([
+      { id: 1, title: 'S1' },
+      { id: 2, title: 'S2' },
+    ]);
+    const view = renderDesktopChatWithRouteSwitch();
+    await screen.findByRole('tab', { name: 'S1' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    act(() => {
+      mockDesktopBridge.tabs.__agentActivate(1, 'browser-1');
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector('.chat-right-workspace .floating-browser-dock'),
+      ).toBeTruthy();
+    });
+
+    await view.switchSession(2);
+    await waitFor(() => {
+      expect(
+        document.querySelector('.chat-right-workspace .floating-browser-dock'),
+      ).toBeNull();
+    });
+    fireEvent.click(screen.getByTestId('toggle-local-files-docked'));
+    await waitFor(() => {
+      expect(
+        document.querySelector(
+          '.chat-right-workspace .floating-local-files-dock',
+        ),
+      ).toBeTruthy();
+      expect(document.querySelector('.floating-browser-dock')).toBeNull();
+    });
+
+    await view.switchSession(1);
+    await waitFor(() => {
+      expect(
+        document.querySelector('.chat-right-workspace .floating-browser-dock'),
+      ).toBeTruthy();
+      expect(document.querySelector('.floating-local-files-dock')).toBeNull();
+    });
   });
 
   test('auto-opens the right browser dock when an agent activates a browser tab', async () => {

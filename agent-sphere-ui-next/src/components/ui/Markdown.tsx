@@ -6,6 +6,7 @@ import {
   useContext,
   useMemo,
 } from 'react';
+import { normalizeMarkdownSource } from './markdownModel';
 import './markdown.css';
 
 export interface MarkdownImageInfo {
@@ -351,7 +352,11 @@ interface MarkdownProps {
 
 export function Markdown(props: MarkdownProps) {
   const tokens = useMemo(
-    () => marked.lexer(props.text ?? '', { gfm: true, breaks: true }) as any[],
+    () =>
+      marked.lexer(normalizeMarkdownSource(props.text ?? ''), {
+        gfm: true,
+        breaks: true,
+      }) as any[],
     [props.text],
   );
   const interaction = useMemo<MarkdownInteractionValue>(

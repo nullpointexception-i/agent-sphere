@@ -32,6 +32,7 @@ import { ToolCard } from '@/features/chat/components/ToolCard';
 import { UserMessage } from '@/features/chat/components/UserMessage';
 import {
   CHAT_NAV_JUMP_OFFSET,
+  CHAT_TIMELINE_LOAD_EARLIER_THRESHOLD,
   CHAT_TIMELINE_STICK_THRESHOLD,
   TIMELINE_KIND_FALLBACK_LABEL_KEY,
   TIMELINE_KIND_LABEL_KEYS,
@@ -150,6 +151,7 @@ export function Timeline(props: TimelineProps) {
   const { user } = useAuth();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
+  const autoLoadEarlierLockedRef = useRef(false);
   const previousRef = useRef<{
     sessionId?: number;
     firstSeq?: number;
@@ -280,6 +282,9 @@ export function Timeline(props: TimelineProps) {
     if (previous.sessionId !== props.sessionId || forceScrollToBottom) {
       node.scrollTop = node.scrollHeight;
       stickToBottomRef.current = true;
+      if (previous.sessionId !== props.sessionId) {
+        autoLoadEarlierLockedRef.current = false;
+      }
     } else {
       const prepended =
         previous.firstSeq != null &&
@@ -334,6 +339,15 @@ export function Timeline(props: TimelineProps) {
     };
   }, [props.sessionId, props.loading, scheduleNavMeasure]);
 
+  const handleLoadEarlier = () => {
+    const node = scrollRef.current;
+    if (!node) return;
+    previousRef.current.scrollHeight = node.scrollHeight;
+    previousRef.current.scrollTop = node.scrollTop;
+    stickToBottomRef.current = false;
+    props.onLoadEarlier();
+  };
+
   const handleScroll = () => {
     const node = scrollRef.current;
     if (!node) return;
@@ -342,17 +356,20 @@ export function Timeline(props: TimelineProps) {
       CHAT_TIMELINE_STICK_THRESHOLD;
     previousRef.current.scrollHeight = node.scrollHeight;
     previousRef.current.scrollTop = node.scrollTop;
+    const nearTop = node.scrollTop <= CHAT_TIMELINE_LOAD_EARLIER_THRESHOLD;
+    if (!nearTop) {
+      autoLoadEarlierLockedRef.current = false;
+    } else if (
+      !autoLoadEarlierLockedRef.current &&
+      props.hasEarlier &&
+      !props.loadingEarlier &&
+      !props.loading
+    ) {
+      autoLoadEarlierLockedRef.current = true;
+      handleLoadEarlier();
+    }
     syncScrollToBottomVisibility(node);
     scheduleNavMeasure();
-  };
-
-  const handleLoadEarlier = () => {
-    const node = scrollRef.current;
-    if (!node) return;
-    previousRef.current.scrollHeight = node.scrollHeight;
-    previousRef.current.scrollTop = node.scrollTop;
-    stickToBottomRef.current = false;
-    props.onLoadEarlier();
   };
 
   const handleJumpToTurn = useCallback((turnKey: string) => {

@@ -133,8 +133,10 @@ export interface SessionConversationObservability {
   onConsoleClick?: () => void;
   consoleActive?: boolean;
   browserActive?: boolean;
+  localFilesActive?: boolean;
   browserSessionId?: number;
   onBrowserToggle?: () => void;
+  onLocalFilesToggle?: () => void;
 }
 
 export interface SessionComposerPreferences {
@@ -1425,12 +1427,17 @@ export function SessionConversationView({
     }
   };
 
-  const modelOptions: SelectOption[] = routes.map((route: any) => ({
-    value: route.id,
-    label: route.providerName
-      ? `${route.providerName} / ${route.modelName || `#${route.id}`}`
-      : route.modelName || `#${route.id}`,
-  }));
+  const modelOptions: SelectOption[] = routes.map((route: any) => {
+    const modelName = route.modelName || `#${route.id}`;
+    return {
+      value: route.id,
+      label: route.providerName
+        ? `${route.providerName} / ${modelName}`
+        : modelName,
+      modelName,
+      providerName: route.providerName || undefined,
+    };
+  });
   const reasoningOptions: SelectOption[] = reasoningLevels.map((level: any) => {
     const label = intl.formatMessage({
       id:
@@ -1581,8 +1588,10 @@ export function SessionConversationView({
               onConsoleClick={observability.onConsoleClick}
               consoleActive={observability.consoleActive}
               browserActive={observability.browserActive}
+              localFilesActive={observability.localFilesActive}
               browserSessionId={observability.browserSessionId}
               onBrowserToggle={observability.onBrowserToggle}
+              onLocalFilesToggle={observability.onLocalFilesToggle}
             />
           ) : null}
         </div>

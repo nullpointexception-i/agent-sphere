@@ -3,18 +3,22 @@ import {
   ChromeOutlined,
   DesktopOutlined,
   FileTextOutlined,
+  FolderOutlined,
   HistoryOutlined,
   KeyOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
+import { Tooltip } from 'antd';
 import type { ReactNode } from 'react';
 import { useDesktopTabs } from '@/features/desktop/DesktopTabsContext';
+import { isLocalFilesTab } from '@/features/desktop/desktopTabModel';
 import type { ObsTab } from './ObservabilityDock';
 
 const CONTEXT_RING_RADIUS = 8;
 const CONTEXT_RING_VIEWBOX = 22;
 const CONTEXT_RING_CENTER = 11;
+const TOOLBAR_TOOLTIP_PLACEMENT = 'bottom' as const;
 
 export function contextRing(percent: number) {
   const circumference = 2 * Math.PI * CONTEXT_RING_RADIUS;
@@ -54,9 +58,13 @@ interface ObservabilityToolbarProps {
   consoleActive?: boolean;
   /** Whether the embedded desktop browser dock is open in this surface. */
   browserActive?: boolean;
+  /** Whether the local files dock is open in this surface. */
+  localFilesActive?: boolean;
   browserSessionId?: number;
   /** Toggle the embedded desktop browser dock. */
   onBrowserToggle?: () => void;
+  /** Toggle the local files dock. */
+  onLocalFilesToggle?: () => void;
 }
 
 export function ObservabilityToolbar({
@@ -68,8 +76,10 @@ export function ObservabilityToolbar({
   onConsoleClick,
   consoleActive,
   browserActive,
+  localFilesActive,
   browserSessionId,
   onBrowserToggle,
+  onLocalFilesToggle,
 }: ObservabilityToolbarProps) {
   const intl = useIntl();
   const desktopTabs = useDesktopTabs();
@@ -77,12 +87,26 @@ export function ObservabilityToolbar({
   const consoleIsActive =
     consoleActive ?? (desktopEnabled ? !desktopTabs.browserSplitActive : false);
   const browserIsActive =
-    browserActive ?? (desktopEnabled && desktopTabs.browserSplitActive);
+    browserActive ??
+    (desktopEnabled &&
+      desktopTabs.browserSplitActive &&
+      desktopTabs.activeTab?.kind === 'BROWSER');
+  const localFilesIsActive =
+    localFilesActive ??
+    (desktopEnabled && isLocalFilesTab(desktopTabs.activeTab));
+  const desktopDockActive = browserIsActive || localFilesIsActive;
   const consoleLabel = intl.formatMessage({ id: 'chat.consoleTab' });
   const browserLabel = intl.formatMessage({ id: 'chat.browserTab' });
+  const localFilesLabel = intl.formatMessage({ id: 'chat.localFilesTab' });
+
+  const withTooltip = (label: string, control: ReactNode) => (
+    <Tooltip title={label} placement={TOOLBAR_TOOLTIP_PLACEMENT}>
+      {control}
+    </Tooltip>
+  );
 
   const handleConsoleClick = () => {
-    if (desktopEnabled && browserIsActive) {
+    if (desktopEnabled && desktopDockActive) {
       void desktopTabs.showConsole(browserSessionId);
     }
     onConsoleClick?.();
@@ -91,23 +115,23 @@ export function ObservabilityToolbar({
   const tabButton = (tab: ObsTab, icon: ReactNode, labelId: string) => {
     const active = tabs.includes(tab) && activeTab === tab;
     const label = intl.formatMessage({ id: labelId });
-    return (
+    return withTooltip(
+      label,
       <button
         type="button"
         className={`head-icon-btn workspace-right-toolbar__button ${
           active ? 'active is-active' : ''
         }`.trim()}
         onClick={() => {
-          if (desktopEnabled && browserIsActive) {
+          if (desktopEnabled && desktopDockActive) {
             void desktopTabs.showConsole(browserSessionId);
           }
           onToggle(tab);
         }}
-        title={label}
         aria-label={label}
       >
         {icon}
-      </button>
+      </button>,
     );
   };
 
@@ -137,52 +161,87 @@ export function ObservabilityToolbar({
     }
   };
 
+  const handleLocalFilesClick = () => {
+    if (onLocalFilesToggle) {
+      onLocalFilesToggle();
+      return;
+    }
+    if (!desktopEnabled) return;
+    if (localFilesIsActive) {
+      void desktopTabs.showConsole(browserSessionId);
+      return;
+    }
+    desktopTabs.setBrowserHost('chat');
+    void desktopTabs.openWorkspaceDirectory(browserSessionId);
+  };
+
   return (
     <div className="workspace-right-toolbar">
-      <button
-        type="button"
-        className={`head-icon-btn workspace-right-toolbar__button workspace-right-toolbar__console ${
-          consoleIsActive ? 'active is-active' : ''
-        }`.trim()}
-        onClick={handleConsoleClick}
-        title={consoleLabel}
-        aria-label={consoleLabel}
-      >
-        <DesktopOutlined />
-      </button>
+      {withTooltip(
+        consoleLabel,
+        <button
+          type="button"
+          className={`head-icon-btn workspace-right-toolbar__button workspace-right-toolbar__console ${
+            consoleIsActive ? 'active is-active' : ''
+          }`.trim()}
+          onClick={handleConsoleClick}
+          aria-label={consoleLabel}
+        >
+          <DesktopOutlined />
+        </button>,
+      )}
       {tabButton('tools', <ToolOutlined />, 'chat.toolsTab')}
       {tabButton('usage', <BarChartOutlined />, 'chat.usageTab')}
       {tabButton('auth', <KeyOutlined />, 'chat.authorizedTab')}
       {tabButton('documents', <FileTextOutlined />, 'chat.documentsTab')}
       {tabButton('runs', <HistoryOutlined />, 'chat.runsTab')}
-      {desktopEnabled ? (
+      {desktopEnabled
+        ? withTooltip(
+            browserLabel,
+            <button
+              type="button"
+              className={`head-icon-btn workspace-right-toolbar__button workspace-right-toolbar__browser ${
+                browserIsActive ? 'active is-active' : ''
+              }`.trim()}
+              onClick={handleBrowserClick}
+              aria-label={browserLabel}
+            >
+              <ChromeOutlined />
+            </button>,
+          )
+        : null}
+      {desktopEnabled
+        ? withTooltip(
+            localFilesLabel,
+            <button
+              type="button"
+              className={`head-icon-btn workspace-right-toolbar__button workspace-right-toolbar__files ${
+                localFilesIsActive ? 'active is-active' : ''
+              }`.trim()}
+              onClick={handleLocalFilesClick}
+              aria-label={localFilesLabel}
+            >
+              <FolderOutlined />
+            </button>,
+          )
+        : null}
+      {withTooltip(
+        contextLabel,
         <button
           type="button"
-          className={`head-icon-btn workspace-right-toolbar__button workspace-right-toolbar__browser ${
-            browserIsActive ? 'active is-active' : ''
-          }`.trim()}
-          onClick={handleBrowserClick}
-          title={browserLabel}
-          aria-label={browserLabel}
+          className={`ctx-meter-btn ${contextActive ? 'active' : ''}`}
+          onClick={() => {
+            if (desktopEnabled && desktopDockActive) {
+              void desktopTabs.showConsole(browserSessionId);
+            }
+            onToggle('context');
+          }}
+          aria-label={contextLabel}
         >
-          <ChromeOutlined />
-        </button>
-      ) : null}
-      <button
-        type="button"
-        className={`ctx-meter-btn ${contextActive ? 'active' : ''}`}
-        onClick={() => {
-          if (desktopEnabled && browserIsActive) {
-            void desktopTabs.showConsole(browserSessionId);
-          }
-          onToggle('context');
-        }}
-        title={contextLabel}
-        aria-label={contextLabel}
-      >
-        {contextRing(contextPercent)}
-        <span>{tokenText}</span>
-      </button>
+          {contextRing(contextPercent)}
+          <span>{tokenText}</span>
+        </button>,
+      )}
     </div>
   );
 }

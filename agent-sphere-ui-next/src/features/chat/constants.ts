@@ -19,6 +19,7 @@ export const CHAT_ATTACHMENT_ACCEPT = CHAT_ATTACHMENT_TYPES.join(',');
 export const CHAT_ATTACHMENT_TYPE_SET = new Set<string>(CHAT_ATTACHMENT_TYPES);
 export const CHAT_TIMELINE_REFRESH_MAX_ROUNDS = 20;
 export const CHAT_TIMELINE_STICK_THRESHOLD = 80;
+export const CHAT_TIMELINE_LOAD_EARLIER_THRESHOLD = 80;
 export const CHAT_COMPACTION_PREVIEW_MAX_HEIGHT = 240;
 export const TOOL_CALL_REASON_KEY = '_reason';
 export const CHAT_NAV_JUMP_OFFSET = 16;
@@ -153,7 +154,48 @@ export const ACTIVE_TOOL_STATES = new Set<string>([
   'TOOL_RUNNING',
 ]);
 
-export const WAIT_TOOL_NAME = 'builtin_10';
+export const BUILTIN_TOOL_NAME = {
+  LOCAL: 'builtin_0',
+  WEB_FETCH: 'builtin_2',
+  TODO_WRITE: 'builtin_3',
+  WEB_READ: 'builtin_4',
+  BROWSER: 'builtin_5',
+  DOC_WRITE: 'builtin_6',
+  ASK_CLARIFICATION: 'builtin_7',
+  SKILL_LIBRARY: 'builtin_8',
+  SKILL_MANAGE: 'builtin_9',
+  WAIT: 'builtin_10',
+  TEXT_CONTAINS: 'builtin_11',
+  FINISH: 'builtin_12',
+  CURRENT_TIME: 'builtin_13',
+  READ_TOOL_RESULT: 'builtin_14',
+  DOC_READ: 'builtin_15',
+  PROGRESS: 'builtin_16',
+  DISPATCH_WORKER: 'builtin_17',
+  SEND_MESSAGE: 'builtin_18',
+  RECALL_EVENT: 'builtin_19',
+  SUBSCRIBE_THREAD: 'builtin_20',
+  CLOSE_THREAD: 'builtin_21',
+  WORKER_CAPABILITY: 'builtin_22',
+  PROJECT_QUERY: 'builtin_23',
+  PROJECT_MUTATE: 'builtin_24',
+  PROJECT_AVATAR: 'builtin_25',
+  PROJECT_COMMENT: 'builtin_26',
+  AUTOMATION: 'builtin_27',
+  TOOL_LIBRARY: 'builtin_28',
+} as const;
+
+export const LOCAL_TOOL_NAME = {
+  SHELL: 'local_shell',
+  SHELL_BACKGROUND: 'local_shell_background',
+  COMPUTER: 'local_computer',
+  VIDEO_GENERATE: 'local_video_generate',
+  VIDEO_EDIT: 'local_video_edit',
+  TTS: 'local_tts',
+  JOB: 'local_job',
+} as const;
+
+export const WAIT_TOOL_NAME = BUILTIN_TOOL_NAME.WAIT;
 export const WAIT_TOOL_DISPLAY_NAMES = new Set<string>(['wait', 'waiting']);
 export const WAIT_TOOL_COMPLETED_STATES = new Set<string>([
   'SUCCEEDED',
@@ -168,7 +210,7 @@ export const WAIT_TOOL_FAILED_STATES = new Set<string>([
 export const WAIT_TOOL_CANCELLED_STATES = new Set<string>(['CANCELLED']);
 export const WAIT_PROGRESS_MAX = 100;
 
-export const TODO_WRITE_TOOL_NAME = 'builtin_3';
+export const TODO_WRITE_TOOL_NAME = BUILTIN_TOOL_NAME.TODO_WRITE;
 export const TODO_ITEM_STATUS = {
   COMPLETED: 'completed',
   IN_PROGRESS: 'in_progress',

@@ -14,6 +14,7 @@ import { workspaceReducer } from '@/features/workspace/workspaceModel';
 import { openWorkspacePopout } from '@/features/workspace/workspacePopout';
 import { useTenantId } from '@/hooks/useTenantId';
 import { AvatarDetailTab, AvatarWorkspaceSidePanel } from './AvatarWorkspace';
+import { CollabWorkspaceTitleSync } from './CollabWorkspaceTitleSync';
 import { ConversationDetailPane } from './ConversationDetailPane';
 import { CollabRealtimeProvider } from './collabRealtime';
 import {
@@ -40,7 +41,10 @@ export function CollabWorkspaceRoot({ children }: { children: ReactNode }) {
       tenantId={tenantId}
       userId={user?.id ?? user?.username ?? 'anonymous'}
     >
-      <CollabRealtimeProvider>{children}</CollabRealtimeProvider>
+      <CollabRealtimeProvider>
+        <CollabWorkspaceTitleSync />
+        {children}
+      </CollabRealtimeProvider>
     </WorkspaceProvider>
   );
 }

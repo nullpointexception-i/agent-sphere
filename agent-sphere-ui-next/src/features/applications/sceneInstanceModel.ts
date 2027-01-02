@@ -6,6 +6,8 @@ export const SCENE_INSTANCE_LIMITS = {
   instanceConfig: 8000,
 } as const;
 
+export const SCENE_INSTANCE_TEXTAREA_ROWS = 8;
+
 export const SCENE_INSTANCE_TAB = {
   TEMPLATE: 'template',
   CAPABILITIES: 'capabilities',

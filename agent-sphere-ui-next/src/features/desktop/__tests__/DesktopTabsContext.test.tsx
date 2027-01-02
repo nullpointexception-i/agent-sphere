@@ -49,6 +49,7 @@ const mockBridge = {
     })),
     createLocalFile: jest.fn(async () => []),
     createLocalDirectory: jest.fn(async () => directoryTab),
+    openWorkspaceDirectory: jest.fn(async () => directoryTab),
     activate: jest.fn(async (tabId: string) => {
       emitTabs?.({ tabs: mockTabs, activeTabId: tabId });
     }),
@@ -88,10 +89,19 @@ jest.mock('@/utils/desktopBridge', () => ({
 }));
 
 let tabsContextModule: typeof import('@/features/desktop/DesktopTabsContext');
+let overlayModule: typeof import('@/utils/desktopOverlay');
 
 describe('DesktopTabsProvider', () => {
   beforeAll(() => {
     tabsContextModule = require('@/features/desktop/DesktopTabsContext');
+    overlayModule = require('@/utils/desktopOverlay');
+  });
+
+  afterEach(() => {
+    overlayModule.setDesktopOverlayOcclusion(
+      overlayModule.DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX,
+      false,
+    );
   });
 
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -146,6 +156,7 @@ describe('DesktopTabsProvider', () => {
       const created = await result.current.createBrowserTab();
       expect(created?.id).toBe('new-tab');
       await result.current.createLocalDirectory();
+      await result.current.openWorkspaceDirectory(7);
       await result.current.createLocalFile();
       await result.current.activateTab('dir-tab');
       await result.current.closeTab('agent-tab');
@@ -153,6 +164,7 @@ describe('DesktopTabsProvider', () => {
 
     expect(mockBridge.tabs.createBrowser).toHaveBeenCalledTimes(1);
     expect(mockBridge.tabs.createLocalDirectory).toHaveBeenCalledTimes(1);
+    expect(mockBridge.tabs.openWorkspaceDirectory).toHaveBeenCalledWith(7);
     expect(mockBridge.tabs.createLocalFile).toHaveBeenCalledTimes(1);
     expect(mockBridge.tabs.activate).toHaveBeenCalledWith('dir-tab');
     expect(mockBridge.tabs.close).toHaveBeenCalledWith('agent-tab');
@@ -186,6 +198,28 @@ describe('DesktopTabsProvider', () => {
     });
     expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenLastCalledWith(false);
     expect(result.current.browserOccluded).toBe(false);
+
+    act(() => {
+      overlayModule.setDesktopOverlayOcclusion(
+        overlayModule.DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX,
+        true,
+      );
+    });
+    await waitFor(() => {
+      expect(result.current.browserOccluded).toBe(true);
+    });
+    expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenLastCalledWith(true);
+
+    act(() => {
+      overlayModule.setDesktopOverlayOcclusion(
+        overlayModule.DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX,
+        false,
+      );
+    });
+    await waitFor(() => {
+      expect(result.current.browserOccluded).toBe(false);
+    });
+    expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenLastCalledWith(false);
 
     act(() => {
       emitTabs?.({ tabs: mockTabs, activeTabId: 'dir-tab' });

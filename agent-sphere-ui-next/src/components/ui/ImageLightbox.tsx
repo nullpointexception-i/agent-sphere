@@ -8,6 +8,10 @@ import {
 import { useIntl } from '@umijs/max';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  DESKTOP_OVERLAY_SOURCE,
+  setDesktopOverlayOcclusion,
+} from '@/utils/desktopOverlay';
 
 interface ImageLightboxProps {
   open: boolean;
@@ -54,10 +58,20 @@ export function ImageLightbox({ open, src, alt, onClose }: ImageLightboxProps) {
     );
   }, []);
 
+  const overlayActive = open && Boolean(src);
+
   useEffect(() => {
     if (!open) return;
     reset();
   }, [open, src, reset]);
+
+  useEffect(() => {
+    if (!overlayActive) return;
+    setDesktopOverlayOcclusion(DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX, true);
+    return () => {
+      setDesktopOverlayOcclusion(DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX, false);
+    };
+  }, [overlayActive]);
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;

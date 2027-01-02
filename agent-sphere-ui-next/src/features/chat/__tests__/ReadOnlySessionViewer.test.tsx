@@ -35,12 +35,14 @@ jest.mock('antd', () => {
       children,
     );
   const Spin = () => React.createElement('span', { 'data-testid': 'spin' });
+  const Tooltip = ({ children }: { children?: any }) =>
+    React.createElement(React.Fragment, null, children);
   const App = ({ children }: { children?: any }) =>
     React.createElement(React.Fragment, null, children);
   App.useApp = () => ({
     message: { success: jest.fn(), error: jest.fn() },
   });
-  return { App, Button, Spin };
+  return { App, Button, Spin, Tooltip };
 });
 
 jest.mock('@/hooks/useTenantId', () => ({

@@ -1,9 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { hasPermission, PERMISSIONS } from '@/constants/permissions';
-import {
-  COMPLETION_PROTOCOL,
-  REASONING_SETTING,
-} from '@/constants/status';
+import { COMPLETION_PROTOCOL, REASONING_SETTING } from '@/constants/status';
 import { MODEL_TOKEN_UNIT } from '@/constants/ui';
 import { settingsQueryKeys } from '@/features/settings/queryKeys';
 import {
@@ -85,6 +82,7 @@ export interface RouteFormValues {
 export interface ModelOption {
   value: number;
   label: string;
+  providerName?: string;
 }
 
 export interface ModelCompanyOption {
@@ -120,9 +118,11 @@ export function resolveModelPermissions(
     (personalScope ||
       hasPermission(permissions, PERMISSIONS.MODEL_PROVIDER_TENANT));
   const canCreateApiKey =
-    canWriteScope && hasPermission(permissions, PERMISSIONS.MODEL_API_KEY_CREATE);
+    canWriteScope &&
+    hasPermission(permissions, PERMISSIONS.MODEL_API_KEY_CREATE);
   const canDeleteApiKey =
-    canWriteScope && hasPermission(permissions, PERMISSIONS.MODEL_API_KEY_DELETE);
+    canWriteScope &&
+    hasPermission(permissions, PERMISSIONS.MODEL_API_KEY_DELETE);
   const canSetActiveApiKey =
     canWriteScope &&
     hasPermission(permissions, PERMISSIONS.MODEL_API_KEY_SET_ACTIVE);
@@ -137,11 +137,14 @@ export function resolveModelPermissions(
       canWriteScope &&
       hasPermission(permissions, PERMISSIONS.MODEL_PROVIDER_DELETE),
     canCreateRoute:
-      canWriteScope && hasPermission(permissions, PERMISSIONS.MODEL_ROUTE_CREATE),
+      canWriteScope &&
+      hasPermission(permissions, PERMISSIONS.MODEL_ROUTE_CREATE),
     canUpdateRoute:
-      canWriteScope && hasPermission(permissions, PERMISSIONS.MODEL_ROUTE_UPDATE),
+      canWriteScope &&
+      hasPermission(permissions, PERMISSIONS.MODEL_ROUTE_UPDATE),
     canDeleteRoute:
-      canWriteScope && hasPermission(permissions, PERMISSIONS.MODEL_ROUTE_DELETE),
+      canWriteScope &&
+      hasPermission(permissions, PERMISSIONS.MODEL_ROUTE_DELETE),
     canCreateApiKey,
     canDeleteApiKey,
     canSetActiveApiKey,
@@ -275,9 +278,7 @@ export function buildProviderPayload(
   return payload;
 }
 
-export function resolveReasoningSetting(
-  supported?: boolean | null,
-): string {
+export function resolveReasoningSetting(supported?: boolean | null): string {
   if (supported === true) return REASONING_SETTING.ENABLED;
   if (supported === false) return REASONING_SETTING.DISABLED;
   return REASONING_SETTING.INHERIT;
@@ -292,8 +293,7 @@ export function buildRouteFormInitialValues(
       completionProtocol: COMPLETION_PROTOCOL.STRICT_FINISH,
       reasoningSetting: REASONING_SETTING.INHERIT,
       reasoningLevels: [],
-      reasoningAnswerReserveRatio:
-        ROUTE_FORM_DEFAULTS.REASONING_RESERVE_RATIO,
+      reasoningAnswerReserveRatio: ROUTE_FORM_DEFAULTS.REASONING_RESERVE_RATIO,
       supportsAttachment: ROUTE_FORM_DEFAULTS.SUPPORTS_ATTACHMENT,
       isDefault: ROUTE_FORM_DEFAULTS.IS_DEFAULT,
     };
@@ -335,9 +335,7 @@ export function buildRoutePayload(
     fallbackIds: values.fallbackIds?.length
       ? values.fallbackIds.join(',')
       : undefined,
-    maxInputTokens: Math.round(
-      (values.maxInputTokens || 0) * MODEL_TOKEN_UNIT,
-    ),
+    maxInputTokens: Math.round((values.maxInputTokens || 0) * MODEL_TOKEN_UNIT),
     maxOutputTokens: Math.round(
       (values.maxOutputTokens || 0) * MODEL_TOKEN_UNIT,
     ),
@@ -378,7 +376,11 @@ export function buildCompanyOptions(
 export function buildRouteOptions(
   routes: ModelRouteRecord[] = [],
 ): ModelOption[] {
-  return routes.map((item) => ({ value: item.id, label: item.modelName }));
+  return routes.map((item) => ({
+    value: item.id,
+    label: item.modelName,
+    ...(item.providerName ? { providerName: item.providerName } : {}),
+  }));
 }
 
 export function filterFallbackOptions(

@@ -34,6 +34,7 @@ import {
   parseDeviceSelectValue,
   type SelectOption,
 } from '@/features/chat/model';
+import { groupOptionsByProvider } from '@/utils/optionGroups';
 
 export type { ComposerAttachment };
 
@@ -165,38 +166,52 @@ export function ChatComposer(props: ChatComposerProps) {
       for (const file of files) props.onPickFile(file);
     }
   };
+  const modelGroups = props.modelOptions.some((option) => option.providerName)
+    ? groupOptionsByProvider(
+        props.modelOptions,
+        intl.formatMessage({ id: 'models.unknownProvider' }),
+      )
+    : [{ label: '', options: props.modelOptions }];
   const modelPopover = (
     <div className="composer-pop">
       <div className="composer-pop-head">
         {intl.formatMessage({ id: 'chat.modelMenuTitle' })}
       </div>
       {props.modelOptions.length ? (
-        props.modelOptions.map((option) => {
-          const active = String(option.value) === String(props.modelRouteId);
-          return (
-            <button
-              key={String(option.value)}
-              type="button"
-              disabled={option.disabled}
-              className={`composer-pop-item ${active ? 'active' : ''}`}
-              onClick={() => {
-                const next = Number(option.value);
-                if (Number.isFinite(next)) props.onModelChange(next);
-                setModelOpen(false);
-              }}
-            >
-              <span className="composer-pop-dot" />
-              <span className="composer-pop-copy">
-                <strong>{option.label}</strong>
-              </span>
-              {active ? (
-                <span className="composer-pop-check">
-                  <CheckOutlined />
-                </span>
-              ) : null}
-            </button>
-          );
-        })
+        modelGroups.map((group) => (
+          <div className="composer-pop-group" key={group.label || 'models'}>
+            {group.label ? (
+              <div className="composer-pop-group-label">{group.label}</div>
+            ) : null}
+            {group.options.map((option) => {
+              const active =
+                String(option.value) === String(props.modelRouteId);
+              return (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  disabled={option.disabled}
+                  className={`composer-pop-item ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    const next = Number(option.value);
+                    if (Number.isFinite(next)) props.onModelChange(next);
+                    setModelOpen(false);
+                  }}
+                >
+                  <span className="composer-pop-dot" />
+                  <span className="composer-pop-copy">
+                    <strong>{option.modelName || option.label}</strong>
+                  </span>
+                  {active ? (
+                    <span className="composer-pop-check">
+                      <CheckOutlined />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ))
       ) : (
         <div className="empty-block">
           {intl.formatMessage({ id: 'chat.noModelConfigured' })}

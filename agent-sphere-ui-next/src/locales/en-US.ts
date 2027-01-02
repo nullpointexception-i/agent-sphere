@@ -215,6 +215,7 @@ const base = {
   'models.providers': 'Model providers',
   'models.routes': 'Model routes',
   'models.provider': 'Provider',
+  'models.unknownProvider': 'Unknown provider',
   'models.model': 'Model',
   'models.default': 'Default',
   'models.routesEmpty': 'No model routes configured.',

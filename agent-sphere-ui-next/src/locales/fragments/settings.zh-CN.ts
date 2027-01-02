@@ -410,4 +410,6 @@ export default {
   'instances.sectionRuntime': '模型与运行策略',
   'instances.sectionPrompts': '提示词与指令',
   'instances.sectionAdvanced': '会话与高级配置',
+  'instances.systemPromptExpand': '大屏编辑系统提示词',
+  'instances.editSystemPromptTitle': '编辑系统提示词',
 } as const;

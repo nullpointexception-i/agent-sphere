@@ -537,7 +537,8 @@
 }
 
 .scene-instance-modal .scene-agent-textarea.ant-input {
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
 }
 
 .scene-instance-modal .scene-agent-select.scene-agent-select-wide {

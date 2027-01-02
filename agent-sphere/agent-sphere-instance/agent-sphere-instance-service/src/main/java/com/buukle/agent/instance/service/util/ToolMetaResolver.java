@@ -12,9 +12,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,7 +28,13 @@ public final class ToolMetaResolver {
 
     private static final Pattern MCP_TOOL = Pattern.compile(
             "^" + InstanceCapabilityEnum.LLM_PREFIX_MCP + "(\\d+)_\\d+$");
+    private static final String CLI_PREFIX = "cli_";
+    private static final String LOCAL_PREFIX = "local_";
+    private static final String LOCAL_SHELL = "shell";
+    private static final String LOCAL_SHELL_BACKGROUND = "shell_background";
+    private static final String LOCAL_COMPUTER = "computer";
     private static final int FIRST_LINE_MAX = 160;
+    private static final int TARGET_TEXT_MAX = 160;
 
     private ToolMetaResolver() {
     }
@@ -43,23 +48,23 @@ public final class ToolMetaResolver {
         JsonNode artifact = parse(record.getArtifact());
         String tool = record.getToolName() == null ? "" : record.getToolName();
 
-        put(meta, "status", record.getStatus());
-        put(meta, "reason", ToolCallReason.extract(record.getArgumentsJson()));
+        setText(meta::setStatus, record.getStatus());
+        setText(meta::setReason, ToolCallReason.extract(record.getArgumentsJson()));
         Long durationMs = durationMs(record);
         if (durationMs != null) {
-            meta.put("durationMs", durationMs);
+            meta.setDurationMs(durationMs);
         }
-        String error = firstText(record.getErrorMessage(),
-                text(artifact, "error"), text(artifact, "errorMessage"));
-        put(meta, "error", error);
+        setText(meta::setError, firstText(record.getErrorMessage(),
+                text(artifact, "error"), text(artifact, "errorMessage")));
         if (artifact != null && artifact.path("success").isBoolean()
                 && !artifact.path("success").asBoolean()) {
-            meta.put("failed", true);
+            meta.setFailed(true);
         }
 
         switch (tool) {
             case "builtin_2", "builtin_4" -> webMeta(meta, args, artifact);
             case "builtin_11" -> textContainsMeta(meta, args, artifact);
+            case "builtin_13" -> currentTimeMeta(meta, artifact);
             case "builtin_16" -> progressMeta(meta, args, artifact);
             case "builtin_10" -> waitMeta(meta, args, artifact, record);
             case "builtin_8", "builtin_9" -> skillMeta(meta, args, artifact);
@@ -71,47 +76,55 @@ public final class ToolMetaResolver {
                 Matcher mcp = MCP_TOOL.matcher(tool);
                 if (mcp.matches()) {
                     mcpMeta(meta, mcp.group(1), mcpSpi);
-                } else if (tool.startsWith("cli_")) {
+                } else if (tool.startsWith(CLI_PREFIX)) {
                     cliMeta(meta, artifact);
+                } else if (tool.startsWith(LOCAL_PREFIX)) {
+                    localMeta(meta, tool.substring(LOCAL_PREFIX.length()), args, artifact);
                 }
             }
+        }
+        if (meta.getAction() == null) {
+            setText(meta::setAction, firstText(text(args, "action"), text(artifact, "action")));
+        }
+        if (meta.getTitle() == null) {
+            setText(meta::setTitle, firstText(text(artifact, "title"),
+                    text(artifact == null ? null : artifact.path("data"), "title")));
         }
         return meta;
     }
 
     private static void webMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
         String body = firstText(text(artifact, "markdown"), text(artifact, "content"));
-        put(meta, "url", text(args, "url"));
-        put(meta, "host", host(text(args, "url")));
-        put(meta, "title", text(artifact, "title"));
-        if (artifact != null && artifact.path("statusCode").isNumber()) {
-            meta.put("statusCode", artifact.path("statusCode").asInt());
-        }
+        setText(meta::setUrl, text(args, "url"));
+        setText(meta::setHost, host(text(args, "url")));
+        setText(meta::setQuery, text(args, "query"));
+        setText(meta::setTitle, text(artifact, "title"));
+        setInt(meta::setStatusCode, artifact, "statusCode");
         if (body != null) {
-            meta.put("chars", body.length());
+            meta.setChars(body.length());
         }
         if (artifact != null && artifact.path("truncated").isBoolean()) {
-            meta.put("truncated", artifact.path("truncated").asBoolean());
+            meta.setTruncated(artifact.path("truncated").asBoolean());
         }
     }
 
     private static void textContainsMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
-        put(meta, "needle", text(args, "needle"));
-        put(meta, "mode", text(args, "mode"));
+        setText(meta::setNeedle, text(args, "needle"));
+        setText(meta::setMode, text(args, "mode"));
         String haystack = text(args, "haystack");
         if (haystack != null) {
-            meta.put("haystackChars", haystack.length());
+            meta.setHaystackChars(haystack.length());
         }
         if (artifact != null && artifact.path("contains").isBoolean()) {
-            meta.put("hit", artifact.path("contains").asBoolean());
+            meta.setHit(artifact.path("contains").asBoolean());
         }
     }
 
     private static void progressMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
-        put(meta, "summary", firstText(text(args, "summary"), text(artifact, "summary")));
-        put(meta, "nextAction", text(args, "nextAction"));
+        setText(meta::setSummary, firstText(text(args, "summary"), text(artifact, "summary")));
+        setText(meta::setNextAction, text(args, "nextAction"));
         if (args != null && args.path("percent").isNumber()) {
-            meta.put("percent", Math.max(0, Math.min(100, args.path("percent").asInt())));
+            meta.setPercent(Math.max(0, Math.min(100, args.path("percent").asInt())));
         }
     }
 
@@ -123,31 +136,29 @@ public final class ToolMetaResolver {
      */
     private static void waitMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact,
                                  AgentToolCallRecord record) {
-        number(meta, "waitMs", args, "ms");
-        number(meta, "elapsedMs", artifact, "elapsed_ms");
-        number(meta, "resumedAtMs", artifact, "resumed_at_ms");
-        put(meta, "resumedAt", text(artifact, "resumed_at"));
+        setLong(meta::setWaitMs, args, "ms");
+        setLong(meta::setElapsedMs, artifact, "elapsed_ms");
+        setLong(meta::setResumedAtMs, artifact, "resumed_at_ms");
+        setText(meta::setResumedAt, text(artifact, "resumed_at"));
         if (record.getCreatedAt() != null) {
-            meta.put("startedAtMs", record.getCreatedAt()
+            meta.setStartedAtMs(record.getCreatedAt()
                     .atZone(java.time.ZoneId.systemDefault())
                     .toInstant()
                     .toEpochMilli());
         }
-        Object elapsed = meta.get("elapsedMs");
-        if (elapsed instanceof Long value && value > 0) {
-            meta.put("durationMs", value);
+        Long elapsed = meta.getElapsedMs();
+        if (elapsed != null && elapsed > 0) {
+            meta.setDurationMs(elapsed);
         }
     }
 
     private static void skillMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
-        put(meta, "action", firstText(text(args, "action"), text(artifact, "action")));
-        put(meta, "name", firstText(text(args, "name"), text(artifact, "name")));
-        if (artifact != null && artifact.path("total").isNumber()) {
-            meta.put("total", artifact.path("total").asInt());
-        }
+        setText(meta::setAction, firstText(text(args, "action"), text(artifact, "action")));
+        setText(meta::setName, firstText(text(args, "name"), text(artifact, "name")));
+        setInt(meta::setTotal, artifact, "total");
         String preview = text(artifact, "preview");
         if (preview != null) {
-            meta.put("previewChars", preview.length());
+            meta.setPreviewChars(preview.length());
         }
         List<String> names = new ArrayList<>();
         JsonNode skills = artifact == null ? null : artifact.path("skills");
@@ -163,92 +174,190 @@ public final class ToolMetaResolver {
             }
         }
         if (!names.isEmpty()) {
-            meta.put("names", names);
+            meta.setNames(names);
         }
     }
 
     /** Compact summary for tool_lib: action, query/group and loaded/total counts, never full schemas. */
     private static void toolLibraryMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
-        String action = firstText(text(args, "action"), text(artifact, "action"));
-        put(meta, "action", action);
-        put(meta, "query", text(args, "query"));
-        put(meta, "group", text(args, "group"));
+        setText(meta::setAction, firstText(text(args, "action"), text(artifact, "action")));
+        setText(meta::setQuery, text(args, "query"));
+        setText(meta::setGroup, text(args, "group"));
         JsonNode toolIds = args == null ? null : args.path("toolIds");
         if (toolIds != null && toolIds.isArray()) {
-            meta.put("requested", toolIds.size());
+            meta.setRequested(toolIds.size());
         }
-        JsonNode total = artifact == null ? null : artifact.path("total");
-        if (total != null && total.isNumber()) {
-            meta.put("total", total.asInt());
-        }
+        setInt(meta::setTotal, artifact, "total");
         JsonNode loaded = artifact == null ? null : artifact.path("loaded");
         if (loaded != null && loaded.isArray()) {
-            meta.put("loaded", loaded.size());
+            meta.setLoaded(loaded.size());
         }
-        JsonNode removed = artifact == null ? null : artifact.path("removed");
-        if (removed != null && removed.isNumber()) {
-            meta.put("removed", removed.asInt());
-        }
-        put(meta, "error", text(artifact, "error"));
-        String message = text(artifact, "message");
-        if (message != null) {
-            put(meta, "message", message);
-        }
+        setInt(meta::setRemoved, artifact, "removed");
+        setText(meta::setError, text(artifact, "error"));
+        setText(meta::setMessage, text(artifact, "message"));
     }
 
     private static void readToolResultMeta(ToolMetaVO meta, JsonNode artifact) {
-        put(meta, "callId", text(artifact, "callId"));
-        put(meta, "toolName", text(artifact, "toolName"));
-        number(meta, "totalChars", artifact, "totalChars");
-        number(meta, "offset", artifact, "offset");
-        number(meta, "nextOffset", artifact, "nextOffset");
+        setText(meta::setCallId, text(artifact, "callId"));
+        setText(meta::setToolName, text(artifact, "toolName"));
+        setLong(meta::setTotalChars, artifact, "totalChars");
+        setLong(meta::setOffset, artifact, "offset");
+        setLong(meta::setNextOffset, artifact, "nextOffset");
         if (artifact != null && artifact.path("truncated").isBoolean()) {
-            meta.put("truncated", artifact.path("truncated").asBoolean());
+            meta.setTruncated(artifact.path("truncated").asBoolean());
         }
     }
 
     private static void browserMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
-        put(meta, "action", text(args, "action"));
-        String url = firstText(text(args, "url"), text(artifact == null ? null : artifact.path("data"), "url"));
-        put(meta, "url", url);
-        put(meta, "host", host(url));
-        number(meta, "tabId", args, "tabId");
-        put(meta, "errorCategory", text(artifact, "errorCategory"));
-        put(meta, "method", text(artifact, "method"));
-        put(meta, "resultType", text(artifact, "resultType"));
-        put(meta, "warning", text(artifact, "warning"));
+        JsonNode data = artifact == null ? null : artifact.path("data");
+        setText(meta::setAction, firstText(text(args, "action"), text(artifact, "action")));
+        String url = firstText(text(args, "url"), text(data, "url"), text(artifact, "url"));
+        setText(meta::setUrl, url);
+        setText(meta::setHost, host(url));
+        setText(meta::setTitle, firstText(text(data, "title"), text(artifact, "title")));
+        setLong(meta::setTabId, args, "tabId");
+        setText(meta::setSelector, text(args, "selector"));
+        setClipped(meta::setText, text(args, "text"), TARGET_TEXT_MAX);
+        setClipped(meta::setCode, text(args, "code"), TARGET_TEXT_MAX);
+        setText(meta::setKey, firstText(text(args, "key"), text(args, "keyCombo")));
+        setText(meta::setDirection, text(args, "direction"));
+        setText(meta::setMode, text(args, "mode"));
+        setText(meta::setFileName, text(args, "fileName"));
+        setLong(meta::setRef, args, "ref");
+        setLong(meta::setX, args, "x");
+        setLong(meta::setY, args, "y");
+        setText(meta::setErrorCategory, text(artifact, "errorCategory"));
+        setText(meta::setMethod, text(artifact, "method"));
+        setText(meta::setResultType, text(artifact, "resultType"));
+        setText(meta::setWarning, text(artifact, "warning"));
     }
 
-    private static void docMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
-        put(meta, "action", firstText(text(args, "action"), text(artifact, "action")));
-        put(meta, "title", text(artifact, "title"));
-        number(meta, "documentId", artifact, "documentId");
-        number(meta, "version", artifact, "version");
-        number(meta, "totalLines", artifact, "totalLines");
-        String body = firstText(text(artifact, "content"), text(args, "content"));
-        if (body != null) {
-            meta.put("chars", body.length());
+    private static void currentTimeMeta(ToolMetaVO meta, JsonNode artifact) {
+        JsonNode source = artifact == null ? null : artifact.path("data");
+        if (source == null || source.isMissingNode() || source.isNull()) {
+            source = artifact;
         }
+        setText(meta::setTime, text(source, "time"));
+        setText(meta::setTimezone, text(source, "timezone"));
+        setText(meta::setWeekday, text(source, "weekday"));
     }
 
-    private static void cliMeta(ToolMetaVO meta, JsonNode artifact) {
-        if (artifact != null && artifact.path("exitCode").isNumber()) {
-            meta.put("exitCode", artifact.path("exitCode").asInt());
+    private static void localMeta(ToolMetaVO meta, String toolKey, JsonNode args, JsonNode artifact) {
+        JsonNode payload = localPayload(artifact);
+        if (LOCAL_SHELL.equals(toolKey) || LOCAL_SHELL_BACKGROUND.equals(toolKey)) {
+            JsonNode argv = args == null ? null : args.path("argv");
+            String command = null;
+            if (argv != null && argv.isArray()) {
+                List<String> parts = new ArrayList<>();
+                for (JsonNode item : argv) {
+                    if (item.isTextual() && !item.asText().isBlank()) {
+                        parts.add(item.asText());
+                    }
+                }
+                if (!parts.isEmpty()) {
+                    command = String.join(" ", parts);
+                }
+            }
+            setClipped(meta::setCommand,
+                    firstText(command, text(args, "command"), text(args, "cmd")),
+                    TARGET_TEXT_MAX);
+            setClipped(meta::setCwd, text(args, "cwd"), FIRST_LINE_MAX);
+            shellResultMeta(meta, payload);
+            return;
         }
-        String stdout = text(artifact, "stdout");
-        String stderr = text(artifact, "stderr");
+        if (LOCAL_COMPUTER.equals(toolKey)) {
+            setText(meta::setAction, firstText(text(args, "action"), text(payload, "action")));
+            setClipped(meta::setText, text(args, "text"), TARGET_TEXT_MAX);
+            setText(meta::setKeys, text(args, "keys"));
+            setText(meta::setApp, text(args, "app"));
+            setText(meta::setWindowTitle, text(args, "title"));
+            setText(meta::setButton, text(args, "button"));
+            setLong(meta::setX, args, "x");
+            setLong(meta::setY, args, "y");
+            setLong(meta::setDy, args, "dy");
+            JsonNode screenshot = artifact == null ? null : artifact.path("data").path("screenshot");
+            if (screenshot != null && screenshot.isObject()) {
+                meta.setScreenshot(true);
+            }
+            return;
+        }
+        setText(meta::setAction, firstText(text(args, "action"), text(payload, "action")));
+    }
+
+    private static JsonNode localPayload(JsonNode artifact) {
+        if (artifact == null) {
+            return null;
+        }
+        JsonNode resultJson = artifact.path("resultJson");
+        if (resultJson.isTextual()) {
+            JsonNode parsed = parse(resultJson.asText());
+            if (parsed != null) {
+                return parsed;
+            }
+        }
+        JsonNode payloadJson = artifact.path("payloadJson");
+        if (payloadJson.isTextual()) {
+            JsonNode parsed = parse(payloadJson.asText());
+            if (parsed != null) {
+                return parsed;
+            }
+        }
+        return artifact;
+    }
+
+    private static void shellResultMeta(ToolMetaVO meta, JsonNode payload) {
+        if (payload == null) {
+            return;
+        }
+        setInt(meta::setExitCode, payload, "exitCode");
+        String stdout = text(payload, "stdout");
+        String stderr = text(payload, "stderr");
         if (stdout != null) {
-            meta.put("stdoutChars", stdout.length());
+            meta.setStdoutChars(stdout.length());
         }
         if (stderr != null) {
-            meta.put("stderrChars", stderr.length());
+            meta.setStderrChars(stderr.length());
         }
         String output = firstText(stderr, stdout);
         if (output != null) {
             String firstLine = output.split("\n", 2)[0].trim();
             if (!firstLine.isEmpty()) {
-                meta.put("firstLine", firstLine.length() > FIRST_LINE_MAX
-                        ? firstLine.substring(0, FIRST_LINE_MAX) : firstLine);
+                setClipped(meta::setFirstLine, firstLine, FIRST_LINE_MAX);
+            }
+        }
+        if (payload.path("truncated").isBoolean()) {
+            meta.setTruncated(payload.path("truncated").asBoolean());
+        }
+        setText(meta::setSummary, firstText(text(payload, "summary"), text(payload, "error")));
+    }
+
+    private static void docMeta(ToolMetaVO meta, JsonNode args, JsonNode artifact) {
+        setText(meta::setAction, firstText(text(args, "action"), text(artifact, "action")));
+        setText(meta::setTitle, text(artifact, "title"));
+        setLong(meta::setDocumentId, artifact, "documentId");
+        setLong(meta::setVersion, artifact, "version");
+        setLong(meta::setTotalLines, artifact, "totalLines");
+        String body = firstText(text(artifact, "content"), text(args, "content"));
+        if (body != null) {
+            meta.setChars(body.length());
+        }
+    }
+
+    private static void cliMeta(ToolMetaVO meta, JsonNode artifact) {
+        setInt(meta::setExitCode, artifact, "exitCode");
+        String stdout = text(artifact, "stdout");
+        String stderr = text(artifact, "stderr");
+        if (stdout != null) {
+            meta.setStdoutChars(stdout.length());
+        }
+        if (stderr != null) {
+            meta.setStderrChars(stderr.length());
+        }
+        String output = firstText(stderr, stdout);
+        if (output != null) {
+            String firstLine = output.split("\n", 2)[0].trim();
+            if (!firstLine.isEmpty()) {
+                setClipped(meta::setFirstLine, firstLine, FIRST_LINE_MAX);
             }
         }
     }
@@ -263,14 +372,14 @@ public final class ToolMetaResolver {
         } catch (NumberFormatException e) {
             return;
         }
-        meta.put("serverId", mcpId);
+        meta.setServerId(mcpId);
         if (mcpSpi == null) {
             return;
         }
         try {
             var mcp = mcpSpi.getMcp(mcpId);
             if (mcp != null && mcp.getName() != null) {
-                meta.put("server", mcp.getName());
+                setText(meta::setServer, mcp.getName());
             }
         } catch (Exception ignored) {
             // display meta is best-effort; never break timeline loading
@@ -331,15 +440,32 @@ public final class ToolMetaResolver {
         return null;
     }
 
-    private static void number(ToolMetaVO meta, String key, JsonNode node, String field) {
+    private static void setInt(Consumer<Integer> setter, JsonNode node, String field) {
         if (node != null && node.path(field).isNumber()) {
-            meta.put(key, node.path(field).asLong());
+            setter.accept(node.path(field).asInt());
         }
     }
 
-    private static void put(ToolMetaVO meta, String key, String value) {
-        if (value != null && !value.isBlank()) {
-            meta.put(key, value);
+    private static void setLong(Consumer<Long> setter, JsonNode node, String field) {
+        if (node != null && node.path(field).isNumber()) {
+            setter.accept(node.path(field).asLong());
         }
+    }
+
+    private static void setText(Consumer<String> setter, String value) {
+        if (value != null && !value.isBlank()) {
+            setter.accept(value);
+        }
+    }
+
+    private static void setClipped(Consumer<String> setter, String value, int maxLength) {
+        if (value == null) {
+            return;
+        }
+        String normalized = value.replaceAll("\\s+", " ").trim();
+        if (normalized.isEmpty()) {
+            return;
+        }
+        setter.accept(normalized.length() > maxLength ? normalized.substring(0, maxLength) : normalized);
     }
 }

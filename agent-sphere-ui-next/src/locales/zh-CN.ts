@@ -198,6 +198,7 @@ const base = {
   'models.providers': '模型供应商',
   'models.routes': '模型路由',
   'models.provider': '供应商',
+  'models.unknownProvider': '未知供应商',
   'models.model': '模型',
   'models.default': '默认',
   'models.routesEmpty': '暂无模型路由。',

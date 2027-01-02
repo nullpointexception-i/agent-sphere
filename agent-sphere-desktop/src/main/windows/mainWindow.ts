@@ -109,7 +109,8 @@ function configureWindowSecurity(
           minHeight: 360,
           show: true,
           autoHideMenuBar: true,
-          backgroundColor: '#f7f9fc',
+          backgroundColor: WINDOW_CHROME_COLOR,
+          ...platformTitleBarOptions(process.platform === 'darwin'),
           icon: paths.resource(process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
           webPreferences: {
             preload: paths.preload(),

@@ -46,6 +46,14 @@ const mockBridge = {
     })),
     createLocalFile: jest.fn(async () => []),
     createLocalDirectory: jest.fn(async () => null),
+    openWorkspaceDirectory: jest.fn(async () => ({
+      id: 'workspace-dir',
+      kind: 'LOCAL_DIRECTORY',
+      title: 'workspace',
+      closable: true,
+      directoryId: 'dir-workspace',
+      directoryName: 'workspace',
+    })),
     activate: jest.fn(async () => undefined),
     close: jest.fn(async () => undefined),
     setBrowserBounds: jest.fn(async () => undefined),
@@ -64,13 +72,22 @@ jest.mock('@umijs/max', () => ({
 
 jest.mock('@ant-design/icons', () => new Proxy({}, { get: () => () => null }));
 
-jest.mock('antd', () => ({
-  App: {
-    useApp: () => ({
-      message: { error: jest.fn(), warning: jest.fn() },
-    }),
-  },
-}));
+jest.mock('antd', () => {
+  const React = require('react');
+  return {
+    App: {
+      useApp: () => ({
+        message: { error: jest.fn(), warning: jest.fn() },
+      }),
+    },
+    Tooltip: ({ title, children }: { title?: any; children?: any }) =>
+      React.createElement(
+        'span',
+        { 'data-tooltip': String(title ?? '') },
+        children,
+      ),
+  };
+});
 
 jest.mock('@/utils/desktopBridge', () => ({
   getDesktopBridge: () => mockBridge,
@@ -120,6 +137,15 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     }
     fireEvent.click(getByRole('button', { name: 'chat.usageTab' }));
     expect(props.onToggle).toHaveBeenCalledWith('usage');
+    expect(
+      container.querySelector('[data-tooltip="chat.consoleTab"]'),
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-tooltip="chat.toolsTab"]'),
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-tooltip="chat.contextTab"]'),
+    ).toBeTruthy();
 
     expect(container.querySelector('.desktop-toolbar-tabs')).toBeNull();
     expect(
@@ -130,6 +156,9 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     expect(container.querySelectorAll('.desktop-toolbar-tab')).toHaveLength(0);
     expect(
       container.querySelector('.workspace-right-toolbar__browser'),
+    ).toBeNull();
+    expect(
+      container.querySelector('.workspace-right-toolbar__files'),
     ).toBeNull();
   });
 
@@ -171,6 +200,14 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     fireEvent.click(browserButton);
     expect(onBrowserToggle).toHaveBeenCalledTimes(1);
 
+    const localFilesButton = container.querySelector(
+      '.workspace-right-toolbar__files',
+    ) as HTMLButtonElement | null;
+    expect(localFilesButton).toBeTruthy();
+    expect(localFilesButton?.getAttribute('aria-label')).toBe(
+      'chat.localFilesTab',
+    );
+
     fireEvent.click(getByRole('button', { name: 'chat.usageTab' }));
     await waitFor(() => {
       expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console');
@@ -205,6 +242,57 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     );
     await waitFor(() => {
       expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console');
+    });
+  });
+
+  it('opens the desktop local files dock through the toolbar entry', async () => {
+    const { ObservabilityToolbar } = toolbarModule;
+    const { DesktopTabsProvider } = tabsContextModule;
+    const onLocalFilesToggle = jest.fn();
+    const { container } = render(
+      <DesktopTabsProvider>
+        <ObservabilityToolbar
+          {...baseProps()}
+          browserActive={false}
+          localFilesActive
+          onLocalFilesToggle={onLocalFilesToggle}
+        />
+      </DesktopTabsProvider>,
+    );
+
+    const localFilesButton = container.querySelector(
+      '.workspace-right-toolbar__files',
+    ) as HTMLButtonElement | null;
+    expect(localFilesButton).toBeTruthy();
+    expect(localFilesButton?.className).toContain('active');
+    expect(localFilesButton?.getAttribute('aria-label')).toBe(
+      'chat.localFilesTab',
+    );
+    fireEvent.click(localFilesButton as HTMLButtonElement);
+    expect(onLocalFilesToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the configured workspace through the default local files handler', async () => {
+    const { ObservabilityToolbar } = toolbarModule;
+    const { DesktopTabsProvider } = tabsContextModule;
+    const { container } = render(
+      <DesktopTabsProvider>
+        <ObservabilityToolbar {...baseProps()} browserActive={false} />
+      </DesktopTabsProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('.workspace-right-toolbar__files'),
+      ).toBeTruthy();
+    });
+    fireEvent.click(
+      container.querySelector(
+        '.workspace-right-toolbar__files',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      expect(mockBridge.tabs.openWorkspaceDirectory).toHaveBeenCalledTimes(1);
     });
   });
 });

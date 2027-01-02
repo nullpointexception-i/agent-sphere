@@ -818,6 +818,40 @@
   overflow: hidden;
 }
 
+.tool-card-summary.tool-card-summary--action {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: #475467;
+  white-space: normal;
+  overflow: visible;
+}
+
+.tool-card-summary-action {
+  flex: none;
+  font-weight: 600;
+  color: #344054;
+}
+
+.tool-card-summary-target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #66758f;
+}
+
+.tool-card-details {
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #98a2b3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* Tool approval timeline card */
 .tool-card.approval-card {
   border: none;

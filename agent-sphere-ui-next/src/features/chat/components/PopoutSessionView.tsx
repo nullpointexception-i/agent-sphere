@@ -18,8 +18,10 @@ import {
   browserSessionKey,
   useDesktopTabs,
 } from '@/features/desktop/DesktopTabsContext';
+import { isLocalFilesTab } from '@/features/desktop/desktopTabModel';
 import { setDesktopTaskbarWorking } from '@/features/desktop/desktopTaskbar';
 import { FloatingBrowserDock } from '@/features/desktop/FloatingBrowserDock';
+import { FloatingLocalFilesDock } from '@/features/desktop/FloatingLocalFilesDock';
 import '../chat.css';
 
 /** Keep the popout chat column at least as narrow as the docked main-chat browser layout. */
@@ -84,15 +86,20 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
     desktopTabs.tabs.find((tab) => tab.id === sessionActiveTabId) || null;
   const browserActive =
     desktopTabs.enabled && sessionActiveTab?.kind === 'BROWSER';
+  const localFilesActive =
+    desktopTabs.enabled && isLocalFilesTab(sessionActiveTab);
   const showBrowserDock = browserActive && desktopTabs.browserHost === 'chat';
-  const showObsDock = !showBrowserDock && observability.tabs.length > 0;
-  const showDock = showBrowserDock || showObsDock;
+  const showLocalFilesDock =
+    localFilesActive && desktopTabs.browserHost === 'chat';
+  const showDesktopDock = showBrowserDock || showLocalFilesDock;
+  const showObsDock = !showDesktopDock && observability.tabs.length > 0;
+  const showDock = showDesktopDock || showObsDock;
 
   useEffect(() => {
     if (!desktopTabs.enabled) return;
-    if (browserActive) {
+    if (browserActive || localFilesActive) {
       if (desktopTabs.browserHost === 'main') {
-        // A freshly opened standalone window takes over the session's active browser dock.
+        // A freshly opened standalone window takes over the session's active desktop dock.
         desktopTabs.setBrowserHost('chat');
       }
       if (desktopTabs.browserHost === 'chat') {
@@ -112,6 +119,7 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
     }
   }, [
     browserActive,
+    localFilesActive,
     desktopTabs.activeTabId,
     desktopTabs.activateTab,
     desktopTabs.enabled,
@@ -177,7 +185,7 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
       clampPopoutDockWidth(
         360,
         splitRef.current?.getBoundingClientRect().width ?? 0,
-        showBrowserDock,
+        showDesktopDock,
       );
     setDockWidth(startWidth);
     const onMove = (moveEvent: PointerEvent) => {
@@ -187,7 +195,7 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
         clampPopoutDockWidth(
           startWidth + (startX - moveEvent.clientX),
           containerWidth,
-          showBrowserDock,
+          showDesktopDock,
         ),
       );
     };
@@ -234,6 +242,16 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
     showBrowserDock,
   ]);
 
+  const toggleLocalFilesDock = useCallback(() => {
+    if (!desktopTabs.enabled) return;
+    if (showLocalFilesDock) {
+      void desktopTabs.showConsole(sessionId);
+      return;
+    }
+    desktopTabs.setBrowserHost('chat');
+    void desktopTabs.openWorkspaceDirectory(sessionId);
+  }, [desktopTabs, sessionId, showLocalFilesDock]);
+
   const conversation = (
     <SessionConversationView
       sessionId={sessionId}
@@ -244,15 +262,17 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
         activeTab: observability.active,
         onToggle: toggleObsTab,
         onConsoleClick: closeAllObsTabs,
-        consoleActive: observability.tabs.length === 0 && !showBrowserDock,
+        consoleActive: observability.tabs.length === 0 && !showDesktopDock,
         browserActive: showBrowserDock,
+        localFilesActive: showLocalFilesDock,
         browserSessionId: sessionId,
         onBrowserToggle: toggleBrowserDock,
+        onLocalFilesToggle: toggleLocalFilesDock,
       }}
     />
   );
 
-  const dockStyle = showBrowserDock
+  const dockStyle = showDesktopDock
     ? dockWidth != null
       ? { flex: '0 0 auto', width: dockWidth }
       : {
@@ -269,7 +289,7 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
       <div className="chat-workspace">
         <div className="chat-main">
           <div
-            className={`chat-layout${showDock ? ' with-dock' : ''}${showBrowserDock ? ' has-browser-dock' : ''}`}
+            className={`chat-layout${showDock ? ' with-dock' : ''}${showDesktopDock ? ' has-browser-dock' : ''}`}
             ref={splitRef}
           >
             {conversation}
@@ -286,6 +306,11 @@ export function PopoutSessionView({ sessionId }: { sessionId: number }) {
                   <FloatingBrowserDock
                     sessionId={sessionId}
                     layoutKey={`popout:${sessionId}:${dockWidth ?? 'auto'}`}
+                    onClose={() => void desktopTabs.showConsole(sessionId)}
+                  />
+                ) : showLocalFilesDock ? (
+                  <FloatingLocalFilesDock
+                    sessionId={sessionId}
                     onClose={() => void desktopTabs.showConsole(sessionId)}
                   />
                 ) : (
