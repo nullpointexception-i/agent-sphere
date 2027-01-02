@@ -405,6 +405,7 @@ export class DesktopTabManager {
         closable: true,
         directoryId: tab.directoryId,
         directoryName: tab.directoryName,
+        ...(tab.sessionId != null ? { sessionId: tab.sessionId } : {}),
       };
     }
     return { ...tab };
@@ -568,10 +569,15 @@ export class DesktopTabManager {
     return created;
   }
 
-  private findDirectoryTab(rootPath: string): DirectoryTabInternal | undefined {
+  private findDirectoryTab(
+    rootPath: string,
+    sessionId?: number | null,
+  ): DirectoryTabInternal | undefined {
+    const ownerSession = sessionId ?? null;
     return this.tabs.find(
       (tab): tab is DirectoryTabInternal =>
         tab.kind === 'LOCAL_DIRECTORY' &&
+        (tab.sessionId ?? null) === ownerSession &&
         this.directories.get(tab.directoryId)?.rootPath === rootPath,
     );
   }
@@ -591,6 +597,7 @@ export class DesktopTabManager {
       closable: true,
       directoryId,
       directoryName,
+      ...(sessionId != null ? { sessionId } : {}),
     };
     this.tabs.push(tab);
     this.activeTabId = tab.id;
@@ -624,7 +631,7 @@ export class DesktopTabManager {
     if (!info || !info.isDirectory()) {
       throw new Error('Workspace directory is unavailable');
     }
-    const existing = this.findDirectoryTab(rootPath);
+    const existing = this.findDirectoryTab(rootPath, sessionId);
     if (existing) {
       this.activeTabId = existing.id;
       if (sessionId != null) this.setSessionActiveTabId(sessionId, existing.id);

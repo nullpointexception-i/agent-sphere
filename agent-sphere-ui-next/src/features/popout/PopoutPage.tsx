@@ -1,5 +1,7 @@
+import { getIntl } from '@umijs/max';
 import { Button } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { AppDetailPage } from '@/features/applications/AppDetailPage';
 import { SceneChatContent } from '@/features/applications/SceneChatContent';
 import { PopoutSessionView } from '@/features/chat/components/PopoutSessionView';
@@ -149,6 +151,7 @@ export default function PopoutPage() {
   }, [target.title]);
 
   if (!ready) return null;
+  const titleText = target.title || getIntl().formatMessage({ id: 'app.name' });
 
   return (
     <div
@@ -156,7 +159,14 @@ export default function PopoutPage() {
         desktopPlatform ? ` desktop-platform-${desktopPlatform}` : ''
       }`}
     >
-      {desktop ? <div className="popout-titlebar" aria-hidden="true" /> : null}
+      {desktop ? (
+        <div className="popout-titlebar">
+          <BrandMark size={20} className="popout-titlebar-mark" />
+          <span className="popout-titlebar-title" title={titleText}>
+            {titleText}
+          </span>
+        </div>
+      ) : null}
       <div className="popout-content">
         <PopoutContent kind={target.kind} payload={target.payload} />
       </div>

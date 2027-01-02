@@ -28,16 +28,23 @@ export function FloatingLocalFilesDock({
   const filesApi = bridge?.files;
   const { tabs, activeTabId, activeTabIdBySession, activateTab, closeTab } =
     useDesktopTabs();
-  const localTabs = tabs.filter(isLocalFilesTab);
   const sessionActiveTabId =
     sessionId != null
       ? activeTabIdBySession[browserSessionKey(sessionId)] || 'console'
       : activeTabId;
+  const localTabs = tabs.filter(
+    (tab) =>
+      isLocalFilesTab(tab) &&
+      (sessionId == null ||
+        tab.sessionId === sessionId ||
+        tab.id === sessionActiveTabId),
+  );
   const activeTab =
-    localTabs.find((tab) => tab.id === sessionActiveTabId) ??
-    localTabs.find((tab) => tab.id === activeTabId) ??
-    localTabs[localTabs.length - 1] ??
-    null;
+    sessionId != null
+      ? (localTabs.find((tab) => tab.id === sessionActiveTabId) ?? null)
+      : (localTabs.find((tab) => tab.id === activeTabId) ??
+        localTabs[localTabs.length - 1] ??
+        null);
   const handleError = useCallback(
     (error: unknown) => {
       message.error(desktopErrorMessage(intl, error));

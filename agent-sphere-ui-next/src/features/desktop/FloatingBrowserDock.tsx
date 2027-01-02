@@ -83,9 +83,11 @@ export function FloatingBrowserDock({
       ? activeTabIdBySession[browserSessionKey(sessionId)] || 'console'
       : activeTabId;
   const activeBrowserTab =
-    tabs.find(
-      (tab) => tab.id === sessionActiveTabId && tab.kind === 'BROWSER',
-    ) || (sessionId == null ? activeBrowserTabGlobal : null);
+    sessionId != null
+      ? (browserTabs.find((tab) => tab.id === sessionActiveTabId) ?? null)
+      : (tabs.find(
+          (tab) => tab.id === sessionActiveTabId && tab.kind === 'BROWSER',
+        ) ?? activeBrowserTabGlobal);
 
   const activeUrl = activeBrowserTab?.blank ? '' : activeBrowserTab?.url || '';
 

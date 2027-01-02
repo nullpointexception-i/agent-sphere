@@ -44,6 +44,7 @@ import { shouldFallbackToChatOnSessionError } from '@/features/chat/routeSession
 import { seedNewSessionCaches } from '@/features/chat/sessionCache';
 import {
   readSessionObservability,
+  type SessionObservabilityState,
   writeSessionObservability,
 } from '@/features/chat/sessionObservability';
 import {
@@ -141,6 +142,22 @@ function defaultBrowserDockWidth(viewportWidth: number): number {
     viewport - BROWSER_DOCK_MIN_CHAT_WIDTH,
   );
   return clampBrowserDockWidth(preferred, viewport);
+}
+
+const EMPTY_SESSION_OBSERVABILITY: SessionObservabilityState = {
+  tabs: [],
+  active: 'usage',
+};
+
+function sameObservabilityState(
+  left: SessionObservabilityState,
+  right: SessionObservabilityState,
+): boolean {
+  return (
+    left.active === right.active &&
+    left.tabs.length === right.tabs.length &&
+    left.tabs.every((tab, index) => tab === right.tabs[index])
+  );
 }
 
 interface SessionChatProps {
@@ -861,8 +878,9 @@ function ChatWorkspaceContent({
   const [openTabs, setOpenTabs] = useState<OpenSessionTab[]>(
     readStoredSessionTabs,
   );
-  const [obsTabs, setObsTabs] = useState<ObsTab[]>([]);
-  const [obsActiveTab, setObsActiveTab] = useState<ObsTab>('usage');
+  const [observabilityBySession, setObservabilityBySession] = useState<
+    Record<string, SessionObservabilityState>
+  >({});
   const [workingSessionMap, setWorkingSessionMap] = useState<
     Record<number, boolean>
   >({});
@@ -884,6 +902,29 @@ function ChatWorkspaceContent({
   });
   const lastKnownSessionIdRef = useRef<number | undefined>(undefined);
   const popoutFloatingWindowIdsRef = useRef<Set<string>>(new Set());
+  const updateSessionObservability = useCallback(
+    (
+      targetSessionId: number | null | undefined,
+      updater: (
+        previous: SessionObservabilityState,
+      ) => SessionObservabilityState,
+    ) => {
+      if (
+        targetSessionId == null ||
+        !Number.isFinite(Number(targetSessionId))
+      ) {
+        return;
+      }
+      const key = String(Number(targetSessionId));
+      setObservabilityBySession((previous) => {
+        const current = previous[key] ?? EMPTY_SESSION_OBSERVABILITY;
+        const next = updater(current);
+        if (sameObservabilityState(current, next)) return previous;
+        return { ...previous, [key]: next };
+      });
+    },
+    [],
+  );
   const handleSessionWorkingChange = useCallback(
     (sessionId: number | undefined, working: boolean) => {
       if (sessionId == null || !Number.isFinite(Number(sessionId))) return;
@@ -1319,6 +1360,13 @@ function ChatWorkspaceContent({
         )
       : undefined) ??
     lastKnownSessionIdRef.current;
+  const currentObservability =
+    dockSessionId != null
+      ? (observabilityBySession[String(dockSessionId)] ??
+        EMPTY_SESSION_OBSERVABILITY)
+      : EMPTY_SESSION_OBSERVABILITY;
+  const obsTabs = currentObservability.tabs;
+  const obsActiveTab = currentObservability.active;
 
   const hasDockedSessions = currentDockedTabs.length > 0;
   useDesktopConsoleCollapsed(
@@ -1641,7 +1689,10 @@ function ChatWorkspaceContent({
     (id: number, instanceId: number) => {
       const activeDocked = activeSessionIdRef.current;
       if (id === activeDocked) {
-        setObsTabs([]);
+        setObservabilityBySession((previous) => ({
+          ...previous,
+          [String(id)]: EMPTY_SESSION_OBSERVABILITY,
+        }));
         workspaceRef.current.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
       }
       const closedIds = new Set([id]);
@@ -1707,11 +1758,6 @@ function ChatWorkspaceContent({
     (floatingWindow: WorkspaceFloatingWindow) => {
       const id = Number(
         floatingWindow.payload?.sessionId ?? floatingWindow.tabId,
-      );
-      const instanceId = Number(
-        floatingWindow.payload?.agentInstanceId ??
-          currentInstanceIdRef.current ??
-          0,
       );
       const presentedTab = desktopTabs.tabs.find(
         (tab) => tab.id === desktopTabs.activeTabId,
@@ -1883,47 +1929,91 @@ function ChatWorkspaceContent({
 
   const toggleObsTab = useCallback(
     (tab: ObsTab) => {
+      if (dockSessionId == null) return;
       if (obsTabs.includes(tab)) {
         if (obsActiveTab === tab) {
           const next = obsTabs.filter((item) => item !== tab);
-          setObsTabs(next);
+          updateSessionObservability(dockSessionId, () => ({
+            tabs: next,
+            active: next[next.length - 1] ?? obsActiveTab,
+          }));
           if (next.length) {
-            setObsActiveTab(next[next.length - 1]);
             workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.OBSERVABILITY);
           } else {
             workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
           }
         } else {
-          setObsActiveTab(tab);
+          updateSessionObservability(dockSessionId, () => ({
+            tabs: obsTabs,
+            active: tab,
+          }));
           workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.OBSERVABILITY);
         }
         return;
       }
-      setObsTabs([...obsTabs, tab]);
-      setObsActiveTab(tab);
+      updateSessionObservability(dockSessionId, () => ({
+        tabs: [...obsTabs, tab],
+        active: tab,
+      }));
       workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.OBSERVABILITY);
     },
-    [obsTabs, obsActiveTab, workspace.setRightWorkspaceMode],
+    [
+      dockSessionId,
+      obsTabs,
+      obsActiveTab,
+      updateSessionObservability,
+      workspace.setRightWorkspaceMode,
+    ],
   );
 
   const closeObsTab = useCallback(
     (tab: ObsTab) => {
+      if (dockSessionId == null) return;
       const next = obsTabs.filter((item) => item !== tab);
-      setObsTabs(next);
-      if (obsActiveTab === tab) {
-        setObsActiveTab(next.length ? next[next.length - 1] : 'usage');
-      }
+      updateSessionObservability(dockSessionId, () => ({
+        tabs: next,
+        active:
+          obsActiveTab === tab
+            ? (next[next.length - 1] ?? 'usage')
+            : obsActiveTab,
+      }));
       if (!next.length) {
         workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
       }
     },
-    [obsTabs, obsActiveTab, workspace.setRightWorkspaceMode],
+    [
+      dockSessionId,
+      obsTabs,
+      obsActiveTab,
+      updateSessionObservability,
+      workspace.setRightWorkspaceMode,
+    ],
   );
 
   const closeAllObsTabs = useCallback(() => {
-    setObsTabs([]);
+    if (dockSessionId != null) {
+      updateSessionObservability(dockSessionId, () => ({
+        tabs: [],
+        active: 'usage',
+      }));
+    }
     workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
-  }, [workspace.setRightWorkspaceMode]);
+  }, [
+    dockSessionId,
+    updateSessionObservability,
+    workspace.setRightWorkspaceMode,
+  ]);
+
+  const handleObsTabChange = useCallback(
+    (tab: ObsTab) => {
+      if (dockSessionId == null) return;
+      updateSessionObservability(dockSessionId, (previous) => ({
+        ...previous,
+        active: tab,
+      }));
+    },
+    [dockSessionId, updateSessionObservability],
+  );
 
   const handleToolbarConsoleClick = useCallback(() => {
     closeAllObsTabs();
@@ -1934,17 +2024,21 @@ function ChatWorkspaceContent({
     desktopTabs.setBrowserHost('chat');
   }, [canHostChatBrowser, desktopTabs.setBrowserHost]);
 
-  const chatBrowserActiveRef = useRef(false);
   useEffect(() => {
-    if (!desktopTabs.enabled || dockSessionId == null) return;
     if (
-      desktopTabs.browserHost !== 'chat' &&
-      desktopTabs.browserHost !== 'main'
+      !desktopTabs.enabled ||
+      dockSessionId == null ||
+      !canHostChatBrowser ||
+      workspace.focusedSurface.startsWith('floating:')
     ) {
       return;
     }
-    if (mainSessionActiveTab?.kind === 'BROWSER') {
-      chatBrowserActiveRef.current = true;
+    if (desktopTabs.browserHost === 'external') return;
+    if (
+      mainSessionActiveTab &&
+      (mainSessionActiveTab.kind === 'BROWSER' ||
+        isLocalFilesTab(mainSessionActiveTab))
+    ) {
       if (desktopTabs.browserHost !== 'chat') {
         desktopTabs.setBrowserHost('chat');
       }
@@ -1953,27 +2047,42 @@ function ChatWorkspaceContent({
       }
       return;
     }
-    if (isLocalFilesTab(mainSessionActiveTab)) {
-      chatBrowserActiveRef.current = false;
-      return;
-    }
-    if (desktopTabs.browserHost === 'chat' && chatBrowserActiveRef.current) {
-      chatBrowserActiveRef.current = false;
-      desktopTabs.setBrowserHost('main');
-      void desktopTabs.showConsole(dockSessionId);
+    const activeGlobal = desktopTabs.tabs.find(
+      (tab) => tab.id === desktopTabs.activeTabId,
+    );
+    if (
+      desktopTabs.activeTabId !== 'console' &&
+      activeGlobal &&
+      activeGlobal.kind !== 'CONSOLE'
+    ) {
+      const ownerSession =
+        activeGlobal.sessionId != null ? Number(activeGlobal.sessionId) : null;
+      const belongsToOtherSession =
+        ownerSession != null
+          ? ownerSession !== Number(dockSessionId)
+          : isLocalFilesTab(activeGlobal) &&
+            activeGlobal.id !== mainSessionActiveTab?.id;
+      if (belongsToOtherSession) {
+        void desktopTabs.showConsole(dockSessionId);
+      }
     }
   }, [
+    canHostChatBrowser,
     desktopTabs.enabled,
     desktopTabs.browserHost,
     desktopTabs.activeTabId,
+    desktopTabs.tabs,
+    desktopTabs.activateTab,
+    desktopTabs.showConsole,
+    desktopTabs.setBrowserHost,
     dockSessionId,
     mainSessionActiveTab?.id,
     mainSessionActiveTab?.kind,
+    workspace.focusedSurface,
   ]);
 
   useEffect(() => {
     if (!desktopDockHostedInChat) return;
-    setObsTabs([]);
     workspace.setRightWorkspaceMode(RIGHT_WORKSPACE_MODE.NONE);
   }, [desktopDockHostedInChat, workspace.setRightWorkspaceMode]);
 
@@ -2463,7 +2572,7 @@ function ChatWorkspaceContent({
                     width={dockWidth}
                     fill={showFullWidthDock}
                     maxInputTokens={maxInputTokensForDock}
-                    onTabChange={setObsActiveTab}
+                    onTabChange={handleObsTabChange}
                     onCloseTab={closeObsTab}
                     onCloseAll={closeAllObsTabs}
                   />
@@ -2533,7 +2642,7 @@ function ChatWorkspaceContent({
               activeTab={obsActiveTab}
               width={DOCK_LAYOUT.COMPACT_DRAWER_WIDTH}
               maxInputTokens={maxInputTokensForDock}
-              onTabChange={setObsActiveTab}
+              onTabChange={handleObsTabChange}
               onCloseTab={closeObsTab}
               onCloseAll={closeAllObsTabs}
             />

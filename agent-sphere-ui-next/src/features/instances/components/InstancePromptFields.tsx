@@ -72,7 +72,6 @@ export function InstancePromptFields({ form }: InstancePromptFieldsProps) {
       </section>
       <Modal
         open={expanded}
-        centered
         className="prompt-fullscreen-modal"
         width="min(1200px, calc(100vw - 48px))"
         title={intl.formatMessage({ id: 'instances.editSystemPromptTitle' })}
@@ -87,7 +86,6 @@ export function InstancePromptFields({ form }: InstancePromptFieldsProps) {
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={INSTANCE_PROMPT_MAX_LENGTH}
-          showCount
         />
       </Modal>
     </>

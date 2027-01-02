@@ -12,9 +12,42 @@
 .popout-titlebar {
   flex: none;
   height: var(--desktop-titlebar-height, 48px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0
+    calc(
+      16px +
+        max(
+          0px,
+          calc(
+            100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)
+          )
+        )
+    )
+    0 16px;
   background: var(--page-bg, #f1f4f9);
   -webkit-app-region: drag;
   user-select: none;
+}
+
+.popout-page.desktop-platform-darwin .popout-titlebar {
+  padding-left: 82px;
+}
+
+.popout-titlebar-mark {
+  flex: none;
+}
+
+.popout-titlebar-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink, #182033);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .popout-content {

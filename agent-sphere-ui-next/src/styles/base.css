@@ -3566,8 +3566,11 @@ textarea:not(.app-host-micro *) {
 }
 
 .instance-editor-prompts textarea.ant-input {
-  min-height: 112px;
-  resize: vertical;
+  height: 220px;
+  min-height: 220px;
+  max-height: 220px;
+  overflow-y: auto;
+  resize: none;
 }
 
 .instance-editor-prompt-label {
@@ -3599,17 +3602,37 @@ textarea:not(.app-host-micro *) {
 
 .ant-modal.prompt-fullscreen-modal {
   max-width: calc(100vw - 48px);
-  top: 24px;
-  padding-bottom: 24px;
+  top: 10vh;
+  height: 80vh;
+  padding-bottom: 0;
+}
+
+.ant-modal.prompt-fullscreen-modal .ant-modal-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.ant-modal.prompt-fullscreen-modal .ant-modal-header,
+.ant-modal.prompt-fullscreen-modal .ant-modal-footer {
+  flex: none;
 }
 
 .ant-modal.prompt-fullscreen-modal .ant-modal-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
   padding: 8px 20px 16px;
+  overflow: hidden;
 }
 
 .prompt-fullscreen-textarea.ant-input {
-  min-height: calc(100vh - 230px);
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   padding: 12px 14px;
+  overflow-y: auto;
   font-size: 13px;
   line-height: 1.65;
   resize: none;
