@@ -12,6 +12,7 @@ import {
 } from 'react';
 import type { DesktopBridgeTab } from '@/utils/desktopBridge';
 import { getDesktopBridge } from '@/utils/desktopBridge';
+import { useDesktopOverlayOcclusion } from '@/utils/desktopOverlay';
 import { getDesktopWindowId } from '@/utils/runtimeEnv';
 import {
   DESKTOP_ERROR_INVALID_BOOKMARK_URL,
@@ -218,7 +219,9 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
   const [browserHostWindowId, setBrowserHostWindowId] = useState<string | null>(
     null,
   );
-  const [browserOccluded, setBrowserOccludedState] = useState(false);
+  const [manualBrowserOccluded, setManualBrowserOccluded] = useState(false);
+  const overlayBrowserOccluded = useDesktopOverlayOcclusion();
+  const browserOccluded = manualBrowserOccluded || overlayBrowserOccluded;
   const listenersRef = useRef<
     Set<(event?: DesktopBrowserActivationEvent) => void>
   >(new Set());
@@ -368,34 +371,34 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
     }
   }, [activeTabId, activeTab]);
 
-  const applyOcclusion = useCallback(
-    (occluded: boolean) => {
-      setBrowserOccludedState(occluded);
-      if (!enabled || !tabsApi) return;
-      try {
-        if (tabsApi.setBrowserOcclusion) {
-          void Promise.resolve(tabsApi.setBrowserOcclusion(occluded)).catch(
-            () => undefined,
-          );
-        } else if (tabsApi.setBrowserVisibility) {
-          // Older desktop builds only expose visibility control.
-          void Promise.resolve(
-            tabsApi.setBrowserVisibility(
-              occluded ? false : browserPresentedRef.current,
-            ),
-          ).catch(() => undefined);
-        }
-      } catch {
-        // Best-effort: occlusion only affects the native browser layer.
-      }
-    },
-    [enabled, tabsApi],
-  );
+  const applyOcclusion = useCallback((occluded: boolean) => {
+    setManualBrowserOccluded(occluded);
+  }, []);
 
   useEffect(() => {
-    if (browserSplitActive || !browserOccluded) return;
+    if (!enabled || !tabsApi) return;
+    try {
+      if (tabsApi.setBrowserOcclusion) {
+        void Promise.resolve(
+          tabsApi.setBrowserOcclusion(browserOccluded),
+        ).catch(() => undefined);
+      } else if (tabsApi.setBrowserVisibility) {
+        // Older desktop builds only expose visibility control.
+        void Promise.resolve(
+          tabsApi.setBrowserVisibility(
+            browserOccluded ? false : browserPresentedRef.current,
+          ),
+        ).catch(() => undefined);
+      }
+    } catch {
+      // Best-effort: occlusion only affects the native browser layer.
+    }
+  }, [enabled, tabsApi, browserOccluded]);
+
+  useEffect(() => {
+    if (browserSplitActive || !manualBrowserOccluded) return;
     applyOcclusion(false);
-  }, [browserSplitActive, browserOccluded, applyOcclusion]);
+  }, [browserSplitActive, manualBrowserOccluded, applyOcclusion]);
 
   useEffect(() => {
     if (browserSplitActive || browserHost !== 'external') return;
@@ -581,6 +584,7 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
       setBrowserHost,
       onBrowserActivated,
     }),
+    // browserOccluded derives from manual state and active DOM overlays.
     [
       enabled,
       tabs,

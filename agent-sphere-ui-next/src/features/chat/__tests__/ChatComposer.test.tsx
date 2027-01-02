@@ -64,9 +64,12 @@ function renderComposer() {
 
 describe('ChatComposer attachment preview', () => {
   test('opens the image lightbox when clicking an attachment preview', () => {
+    const overlayModule =
+      require('@/utils/desktopOverlay') as typeof import('@/utils/desktopOverlay');
     renderComposer();
     const trigger = screen.getByRole('button', { name: 'chat.viewImage' });
     expect(document.querySelector('.image-lightbox')).toBeNull();
+    expect(overlayModule.hasDesktopOverlayOcclusion()).toBe(false);
 
     fireEvent.click(trigger);
 
@@ -75,5 +78,12 @@ describe('ChatComposer attachment preview', () => {
     expect(
       document.querySelector('.image-lightbox-img')?.getAttribute('src'),
     ).toBe('blob:pasted-preview');
+    expect(overlayModule.hasDesktopOverlayOcclusion()).toBe(true);
+
+    fireEvent.click(
+      document.querySelector('.image-lightbox-close') as HTMLButtonElement,
+    );
+    expect(document.querySelector('.image-lightbox')).toBeNull();
+    expect(overlayModule.hasDesktopOverlayOcclusion()).toBe(false);
   });
 });

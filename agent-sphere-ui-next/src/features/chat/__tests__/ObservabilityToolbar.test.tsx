@@ -72,13 +72,22 @@ jest.mock('@umijs/max', () => ({
 
 jest.mock('@ant-design/icons', () => new Proxy({}, { get: () => () => null }));
 
-jest.mock('antd', () => ({
-  App: {
-    useApp: () => ({
-      message: { error: jest.fn(), warning: jest.fn() },
-    }),
-  },
-}));
+jest.mock('antd', () => {
+  const React = require('react');
+  return {
+    App: {
+      useApp: () => ({
+        message: { error: jest.fn(), warning: jest.fn() },
+      }),
+    },
+    Tooltip: ({ title, children }: { title?: any; children?: any }) =>
+      React.createElement(
+        'span',
+        { 'data-tooltip': String(title ?? '') },
+        children,
+      ),
+  };
+});
 
 jest.mock('@/utils/desktopBridge', () => ({
   getDesktopBridge: () => mockBridge,
@@ -128,6 +137,15 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     }
     fireEvent.click(getByRole('button', { name: 'chat.usageTab' }));
     expect(props.onToggle).toHaveBeenCalledWith('usage');
+    expect(
+      container.querySelector('[data-tooltip="chat.consoleTab"]'),
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-tooltip="chat.toolsTab"]'),
+    ).toBeTruthy();
+    expect(
+      container.querySelector('[data-tooltip="chat.contextTab"]'),
+    ).toBeTruthy();
 
     expect(container.querySelector('.desktop-toolbar-tabs')).toBeNull();
     expect(

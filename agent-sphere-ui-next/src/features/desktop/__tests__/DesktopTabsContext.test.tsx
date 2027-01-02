@@ -89,10 +89,19 @@ jest.mock('@/utils/desktopBridge', () => ({
 }));
 
 let tabsContextModule: typeof import('@/features/desktop/DesktopTabsContext');
+let overlayModule: typeof import('@/utils/desktopOverlay');
 
 describe('DesktopTabsProvider', () => {
   beforeAll(() => {
     tabsContextModule = require('@/features/desktop/DesktopTabsContext');
+    overlayModule = require('@/utils/desktopOverlay');
+  });
+
+  afterEach(() => {
+    overlayModule.setDesktopOverlayOcclusion(
+      overlayModule.DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX,
+      false,
+    );
   });
 
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -189,6 +198,28 @@ describe('DesktopTabsProvider', () => {
     });
     expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenLastCalledWith(false);
     expect(result.current.browserOccluded).toBe(false);
+
+    act(() => {
+      overlayModule.setDesktopOverlayOcclusion(
+        overlayModule.DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX,
+        true,
+      );
+    });
+    await waitFor(() => {
+      expect(result.current.browserOccluded).toBe(true);
+    });
+    expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenLastCalledWith(true);
+
+    act(() => {
+      overlayModule.setDesktopOverlayOcclusion(
+        overlayModule.DESKTOP_OVERLAY_SOURCE.IMAGE_LIGHTBOX,
+        false,
+      );
+    });
+    await waitFor(() => {
+      expect(result.current.browserOccluded).toBe(false);
+    });
+    expect(mockBridge.tabs.setBrowserOcclusion).toHaveBeenLastCalledWith(false);
 
     act(() => {
       emitTabs?.({ tabs: mockTabs, activeTabId: 'dir-tab' });

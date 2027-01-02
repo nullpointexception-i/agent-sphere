@@ -109,6 +109,8 @@ jest.mock('antd', () => {
     message: { success: jest.fn(), warning: jest.fn(), error: jest.fn() },
   });
   const Empty = () => React.createElement('div', { 'data-empty': 'true' });
+  const Tooltip = ({ children }: { children?: any }) =>
+    React.createElement(React.Fragment, null, children);
   return {
     App,
     Button,
@@ -118,6 +120,7 @@ jest.mock('antd', () => {
     Input,
     Popover,
     Spin,
+    Tooltip,
   };
 });
 
