@@ -56,8 +56,116 @@ export interface DesktopSettings {
   };
   /** Tools executed on this desktop and callable from cloud instances. */
   localTools: LocalToolsSettings;
+  /** Built-in browser behavior and local diagnostics configuration. */
+  browser: BrowserSettings;
   telemetryEnabled: boolean;
   codexPath?: string;
+}
+
+export interface BrowserSettings {
+  agentCursor: boolean;
+  metricsEnabled: boolean;
+  metricAudit: boolean;
+  /** Audit sample rate in percent (1-100). */
+  metricSample: number;
+}
+
+export type BrowserMetricVerdict = 'correct' | 'wrong_element' | 'no_effect';
+
+export interface BrowserMetricRecord {
+  t: number;
+  commandId: string;
+  sessionId: number | string | null;
+  action: string;
+  ok: boolean;
+  cat: string | null;
+  ms: number | null;
+  alignUsed: number | null;
+  alignsTried: number | null;
+  hitPath: string;
+  degraded: boolean;
+  matches: number | null;
+  retargeted: boolean;
+  settled: boolean | null;
+  assertState: string | null;
+  interceptor: string | null;
+  tag: string;
+  text: string;
+  changed?: boolean;
+  selfChanged?: boolean;
+  echoOk: boolean | null;
+  needsAudit: boolean;
+  verdict: BrowserMetricVerdict | null;
+}
+
+export interface BrowserMetricsSnapshot {
+  hasData: boolean;
+  startedAt: number | null;
+  updatedAt: number | null;
+  lastRecordAt: number | null;
+  ops: number;
+  ok: number;
+  fail: number;
+  execRate: number | null;
+  effectRate: number | null;
+  typeRate: number | null;
+  decidableRate: number | null;
+  misclickRate: number | null;
+  echoFailRate: number | null;
+  degradedRate: number | null;
+  retargetRate: number | null;
+  unsettledRate: number | null;
+  crossFrameRate: number | null;
+  alignRescued: number | null;
+  byAlign: Record<string, number>;
+  byCategory: Record<string, number>;
+  byAction: Record<string, { ops: number; ok: number }>;
+  byHitPath: Record<string, number>;
+  lat: { p50: number | null; p95: number | null; max: number | null };
+  sessions: { count: number; firstTryRate: number | null; avgOps: number | null };
+}
+
+export interface BrowserMetricsPayload {
+  enabled: boolean;
+  snapshot: BrowserMetricsSnapshot;
+  recent: BrowserMetricRecord[];
+  latencies: number[];
+}
+
+export interface BrowserMetricsVerdictInput {
+  t: number;
+  commandId: string;
+  verdict: BrowserMetricVerdict | null;
+}
+
+export interface BrowserLogEntry {
+  time: number;
+  action: string;
+  success: boolean;
+  detail?: string;
+  source?: 'AGENT' | 'USER';
+}
+
+export type BrowserInsightsChangeKind = 'metrics' | 'logs' | 'settings';
+
+export interface BrowserInsightInfo {
+  appVersion: string;
+  electronVersion: string;
+  platform: string;
+  arch: string;
+  serverUrl: string;
+  webOrigin: string;
+  deviceId: string;
+  deviceName: string;
+  connectionId?: number;
+  ownerUserId?: number;
+  configured: boolean;
+  deviceConfigured: boolean;
+  connectionConfigured: boolean;
+  runtimeState: string;
+  connectionOnline: boolean;
+  connectionName?: string;
+  toolAuthorization?: string;
 }
 
 export interface LocalToolsSettings {
@@ -393,7 +501,15 @@ export interface DesktopBridge {
     bookmarks(query?: { keyword?: string; folder?: string }): Promise<BrowserBookmark[]>;
     addBookmark(entry: { url: string; title?: string; faviconUrl?: string; folder?: string; clientBookmarkId?: string }): Promise<BrowserBookmark>;
     deleteBookmark(clientBookmarkId: string): Promise<void>;
+    insightsInfo?(): Promise<BrowserInsightInfo>;
+    metrics?(): Promise<BrowserMetricsPayload>;
+    setMetricVerdict?(input: BrowserMetricsVerdictInput): Promise<void>;
+    clearMetrics?(): Promise<void>;
+    exportMetrics?(): Promise<string>;
+    logs?(): Promise<BrowserLogEntry[]>;
+    clearLogs?(): Promise<void>;
     onDataChanged(callback: (kind: 'history' | 'bookmarks') => void): () => void;
+    onInsightsChanged?(callback: (kind: BrowserInsightsChangeKind) => void): () => void;
   };
   files: {
     url(fileId: string): Promise<string>;

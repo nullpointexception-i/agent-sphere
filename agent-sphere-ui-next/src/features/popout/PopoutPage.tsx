@@ -9,6 +9,7 @@ import { ConversationDetailPane } from '@/features/collab/ConversationDetailPane
 import { TrainingTabContent } from '@/features/collab/TrainingTabContent';
 import { readWorkspacePopoutTarget } from '@/features/workspace/workspacePopout';
 import { parsePositiveInt } from '@/utils/number';
+import { isDesktop } from '@/utils/runtimeEnv';
 import './popout.css';
 
 function positiveNumber(value: unknown): number | undefined {
@@ -138,6 +139,9 @@ function PopoutEmpty() {
 export default function PopoutPage() {
   const target = useMemo(readPopoutTarget, []);
   const [ready, setReady] = useState(false);
+  const desktop = isDesktop();
+  const desktopPlatform =
+    typeof window === 'undefined' ? '' : window.__AS_RUNTIME__?.platform || '';
 
   useEffect(() => {
     if (target.title) document.title = target.title;
@@ -147,8 +151,15 @@ export default function PopoutPage() {
   if (!ready) return null;
 
   return (
-    <div className="popout-page">
-      <PopoutContent kind={target.kind} payload={target.payload} />
+    <div
+      className={`popout-page${desktop ? ' is-desktop' : ''}${
+        desktopPlatform ? ` desktop-platform-${desktopPlatform}` : ''
+      }`}
+    >
+      {desktop ? <div className="popout-titlebar" aria-hidden="true" /> : null}
+      <div className="popout-content">
+        <PopoutContent kind={target.kind} payload={target.payload} />
+      </div>
     </div>
   );
 }

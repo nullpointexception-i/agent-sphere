@@ -185,6 +185,10 @@ export const API_PATHS = {
     withBase(`/runtime/${sessionId}/run/${runId}/clarifications/resolve`),
   RUNTIME_CLARIFY: (sessionId: number, runId: number) =>
     withBase(`/runtime/${sessionId}/run/${runId}/clarify`),
+  RUNTIME_USER_CONNECTIONS: withBase('/runtime/user/connections'),
+  RUNTIME_USER_CONNECTIONS_PREFERRED: withBase(
+    '/runtime/user/connections/preferred',
+  ),
   FILES_UPLOAD: withBase('/files/upload'),
   FILES_COMMENT_ATTACHMENTS: withBase('/files/comment-attachments'),
   FILE_DETAIL: (fileKey: string) =>

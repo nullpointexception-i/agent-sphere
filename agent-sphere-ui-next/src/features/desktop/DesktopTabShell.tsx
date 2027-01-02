@@ -8,6 +8,7 @@ import {
   FolderOutlined,
   GlobalOutlined,
   HistoryOutlined,
+  InfoCircleOutlined,
   LockOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -26,6 +27,7 @@ import type {
   DesktopBridgeHistoryEntry,
 } from '@/utils/desktopBridge';
 import { getDesktopBridge } from '@/utils/desktopBridge';
+import { BrowserInsightsPanel } from './BrowserInsightsPanel';
 import { DesktopBrowserErrorBoundary } from './DesktopBrowserErrorBoundary';
 import { DesktopBrowserNewTab } from './DesktopBrowserNewTab';
 import { DesktopBrowserSidePanel } from './DesktopBrowserSidePanel';
@@ -48,7 +50,7 @@ import { isAuthRoute } from './desktopTabModel';
 import { LocalDirectoryExplorer } from './LocalDirectoryExplorer';
 import { LocalFileViewer } from './LocalFileViewer';
 
-type PanelKind = 'history' | 'bookmarks' | null;
+type PanelKind = 'history' | 'bookmarks' | 'insights' | null;
 type IntlLike = ReturnType<typeof getIntl>;
 
 function translate(
@@ -246,7 +248,7 @@ function DesktopTabShellContent({ children }: { children: React.ReactNode }) {
   }, [activeBrowser?.id, activeBrowser?.blank, browserApi, enabled]);
 
   useEffect(() => {
-    if (!enabled || !browserApi || !panel) return;
+    if (!enabled || !browserApi || !panel || panel === 'insights') return;
     const timer = window.setTimeout(() => {
       void (async () => {
         setPanelLoading(true);
@@ -401,7 +403,7 @@ function DesktopTabShellContent({ children }: { children: React.ReactNode }) {
       void refreshHistory(historyKeyword).catch((error) =>
         message.error(desktopErrorMessage(intl, error)),
       );
-    } else {
+    } else if (next === 'bookmarks') {
       void refreshBookmarks(bookmarkKeyword).catch((error) =>
         message.error(desktopErrorMessage(intl, error)),
       );
@@ -850,6 +852,17 @@ function DesktopTabShellContent({ children }: { children: React.ReactNode }) {
                     <Button
                       size="small"
                       type="text"
+                      className={`desktop-browser-icon-btn ${
+                        panel === 'insights' ? 'is-active' : ''
+                      }`.trim()}
+                      icon={<InfoCircleOutlined />}
+                      title={translate(intl, 'desktop.browser.insights')}
+                      aria-label={translate(intl, 'desktop.browser.insights')}
+                      onClick={() => openPanel('insights')}
+                    />
+                    <Button
+                      size="small"
+                      type="text"
                       className="desktop-browser-icon-btn desktop-browser-close"
                       icon={<CloseOutlined />}
                       title={translate(intl, 'desktop.browser.closeBrowser')}
@@ -969,7 +982,9 @@ function DesktopTabShellContent({ children }: { children: React.ReactNode }) {
                       ) : null}
                     </div>
                   </div>
-                  {panel ? (
+                  {panel === 'insights' ? (
+                    <BrowserInsightsPanel onClose={closePanel} />
+                  ) : panel ? (
                     <DesktopBrowserSidePanel
                       mode={panel}
                       historyEntries={historyEntries}

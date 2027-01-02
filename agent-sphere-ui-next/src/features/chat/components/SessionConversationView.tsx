@@ -1427,12 +1427,17 @@ export function SessionConversationView({
     }
   };
 
-  const modelOptions: SelectOption[] = routes.map((route: any) => ({
-    value: route.id,
-    label: route.providerName
-      ? `${route.providerName} / ${route.modelName || `#${route.id}`}`
-      : route.modelName || `#${route.id}`,
-  }));
+  const modelOptions: SelectOption[] = routes.map((route: any) => {
+    const modelName = route.modelName || `#${route.id}`;
+    return {
+      value: route.id,
+      label: route.providerName
+        ? `${route.providerName} / ${modelName}`
+        : modelName,
+      modelName,
+      providerName: route.providerName || undefined,
+    };
+  });
   const reasoningOptions: SelectOption[] = reasoningLevels.map((level: any) => {
     const label = intl.formatMessage({
       id:

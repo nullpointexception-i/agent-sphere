@@ -135,9 +135,8 @@ export function InstancePage() {
     () =>
       (routesQuery.data || []).map((route: any) => ({
         value: route.id,
-        label: route.providerName
-          ? `${route.providerName} / ${route.modelName}`
-          : route.modelName,
+        label: route.modelName || `#${route.id}`,
+        providerName: route.providerName || undefined,
       })),
     [routesQuery.data],
   );

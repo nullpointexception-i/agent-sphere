@@ -49,6 +49,54 @@ const mockBridge = {
     history: jest.fn(async () => []),
     deleteBookmark: jest.fn(),
     clearHistory: jest.fn(),
+    insightsInfo: jest.fn(async () => ({
+      appVersion: '1.0.0',
+      electronVersion: '45.0.0',
+      platform: 'win32',
+      arch: 'x64',
+      serverUrl: 'https://as.example.com',
+      webOrigin: 'https://as.example.com',
+      deviceId: 'desktop:1',
+      deviceName: 'Office PC',
+      configured: true,
+      deviceConfigured: true,
+      connectionConfigured: true,
+      runtimeState: 'ONLINE',
+      connectionOnline: true,
+    })),
+    metrics: jest.fn(async () => ({
+      enabled: true,
+      snapshot: {
+        hasData: true,
+        startedAt: 1_700_000_000_000,
+        updatedAt: 1_700_000_001_000,
+        lastRecordAt: 1_700_000_001_000,
+        ops: 3,
+        ok: 2,
+        fail: 1,
+        execRate: 66.7,
+        effectRate: 50,
+        typeRate: 100,
+        decidableRate: 100,
+        misclickRate: 0,
+        echoFailRate: 0,
+        degradedRate: 0,
+        retargetRate: 0,
+        unsettledRate: 0,
+        crossFrameRate: 66.7,
+        alignRescued: 0,
+        byAlign: { 0: 2, 1: 0, 2: 0 },
+        byCategory: { not_found: 1 },
+        byAction: { click: { ops: 2, ok: 1 }, type: { ops: 1, ok: 1 } },
+        byHitPath: { cdp: 2, main: 0, skipped: 0, none: 1 },
+        lat: { p50: 100, p95: 200, max: 200 },
+        sessions: { count: 1, firstTryRate: 100, avgOps: 3 },
+      },
+      recent: [],
+      latencies: [100, 200],
+    })),
+    logs: jest.fn(async () => []),
+    onInsightsChanged: jest.fn(() => () => undefined),
   },
   files: {},
 };
@@ -351,6 +399,57 @@ describe('DesktopTabShell agent browser chrome', () => {
       expect(
         container.querySelector('.desktop-browser-occlusion'),
       ).toBeTruthy();
+    });
+  });
+
+  it('opens the browser insights panel with info, devices, metrics, settings and logs tabs', async () => {
+    const { container } = render(
+      <shellModule.DesktopTabShell>
+        <div>content</div>
+      </shellModule.DesktopTabShell>,
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector(
+          'button[aria-label="desktop.browser.insights"]',
+        ),
+      ).toBeTruthy();
+    });
+    fireEvent.click(
+      container.querySelector(
+        'button[aria-label="desktop.browser.insights"]',
+      ) as HTMLButtonElement,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.browser-insights-panel')).toBeTruthy();
+    });
+    expect(
+      Array.from(container.querySelectorAll('.browser-insights-tab')).map(
+        (tab) => tab.textContent,
+      ),
+    ).toEqual([
+      'desktop.browser.insights.tabInfo',
+      'desktop.browser.insights.tabDevices',
+      'desktop.browser.insights.tabMetrics',
+      'desktop.browser.insights.tabSettings',
+      'desktop.browser.insights.tabLogs',
+    ]);
+    await waitFor(() => {
+      expect(container.textContent).toContain('Office PC');
+    });
+
+    const metricsTab = Array.from(
+      container.querySelectorAll('.browser-insights-tab'),
+    ).find(
+      (tab) => tab.textContent === 'desktop.browser.insights.tabMetrics',
+    ) as HTMLButtonElement;
+    fireEvent.click(metricsTab);
+    await waitFor(() => {
+      expect(container.textContent).toContain(
+        'desktop.browser.insights.metrics.successRates',
+      );
     });
   });
 });

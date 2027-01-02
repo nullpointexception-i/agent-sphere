@@ -7,6 +7,7 @@ import {
 } from '@/services/agentSphere/im';
 import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
+import { groupOptionsByProvider } from '@/utils/optionGroups';
 
 export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
   const intl = useIntl();
@@ -86,11 +87,15 @@ export function CloudAvatarPanel({ agent }: { agent: SuperAgentRecord }) {
             : intl.formatMessage({ id: 'collab.modelPlaceholder' })
         }
         onChange={(value: number) => void changeRoute(value)}
-        options={routes.map((route) => ({
-          value: route.id,
-          disabled: route.apiKeyConfigured === false,
-          label: `${route.providerName ? `${route.providerName} · ` : ''}${route.modelName || route.name || `#${route.id}`}`,
-        }))}
+        options={groupOptionsByProvider(
+          routes.map((route) => ({
+            value: route.id,
+            disabled: route.apiKeyConfigured === false,
+            label: route.modelName || route.name || `#${route.id}`,
+            providerName: route.providerName || undefined,
+          })),
+          intl.formatMessage({ id: 'models.unknownProvider' }),
+        )}
         showSearch
         optionFilterProp="label"
       />

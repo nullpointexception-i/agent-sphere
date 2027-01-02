@@ -8,9 +8,18 @@ import type { BrowserBookmark, BrowserHistoryEntry } from '../api/contracts';
 import { localWorkspaceRoot, type SettingsStore } from '../config/settings';
 import { paths } from '../config/paths';
 import { logger } from '../logging/logger';
-import type { BrowserBounds, DesktopDirectoryEntry, DesktopTab } from '../../shared/types';
+import type {
+  BrowserBounds,
+  BrowserInsightsChangeKind,
+  BrowserLogEntry,
+  BrowserMetricsPayload,
+  BrowserMetricVerdict,
+  DesktopDirectoryEntry,
+  DesktopTab,
+} from '../../shared/types';
 import { BrowserAutomation, type BrowserCommand, type BrowserResult } from '../browser/BrowserAutomation';
 import { BrowserDataStore, type BrowserSyncOp } from '../browser/BrowserDataStore';
+import { BrowserInsightsStore } from '../browser/BrowserInsights';
 import {
   browserAcceptLanguages,
   browserProfilePartition,
@@ -107,6 +116,16 @@ const MAX_DIRECTORY_ENTRIES = 2_000;
 const MAX_SEARCH_DIRS = 500;
 const MAX_SEARCH_RESULTS = 200;
 const DIRECTORY_SEARCH_SKIP = new Set(['.git', 'node_modules', 'dist', 'build', 'target']);
+const BROWSER_WRITE_ACTIONS = new Set([
+  'click',
+  'clickAt',
+  'hover',
+  'type',
+  'key',
+  'select',
+  'upload',
+]);
+const INSIGHTS_CHANGED_DEBOUNCE_MS = 120;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -192,6 +211,7 @@ export class DesktopTabManager {
   private readonly agentOperationTimers = new Map<string, NodeJS.Timeout>();
   private storeScope = '';
   private storePromise: Promise<BrowserDataStore>;
+  private insights!: BrowserInsightsStore;
   private streamController?: AbortController;
   private streamGeneration = 0;
   private stopped = false;
@@ -199,6 +219,8 @@ export class DesktopTabManager {
   private flushTimer?: NodeJS.Timeout;
   private dataChangedTimer?: NodeJS.Timeout;
   private readonly pendingDataKinds = new Set<'history' | 'bookmarks'>();
+  private insightsChangedTimer?: NodeJS.Timeout;
+  private readonly pendingInsightKinds = new Set<BrowserInsightsChangeKind>();
   private flushing = false;
   private flushRequested = false;
   private viewRecycler: BaseWindow | null = null;
@@ -217,13 +239,16 @@ export class DesktopTabManager {
         sourceWindowId?: number | null;
       }) => void;
       dataChanged?: (kind: 'history' | 'bookmarks') => void;
+      insightsChanged?: (kind: BrowserInsightsChangeKind) => void;
     },
   ) {
     this.automation = new BrowserAutomation({
       uploadScreenshot: (base64, contentType) => deps.api.browserScreenshot(base64, contentType),
+      cursorEnabled: () => this.deps.settings.get().browser.agentCursor !== false,
     });
     this.storeScope = this.scopeKey();
     this.storePromise = this.createStore(this.storeScope);
+    this.insights = new BrowserInsightsStore(path.join(paths.userData(), 'browser', this.storeScope));
     installLocalFileProtocol((fileId) => this.files.get(fileId));
   }
 
@@ -255,6 +280,11 @@ export class DesktopTabManager {
       clearTimeout(this.dataChangedTimer);
       this.dataChangedTimer = undefined;
     }
+    if (this.insightsChangedTimer) {
+      clearTimeout(this.insightsChangedTimer);
+      this.insightsChangedTimer = undefined;
+    }
+    this.pendingInsightKinds.clear();
     this.pendingDataKinds.clear();
     this.streamController?.abort();
     this.streamController = undefined;
@@ -280,6 +310,7 @@ export class DesktopTabManager {
     if (nextScope !== this.storeScope) {
       this.storeScope = nextScope;
       this.storePromise = this.createStore(nextScope);
+      this.insights = new BrowserInsightsStore(path.join(paths.userData(), 'browser', this.storeScope));
     }
     this.startStreamLoop();
     await this.flushQueue();
@@ -1244,11 +1275,13 @@ export class DesktopTabManager {
     this.emit();
     try {
       await wc.loadURL(normalized);
+      this.recordUserOperation('navigate', true, normalized);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!/ERR_ABORTED/i.test(message)) {
         tab.loading = false;
         this.emit();
+        this.recordUserOperation('navigate', false, message);
         throw error;
       }
     }
@@ -1325,6 +1358,164 @@ export class DesktopTabManager {
       this.scheduleFlush();
       this.notifyDataChanged('history');
     }).catch(() => undefined);
+  }
+
+  browserDeviceIdentity(): { deviceId: string; deviceName: string } {
+    return {
+      deviceId: this.deviceIdValue(),
+      deviceName: this.deviceNameValue(),
+    };
+  }
+
+  async getBrowserMetrics(): Promise<BrowserMetricsPayload> {
+    return this.insights.getMetricsPayload(this.deps.settings.get().browser);
+  }
+
+  async setBrowserMetricVerdict(
+    t: number,
+    commandId: string,
+    verdict: BrowserMetricVerdict | null,
+  ): Promise<void> {
+    await this.insights.setMetricVerdict(t, commandId, verdict);
+    this.notifyBrowserInsightsChanged('metrics');
+  }
+
+  async clearBrowserMetrics(): Promise<void> {
+    await this.insights.clearMetrics();
+    this.notifyBrowserInsightsChanged('metrics');
+  }
+
+  async exportBrowserMetrics(): Promise<string> {
+    return this.insights.exportMetrics();
+  }
+
+  async getBrowserLogs(): Promise<BrowserLogEntry[]> {
+    return this.insights.getLogs();
+  }
+
+  async clearBrowserLogs(): Promise<void> {
+    await this.insights.clearLogs();
+    this.notifyBrowserInsightsChanged('logs');
+  }
+
+  notifyBrowserInsightsChanged(kind: BrowserInsightsChangeKind): void {
+    if (!this.deps.insightsChanged) return;
+    this.pendingInsightKinds.add(kind);
+    if (this.insightsChangedTimer) return;
+    this.insightsChangedTimer = setTimeout(() => {
+      this.insightsChangedTimer = undefined;
+      const kinds = [...this.pendingInsightKinds];
+      this.pendingInsightKinds.clear();
+      for (const item of kinds) this.deps.insightsChanged?.(item);
+    }, INSIGHTS_CHANGED_DEBOUNCE_MS);
+  }
+
+  private recordUserOperation(
+    action: string,
+    success: boolean,
+    detail?: string,
+  ): void {
+    void this.insights
+      .addLog({
+        time: Date.now(),
+        action,
+        success,
+        detail: detail || undefined,
+        source: 'USER',
+      })
+      .then(() => this.notifyBrowserInsightsChanged('logs'))
+      .catch(() => undefined);
+  }
+
+  private recordBrowserOperation(
+    command: BrowserCommand,
+    result: BrowserResult,
+    startedAt: number,
+  ): void {
+    const action = command.action || '';
+    const detail = result.success
+      ? result.warning || ''
+      : result.error || '';
+    void this.insights
+      .addLog({
+        time: Date.now(),
+        action,
+        success: result.success,
+        detail: detail || undefined,
+        source: 'AGENT',
+      })
+      .then(() => this.notifyBrowserInsightsChanged('logs'))
+      .catch(() => undefined);
+
+    const settings = this.deps.settings.get().browser;
+    if (!settings.metricsEnabled) return;
+    const commandId = command.commandId || '';
+    const sessionId = command.sessionId ?? null;
+    const ms = Math.max(0, Date.now() - startedAt);
+    const cat = result.errorCategory || null;
+    if (action === 'navigate') {
+      void this.insights
+        .recordNavigate({
+          commandId,
+          sessionId,
+          ok: result.success,
+          cat,
+          ms,
+        }, settings)
+        .then(() => this.notifyBrowserInsightsChanged('metrics'))
+        .catch(() => undefined);
+      return;
+    }
+    if (BROWSER_WRITE_ACTIONS.has(action)) {
+      const data = isRecord(result.data) ? result.data : {};
+      const tag = typeof data.tag === 'string' ? data.tag : '';
+      const text = typeof data.text === 'string' ? data.text : '';
+      const changed = typeof data.changed === 'boolean' ? data.changed : undefined;
+      const selfChanged = typeof data.selfChanged === 'boolean' ? data.selfChanged : undefined;
+      const echoOk = typeof data._echo_ok === 'boolean' ? data._echo_ok : null;
+      const interceptor = typeof data.hitDesc === 'string'
+        ? data.hitDesc
+        : typeof data.blockedBy === 'string'
+          ? data.blockedBy
+          : null;
+      const matches = isRecord(data._ambiguous) && typeof data._ambiguous.matches === 'number'
+        ? data._ambiguous.matches
+        : null;
+      const hitPath = action === 'clickAt' || result.method === 'cdp'
+        ? 'cdp'
+        : result.method
+          ? 'main'
+          : 'none';
+      void this.insights
+        .recordWriteAction({
+          commandId,
+          sessionId,
+          action,
+          ok: result.success,
+          cat,
+          ms,
+          alignUsed: result.success && action !== 'clickAt' ? 0 : null,
+          alignsTried: result.success && action !== 'clickAt' ? 1 : null,
+          hitPath,
+          degraded: false,
+          matches,
+          retargeted: false,
+          settled: null,
+          interceptor,
+          tag,
+          text,
+          changed,
+          selfChanged,
+          echoOk,
+        }, settings)
+        .then(() => this.notifyBrowserInsightsChanged('metrics'))
+        .catch(() => undefined);
+      return;
+    }
+    void this.insights
+      .recordSimple(action, result.success, cat, ms, sessionId, commandId, settings)
+      .then(() => this.notifyBrowserInsightsChanged('metrics'))
+      .catch(() => undefined);
   }
 
   private notifyDataChanged(kind: 'history' | 'bookmarks'): void {
@@ -1769,7 +1960,7 @@ export class DesktopTabManager {
         error: `Previous command still running (concurrency guard): ${existingLease.action} is still running; call getContent first`,
         errorCategory: 'unknown',
         data: { _runningAction: existingLease.action, retryAfterMs },
-      });
+      }, now);
       return;
     }
     if (existingLease) {
@@ -1781,7 +1972,7 @@ export class DesktopTabManager {
         success: false,
         error: 'Browser command is missing session scope',
         errorCategory: 'no_tab',
-      });
+      }, now);
       return;
     }
     const lease: CommandLease = {
@@ -1796,7 +1987,7 @@ export class DesktopTabManager {
     try {
       const locked = this.riskLocks.get(riskKey);
       if (locked) {
-        await this.sendBrowserCallback(command, this.gateResult(tab, locked));
+        await this.sendBrowserCallback(command, this.gateResult(tab, locked), now);
         return;
       }
       tab = await this.resolveAgentTab(command);
@@ -1805,13 +1996,13 @@ export class DesktopTabManager {
           success: false,
           error: 'No target tab in the AgentSphere window',
           errorCategory: 'no_tab',
-        });
+        }, now);
         return;
       }
       const gateBefore = this.detectGate(tab.url || '', tab.title || '');
       if (gateBefore) {
         this.riskLocks.set(riskKey, gateBefore);
-        await this.sendBrowserCallback(command, this.gateResult(tab, gateBefore));
+        await this.sendBrowserCallback(command, this.gateResult(tab, gateBefore), now);
         return;
       }
       const view = this.ensureView(tab);
@@ -1865,7 +2056,7 @@ export class DesktopTabManager {
         this.bindControlledTab(activeTab.sessionId, activeTab);
       }
       this.attachResultData(result, { tabId: activeTab.numericId });
-      await this.sendBrowserCallback(command, result);
+      await this.sendBrowserCallback(command, result, now);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.warn(`desktop browser command failed action=${command.action} error=${message}`);
@@ -1873,7 +2064,7 @@ export class DesktopTabManager {
         success: false,
         error: message,
         errorCategory: this.classifyError(message),
-      });
+      }, now);
     } finally {
       if (this.commandLeases.get(leaseKey)?.token === lease.token) {
         this.commandLeases.delete(leaseKey);
@@ -2002,7 +2193,12 @@ export class DesktopTabManager {
     return 'unknown';
   }
 
-  private async sendBrowserCallback(command: BrowserCommand, result: BrowserResult): Promise<void> {
+  private async sendBrowserCallback(
+    command: BrowserCommand,
+    result: BrowserResult,
+    startedAt = Date.now(),
+  ): Promise<void> {
+    this.recordBrowserOperation(command, result, startedAt);
     const body = {
       commandId: command.commandId,
       ...result,

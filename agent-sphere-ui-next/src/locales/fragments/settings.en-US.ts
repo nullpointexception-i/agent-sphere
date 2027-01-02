@@ -422,4 +422,6 @@ export default {
   'instances.sectionRuntime': 'Model and run policy',
   'instances.sectionPrompts': 'Prompts and instructions',
   'instances.sectionAdvanced': 'Sessions and advanced settings',
+  'instances.systemPromptExpand': 'Expand system prompt editor',
+  'instances.editSystemPromptTitle': 'Edit system prompt',
 } as const;

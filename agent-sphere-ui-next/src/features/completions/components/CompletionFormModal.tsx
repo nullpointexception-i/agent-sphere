@@ -6,7 +6,8 @@ import {
   completionApi,
 } from '@/services/agentSphere/completions';
 import { toErrorMessage } from '@/services/http';
-import { formatRouteOption, isValidJsonText } from '../completionsModel';
+import { groupOptionsByProvider } from '@/utils/optionGroups';
+import { isValidJsonText } from '../completionsModel';
 import {
   COMPLETIONS_CONFIG_ROWS,
   COMPLETIONS_FORM_ROWS,
@@ -65,9 +66,18 @@ export function CompletionFormModal({
     () =>
       routes.map((route) => ({
         value: route.id,
-        label: formatRouteOption(route),
+        label: route.modelName || `#${route.id}`,
+        providerName: route.providerName || undefined,
       })),
     [routes],
+  );
+  const groupedRouteOptions = useMemo(
+    () =>
+      groupOptionsByProvider(
+        routeOptions,
+        intl.formatMessage({ id: 'models.unknownProvider' }),
+      ),
+    [intl, routeOptions],
   );
 
   const save = async (values: any) => {
@@ -200,7 +210,7 @@ export function CompletionFormModal({
             placeholder={intl.formatMessage({
               id: 'tenantAdmin.completions.modelRoutePlaceholder',
             })}
-            options={routeOptions}
+            options={groupedRouteOptions}
           />
         </Form.Item>
         <Form.Item

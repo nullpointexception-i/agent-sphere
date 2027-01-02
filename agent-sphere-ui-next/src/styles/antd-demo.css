@@ -951,6 +951,18 @@ textarea.ant-input {
   font-weight: 700;
   padding: 6px 8px 5px;
 }
+.composer-pop-group + .composer-pop-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #eef2f8;
+}
+.composer-pop-group-label {
+  padding: 4px 8px 3px;
+  color: #7c879b;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.4;
+}
 .composer-pop-item {
   width: 100%;
   display: flex;

@@ -279,6 +279,7 @@ jest.mock('@/services/http', () => ({
 }));
 
 jest.mock('@/utils/runtimeEnv', () => ({
+  ...jest.requireActual('@/utils/runtimeEnv'),
   desktopOverlayClassName: (className: string) => className,
   isDesktop: () => false,
   getDesktopWindowId: () => 1,

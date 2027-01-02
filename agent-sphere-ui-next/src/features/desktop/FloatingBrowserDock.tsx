@@ -5,6 +5,7 @@ import {
   CloseOutlined,
   GlobalOutlined,
   HistoryOutlined,
+  InfoCircleOutlined,
   LockOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -20,6 +21,7 @@ import type {
   DesktopBridgeHistoryEntry,
 } from '@/utils/desktopBridge';
 import { getDesktopBridge } from '@/utils/desktopBridge';
+import { BrowserInsightsPanel } from './BrowserInsightsPanel';
 import { DesktopBrowserNewTab } from './DesktopBrowserNewTab';
 import { DesktopBrowserSidePanel } from './DesktopBrowserSidePanel';
 import { DesktopBrowserSiteIcon } from './DesktopBrowserSiteIcon';
@@ -66,7 +68,9 @@ export function FloatingBrowserDock({
     DesktopBridgeHistoryEntry[]
   >([]);
   const [bookmarks, setBookmarks] = useState<DesktopBridgeBookmark[]>([]);
-  const [panel, setPanel] = useState<'history' | 'bookmarks' | null>(null);
+  const [panel, setPanel] = useState<
+    'history' | 'bookmarks' | 'insights' | null
+  >(null);
   const [panelKeyword, setPanelKeyword] = useState('');
   const [panelLoading, setPanelLoading] = useState(false);
   const browserTabs = tabs.filter(
@@ -158,7 +162,7 @@ export function FloatingBrowserDock({
   }, [activeBrowserTab?.id]);
 
   useEffect(() => {
-    if (!panel) return;
+    if (!panel || panel === 'insights') return;
     const timer = window.setTimeout(() => {
       if (panel === 'history') loadHistory(panelKeyword);
       else loadBookmarks(panelKeyword);
@@ -231,7 +235,7 @@ export function FloatingBrowserDock({
     setPanelKeyword('');
   };
 
-  const openPanel = (next: 'history' | 'bookmarks') => {
+  const openPanel = (next: 'history' | 'bookmarks' | 'insights') => {
     if (panel === next) {
       closePanel();
       return;
@@ -510,6 +514,19 @@ export function FloatingBrowserDock({
             icon={<BookOutlined />}
             onClick={() => openPanel('bookmarks')}
           />
+          <Button
+            size="small"
+            type="text"
+            className={`floating-browser-dock__icon-btn ${
+              panel === 'insights' ? 'is-active' : ''
+            }`.trim()}
+            title={intl.formatMessage({ id: 'desktop.browser.insights' })}
+            aria-label={intl.formatMessage({
+              id: 'desktop.browser.insights',
+            })}
+            icon={<InfoCircleOutlined />}
+            onClick={() => openPanel('insights')}
+          />
         </div>
       </div>
       <div className="floating-browser-dock__body">
@@ -538,7 +555,9 @@ export function FloatingBrowserDock({
             </div>
           ) : null}
         </div>
-        {panel ? (
+        {panel === 'insights' ? (
+          <BrowserInsightsPanel onClose={closePanel} />
+        ) : panel ? (
           <DesktopBrowserSidePanel
             mode={panel}
             historyEntries={historyEntries}

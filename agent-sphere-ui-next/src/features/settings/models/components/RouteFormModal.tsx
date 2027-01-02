@@ -9,7 +9,7 @@ import {
   Select,
   Switch,
 } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ResourceScopeBadge } from '@/components/resource/ResourceScopeBadge';
 import {
   COMPLETION_PROTOCOL_OPTIONS,
@@ -20,6 +20,7 @@ import { settingsQueryKeys } from '@/features/settings/queryKeys';
 import { useTenantId } from '@/hooks/useTenantId';
 import { modelApi } from '@/services/agentSphere/models';
 import { toErrorMessage } from '@/services/http';
+import { groupOptionsByProvider } from '@/utils/optionGroups';
 import {
   MODAL_WIDTH,
   MODELS_VIEW,
@@ -109,7 +110,14 @@ export function RouteFormModal({
     companiesQuery.data,
     intl.locale === ENGLISH_LOCALE,
   );
-  const fallbackOptions = filterFallbackOptions(routeOptions, route?.id);
+  const fallbackOptions = useMemo(
+    () =>
+      groupOptionsByProvider(
+        filterFallbackOptions(routeOptions, route?.id),
+        intl.formatMessage({ id: 'models.unknownProvider' }),
+      ),
+    [intl, route?.id, routeOptions],
+  );
 
   return (
     <Modal

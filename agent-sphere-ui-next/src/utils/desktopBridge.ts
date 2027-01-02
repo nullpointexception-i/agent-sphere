@@ -63,6 +63,13 @@ export interface DesktopBridgeLocalTools {
   maxConcurrentJobs?: number;
 }
 
+export interface DesktopBridgeBrowserSettings {
+  agentCursor: boolean;
+  metricsEnabled: boolean;
+  metricAudit: boolean;
+  metricSample: number;
+}
+
 export interface DesktopBridgeSettings {
   serverUrl: string;
   webOrigin: string;
@@ -76,6 +83,104 @@ export interface DesktopBridgeSettings {
   deviceName?: string;
   language: 'system' | 'zh-CN' | 'en-US';
   localTools?: DesktopBridgeLocalTools;
+  browser?: DesktopBridgeBrowserSettings;
+}
+
+export type DesktopBridgeMetricVerdict =
+  'correct' | 'wrong_element' | 'no_effect';
+
+export interface DesktopBridgeMetricRecord {
+  t: number;
+  commandId: string;
+  sessionId: number | string | null;
+  action: string;
+  ok: boolean;
+  cat: string | null;
+  ms: number | null;
+  alignUsed: number | null;
+  alignsTried: number | null;
+  hitPath: string;
+  degraded: boolean;
+  matches: number | null;
+  retargeted: boolean;
+  settled: boolean | null;
+  assertState: string | null;
+  interceptor: string | null;
+  tag: string;
+  text: string;
+  changed?: boolean;
+  selfChanged?: boolean;
+  echoOk: boolean | null;
+  needsAudit: boolean;
+  verdict: DesktopBridgeMetricVerdict | null;
+}
+
+export interface DesktopBridgeMetricsSnapshot {
+  hasData: boolean;
+  startedAt: number | null;
+  updatedAt: number | null;
+  lastRecordAt: number | null;
+  ops: number;
+  ok: number;
+  fail: number;
+  execRate: number | null;
+  effectRate: number | null;
+  typeRate: number | null;
+  decidableRate: number | null;
+  misclickRate: number | null;
+  echoFailRate: number | null;
+  degradedRate: number | null;
+  retargetRate: number | null;
+  unsettledRate: number | null;
+  crossFrameRate: number | null;
+  alignRescued: number | null;
+  byAlign: Record<string, number>;
+  byCategory: Record<string, number>;
+  byAction: Record<string, { ops: number; ok: number }>;
+  byHitPath: Record<string, number>;
+  lat: { p50: number | null; p95: number | null; max: number | null };
+  sessions: {
+    count: number;
+    firstTryRate: number | null;
+    avgOps: number | null;
+  };
+}
+
+export interface DesktopBridgeMetricsPayload {
+  enabled: boolean;
+  snapshot: DesktopBridgeMetricsSnapshot;
+  recent: DesktopBridgeMetricRecord[];
+  latencies: number[];
+}
+
+export interface DesktopBridgeLogEntry {
+  time: number;
+  action: string;
+  success: boolean;
+  detail?: string;
+  source?: 'AGENT' | 'USER';
+}
+
+export type DesktopBridgeInsightKind = 'metrics' | 'logs' | 'settings';
+
+export interface DesktopBridgeInsightInfo {
+  appVersion: string;
+  electronVersion: string;
+  platform: string;
+  arch: string;
+  serverUrl: string;
+  webOrigin: string;
+  deviceId: string;
+  deviceName: string;
+  connectionId?: number;
+  ownerUserId?: number;
+  configured: boolean;
+  deviceConfigured: boolean;
+  connectionConfigured: boolean;
+  runtimeState: string;
+  connectionOnline: boolean;
+  connectionName?: string;
+  toolAuthorization?: string;
 }
 
 export interface DesktopLocalToolSecrets {
@@ -303,8 +408,22 @@ export interface DesktopBridge {
       clientBookmarkId?: string;
     }): Promise<DesktopBridgeBookmark>;
     deleteBookmark(clientBookmarkId: string): Promise<void>;
+    insightsInfo?(): Promise<DesktopBridgeInsightInfo>;
+    metrics?(): Promise<DesktopBridgeMetricsPayload>;
+    setMetricVerdict?(input: {
+      t: number;
+      commandId: string;
+      verdict: DesktopBridgeMetricVerdict | null;
+    }): Promise<void>;
+    clearMetrics?(): Promise<void>;
+    exportMetrics?(): Promise<string>;
+    logs?(): Promise<DesktopBridgeLogEntry[]>;
+    clearLogs?(): Promise<void>;
     onDataChanged?(
       callback: (kind: 'history' | 'bookmarks') => void,
+    ): () => void;
+    onInsightsChanged?(
+      callback: (kind: DesktopBridgeInsightKind) => void,
     ): () => void;
   };
   clipboard?: {

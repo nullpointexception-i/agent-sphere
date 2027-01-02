@@ -1,13 +1,14 @@
 import { RobotOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ACTIVE_INPUT_MODE,
   COMPLETION_PROTOCOL,
   COMPLETION_PROTOCOL_OPTIONS,
 } from '@/constants/status';
 import type { SelectOption } from '@/features/chat/model';
+import { groupOptionsByProvider } from '@/utils/optionGroups';
 import {
   INSTANCE_PURPOSE,
   INSTANCE_ROLE_LABEL_KEYS,
@@ -15,6 +16,7 @@ import {
   PERSONAL_INSTANCE_ROLES,
 } from '../constants';
 import { resolveInstancePurpose } from '../model';
+import { InstancePromptFields } from './InstancePromptFields';
 
 interface InstanceEditorModalProps {
   open: boolean;
@@ -36,6 +38,14 @@ export function InstanceEditorModal({
   const intl = useIntl();
   const [form] = Form.useForm();
   const [purpose, setPurpose] = useState<string>(INSTANCE_PURPOSE.ASSISTANT);
+  const groupedRouteOptions = useMemo(
+    () =>
+      groupOptionsByProvider(
+        routeOptions,
+        intl.formatMessage({ id: 'models.unknownProvider' }),
+      ),
+    [intl, routeOptions],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -191,7 +201,7 @@ export function InstanceEditorModal({
               >
                 <Select
                   allowClear
-                  options={routeOptions}
+                  options={groupedRouteOptions}
                   showSearch
                   optionFilterProp="label"
                   popupMatchSelectWidth={false}
@@ -337,28 +347,7 @@ export function InstanceEditorModal({
             </section>
           </div>
           <div className="instance-editor-column">
-            <section className="instance-editor-section instance-editor-prompts">
-              <div className="instance-editor-section-title">
-                <span className="instance-editor-section-mark" />
-                <span>
-                  {intl.formatMessage({ id: 'instances.sectionPrompts' })}
-                </span>
-              </div>
-              <Form.Item
-                name="systemPrompt"
-                label={intl.formatMessage({ id: 'instances.systemPrompt' })}
-              >
-                <Input.TextArea rows={6} maxLength={5000} />
-              </Form.Item>
-              <Form.Item
-                name="customInstructions"
-                label={intl.formatMessage({
-                  id: 'instances.customInstructions',
-                })}
-              >
-                <Input.TextArea rows={5} maxLength={5000} />
-              </Form.Item>
-            </section>
+            <InstancePromptFields form={form} />
           </div>
         </div>
       </Form>

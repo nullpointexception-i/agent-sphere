@@ -21,6 +21,8 @@ export interface SelectOption {
   value: string | number;
   label: string;
   disabled?: boolean;
+  providerName?: string;
+  modelName?: string;
 }
 
 export interface LocalizedToolFields {

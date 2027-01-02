@@ -3527,7 +3527,7 @@ textarea:not(.app-host-micro *) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .instance-editor-column {
@@ -3539,16 +3539,14 @@ textarea:not(.app-host-micro *) {
 }
 
 .instance-editor-prompts {
-  flex: 1;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   padding-bottom: 10px;
 }
 
 .instance-editor-prompts .ant-form-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+  display: block;
   min-height: 0;
   margin-bottom: 10px;
 }
@@ -3557,27 +3555,63 @@ textarea:not(.app-host-micro *) {
   margin-bottom: 0;
 }
 
+.instance-editor-prompts .ant-form-item .ant-form-item-label {
+  display: block;
+  min-height: 20px;
+  line-height: 1.4;
+}
+
 .instance-editor-prompts .ant-form-item .ant-form-item-control {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
   min-height: 0;
-}
-
-.instance-editor-prompts .ant-form-item .ant-form-item-control-input {
-  flex: 1;
-  min-height: 0;
-}
-
-.instance-editor-prompts .ant-form-item .ant-form-item-control-input-content {
-  height: 100%;
-  display: flex;
 }
 
 .instance-editor-prompts textarea.ant-input {
-  flex: 1;
-  height: 100%;
-  min-height: 96px;
+  min-height: 112px;
+  resize: vertical;
+}
+
+.instance-editor-prompt-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.4;
+}
+
+.instance-editor-prompt-expand {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.instance-editor-prompt-expand:hover {
+  background: #e2e8ff;
+  color: var(--brand-hover);
+}
+
+.ant-modal.prompt-fullscreen-modal {
+  max-width: calc(100vw - 48px);
+  top: 24px;
+  padding-bottom: 24px;
+}
+
+.ant-modal.prompt-fullscreen-modal .ant-modal-body {
+  padding: 8px 20px 16px;
+}
+
+.prompt-fullscreen-textarea.ant-input {
+  min-height: calc(100vh - 230px);
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.65;
   resize: none;
 }
 

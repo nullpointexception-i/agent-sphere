@@ -1,7 +1,7 @@
 import { RobotOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { TagPill } from '@/components/ui/TagPill';
 import {
   ACTIVE_INPUT_MODE,
@@ -9,11 +9,13 @@ import {
   COMPLETION_PROTOCOL_OPTIONS,
 } from '@/constants/status';
 import type { SelectOption } from '@/features/chat/model';
+import { InstancePromptFields } from '@/features/instances/components/InstancePromptFields';
 import {
   INSTANCE_PURPOSE,
   INSTANCE_ROLE,
 } from '@/features/instances/constants';
 import { resolveInstancePurpose } from '@/features/instances/model';
+import { groupOptionsByProvider } from '@/utils/optionGroups';
 import {
   isBuiltinSharedInstanceRole,
   normalizeSharedInstanceRole,
@@ -34,7 +36,6 @@ const INSTANCE_NAME_MAX_LENGTH = 64;
 const INSTANCE_DESCRIPTION_MAX_LENGTH = 255;
 const BUSINESS_TYPE_MAX_LENGTH = 64;
 const MAX_LOOP_LIMIT = 2000;
-const PROMPT_MAX_LENGTH = 5000;
 const CONFIG_MAX_LENGTH = 8000;
 
 export function SharedInstanceEditorModal({
@@ -48,6 +49,14 @@ export function SharedInstanceEditorModal({
   const intl = useIntl();
   const [form] = Form.useForm();
   const [purpose, setPurpose] = useState<string>(INSTANCE_PURPOSE.ASSISTANT);
+  const groupedRouteOptions = useMemo(
+    () =>
+      groupOptionsByProvider(
+        routeOptions,
+        intl.formatMessage({ id: 'models.unknownProvider' }),
+      ),
+    [intl, routeOptions],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -233,7 +242,7 @@ export function SharedInstanceEditorModal({
                 >
                   <Select
                     allowClear
-                    options={routeOptions}
+                    options={groupedRouteOptions}
                     showSearch
                     optionFilterProp="label"
                   />
@@ -378,28 +387,7 @@ export function SharedInstanceEditorModal({
             </section>
           </div>
           <div className="instance-editor-column">
-            <section className="instance-editor-section instance-editor-prompts">
-              <div className="instance-editor-section-title">
-                <span className="instance-editor-section-mark" />
-                <span>
-                  {intl.formatMessage({ id: 'instances.sectionPrompts' })}
-                </span>
-              </div>
-              <Form.Item
-                name="systemPrompt"
-                label={intl.formatMessage({ id: 'instances.systemPrompt' })}
-              >
-                <Input.TextArea rows={6} maxLength={PROMPT_MAX_LENGTH} />
-              </Form.Item>
-              <Form.Item
-                name="customInstructions"
-                label={intl.formatMessage({
-                  id: 'instances.customInstructions',
-                })}
-              >
-                <Input.TextArea rows={5} maxLength={PROMPT_MAX_LENGTH} />
-              </Form.Item>
-            </section>
+            <InstancePromptFields form={form} />
           </div>
         </div>
       </Form>

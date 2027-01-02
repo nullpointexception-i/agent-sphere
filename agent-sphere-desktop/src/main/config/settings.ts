@@ -97,6 +97,12 @@ function defaultSettings(): DesktopSettings {
       rateLimitPerMinute: 60,
       maxConcurrentJobs: 2,
     },
+    browser: {
+      agentCursor: true,
+      metricsEnabled: true,
+      metricAudit: false,
+      metricSample: 5,
+    },
     telemetryEnabled: false,
   };
 }
@@ -149,6 +155,10 @@ export class SettingsStore {
         localTools: {
           ...defaults.localTools,
           ...(raw.localTools ?? {}),
+        },
+        browser: {
+          ...defaults.browser,
+          ...(raw.browser ?? {}),
         },
       };
       if (!this.settings.deviceName || !this.settings.deviceName.trim()) {
@@ -324,6 +334,10 @@ export class SettingsStore {
       localTools: {
         ...this.settings.localTools,
         ...(patch.localTools ?? {}),
+      },
+      browser: {
+        ...this.settings.browser,
+        ...(patch.browser ?? {}),
       },
     };
     if (patch.serverUrl) {

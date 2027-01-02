@@ -54,6 +54,13 @@ const localToolsPatchSchema = z.object({
   maxConcurrentJobs: z.number().int().min(1).max(8).optional(),
 });
 
+const browserSettingsPatchSchema = z.object({
+  agentCursor: z.boolean().optional(),
+  metricsEnabled: z.boolean().optional(),
+  metricAudit: z.boolean().optional(),
+  metricSample: z.number().int().min(1).max(100).optional(),
+});
+
 const settingsPatchSchema = z.object({
   serverUrl: z.string().min(1).optional(),
   webOrigin: z.string().min(1).optional(),
@@ -76,6 +83,7 @@ const settingsPatchSchema = z.object({
   telemetryEnabled: z.boolean().optional(),
   codexPath: z.string().optional(),
   localTools: localToolsPatchSchema.optional(),
+  browser: browserSettingsPatchSchema.optional(),
 });
 
 const configureSchema = z.object({
@@ -250,6 +258,9 @@ export function registerIpc(deps: IpcDependencies): void {
     }
     if (patch.deviceName) {
       await deps.runtime.syncDeviceProfile();
+    }
+    if (patch.browser) {
+      deps.tabs.notifyBrowserInsightsChanged('metrics');
     }
     if (before.serverUrl !== next.serverUrl || before.webOrigin !== next.webOrigin) {
       await deps.runtime.restart();
@@ -496,6 +507,45 @@ export function registerIpc(deps: IpcDependencies): void {
   });
   trustedHandle(IPC.browserDeleteBookmark, (_event, raw: unknown) =>
     deps.tabs.deleteBookmark(z.string().min(1).max(100).parse(raw)));
+  trustedHandle(IPC.browserInsightsInfo, () => {
+    const settings = deps.settings.get();
+    const info = deps.info();
+    const runtime = deps.runtime.getStatus();
+    const identity = deps.tabs.browserDeviceIdentity();
+    return {
+      appVersion: info.appVersion,
+      electronVersion: info.electronVersion,
+      platform: info.platform,
+      arch: info.arch,
+      serverUrl: settings.serverUrl,
+      webOrigin: settings.webOrigin,
+      deviceId: identity.deviceId,
+      deviceName: identity.deviceName,
+      connectionId: info.connectionId,
+      ownerUserId: info.ownerUserId,
+      configured: info.configured,
+      deviceConfigured: info.deviceConfigured,
+      connectionConfigured: info.connectionConfigured,
+      runtimeState: runtime.state,
+      connectionOnline: runtime.connectionOnline,
+      connectionName: runtime.connectionName,
+      toolAuthorization: runtime.toolAuthorization,
+    };
+  });
+  trustedHandle(IPC.browserMetricsGet, () => deps.tabs.getBrowserMetrics());
+  const metricVerdictSchema = z.object({
+    t: z.number().finite(),
+    commandId: z.string().max(200),
+    verdict: z.enum(['correct', 'wrong_element', 'no_effect']).nullable(),
+  });
+  trustedHandle(IPC.browserMetricsVerdict, (_event, raw: unknown) => {
+    const input = metricVerdictSchema.parse(raw);
+    return deps.tabs.setBrowserMetricVerdict(input.t, input.commandId, input.verdict);
+  });
+  trustedHandle(IPC.browserMetricsClear, () => deps.tabs.clearBrowserMetrics());
+  trustedHandle(IPC.browserMetricsExport, () => deps.tabs.exportBrowserMetrics());
+  trustedHandle(IPC.browserLogsGet, () => deps.tabs.getBrowserLogs());
+  trustedHandle(IPC.browserLogsClear, () => deps.tabs.clearBrowserLogs());
   trustedHandle(IPC.filesUrl, (_event, raw: unknown) => {
     const fileId = z.string().min(1).max(100).parse(raw);
     return `as-local-file://file/${encodeURIComponent(fileId)}`;

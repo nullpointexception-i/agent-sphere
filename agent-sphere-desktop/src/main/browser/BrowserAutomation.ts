@@ -744,17 +744,41 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
       },
     };
   };
-  AS.verify = () => {
+  AS.verify = (p) => {
     const parts = [location.href, document.title, String(Math.round(window.scrollY || 0))];
     const fields = collectElements('input,textarea,select', null, true, null).slice(0, 60);
     for (const el of fields) {
       parts.push((el.type || el.tagName) + '=' + String(el.value || '').slice(0, 80));
     }
     parts.push('n=' + collectElements(null, null, false, null).length);
+    let selfHash;
+    if (p && (p.selector || p.text || p.ref != null)) {
+      const found = findElement(p);
+      if (found.el) {
+        const el = found.el;
+        let value = '';
+        try { value = el.value != null ? String(el.value) : ''; } catch (e) {}
+        const attr = (name) => {
+          try { return el.getAttribute ? String(el.getAttribute(name) || '') : ''; } catch (e) { return ''; }
+        };
+        const cls = el.className && typeof el.className === 'string' ? el.className : '';
+        selfHash = [
+          tagOf(el),
+          value.slice(0, 120),
+          el.checked ? '1' : '0',
+          attr('aria-expanded'),
+          attr('aria-selected'),
+          attr('aria-pressed'),
+          cls.slice(0, 120),
+          textOf(el).slice(0, 120),
+        ].join('|');
+      }
+    }
     return {
       _url: location.href,
       _title: document.title,
       _hash: parts.join('|'),
+      _selfHash: selfHash,
       _hints: pageHints(),
     };
   };
@@ -838,7 +862,7 @@ const PAGE_AGENT_FACTORY = String.raw`((__frameLabel) => {
       if (action === 'cursorShow') return AS.cursorShow(params);
       if (action === 'cursorPulse') return AS.cursorPulse(params);
       if (action === 'cursorSuppress') return AS.cursorSuppress(params);
-      if (action === 'verify') return { success: true, data: AS.verify() };
+      if (action === 'verify') return { success: true, data: AS.verify(params) };
       return { success: false, error: 'unsupported page action: ' + action, errorCategory: 'unknown' };
     } catch (e) {
       return { success: false, error: String((e && e.message) || e), errorCategory: 'unknown' };
@@ -936,6 +960,7 @@ function categorizeError(message: string): string {
 
 export interface BrowserAutomationDeps {
   uploadScreenshot: (base64: string, contentType: string) => Promise<{ fileKey: string }>;
+  cursorEnabled?: () => boolean;
 }
 
 interface FrameBoundary {
@@ -1592,10 +1617,18 @@ export class BrowserAutomation {
         return fail(String(top?.error || 'closeDialogs failed'), String(top?.errorCategory || ERROR_UNKNOWN));
       }
       if (action === 'select' || action === 'upload' || action === 'scroll') {
+        const before = await this.safeVerify(wc, command);
         const result = await this.pageActionAcrossFrames(wc, action, command);
-        return result?.success
-          ? ok(result.data, 'dom')
-          : fail(String(result?.error || `${action} failed`), String(result?.errorCategory || ERROR_NOT_FOUND));
+        if (result?.success) {
+          const after = await this.safeVerify(wc, command);
+          const data = isRecord(result.data) ? { ...result.data } : result.data;
+          if (isRecord(data)) {
+            data.changed = before._hash !== after._hash;
+            data.selfChanged = this.targetChanged(before, after);
+          }
+          return ok(data, 'dom');
+        }
+        return fail(String(result?.error || `${action} failed`), String(result?.errorCategory || ERROR_NOT_FOUND));
       }
       const result = await this.pageActionAcrossFrames(wc, action, command);
       if (result?.success) return ok(result.data, 'dom');
@@ -1906,6 +1939,10 @@ export class BrowserAutomation {
     return sleep(this.randomInt(minMs, maxMs));
   }
 
+  private cursorEnabled(): boolean {
+    return this.deps.cursorEnabled ? this.deps.cursorEnabled() : true;
+  }
+
   private async showCursor(
     wc: WebContents,
     x: number,
@@ -1914,6 +1951,14 @@ export class BrowserAutomation {
     animate = true,
   ): Promise<void> {
     if (wc.isDestroyed()) return;
+    if (!this.cursorEnabled()) {
+      try {
+        await this.pageAction(wc, 'cursorSuppress', { suppress: true }, 3_000);
+      } catch {
+        // Cursor cleanup is best-effort.
+      }
+      return;
+    }
     try {
       await this.pageAction(wc, 'cursorShow', {
         x: Math.max(0, Math.round(x)),
@@ -1928,7 +1973,7 @@ export class BrowserAutomation {
   }
 
   private async pulseCursor(wc: WebContents, x: number, y: number, kind: string): Promise<void> {
-    if (wc.isDestroyed()) return;
+    if (wc.isDestroyed() || !this.cursorEnabled()) return;
     try {
       await this.pageAction(wc, 'cursorPulse', {
         x: Math.max(0, Math.round(x)),
@@ -1943,6 +1988,14 @@ export class BrowserAutomation {
   /** Re-shows the overlay cursor after navigation or when an agent tab becomes visible again. */
   async restoreCursor(wc: WebContents): Promise<void> {
     if (wc.isDestroyed()) return;
+    if (!this.cursorEnabled()) {
+      try {
+        await this.pageAction(wc, 'cursorSuppress', { suppress: true }, 3_000);
+      } catch {
+        // Cursor cleanup is best-effort.
+      }
+      return;
+    }
     const last = this.pointerPositions.get(wc);
     if (last) {
       await this.showCursor(wc, last.x, last.y, undefined, false);
@@ -2043,9 +2096,33 @@ export class BrowserAutomation {
     await this.send(wc, 'Input.dispatchKeyEvent', { ...params, type: 'keyUp' });
   }
 
-  private async safeVerify(wc: WebContents): Promise<Record<string, unknown>> {
+  private targetChanged(
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+  ): boolean | undefined {
+    if (typeof before._selfHash !== 'string' || typeof after._selfHash !== 'string') {
+      return undefined;
+    }
+    return before._selfHash !== after._selfHash;
+  }
+
+  private async safeVerify(
+    wc: WebContents,
+    command?: BrowserCommand,
+  ): Promise<Record<string, unknown>> {
     try {
-      const result = await this.pageAction(wc, 'verify', {});
+      const params: Record<string, unknown> = command
+        ? {
+            selector: command.selector,
+            text: command.text,
+            ref: command.ref,
+            index: command.index,
+            occurrence: command.occurrence,
+            frameId: command.frameId,
+            scope: command.scope,
+          }
+        : {};
+      const result = await this.pageAction(wc, 'verify', params);
       if (result?.success && isRecord(result.data)) return result.data;
     } catch {
       // Navigation can destroy the execution context; fall back to the browser state.
@@ -2072,20 +2149,21 @@ export class BrowserAutomation {
     if (typeof point.x !== 'number' || typeof point.y !== 'number') {
       return fail('element location has no point', ERROR_NOT_FOUND);
     }
-    const before = await this.safeVerify(wc);
+    const before = await this.safeVerify(wc, command);
     if (action === 'click') {
       await this.mouseClick(wc, point.x, point.y);
     } else {
       await this.movePointer(wc, point.x, point.y);
     }
     await this.humanPause(160, 280);
-    const after = await this.safeVerify(wc);
+    const after = await this.safeVerify(wc, command);
     const data: Record<string, unknown> = {
       action,
       _executed: true,
       tag: location.tag,
       text: location.text,
       changed: before._hash !== after._hash,
+      selfChanged: this.targetChanged(before, after),
       _url: after._url,
       _title: after._title,
     };
@@ -2103,6 +2181,7 @@ export class BrowserAutomation {
     if (typeof point.x !== 'number' || typeof point.y !== 'number') {
       return fail('input location has no point', ERROR_NOT_FOUND);
     }
+    const before = await this.safeVerify(wc, command);
     await this.mouseClick(wc, point.x, point.y);
     await this.humanPause(70, 160);
     const text = String(command.text ?? '');
@@ -2148,12 +2227,14 @@ export class BrowserAutomation {
       await this.pressKey(wc, 'Enter');
     }
     await this.humanPause(140, 260);
-    const after = await this.safeVerify(wc);
+    const after = await this.safeVerify(wc, command);
     const data: Record<string, unknown> = {
       action: 'type',
       _executed: true,
       tag: location.tag,
       text: location.text,
+      changed: before._hash !== after._hash,
+      selfChanged: this.targetChanged(before, after),
       _url: after._url,
       _title: after._title,
     };
@@ -2190,6 +2271,7 @@ export class BrowserAutomation {
 
   private async keyAction(wc: WebContents, command: BrowserCommand): Promise<BrowserResult> {
     await this.restoreCursor(wc);
+    const before = await this.safeVerify(wc, command);
     if (command.selector || command.text || command.ref != null) {
       const location = await this.locate(wc, command);
       if (location.ok === true && isRecord(location.point)) {
@@ -2203,11 +2285,13 @@ export class BrowserAutomation {
     }
     await this.pressKey(wc, command.key, command.codeKey);
     await this.humanPause(110, 220);
-    const after = await this.safeVerify(wc);
+    const after = await this.safeVerify(wc, command);
     const data: Record<string, unknown> = {
       action: 'key',
       key: command.key || 'Enter',
       _executed: true,
+      changed: before._hash !== after._hash,
+      selfChanged: this.targetChanged(before, after),
       _url: after._url,
       _title: after._title,
     };
@@ -2262,6 +2346,7 @@ export class BrowserAutomation {
     } catch {
       // Probe failure does not block the raw click.
     }
+    const before = await this.safeVerify(wc);
     await this.mouseClick(wc, cssX, cssY);
     await this.humanPause(120, 240);
     const after = await this.safeVerify(wc);
@@ -2270,6 +2355,7 @@ export class BrowserAutomation {
       x: cssX,
       y: cssY,
       _executed: true,
+      changed: before._hash !== after._hash,
       _url: after._url,
       _title: after._title,
     };
