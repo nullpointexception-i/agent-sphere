@@ -3,6 +3,7 @@ package com.buukle.agent.application.service.impl;
 import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
+import com.buukle.agent.application.dtvo.enums.ApplicationEntryMode;
 import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
@@ -144,6 +145,36 @@ class ApplicationServiceImplTest {
         assertEquals(ResourceScope.USER, saved.getOwnerScope());
         assertEquals(OWNER_USER_ID, saved.getOwnerUserId());
         assertEquals(ENTERPRISE_ID, saved.getTenantId());
+        assertEquals(ApplicationEntryMode.WORKBENCH, saved.getEntryMode());
+    }
+
+    @Test
+    void customApplicationRejectsNativeEntryMode() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID);
+        lenient().when(applicationMapper.selectCount(any())).thenReturn(0L);
+        CreateApplicationDTO dto = createDto();
+        dto.setEntryMode(ApplicationEntryMode.NATIVE);
+
+        BizException error = assertThrows(BizException.class, () -> service.create(dto));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(applicationMapper, never()).insert(any(BizApplication.class));
+    }
+
+    @Test
+    void externalApplicationAcceptsSupportedEntryMode() {
+        login(OWNER_USER_ID, OWNER_USERNAME, ENTERPRISE_ID);
+        lenient().when(applicationMapper.selectCount(any())).thenReturn(0L);
+        CreateApplicationDTO dto = createDto();
+        dto.setAppType("EXTERNAL");
+        dto.setEntryUrl("https://example.com");
+        dto.setEntryMode(ApplicationEntryMode.NEW_TAB);
+
+        service.create(dto);
+
+        ArgumentCaptor<BizApplication> captor = ArgumentCaptor.forClass(BizApplication.class);
+        verify(applicationMapper).insert(captor.capture());
+        assertEquals(ApplicationEntryMode.NEW_TAB, captor.getValue().getEntryMode());
     }
 
     @Test

@@ -15,7 +15,7 @@ import { applicationApi } from '@/services/agentSphere/applications';
 import { toErrorMessage } from '@/services/http';
 import { AppIcon } from './components/AppIcon';
 import { ApplicationsErrorState } from './ErrorState';
-import { applicationTypeLabelKey, entryModeLabelKey } from './model';
+import { applicationCardMetaLabelKeys, applicationTypeLabelKey } from './model';
 import { applicationQueryKeys } from './queryKeys';
 import type { ApplicationVO } from './types';
 import './apps.css';
@@ -33,6 +33,9 @@ function DiscoverAppCard({
   const name = app.name || app.nameKey || app.appKey;
   const isSystem = app.appType === APPLICATION_TYPE.SYSTEM;
   const isExternal = app.appType === APPLICATION_TYPE.EXTERNAL;
+  const meta = applicationCardMetaLabelKeys(app)
+    .map((key) => intl.formatMessage({ id: key }))
+    .join(' · ');
   const cta = isExternal
     ? intl.formatMessage({ id: 'apps.external.open' })
     : app.appKey === SYSTEM_PROJECTS_APP_KEY
@@ -56,10 +59,7 @@ function DiscoverAppCard({
         {app.description || app.descriptionKey || '-'}
       </p>
       <div className="app-card-foot">
-        <span className="app-card-meta">
-          {app.appKey} ·{' '}
-          {intl.formatMessage({ id: entryModeLabelKey(app.entryMode) })}
-        </span>
+        <span className="app-card-meta">{meta}</span>
         <span className="app-card-foot-actions">
           <button
             type="button"

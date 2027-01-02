@@ -1,5 +1,5 @@
 import { history, useIntl } from '@umijs/max';
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -16,6 +16,10 @@ import { openWorkspacePopout } from '@/features/workspace/workspacePopout';
 import { useTenantId } from '@/hooks/useTenantId';
 import { AppDetailPage } from './AppDetailPage';
 import { AppDetailSidePanel } from './AppDetailSidePanel';
+import {
+  APP_DETAIL_SIDE_PANEL_ID,
+  AppDetailSidePanelToggle,
+} from './AppDetailSidePanelControl';
 import {
   APPS_WORKSPACE_NAMESPACE,
   APPS_WORKSPACE_TAB_KIND,
@@ -86,6 +90,7 @@ export function AppsWorkspaceShell({
   const intl = useIntl();
   const workspace = useWorkspace();
   const { tabs, activeTabId, floatingWindows, focusedSurface } = workspace;
+  const [detailPanelOpen, setDetailPanelOpen] = useState(false);
 
   const activeDockedTab =
     tabs.find((tab) => tab.id === activeTabId && isAppsTab(tab)) ??
@@ -293,6 +298,9 @@ export function AppsWorkspaceShell({
   };
 
   const showDetail = isDetailRoute && Boolean(activeDockedTab);
+  useEffect(() => {
+    if (!showDetail) setDetailPanelOpen(false);
+  }, [showDetail]);
 
   return (
     <div className={`apps-workspace${showDetail ? ' is-detail' : ' is-index'}`}>
@@ -309,6 +317,13 @@ export function AppsWorkspaceShell({
             onDetachTab={handleDetachTab}
             onPopOutTab={handlePopOutTab}
           />
+          {showDetail ? (
+            <AppDetailSidePanelToggle
+              open={detailPanelOpen}
+              onToggle={() => setDetailPanelOpen((previous) => !previous)}
+              className="apps-workspace-info-toggle"
+            />
+          ) : null}
         </div>
       ) : null}
       <div className="apps-workspace-body">
@@ -320,14 +335,20 @@ export function AppsWorkspaceShell({
             >
               {renderDockedTab(activeDockedTab)}
             </main>
-            <WorkspaceRightWorkspaceSurface
-              className="apps-workspace-right"
-              aria-label={intl.formatMessage({
-                id: 'apps.workspace.rightPanel',
-              })}
-            >
-              {target ? <AppDetailSidePanel target={target} /> : null}
-            </WorkspaceRightWorkspaceSurface>
+            {detailPanelOpen && target ? (
+              <WorkspaceRightWorkspaceSurface
+                id={APP_DETAIL_SIDE_PANEL_ID}
+                className="apps-workspace-right"
+                aria-label={intl.formatMessage({
+                  id: 'apps.workspace.rightPanel',
+                })}
+              >
+                <AppDetailSidePanel
+                  target={target}
+                  onClose={() => setDetailPanelOpen(false)}
+                />
+              </WorkspaceRightWorkspaceSurface>
+            ) : null}
           </>
         ) : (
           <main className="apps-workspace-main apps-workspace-index">

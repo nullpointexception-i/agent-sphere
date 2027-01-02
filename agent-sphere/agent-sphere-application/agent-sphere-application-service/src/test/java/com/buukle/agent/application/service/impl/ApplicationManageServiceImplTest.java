@@ -4,6 +4,7 @@ import com.buukle.agent.application.domain.BizApplication;
 import com.buukle.agent.application.domain.BizApplicationScene;
 import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
+import com.buukle.agent.application.dtvo.enums.ApplicationEntryMode;
 import com.buukle.agent.application.repository.BizApplicationInstanceMapper;
 import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
@@ -103,6 +104,36 @@ class ApplicationManageServiceImplTest {
         assertEquals(ResourceScope.USER, saved.getOwnerScope());
         assertEquals(USER_ID, saved.getOwnerUserId());
         assertEquals(ENTERPRISE_ID, saved.getTenantId());
+        assertEquals(ApplicationEntryMode.WORKBENCH, saved.getEntryMode());
+    }
+
+    @Test
+    void externalApplicationRejectsNativeEntryMode() {
+        loginEnterpriseAdmin(true);
+        lenient().when(applicationMapper.selectCount(any())).thenReturn(0L);
+        CreateApplicationDTO dto = dto(ResourceScope.USER);
+        dto.setAppType("EXTERNAL");
+        dto.setEntryUrl("https://example.com");
+        dto.setEntryMode(ApplicationEntryMode.NATIVE);
+
+        BizException error = assertThrows(BizException.class, () -> service.create(dto));
+
+        assertEquals(CommonErrorCode.PARAM_INVALID.getCode(), error.getErrorCode());
+        verify(applicationMapper, never()).insert(any(BizApplication.class));
+    }
+
+    @Test
+    void externalApplicationStoresSupportedEntryMode() {
+        loginEnterpriseAdmin(true);
+        lenient().when(applicationMapper.selectCount(any())).thenReturn(0L);
+        CreateApplicationDTO dto = dto(ResourceScope.USER);
+        dto.setAppType("EXTERNAL");
+        dto.setEntryUrl("https://example.com");
+        dto.setEntryMode(ApplicationEntryMode.IFRAME);
+
+        service.create(dto);
+
+        assertEquals(ApplicationEntryMode.IFRAME, captureInserted().getEntryMode());
     }
 
     @Test

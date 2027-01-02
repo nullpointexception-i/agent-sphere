@@ -3,8 +3,8 @@ import { paths } from '../config/paths';
 
 const WINDOW_CHROME_COLOR = '#f1f4f9';
 const WINDOW_SYMBOL_COLOR = '#1d2a45';
-const WINDOW_TITLE_BAR_HEIGHT = 38;
-const MAC_TRAFFIC_LIGHT_POSITION = { x: 14, y: 12 };
+const WINDOW_TITLE_BAR_HEIGHT = 48;
+const MAC_TRAFFIC_LIGHT_POSITION = { x: 14, y: 17 };
 const DEFAULT_WINDOW_WIDTH = 1680;
 const DEFAULT_WINDOW_HEIGHT = 1000;
 const WINDOW_WORK_AREA_MARGIN = 48;

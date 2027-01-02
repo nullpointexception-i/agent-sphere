@@ -600,21 +600,27 @@ textarea.ant-input {
 }
 .top-right .tenant-switcher.ant-select,
 .top-right .top-locale-select.ant-select {
-  height: 34px;
-  border-radius: 10px;
+  height: 30px;
+  border-radius: 8px;
   font-size: 12px;
-  font-weight: 650;
-  color: #344054;
+  font-weight: 550;
+  color: #4b5568;
+}
+.top-right .tenant-switcher.ant-select .ant-select-selection-item,
+.top-right .top-locale-select.ant-select .ant-select-selection-item {
+  color: #4b5568;
+  font-weight: 550;
 }
 .top-right .tenant-switcher.ant-select:hover,
 .top-right .top-locale-select.ant-select:hover,
 .top-right .tenant-switcher.ant-select:focus-within,
 .top-right .top-locale-select.ant-select:focus-within {
-  background-color: #f4f6fb !important;
+  background-color: #e8edf5 !important;
 }
 .top-right .tenant-switcher.ant-select .ant-select-arrow,
 .top-right .top-locale-select.ant-select .ant-select-arrow {
-  color: #98a2b3;
+  color: #8b96a9;
+  font-size: 10px;
 }
 
 /* Custom avatar menu */
@@ -1854,7 +1860,7 @@ textarea.ant-input {
   background: linear-gradient(135deg, #5968ff, #876dff);
   color: #fff;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 11.5px;
 }
 .user-avatar.instance-avatar {
   width: 30px;

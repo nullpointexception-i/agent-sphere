@@ -227,7 +227,15 @@ export const ENTRY_MODE_LABEL_KEYS: Record<string, string> = {
   [APPLICATION_ENTRY_MODE.MICRO]: 'apps.entryModeValue.MICRO',
   [APPLICATION_ENTRY_MODE.IFRAME]: 'apps.entryModeValue.IFRAME',
   [APPLICATION_ENTRY_MODE.NEW_TAB]: 'apps.entryModeValue.NEW_TAB',
+  [APPLICATION_ENTRY_MODE.NATIVE]: 'apps.entryModeValue.NATIVE',
 };
+
+export const SYSTEM_ENTRY_LABEL_KEYS: Record<string, string> = {
+  PROJECTS: 'apps.systemEntry.PROJECTS',
+};
+
+export const ENTRY_MODE_UNKNOWN_LABEL_KEY = 'apps.entryModeValue.UNKNOWN';
+export const ENTRY_MODE_OTHER_LABEL_KEY = 'apps.entryModeValue.OTHER';
 
 export const TRIGGER_TYPE_LABEL_KEYS: Record<string, string> = {
   [APPLICATION_TRIGGER_TYPE.MANUAL]: 'apps.triggerTypeValue.MANUAL',
@@ -263,8 +271,41 @@ export function runStatusLabelKey(value?: string | null): string {
   return labelKey(RUN_STATUS_LABEL_KEYS, value, 'apps.runStatus.UNKNOWN');
 }
 
+function normalizedEnumValue(value?: string | null): string | undefined {
+  const normalized = String(value ?? '')
+    .trim()
+    .toUpperCase();
+  return normalized || undefined;
+}
+
+export function knownEntryModeLabelKey(
+  value?: string | null,
+): string | undefined {
+  const normalized = normalizedEnumValue(value);
+  return normalized ? ENTRY_MODE_LABEL_KEYS[normalized] : undefined;
+}
+
+export function systemEntryLabelKey(value?: string | null): string | undefined {
+  const normalized = normalizedEnumValue(value);
+  return normalized ? SYSTEM_ENTRY_LABEL_KEYS[normalized] : undefined;
+}
+
 export function entryModeLabelKey(value?: string | null): string {
-  return labelKey(ENTRY_MODE_LABEL_KEYS, value, 'apps.entryModeValue.UNKNOWN');
+  return knownEntryModeLabelKey(value) ?? ENTRY_MODE_UNKNOWN_LABEL_KEY;
+}
+
+export function applicationCardMetaLabelKeys(
+  app: Pick<ApplicationVO, 'appType' | 'entryKey' | 'entryMode'>,
+): string[] {
+  if (app.appType === APPLICATION_TYPE.SYSTEM) {
+    return [
+      applicationTypeLabelKey(app.appType),
+      systemEntryLabelKey(app.entryKey) ??
+        knownEntryModeLabelKey(app.entryMode) ??
+        ENTRY_MODE_OTHER_LABEL_KEY,
+    ];
+  }
+  return [knownEntryModeLabelKey(app.entryMode) ?? ENTRY_MODE_OTHER_LABEL_KEY];
 }
 
 export function triggerTypeLabelKey(value?: string | null): string {

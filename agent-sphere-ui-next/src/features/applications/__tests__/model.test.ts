@@ -1,9 +1,11 @@
 import {
+  APPLICATION_ENTRY_MODE,
   APPLICATION_STATUS,
   APPLICATION_TYPE,
   RESOURCE_SCOPE,
 } from '@/constants/status';
 import {
+  applicationCardMetaLabelKeys,
   applicationTypeLabelKey,
   buildApplicationPayload,
   buildScenePayload,
@@ -20,6 +22,7 @@ import {
   isReadOnlyInheritedApplication,
   isSystemApplication,
   isValidConfigJson,
+  knownEntryModeLabelKey,
   nextToggleStatus,
   normalizeApplicationOwnerScope,
   parseApplicationConfig,
@@ -30,6 +33,7 @@ import {
   serializeApplicationConfig,
   sharedFilterScopes,
   statusValueLabelKey,
+  systemEntryLabelKey,
 } from '@/features/applications/model';
 
 const ENTERPRISE_CONTEXT = {
@@ -70,6 +74,36 @@ describe('application model helpers', () => {
     expect(runStatusLabelKey('RUNNING')).toBe('apps.runStatus.RUNNING');
     expect(runStatusLabelKey('BAD')).toBe('apps.runStatus.UNKNOWN');
     expect(entryModeLabelKey('NEW_TAB')).toBe('apps.entryModeValue.NEW_TAB');
+    expect(entryModeLabelKey('native')).toBe('apps.entryModeValue.NATIVE');
+    expect(knownEntryModeLabelKey('NATIVE')).toBe('apps.entryModeValue.NATIVE');
+    expect(knownEntryModeLabelKey('BAD')).toBeUndefined();
+    expect(systemEntryLabelKey('projects')).toBe('apps.systemEntry.PROJECTS');
+    expect(systemEntryLabelKey('UNKNOWN')).toBeUndefined();
+    expect(
+      applicationCardMetaLabelKeys({
+        appType: APPLICATION_TYPE.SYSTEM,
+        entryKey: 'PROJECTS',
+        entryMode: APPLICATION_ENTRY_MODE.NATIVE,
+      }),
+    ).toEqual(['apps.type.SYSTEM', 'apps.systemEntry.PROJECTS']);
+    expect(
+      applicationCardMetaLabelKeys({
+        appType: APPLICATION_TYPE.SYSTEM,
+        entryMode: APPLICATION_ENTRY_MODE.NATIVE,
+      }),
+    ).toEqual(['apps.type.SYSTEM', 'apps.entryModeValue.NATIVE']);
+    expect(
+      applicationCardMetaLabelKeys({
+        appType: APPLICATION_TYPE.EXTERNAL,
+        entryMode: APPLICATION_ENTRY_MODE.NEW_TAB,
+      }),
+    ).toEqual(['apps.entryModeValue.NEW_TAB']);
+    expect(
+      applicationCardMetaLabelKeys({
+        appType: APPLICATION_TYPE.CUSTOM,
+        entryMode: 'UNKNOWN_MODE',
+      }),
+    ).toEqual(['apps.entryModeValue.OTHER']);
     expect(statusValueLabelKey(APPLICATION_STATUS.ACTIVE)).toBe(
       'apps.statusValue.ACTIVE',
     );

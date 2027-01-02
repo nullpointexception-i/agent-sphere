@@ -17,6 +17,7 @@ import com.buukle.agent.application.dtvo.ApplicationSceneVO;
 import com.buukle.agent.application.dtvo.ApplicationVO;
 import com.buukle.agent.application.dtvo.CreateApplicationDTO;
 import com.buukle.agent.application.dtvo.CreateApplicationSceneDTO;
+import com.buukle.agent.application.dtvo.enums.ApplicationEntryMode;
 import com.buukle.agent.application.dtvo.enums.ApplicationMemberRole;
 import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
@@ -63,7 +64,6 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
     private static final String APP_TYPE_EXTERNAL = "EXTERNAL";
     private static final String STATUS_ACTIVE = ApplicationAccessPolicy.STATUS_ACTIVE;
     private static final String STATUS_DISABLED = ApplicationAccessPolicy.STATUS_DISABLED;
-    private static final String ENTRY_MODE_MICRO = "MICRO";
     private static final String DEFAULT_MEMBER_ROLE = ApplicationMemberRole.MEMBER.name();
     private static final int MAX_PAGE_SIZE = 100;
     private static final Pattern APP_KEY = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
@@ -171,9 +171,7 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         app.setIcon(dto.getIcon());
         app.setDefaultLocale("zh-CN");
-        app.setEntryMode(external
-                ? defaultIfBlank(dto.getEntryMode(), ENTRY_MODE_MICRO).toUpperCase(Locale.ROOT)
-                : "WORKBENCH");
+        app.setEntryMode(resolveEntryMode(dto.getEntryMode(), external));
         app.setEntryKey(trimToNull(dto.getEntryKey()));
         app.setEntryUrl(trimToNull(dto.getEntryUrl()));
         app.setActiveRule(external
@@ -215,8 +213,9 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
         app.setDescriptionKey(trimToNull(dto.getDescriptionKey()));
         app.setIcon(dto.getIcon());
         if (external) {
-            app.setEntryMode(defaultIfBlank(dto.getEntryMode(), app.getEntryMode())
-                    .toUpperCase(Locale.ROOT));
+            if (StringUtils.hasText(dto.getEntryMode())) {
+                app.setEntryMode(resolveEntryMode(dto.getEntryMode(), true));
+            }
             if (StringUtils.hasText(dto.getEntryUrl())) {
                 app.setEntryUrl(dto.getEntryUrl().trim());
             }
@@ -724,6 +723,25 @@ public class ApplicationManageServiceImpl implements ApplicationManageService {
             throw new BizException(CommonErrorCode.PARAM_INVALID, "unsupported application type");
         }
         return type;
+    }
+
+    private static String resolveEntryMode(String raw, boolean external) {
+        String mode = ApplicationEntryMode.normalize(raw);
+        if (!external) {
+            if (mode == null || ApplicationEntryMode.WORKBENCH.equals(mode)) {
+                return ApplicationEntryMode.WORKBENCH;
+            }
+            throw new BizException(CommonErrorCode.PARAM_INVALID,
+                    "unsupported entry mode for custom application: " + raw);
+        }
+        if (mode == null) {
+            return ApplicationEntryMode.MICRO;
+        }
+        if (ApplicationEntryMode.isExternalMode(mode)) {
+            return mode;
+        }
+        throw new BizException(CommonErrorCode.PARAM_INVALID,
+                "unsupported entry mode for external application: " + raw);
     }
 
     private static String normalizeStatus(String raw) {

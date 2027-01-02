@@ -24,6 +24,35 @@
   color: #1f2937;
 }
 
+.app-detail-panel-toggle {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #7b86a1;
+  display: inline-grid;
+  place-items: center;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.app-detail-panel-toggle:hover,
+.app-detail-panel-toggle.is-active {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.app-detail-panel-toggle:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 .app-detail-meta {
   display: flex;
   align-items: center;
@@ -632,6 +661,10 @@
   color: #1f2937;
 }
 
+.apps-detail-side-head .apps-detail-side-close {
+  margin-left: auto;
+}
+
 .app-scene-topbar-actions {
   display: flex;
   align-items: center;
@@ -776,6 +809,10 @@
 .apps-workspace-tabs {
   flex: 1;
   min-width: 0;
+}
+
+.apps-workspace-info-toggle {
+  margin-left: 2px;
 }
 
 .apps-workspace-body {

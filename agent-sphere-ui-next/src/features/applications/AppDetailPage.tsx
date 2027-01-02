@@ -362,7 +362,9 @@ export function AppDetailPage(props: AppDetailPageProps) {
           <div>
             <h2>{app.name || app.nameKey || app.appKey}</h2>
             <div className="app-detail-meta">
-              <span>{app.appKey}</span>
+              {app.appType !== APPLICATION_TYPE.SYSTEM ? (
+                <span>{app.appKey}</span>
+              ) : null}
               <TagPill
                 tone={
                   app.appType === APPLICATION_TYPE.SYSTEM ? 'purple' : 'blue'

@@ -20,7 +20,7 @@
 .desktop-shell .topnav {
   -webkit-app-region: drag;
   padding-right: calc(
-    22px +
+    16px +
     max(
       0px,
       calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
@@ -65,7 +65,7 @@
 }
 
 .desktop-auth-dragbar {
-  height: 38px;
+  height: var(--desktop-titlebar-height);
   flex: none;
   -webkit-app-region: drag;
 }
@@ -405,7 +405,7 @@
   }
 
   .top-right {
-    gap: 4px;
+    gap: 2px;
   }
 
   .tenant-context {
@@ -444,8 +444,8 @@
   }
 
   .avatar-btn {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
   }
 }
 
