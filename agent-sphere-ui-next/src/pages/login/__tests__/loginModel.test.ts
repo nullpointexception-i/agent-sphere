@@ -1,8 +1,12 @@
 import {
   AUTH_SHOWCASE_SLIDES,
+  clearRememberedLogin,
   providerInitial,
+  readRememberedLogin,
+  rememberedLoginStorageKey,
   resolveLoginRedirect,
   safeRedirect,
+  writeRememberedLogin,
 } from '../loginModel';
 
 describe('login model', () => {
@@ -25,6 +29,26 @@ describe('login model', () => {
     expect(providerInitial('Example SSO', 'example')).toBe('E');
     expect(providerInitial('', 'oidc')).toBe('O');
     expect(providerInitial(null, null)).toBe('?');
+  });
+
+  it('stores and clears remembered credentials per origin', () => {
+    window.localStorage.clear();
+    const key = rememberedLoginStorageKey('https://as.example.com/');
+    expect(key).toBe(
+      'agent-sphere-ui-next:remembered-login:https://as.example.com',
+    );
+    writeRememberedLogin(key, { username: 'alice', password: 'secret' });
+    expect(readRememberedLogin(key)).toEqual({
+      username: 'alice',
+      password: 'secret',
+    });
+    clearRememberedLogin(key);
+    expect(readRememberedLogin(key)).toBeNull();
+    expect(
+      readRememberedLogin(
+        rememberedLoginStorageKey('https://other.example.com'),
+      ),
+    ).toBeNull();
   });
 
   it('defines unique slide and card keys with translation ids', () => {

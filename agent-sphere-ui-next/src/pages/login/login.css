@@ -1,36 +1,92 @@
 .login-page {
-  --login-bg: #e9ebef;
+  --login-bg: #e8edf7;
   --login-shell: #ffffff;
-  --login-showcase: #f3f4f6;
+  --login-showcase: #f3f6fc;
   --login-ink: #1b1f27;
   --login-muted: #8a8f99;
   --login-line: #e3e5e9;
   --login-card-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+  position: relative;
   min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px;
+  overflow: hidden;
+  isolation: isolate;
   background:
     radial-gradient(
-      900px 420px at 12% 0%,
-      rgba(255, 255, 255, 0.72),
-      transparent 65%
+      760px 520px at 8% 12%,
+      rgba(85, 102, 245, 0.14),
+      transparent 64%
     ),
-    linear-gradient(180deg, #eff0f3 0%, var(--login-bg) 100%);
+    radial-gradient(
+      680px 480px at 92% 86%,
+      rgba(14, 148, 136, 0.1),
+      transparent 66%
+    ),
+    radial-gradient(
+      520px 360px at 78% 4%,
+      rgba(120, 104, 250, 0.1),
+      transparent 68%
+    ),
+    linear-gradient(180deg, #f5f7fc 0%, var(--login-bg) 100%);
   color: var(--login-ink);
 }
 
+.login-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(85, 102, 245, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(85, 102, 245, 0.055) 1px, transparent 1px);
+  background-size: 36px 36px;
+  -webkit-mask-image: radial-gradient(
+    ellipse 78% 72% at 50% 44%,
+    #000 28%,
+    transparent 86%
+  );
+  mask-image: radial-gradient(
+    ellipse 78% 72% at 50% 44%,
+    #000 28%,
+    transparent 86%
+  );
+  z-index: 0;
+}
+
+.login-page::after {
+  content: "";
+  position: absolute;
+  top: -300px;
+  right: -220px;
+  width: min(760px, 72vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(85, 102, 245, 0.22) 0%,
+    rgba(120, 104, 250, 0.1) 38%,
+    transparent 70%
+  );
+  z-index: 0;
+}
+
 .login-shell {
+  position: relative;
+  z-index: 1;
   width: min(1040px, 100%);
   min-height: 640px;
   display: grid;
   grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 14px;
   background: var(--login-shell);
   box-shadow:
-    0 28px 70px rgba(15, 23, 42, 0.12),
+    0 30px 80px rgba(35, 52, 110, 0.14),
+    0 10px 26px rgba(35, 52, 110, 0.06),
     0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
@@ -42,7 +98,31 @@
   gap: 18px;
   padding: 34px 34px 28px;
   overflow: hidden;
-  background: var(--login-showcase);
+  border-right: 1px solid rgba(222, 228, 242, 0.72);
+  background:
+    radial-gradient(circle at 14% 8%, rgba(85, 102, 245, 0.14), transparent 42%),
+    radial-gradient(circle at 88% 88%, rgba(14, 148, 136, 0.1), transparent 44%),
+    linear-gradient(165deg, #f8faff 0%, var(--login-showcase) 100%);
+}
+
+.login-showcase::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    rgba(85, 102, 245, 0.12) 1px,
+    transparent 1.2px
+  );
+  background-size: 18px 18px;
+  -webkit-mask-image: linear-gradient(145deg, #000 0%, transparent 58%);
+  mask-image: linear-gradient(145deg, #000 0%, transparent 58%);
+  opacity: 0.55;
+}
+
+.login-showcase > * {
+  position: relative;
+  z-index: 1;
 }
 
 .login-showcase-cards {
@@ -187,7 +267,7 @@
   display: flex;
   flex-direction: column;
   padding: 24px 42px 28px;
-  background: #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #fdfdff 100%);
 }
 
 .login-topbar {
@@ -323,7 +403,7 @@
   gap: 10px;
 }
 
-.login-sso-btn.ant-btn {
+.login-page .login-sso-btn.ant-btn {
   position: relative;
   width: 100%;
   height: 48px;
@@ -340,7 +420,7 @@
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
-.login-sso-btn.ant-btn:not(:disabled):hover {
+.login-page .login-sso-btn.ant-btn:not(:disabled):hover {
   border-color: #cfd3da;
   background: #fafbfc;
   color: #14171d;
@@ -409,8 +489,8 @@
   border: 0;
 }
 
-.login-field .ant-input,
-.login-field .ant-input-affix-wrapper {
+.login-page .login-field .ant-input,
+.login-page .login-field .ant-input-affix-wrapper {
   height: 48px;
   padding: 0 15px;
   border: 1px solid var(--login-line);
@@ -424,7 +504,7 @@
     box-shadow 0.16s ease;
 }
 
-.login-field .ant-input-affix-wrapper .ant-input {
+.login-page .login-field .ant-input-affix-wrapper .ant-input {
   height: auto;
   padding: 0;
   border: none;
@@ -433,24 +513,54 @@
   box-shadow: none;
 }
 
-.login-field .ant-input::placeholder {
+.login-page .login-field .ant-input::placeholder {
   color: #a7acb5;
 }
 
-.login-field .ant-input:focus,
-.login-field .ant-input-affix-wrapper:focus-within {
+.login-page .login-field .ant-input:focus,
+.login-page .login-field .ant-input-affix-wrapper:focus-within {
   border-color: #9aa4b2;
   outline: none;
   box-shadow: 0 0 0 3px rgba(31, 35, 43, 0.06);
 }
 
-.login-field .ant-input:hover:not(:disabled):not(.ant-input-disabled),
-.login-field
+.login-page
+  .login-field
+  .ant-input:hover:not(:disabled):not(.ant-input-disabled),
+.login-page
+  .login-field
   .ant-input-affix-wrapper:hover:not(.ant-input-affix-wrapper-disabled) {
   border-color: #cdd2da;
 }
 
-.login-submit.ant-btn {
+.login-remember {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 2px 0;
+  color: #5f6673;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.14s ease;
+}
+
+.login-remember:hover {
+  color: #1f232b;
+}
+
+.login-remember input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.login-page .login-submit.ant-btn {
   height: 48px;
   margin-top: 4px;
   border: 1px solid #1c1f26;
@@ -462,14 +572,14 @@
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.14);
 }
 
-.login-submit.ant-btn:disabled {
+.login-page .login-submit.ant-btn:disabled {
   border-color: #b9bcc3;
   background: #b9bcc3;
   color: #ffffff;
   box-shadow: none;
 }
 
-.login-submit.ant-btn:not(:disabled):hover {
+.login-page .login-submit.ant-btn:not(:disabled):hover {
   border-color: #2b303a;
   background: #2b303a;
   color: #ffffff;

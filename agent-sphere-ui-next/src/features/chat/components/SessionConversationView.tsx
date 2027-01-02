@@ -222,6 +222,10 @@ export function SessionConversationView({
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [pendingAcceptedRun, setPendingAcceptedRun] = useState<{
+    sessionId?: number;
+    runId?: number;
+  } | null>(null);
   const [timelineScrollSignal, setTimelineScrollSignal] = useState(0);
   const [streamingDeltas, setStreamingDeltas] = useState<StreamingDeltaMap>({});
   const [compactionStreams, setCompactionStreams] =
@@ -908,6 +912,7 @@ export function SessionConversationView({
         clearFinishTimer();
         const finishEpoch = finishEpochRef.current;
         setSending(false);
+        setPendingAcceptedRun(null);
         void invalidateRuntime().finally(() => {
           if (finishEpoch !== finishEpochRef.current) return;
           finishClearTimerRef.current = window.setTimeout(() => {
@@ -996,6 +1001,7 @@ export function SessionConversationView({
       sendTokenRef.current += 1;
       setSending(false);
     }
+    setPendingAcceptedRun(null);
     if (!activeSession) {
       setRunMode(RUN_MODE.WRITE);
       setActiveInputMode('');
@@ -1205,6 +1211,7 @@ export function SessionConversationView({
     };
     clearFinishTimer();
     setSending(true);
+    setPendingAcceptedRun(null);
     setStreamingDeltas({});
     setOptimisticMessages((previous) => [
       ...previous,
@@ -1250,10 +1257,17 @@ export function SessionConversationView({
         reasoningEffort: effectiveReasoning,
         deviceConnectionId,
       });
+      const responseRunId = Number(result?.runId);
+      setPendingAcceptedRun({
+        sessionId: targetSessionId,
+        runId:
+          Number.isFinite(responseRunId) && responseRunId > 0
+            ? responseRunId
+            : undefined,
+      });
       setOptimisticMessages((previous) =>
         previous.map((item) => {
           if (item.id !== optimisticId) return item;
-          const responseRunId = Number(result?.runId);
           const responseTimelineSeq = Number(result?.timelineSeq);
           return {
             ...item,
@@ -1300,6 +1314,7 @@ export function SessionConversationView({
       await sessionApi.stop(activeSessionId);
       clearFinishTimer();
       setSending(false);
+      setPendingAcceptedRun(null);
       setStreamingDeltas({});
       message.success(intl.formatMessage({ id: 'chat.stopped' }));
       void invalidateRuntime();
@@ -1479,7 +1494,43 @@ export function SessionConversationView({
       Boolean(observability) ||
       backgroundableCount > 0 ||
       streamStatus === SSE_STATUS.RECONNECTING);
-  const working = !readOnly && (sending || runtimeRunning || streamingActive);
+  const awaitingAcceptedRun =
+    pendingAcceptedRun != null &&
+    (pendingAcceptedRun.sessionId == null ||
+      activeSessionId == null ||
+      Number(pendingAcceptedRun.sessionId) === Number(activeSessionId));
+  const working =
+    !readOnly &&
+    (sending || awaitingAcceptedRun || runtimeRunning || streamingActive);
+
+  useEffect(() => {
+    if (!pendingAcceptedRun) return;
+    if (!awaitingAcceptedRun) {
+      setPendingAcceptedRun(null);
+      return;
+    }
+    if (runtimeRunning) {
+      setPendingAcceptedRun(null);
+      return;
+    }
+    if (
+      pendingAcceptedRun.runId != null &&
+      runtimeState &&
+      Number(runtimeState.runId) === Number(pendingAcceptedRun.runId) &&
+      !ACTIVE_RUN_STATUSES.has(String(runtimeState.runStatus || ''))
+    ) {
+      setPendingAcceptedRun(null);
+    }
+  }, [pendingAcceptedRun, awaitingAcceptedRun, runtimeRunning, runtimeState]);
+
+  useEffect(() => {
+    if (!pendingAcceptedRun) return;
+    const timer = window.setTimeout(
+      () => setPendingAcceptedRun(null),
+      TIMING.CHAT_RUN_START_FALLBACK_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [pendingAcceptedRun]);
 
   useEffect(() => {
     if (activeSessionId == null) return;

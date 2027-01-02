@@ -63,6 +63,7 @@ const base = {
   'auth.welcomeTitle': '欢迎使用 AgentSphere',
   'auth.welcomeSubtitle': '登录或注册',
   'auth.continue': '继续',
+  'auth.rememberCredentials': '记住用户名和密码',
   'auth.termsNotice': '继续即表示您同意我们的服务条款并已阅读我们的隐私政策。',
   'auth.showcaseLabel': '产品亮点',
   'auth.showcaseSlideLabel': '展示 {index}',

@@ -1,8 +1,6 @@
 /* Shared C-end form modal visual language. */
-/* Keep AgentSphere's Ant Design overrides out of mounted external apps. */
-@scope (:root) to (.app-host-micro) {
 
-.ant-modal-root .ant-modal .ant-modal-content {
+.ant-modal-root .ant-modal .ant-modal-content:where(:not(.app-host-micro *)) {
   padding: 0;
   overflow: hidden;
   border-radius: 20px;
@@ -10,21 +8,21 @@
   box-shadow: 0 28px 80px rgba(23, 36, 84, 0.18);
 }
 
-.ant-modal-root .ant-modal .ant-modal-header {
+.ant-modal-root .ant-modal .ant-modal-header:where(:not(.app-host-micro *)) {
   margin: 0;
   padding: 22px 26px 10px;
   border-bottom: none;
   background: transparent;
 }
 
-.ant-modal-root .ant-modal .ant-modal-title {
+.ant-modal-root .ant-modal .ant-modal-title:where(:not(.app-host-micro *)) {
   color: var(--ink);
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
-.ant-modal-root .ant-modal .ant-modal-close {
+.ant-modal-root .ant-modal .ant-modal-close:where(:not(.app-host-micro *)) {
   top: 18px;
   right: 18px;
   width: 32px;
@@ -33,18 +31,20 @@
   color: var(--muted);
 }
 
-.ant-modal-root .ant-modal .ant-modal-close:hover {
+.ant-modal-root
+  .ant-modal
+  .ant-modal-close:hover:where(:not(.app-host-micro *)) {
   background: var(--surface-2);
   color: var(--ink);
 }
 
-.ant-modal-root .ant-modal .ant-modal-body {
+.ant-modal-root .ant-modal .ant-modal-body:where(:not(.app-host-micro *)) {
   max-height: calc(100vh - 210px);
   padding: 10px 26px 20px;
   overflow-y: auto;
 }
 
-.ant-modal-root .ant-modal .ant-modal-footer {
+.ant-modal-root .ant-modal .ant-modal-footer:where(:not(.app-host-micro *)) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -55,7 +55,10 @@
   background: var(--surface);
 }
 
-.ant-modal-root .ant-modal .ant-modal-footer .ant-btn {
+.ant-modal-root
+  .ant-modal
+  .ant-modal-footer
+  .ant-btn:where(:not(.app-host-micro *)) {
   height: 38px;
   padding: 0 20px;
   border: none !important;
@@ -66,7 +69,10 @@
   font-weight: 600;
 }
 
-.ant-modal-root .ant-modal .ant-modal-footer .ant-btn-primary {
+.ant-modal-root
+  .ant-modal
+  .ant-modal-footer
+  .ant-btn-primary:where(:not(.app-host-micro *)) {
   background: var(--brand) !important;
   color: #fff !important;
   box-shadow: 0 8px 18px rgba(85, 102, 245, 0.22) !important;
@@ -75,16 +81,22 @@
 .ant-modal-root
   .ant-modal
   .ant-modal-footer
-  .ant-btn-primary:not(:disabled):hover {
+  .ant-btn-primary:not(:disabled):hover:where(:not(.app-host-micro *)) {
   background: var(--brand-hover) !important;
 }
 
-.ant-modal-root .ant-modal .ant-modal-footer .ant-btn-dangerous {
+.ant-modal-root
+  .ant-modal
+  .ant-modal-footer
+  .ant-btn-dangerous:where(:not(.app-host-micro *)) {
   background: var(--red-soft) !important;
   color: var(--red) !important;
 }
 
-.ant-modal-root .ant-modal .ant-modal-footer .ant-btn:not(:disabled):hover {
+.ant-modal-root
+  .ant-modal
+  .ant-modal-footer
+  .ant-btn:not(:disabled):hover:where(:not(.app-host-micro *)) {
   background: var(--surface-3) !important;
   color: var(--ink) !important;
 }
@@ -92,7 +104,7 @@
 .ant-modal-root
   .ant-modal
   .ant-modal-footer
-  .ant-btn-primary:not(:disabled):hover {
+  .ant-btn-primary:not(:disabled):hover:where(:not(.app-host-micro *)) {
   background: var(--brand-hover) !important;
   color: #fff !important;
 }
@@ -100,17 +112,20 @@
 .ant-modal-root
   .ant-modal
   .ant-modal-footer
-  .ant-btn-dangerous:not(:disabled):hover {
+  .ant-btn-dangerous:not(:disabled):hover:where(:not(.app-host-micro *)) {
   background: #ffe2e5 !important;
   color: var(--red) !important;
 }
 
 /* C-end form controls inside modals. */
-.ant-modal .ant-form-item {
+.ant-modal .ant-form-item:where(:not(.app-host-micro *)) {
   margin-bottom: 14px;
 }
 
-.ant-modal .ant-form-item .ant-form-item-label > label {
+.ant-modal
+  .ant-form-item
+  .ant-form-item-label
+  > label:where(:not(.app-host-micro *)) {
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 650;
@@ -119,17 +134,29 @@
 .ant-modal
   .ant-form-item
   .ant-form-item-label
-  > label.ant-form-item-required::before {
+  > label.ant-form-item-required:where(:not(.app-host-micro *))::before {
   color: #e07078;
   font-size: 11px;
 }
 
-.ant-modal-root .ant-modal .ant-form .ant-input,
-.ant-modal-root .ant-modal .ant-form .ant-input.ant-input-outlined,
-.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper,
-.ant-modal-root .ant-modal .ant-form .ant-input-number,
-.ant-modal .ant-form textarea.ant-input,
-.ant-modal-root .ant-modal .ant-form .ant-select:not(.ant-select-borderless) {
+.ant-modal-root .ant-modal .ant-form .ant-input:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input.ant-input-outlined:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-affix-wrapper:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-number:where(:not(.app-host-micro *)),
+.ant-modal .ant-form textarea.ant-input:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless):where(:not(.app-host-micro *)) {
   border: 1px solid transparent !important;
   border-radius: 10px !important;
   background: var(--surface-2) !important;
@@ -141,16 +168,32 @@
     box-shadow 0.16s ease;
 }
 
-.ant-modal-root .ant-modal .ant-form .ant-input,
-.ant-modal-root .ant-modal .ant-form .ant-input.ant-input-outlined,
-.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper,
-.ant-modal-root .ant-modal .ant-form .ant-input-number,
-.ant-modal-root .ant-modal .ant-form .ant-select:not(.ant-select-borderless) {
+.ant-modal-root .ant-modal .ant-form .ant-input:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input.ant-input-outlined:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-affix-wrapper:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-number:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless):where(:not(.app-host-micro *)) {
   min-height: 38px;
   padding: 6px 11px;
 }
 
-.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper .ant-input {
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-affix-wrapper
+  .ant-input:where(:not(.app-host-micro *)) {
   min-height: 0;
   padding: 0;
   border: none !important;
@@ -158,7 +201,7 @@
   box-shadow: none !important;
 }
 
-.ant-modal .ant-form textarea.ant-input {
+.ant-modal .ant-form textarea.ant-input:where(:not(.app-host-micro *)) {
   padding: 9px 11px;
   line-height: 1.55;
   overflow-y: auto;
@@ -169,7 +212,7 @@
   .ant-modal
   .ant-form
   .ant-select:not(.ant-select-borderless)
-  .ant-select-selector {
+  .ant-select-selector:where(:not(.app-host-micro *)) {
   min-height: 36px;
   padding: 0;
   border: none !important;
@@ -177,55 +220,82 @@
   box-shadow: none !important;
 }
 
-.ant-modal-root .ant-modal .ant-form .ant-input:hover,
-.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper:hover,
-.ant-modal-root .ant-modal .ant-form .ant-input-number:hover,
 .ant-modal-root
   .ant-modal
   .ant-form
-  .ant-select:not(.ant-select-borderless):hover {
+  .ant-input:hover:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-affix-wrapper:hover:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-number:hover:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless):hover:where(:not(.app-host-micro *)) {
   border-color: #dce4f5 !important;
   background: #f3f6fc !important;
 }
 
-.ant-modal-root .ant-modal .ant-form .ant-input:focus,
-.ant-modal-root .ant-modal .ant-form .ant-input-focused,
-.ant-modal-root .ant-modal .ant-form .ant-input-affix-wrapper:focus-within,
-.ant-modal-root .ant-modal .ant-form .ant-input-number-focused,
 .ant-modal-root
   .ant-modal
   .ant-form
-  .ant-select:not(.ant-select-borderless).ant-select-focused,
+  .ant-input:focus:where(:not(.app-host-micro *)),
 .ant-modal-root
   .ant-modal
   .ant-form
-  .ant-select:not(.ant-select-borderless).ant-select-open {
+  .ant-input-focused:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-affix-wrapper:focus-within:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-input-number-focused:where(:not(.app-host-micro *)),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless).ant-select-focused:where(
+    :not(.app-host-micro *)
+  ),
+.ant-modal-root
+  .ant-modal
+  .ant-form
+  .ant-select:not(.ant-select-borderless).ant-select-open:where(
+    :not(.app-host-micro *)
+  ) {
   border-color: #b7c4ff !important;
   background: #fff !important;
   box-shadow: 0 0 0 3px rgba(85, 102, 245, 0.1) !important;
 }
 
-.ant-modal .ant-form .ant-form-item-explain,
-.ant-modal .ant-form .ant-form-item-extra {
+.ant-modal .ant-form .ant-form-item-explain:where(:not(.app-host-micro *)),
+.ant-modal .ant-form .ant-form-item-extra:where(:not(.app-host-micro *)) {
   margin-top: 5px;
   color: var(--faint);
   font-size: 11px;
   line-height: 1.5;
 }
 
-.ant-modal .ant-form .ant-form-item-explain-error {
+.ant-modal
+  .ant-form
+  .ant-form-item-explain-error:where(:not(.app-host-micro *)) {
   color: var(--red);
 }
 
 /* Reusable C-end modal title and section layout. */
-.c-end-modal-title {
+.c-end-modal-title:where(:not(.app-host-micro *)) {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
 }
 
-.c-end-modal-title-icon {
+.c-end-modal-title-icon:where(:not(.app-host-micro *)) {
   width: 36px;
   height: 36px;
   flex: none;
@@ -237,21 +307,21 @@
   font-size: 16px;
 }
 
-.c-end-modal-title-copy {
+.c-end-modal-title-copy:where(:not(.app-host-micro *)) {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-.c-end-modal-title-copy strong {
+.c-end-modal-title-copy strong:where(:not(.app-host-micro *)) {
   color: var(--ink);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.35;
 }
 
-.c-end-modal-title-copy span {
+.c-end-modal-title-copy span:where(:not(.app-host-micro *)) {
   overflow: hidden;
   color: var(--muted);
   font-size: 11.5px;
@@ -261,19 +331,19 @@
   white-space: nowrap;
 }
 
-.c-end-form {
+.c-end-form:where(:not(.app-host-micro *)) {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.c-end-form-section {
+.c-end-form-section:where(:not(.app-host-micro *)) {
   padding: 16px;
   border-radius: 16px;
   background: var(--surface-2);
 }
 
-.c-end-form-section-title {
+.c-end-form-section-title:where(:not(.app-host-micro *)) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -283,7 +353,7 @@
   font-weight: 700;
 }
 
-.c-end-form-section-title::before {
+.c-end-form-section-title:where(:not(.app-host-micro *))::before {
   content: "";
   width: 3px;
   height: 13px;
@@ -291,40 +361,53 @@
   background: var(--brand);
 }
 
-.c-end-form-section .ant-form-item:last-child {
+.c-end-form-section .ant-form-item:last-child:where(:not(.app-host-micro *)) {
   margin-bottom: 0;
 }
 
-.c-end-form-section .ant-input,
-.c-end-form-section .ant-input.ant-input-outlined,
-.c-end-form-section .ant-input-affix-wrapper,
-.c-end-form-section .ant-input-number,
-.c-end-form-section textarea.ant-input,
-.c-end-form-section .ant-select:not(.ant-select-borderless) {
+.c-end-form-section .ant-input:where(:not(.app-host-micro *)),
+.c-end-form-section
+  .ant-input.ant-input-outlined:where(:not(.app-host-micro *)),
+.c-end-form-section .ant-input-affix-wrapper:where(:not(.app-host-micro *)),
+.c-end-form-section .ant-input-number:where(:not(.app-host-micro *)),
+.c-end-form-section textarea.ant-input:where(:not(.app-host-micro *)),
+.c-end-form-section
+  .ant-select:not(.ant-select-borderless):where(:not(.app-host-micro *)) {
   border-color: rgba(226, 232, 242, 0.9) !important;
   background: var(--surface) !important;
 }
 
-.c-end-form-section .ant-input:hover,
-.c-end-form-section .ant-input-affix-wrapper:hover,
-.c-end-form-section .ant-input-number:hover,
-.c-end-form-section .ant-select:not(.ant-select-borderless):hover {
+.c-end-form-section .ant-input:hover:where(:not(.app-host-micro *)),
+.c-end-form-section
+  .ant-input-affix-wrapper:hover:where(:not(.app-host-micro *)),
+.c-end-form-section .ant-input-number:hover:where(:not(.app-host-micro *)),
+.c-end-form-section
+  .ant-select:not(.ant-select-borderless):hover:where(:not(.app-host-micro *)) {
   border-color: #d4ddf0 !important;
   background: var(--surface) !important;
 }
 
-.c-end-form-section .ant-input:focus,
-.c-end-form-section .ant-input-focused,
-.c-end-form-section .ant-input-affix-wrapper:focus-within,
-.c-end-form-section .ant-input-number-focused,
-.c-end-form-section .ant-select:not(.ant-select-borderless).ant-select-focused,
-.c-end-form-section .ant-select:not(.ant-select-borderless).ant-select-open {
+.c-end-form-section .ant-input:focus:where(:not(.app-host-micro *)),
+.c-end-form-section .ant-input-focused:where(:not(.app-host-micro *)),
+.c-end-form-section
+  .ant-input-affix-wrapper:focus-within:where(:not(.app-host-micro *)),
+.c-end-form-section .ant-input-number-focused:where(:not(.app-host-micro *)),
+.c-end-form-section
+  .ant-select:not(.ant-select-borderless).ant-select-focused:where(
+    :not(.app-host-micro *)
+  ),
+.c-end-form-section
+  .ant-select:not(.ant-select-borderless).ant-select-open:where(
+    :not(.app-host-micro *)
+  ) {
   border-color: #b7c4ff !important;
   background: var(--surface) !important;
   box-shadow: 0 0 0 3px rgba(85, 102, 245, 0.1) !important;
 }
 
-.c-end-form-section .ant-input-affix-wrapper .ant-input {
+.c-end-form-section
+  .ant-input-affix-wrapper
+  .ant-input:where(:not(.app-host-micro *)) {
   min-height: 0;
   padding: 0;
   border: none !important;
@@ -332,22 +415,22 @@
   box-shadow: none !important;
 }
 
-.c-end-form-modal .ant-modal-body {
+.c-end-form-modal .ant-modal-body:where(:not(.app-host-micro *)) {
   background: var(--surface);
 }
 
-.c-end-form-modal .form-grid {
+.c-end-form-modal .form-grid:where(:not(.app-host-micro *)) {
   gap: 0 14px;
 }
 
 /* Application structured config form. */
-.app-config-legacy-alert {
+.app-config-legacy-alert:where(:not(.app-host-micro *)) {
   margin-bottom: 12px;
   border: none;
   border-radius: 12px;
 }
 
-.app-config-mcp-head {
+.app-config-mcp-head:where(:not(.app-host-micro *)) {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -355,44 +438,44 @@
   margin: 4px 0 10px;
 }
 
-.app-config-mcp-title {
+.app-config-mcp-title:where(:not(.app-host-micro *)) {
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 650;
 }
 
-.app-config-mcp-hint {
+.app-config-mcp-hint:where(:not(.app-host-micro *)) {
   margin-top: 2px;
   color: var(--faint);
   font-size: 11px;
   line-height: 1.5;
 }
 
-.app-config-mcp-list {
+.app-config-mcp-list:where(:not(.app-host-micro *)) {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.app-config-mcp-card {
+.app-config-mcp-card:where(:not(.app-host-micro *)) {
   padding: 12px;
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(28, 45, 92, 0.05);
 }
 
-.app-config-mcp-row {
+.app-config-mcp-row:where(:not(.app-host-micro *)) {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) 108px 180px 28px;
   gap: 10px;
   align-items: end;
 }
 
-.app-config-mcp-row .ant-form-item {
+.app-config-mcp-row .ant-form-item:where(:not(.app-host-micro *)) {
   margin-bottom: 10px;
 }
 
-.app-config-mcp-remove {
+.app-config-mcp-remove:where(:not(.app-host-micro *)) {
   width: 28px;
   height: 28px;
   margin-bottom: 16px;
@@ -406,12 +489,12 @@
   place-items: center;
 }
 
-.app-config-mcp-remove:hover {
+.app-config-mcp-remove:hover:where(:not(.app-host-micro *)) {
   background: var(--red-soft);
   color: var(--red);
 }
 
-.app-config-mcp-empty {
+.app-config-mcp-empty:where(:not(.app-host-micro *)) {
   padding: 14px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.7);
@@ -420,7 +503,7 @@
   text-align: center;
 }
 
-.app-config-mcp-add {
+.app-config-mcp-add:where(:not(.app-host-micro *)) {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -436,30 +519,28 @@
   cursor: pointer;
 }
 
-.app-config-mcp-add:hover {
+.app-config-mcp-add:hover:where(:not(.app-host-micro *)) {
   background: var(--brand-line);
 }
 
 @media (max-width: 720px) {
-  .ant-modal-root .ant-modal .ant-modal-header {
+  .ant-modal-root .ant-modal .ant-modal-header:where(:not(.app-host-micro *)) {
     padding: 18px 18px 8px;
   }
 
-  .ant-modal-root .ant-modal .ant-modal-body {
+  .ant-modal-root .ant-modal .ant-modal-body:where(:not(.app-host-micro *)) {
     padding: 8px 18px 16px;
   }
 
-  .ant-modal-root .ant-modal .ant-modal-footer {
+  .ant-modal-root .ant-modal .ant-modal-footer:where(:not(.app-host-micro *)) {
     padding: 12px 18px 16px;
   }
 
-  .app-config-mcp-row {
+  .app-config-mcp-row:where(:not(.app-host-micro *)) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .app-config-mcp-remove {
+  .app-config-mcp-remove:where(:not(.app-host-micro *)) {
     margin-bottom: 12px;
   }
-}
-
 }

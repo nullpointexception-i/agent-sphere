@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 
 const mockIntl = {
   locale: 'en-US',
@@ -96,6 +102,7 @@ jest.mock('@/features/chat/components/ChatComposer', () => {
           'data-testid': 'composer-shell',
           'data-model-route': String(props.modelRouteId ?? ''),
           'data-hide-model': String(Boolean(props.hideModelSelector)),
+          'data-working': String(Boolean(props.working)),
         },
         React.createElement('textarea', {
           'data-testid': 'composer-input',
@@ -103,6 +110,15 @@ jest.mock('@/features/chat/components/ChatComposer', () => {
           readOnly: Boolean(props.readOnly),
           onChange: (event: any) => props.onInputChange(event.target.value),
         }),
+        React.createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': 'composer-send',
+            onClick: () => props.onSend(),
+          },
+          'send',
+        ),
         React.createElement(
           'button',
           {
@@ -219,6 +235,17 @@ beforeEach(() => {
     sessionType: 'CHAT',
   }));
   mockRuntimeStream.mockReset();
+  const sessionApiMock = (
+    jest.requireMock('@/services/agentSphere/sessions') as {
+      sessionApi: { runtimeState: jest.Mock; chat: jest.Mock };
+    }
+  ).sessionApi;
+  sessionApiMock.runtimeState.mockReset();
+  sessionApiMock.runtimeState.mockResolvedValue({
+    runStatus: 'IDLE',
+    canSend: true,
+  });
+  sessionApiMock.chat.mockReset();
 });
 
 describe('SessionConversationView', () => {
@@ -373,6 +400,72 @@ describe('SessionConversationView', () => {
       expect(sessionApiMock.uploadFile).toHaveBeenCalledTimes(1);
     });
     expect(sessionApiMock.uploadFile.mock.calls[0][0].name).toBe('pasted.png');
+  });
+
+  test('keeps the working state visible between accepted send and runtime running', async () => {
+    const sessionApiMock = (
+      jest.requireMock('@/services/agentSphere/sessions') as {
+        sessionApi: { runtimeState: jest.Mock; chat: jest.Mock };
+      }
+    ).sessionApi;
+    let resolveRuntime!: (value: any) => void;
+    const runtimeRefetch = new Promise((resolve) => {
+      resolveRuntime = resolve;
+    });
+    sessionApiMock.runtimeState
+      .mockResolvedValueOnce({ runStatus: 'IDLE', runId: 1, canSend: true })
+      .mockReturnValueOnce(runtimeRefetch);
+    sessionApiMock.chat.mockResolvedValue({
+      runId: 2,
+      timelineSeq: 22,
+      messageId: 'm2',
+    });
+    const { SessionConversationView } = conversationModule;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <SessionConversationView
+          sessionId={1}
+          instanceId={1}
+          variant="docked"
+        />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('composer-shell').getAttribute('data-model-route'),
+      ).toBe('11');
+      expect(
+        screen.getByTestId('composer-shell').getAttribute('data-working'),
+      ).toBe('false');
+    });
+    const input = screen.getByTestId('composer-input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'hello' } });
+    expect(input.value).toBe('hello');
+    fireEvent.click(screen.getByTestId('composer-send'));
+    await waitFor(() => {
+      expect(sessionApiMock.chat).toHaveBeenCalled();
+      expect(
+        screen.getByTestId('composer-shell').getAttribute('data-working'),
+      ).toBe('true');
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(
+      screen.getByTestId('composer-shell').getAttribute('data-working'),
+    ).toBe('true');
+    await act(async () => {
+      resolveRuntime({ runStatus: 'RUNNING', runId: 2, canSend: false });
+      await runtimeRefetch;
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('composer-shell').getAttribute('data-working'),
+      ).toBe('true');
+    });
   });
 
   test('uses explicit instanceId for floating views before session data loads', async () => {

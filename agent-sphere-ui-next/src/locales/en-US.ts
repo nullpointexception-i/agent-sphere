@@ -67,6 +67,7 @@ const base = {
   'auth.welcomeTitle': 'Welcome to AgentSphere',
   'auth.welcomeSubtitle': 'Sign in or create an account',
   'auth.continue': 'Continue',
+  'auth.rememberCredentials': 'Remember username and password',
   'auth.termsNotice':
     'By continuing, you agree to our Terms of Service and acknowledge our Privacy Policy.',
   'auth.showcaseLabel': 'Product highlights',

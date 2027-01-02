@@ -9,6 +9,58 @@ export const SSO_QUERY_OTC = 'otc';
 export const SSO_QUERY_ERROR = 'error';
 export const SHOWCASE_AUTO_ROTATE_MS = 6500;
 
+export const REMEMBERED_LOGIN_STORAGE_PREFIX =
+  'agent-sphere-ui-next:remembered-login:';
+
+export interface RememberedLogin {
+  username: string;
+  password: string;
+}
+
+export function rememberedLoginStorageKey(origin: string): string {
+  const normalized = String(origin || '')
+    .trim()
+    .replace(/\/+$/, '');
+  return `${REMEMBERED_LOGIN_STORAGE_PREFIX}${normalized || 'default'}`;
+}
+
+export function readRememberedLogin(key: string): RememberedLogin | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RememberedLogin> | null;
+    if (!parsed || typeof parsed.username !== 'string') return null;
+    return {
+      username: parsed.username,
+      password: typeof parsed.password === 'string' ? parsed.password : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeRememberedLogin(
+  key: string,
+  credentials: RememberedLogin,
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(credentials));
+  } catch {
+    // Ignore unavailable or full storage.
+  }
+}
+
+export function clearRememberedLogin(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
 export type ShowcaseTone =
   'blue' | 'amber' | 'green' | 'purple' | 'teal' | 'rose' | 'indigo' | 'slate';
 

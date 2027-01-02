@@ -32,18 +32,27 @@ import { persistDesktopLocale } from '@/features/desktop/desktopLocale';
 import { ServerSettingsEntry } from '@/features/desktop/ServerSettingsModal';
 import { authApi } from '@/services/agentSphere/auth';
 import { toErrorMessage } from '@/services/http';
-import { getAppVersion, isDesktop, resolveWebUrl } from '@/utils/runtimeEnv';
+import {
+  getAppVersion,
+  getWebOrigin,
+  isDesktop,
+  resolveWebUrl,
+} from '@/utils/runtimeEnv';
 import './login.css';
 import {
   AUTH_LOCALE_LABEL_KEYS,
   AUTH_LOCALES,
   AUTH_SHOWCASE_SLIDES,
+  clearRememberedLogin,
   providerInitial,
+  readRememberedLogin,
+  rememberedLoginStorageKey,
   resolveLoginRedirect,
   SHOWCASE_AUTO_ROTATE_MS,
   type ShowcaseIconKey,
   SSO_QUERY_ERROR,
   SSO_QUERY_OTC,
+  writeRememberedLogin,
 } from './loginModel';
 
 const SHOWCASE_ICON_COMPONENTS: Record<ShowcaseIconKey, ReactNode> = {
@@ -74,7 +83,9 @@ export default function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [repeatPassword, setRepeatPassword] = useState('');
+  const [rememberCredentials, setRememberCredentials] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const rememberedLoginKey = rememberedLoginStorageKey(getWebOrigin());
   const [ssoLoading, setSsoLoading] = useState<string>();
   const [errorText, setErrorText] = useState('');
   const [slideIndex, setSlideIndex] = useState(0);
@@ -106,6 +117,15 @@ export default function LoginPage() {
     }, SHOWCASE_AUTO_ROTATE_MS);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (isRegister) return;
+    const saved = readRememberedLogin(rememberedLoginKey);
+    if (!saved) return;
+    setUsername(saved.username);
+    setPassword(saved.password);
+    setRememberCredentials(true);
+  }, [isRegister, rememberedLoginKey]);
 
   useEffect(() => {
     if (ssoHandledRef.current) return;
@@ -174,8 +194,21 @@ export default function LoginPage() {
     setSubmitting(true);
     setErrorText('');
     try {
-      if (isRegister) await register(username.trim(), password, repeatPassword);
-      else await login(username.trim(), password);
+      const trimmedUsername = username.trim();
+      if (isRegister) {
+        await register(trimmedUsername, password, repeatPassword);
+        clearRememberedLogin(rememberedLoginKey);
+      } else {
+        await login(trimmedUsername, password);
+        if (rememberCredentials) {
+          writeRememberedLogin(rememberedLoginKey, {
+            username: trimmedUsername,
+            password,
+          });
+        } else {
+          clearRememberedLogin(rememberedLoginKey);
+        }
+      }
       const params = new URLSearchParams(location.search);
       history.replace(
         resolveLoginRedirect(params.get('redirect'), desktop, defaultRoute),
@@ -396,6 +429,22 @@ export default function LoginPage() {
                   }}
                 />
               </div>
+              {!isRegister ? (
+                <label className="login-remember">
+                  <input
+                    type="checkbox"
+                    checked={rememberCredentials}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setRememberCredentials(checked);
+                      if (!checked) clearRememberedLogin(rememberedLoginKey);
+                    }}
+                  />
+                  <span>
+                    {intl.formatMessage({ id: 'auth.rememberCredentials' })}
+                  </span>
+                </label>
+              ) : null}
               {isRegister ? (
                 <div className="login-field">
                   <label className="login-sr-only" htmlFor="authRepeatPassword">

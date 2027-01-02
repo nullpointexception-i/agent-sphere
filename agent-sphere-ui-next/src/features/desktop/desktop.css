@@ -698,9 +698,22 @@
 /* Login desktop entries */
 .desktop-login-entry {
   position: fixed;
-  top: 12px;
+  top: calc(var(--desktop-titlebar-height) + 12px);
   left: 16px;
   z-index: 10;
+  -webkit-app-region: no-drag;
+}
+
+.desktop-login-entry,
+.desktop-login-entry * {
+  -webkit-app-region: no-drag;
+}
+
+.desktop-login-entry .ant-btn {
+  border: 1px solid rgba(85, 102, 245, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 4px 14px rgba(35, 52, 110, 0.08);
 }
 
 .desktop-login-version {
