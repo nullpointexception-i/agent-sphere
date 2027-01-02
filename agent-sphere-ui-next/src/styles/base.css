@@ -3607,6 +3607,7 @@ textarea:not(.app-host-micro *) {
   padding-bottom: 0;
 }
 
+.ant-modal.prompt-fullscreen-modal .ant-modal-container,
 .ant-modal.prompt-fullscreen-modal .ant-modal-content {
   height: 100%;
   display: flex;
