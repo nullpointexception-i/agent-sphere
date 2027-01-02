@@ -3,6 +3,7 @@ import {
   ChromeOutlined,
   DesktopOutlined,
   FileTextOutlined,
+  FolderOutlined,
   HistoryOutlined,
   KeyOutlined,
   ToolOutlined,
@@ -10,6 +11,7 @@ import {
 import { useIntl } from '@umijs/max';
 import type { ReactNode } from 'react';
 import { useDesktopTabs } from '@/features/desktop/DesktopTabsContext';
+import { isLocalFilesTab } from '@/features/desktop/desktopTabModel';
 import type { ObsTab } from './ObservabilityDock';
 
 const CONTEXT_RING_RADIUS = 8;
@@ -54,9 +56,13 @@ interface ObservabilityToolbarProps {
   consoleActive?: boolean;
   /** Whether the embedded desktop browser dock is open in this surface. */
   browserActive?: boolean;
+  /** Whether the local files dock is open in this surface. */
+  localFilesActive?: boolean;
   browserSessionId?: number;
   /** Toggle the embedded desktop browser dock. */
   onBrowserToggle?: () => void;
+  /** Toggle the local files dock. */
+  onLocalFilesToggle?: () => void;
 }
 
 export function ObservabilityToolbar({
@@ -68,8 +74,10 @@ export function ObservabilityToolbar({
   onConsoleClick,
   consoleActive,
   browserActive,
+  localFilesActive,
   browserSessionId,
   onBrowserToggle,
+  onLocalFilesToggle,
 }: ObservabilityToolbarProps) {
   const intl = useIntl();
   const desktopTabs = useDesktopTabs();
@@ -77,12 +85,20 @@ export function ObservabilityToolbar({
   const consoleIsActive =
     consoleActive ?? (desktopEnabled ? !desktopTabs.browserSplitActive : false);
   const browserIsActive =
-    browserActive ?? (desktopEnabled && desktopTabs.browserSplitActive);
+    browserActive ??
+    (desktopEnabled &&
+      desktopTabs.browserSplitActive &&
+      desktopTabs.activeTab?.kind === 'BROWSER');
+  const localFilesIsActive =
+    localFilesActive ??
+    (desktopEnabled && isLocalFilesTab(desktopTabs.activeTab));
+  const desktopDockActive = browserIsActive || localFilesIsActive;
   const consoleLabel = intl.formatMessage({ id: 'chat.consoleTab' });
   const browserLabel = intl.formatMessage({ id: 'chat.browserTab' });
+  const localFilesLabel = intl.formatMessage({ id: 'chat.localFilesTab' });
 
   const handleConsoleClick = () => {
-    if (desktopEnabled && browserIsActive) {
+    if (desktopEnabled && desktopDockActive) {
       void desktopTabs.showConsole(browserSessionId);
     }
     onConsoleClick?.();
@@ -98,7 +114,7 @@ export function ObservabilityToolbar({
           active ? 'active is-active' : ''
         }`.trim()}
         onClick={() => {
-          if (desktopEnabled && browserIsActive) {
+          if (desktopEnabled && desktopDockActive) {
             void desktopTabs.showConsole(browserSessionId);
           }
           onToggle(tab);
@@ -137,6 +153,20 @@ export function ObservabilityToolbar({
     }
   };
 
+  const handleLocalFilesClick = () => {
+    if (onLocalFilesToggle) {
+      onLocalFilesToggle();
+      return;
+    }
+    if (!desktopEnabled) return;
+    if (localFilesIsActive) {
+      void desktopTabs.showConsole(browserSessionId);
+      return;
+    }
+    desktopTabs.setBrowserHost('chat');
+    void desktopTabs.openWorkspaceDirectory(browserSessionId);
+  };
+
   return (
     <div className="workspace-right-toolbar">
       <button
@@ -168,11 +198,24 @@ export function ObservabilityToolbar({
           <ChromeOutlined />
         </button>
       ) : null}
+      {desktopEnabled ? (
+        <button
+          type="button"
+          className={`head-icon-btn workspace-right-toolbar__button workspace-right-toolbar__files ${
+            localFilesIsActive ? 'active is-active' : ''
+          }`.trim()}
+          onClick={handleLocalFilesClick}
+          title={localFilesLabel}
+          aria-label={localFilesLabel}
+        >
+          <FolderOutlined />
+        </button>
+      ) : null}
       <button
         type="button"
         className={`ctx-meter-btn ${contextActive ? 'active' : ''}`}
         onClick={() => {
-          if (desktopEnabled && browserIsActive) {
+          if (desktopEnabled && desktopDockActive) {
             void desktopTabs.showConsole(browserSessionId);
           }
           onToggle('context');

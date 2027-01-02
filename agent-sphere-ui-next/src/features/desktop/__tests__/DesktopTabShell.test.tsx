@@ -233,6 +233,38 @@ describe('DesktopTabShell agent browser chrome', () => {
     );
   });
 
+  it('renders local directory tabs in the aux pane', async () => {
+    mockBridge.tabs.list.mockResolvedValueOnce([
+      {
+        id: 'console',
+        kind: 'CONSOLE',
+        title: 'Console',
+        closable: false,
+      },
+      {
+        id: 'dir-tab',
+        kind: 'LOCAL_DIRECTORY',
+        title: 'Docs',
+        closable: true,
+        directoryId: 'dir-1',
+        directoryName: 'Docs',
+      },
+    ]);
+    mockBridge.tabs.active.mockResolvedValueOnce('dir-tab');
+    const { container } = render(
+      <shellModule.DesktopTabShell>
+        <div>content</div>
+      </shellModule.DesktopTabShell>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.desktop-directory')).toBeTruthy();
+    });
+    expect(
+      container.querySelector('.desktop-directory-head')?.textContent,
+    ).toContain('Docs');
+  });
+
   it('collapses the console pane and fills content with the aux pane when requested', async () => {
     const { container } = render(
       <shellModule.DesktopTabShell>

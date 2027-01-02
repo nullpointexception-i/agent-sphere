@@ -1,11 +1,11 @@
 ﻿import { app, BaseWindow, BrowserWindow, dialog, shell, WebContentsView, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import type { Dirent } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { ApiError, type LocalApiClient } from '../api/client';
 import type { BrowserBookmark, BrowserHistoryEntry } from '../api/contracts';
-import type { SettingsStore } from '../config/settings';
+import { localWorkspaceRoot, type SettingsStore } from '../config/settings';
 import { paths } from '../config/paths';
 import { logger } from '../logging/logger';
 import type { BrowserBounds, DesktopDirectoryEntry, DesktopTab } from '../../shared/types';
@@ -308,11 +308,6 @@ export class DesktopTabManager {
     return sessionId != null ? String(sessionId) : 'global';
   }
 
-  private tabSessionKey(tab: AnyTab): string {
-    if (tab.kind === 'BROWSER' && tab.sessionId != null) return String(tab.sessionId);
-    return 'global';
-  }
-
   private getSessionActiveTabId(sessionId?: number | null): string {
     const key = this.activeSessionKey(sessionId);
     const candidate = this.activeTabIdBySession.get(key);
@@ -329,9 +324,8 @@ export class DesktopTabManager {
   }
 
   private removeSessionActiveTab(tab: AnyTab): void {
-    const key = this.tabSessionKey(tab);
-    if (this.activeTabIdBySession.get(key) === tab.id) {
-      this.activeTabIdBySession.delete(key);
+    for (const [key, tabId] of this.activeTabIdBySession) {
+      if (tabId === tab.id) this.activeTabIdBySession.delete(key);
     }
   }
 
@@ -543,17 +537,19 @@ export class DesktopTabManager {
     return created;
   }
 
-  async createLocalDirectoryTab(
+  private findDirectoryTab(rootPath: string): DirectoryTabInternal | undefined {
+    return this.tabs.find(
+      (tab): tab is DirectoryTabInternal =>
+        tab.kind === 'LOCAL_DIRECTORY' &&
+        this.directories.get(tab.directoryId)?.rootPath === rootPath,
+    );
+  }
+
+  private addDirectoryTab(
+    rootPath: string,
     sourceWindowId?: number | null,
-  ): Promise<DesktopTab | null> {
-    const win = this.deps.window();
-    const result = await (win
-      ? dialog.showOpenDialog(win, { properties: ['openDirectory'] })
-      : dialog.showOpenDialog({ properties: ['openDirectory'] }));
-    if (result.canceled || !result.filePaths.length) return null;
-    const rootPath = path.resolve(result.filePaths[0]);
-    const info = await stat(rootPath).catch(() => null);
-    if (!info || !info.isDirectory()) return null;
+    sessionId?: number | null,
+  ): DirectoryTabInternal {
     const directoryId = randomUUID();
     const directoryName = path.basename(rootPath) || rootPath;
     this.directories.set(directoryId, { rootPath, fileIds: new Map() });
@@ -567,9 +563,47 @@ export class DesktopTabManager {
     };
     this.tabs.push(tab);
     this.activeTabId = tab.id;
+    if (sessionId != null) this.setSessionActiveTabId(sessionId, tab.id);
     this.syncViewVisibility();
     this.emit(sourceWindowId ?? null);
-    return this.publicTab(tab);
+    return tab;
+  }
+
+  async createLocalDirectoryTab(
+    sourceWindowId?: number | null,
+  ): Promise<DesktopTab | null> {
+    const win = this.deps.window();
+    const result = await (win
+      ? dialog.showOpenDialog(win, { properties: ['openDirectory'] })
+      : dialog.showOpenDialog({ properties: ['openDirectory'] }));
+    if (result.canceled || !result.filePaths.length) return null;
+    const rootPath = path.resolve(result.filePaths[0]);
+    const info = await stat(rootPath).catch(() => null);
+    if (!info || !info.isDirectory()) return null;
+    return this.publicTab(this.addDirectoryTab(rootPath, sourceWindowId));
+  }
+
+  async openWorkspaceDirectoryTab(
+    sourceWindowId?: number | null,
+    sessionId?: number | null,
+  ): Promise<DesktopTab | null> {
+    const rootPath = path.resolve(localWorkspaceRoot(this.deps.settings.get()));
+    await mkdir(rootPath, { recursive: true });
+    const info = await stat(rootPath).catch(() => null);
+    if (!info || !info.isDirectory()) {
+      throw new Error('Workspace directory is unavailable');
+    }
+    const existing = this.findDirectoryTab(rootPath);
+    if (existing) {
+      this.activeTabId = existing.id;
+      if (sessionId != null) this.setSessionActiveTabId(sessionId, existing.id);
+      this.syncViewVisibility();
+      this.emit(sourceWindowId ?? null);
+      return this.publicTab(existing);
+    }
+    return this.publicTab(
+      this.addDirectoryTab(rootPath, sourceWindowId, sessionId),
+    );
   }
 
   async listDirectory(directoryId: string, relativePath?: string): Promise<DesktopDirectoryEntry[]> {
@@ -702,8 +736,10 @@ export class DesktopTabManager {
       return;
     }
     this.activeTabId = id;
-    if (tab.kind === 'BROWSER' && tab.sessionId != null) {
-      this.setSessionActiveTabId(tab.sessionId, id);
+    if (tab.kind === 'BROWSER') {
+      if (tab.sessionId != null) this.setSessionActiveTabId(tab.sessionId, id);
+    } else if (sessionId != null) {
+      this.setSessionActiveTabId(sessionId, id);
     }
     this.syncViewVisibility();
     if (tab.kind === 'BROWSER' && tab.view && !tab.view.webContents.isDestroyed()) {

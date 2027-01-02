@@ -44,6 +44,7 @@ export default {
   'chat.observability': '会话观测',
   'chat.consoleTab': '控制台',
   'chat.browserTab': '浏览器',
+  'chat.localFilesTab': '本地文件',
   'chat.contextTab': '上下文',
   'chat.toolsTab': '工具调用',
   'chat.usageTab': '用量',

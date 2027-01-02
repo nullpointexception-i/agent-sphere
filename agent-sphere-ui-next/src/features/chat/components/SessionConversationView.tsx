@@ -133,8 +133,10 @@ export interface SessionConversationObservability {
   onConsoleClick?: () => void;
   consoleActive?: boolean;
   browserActive?: boolean;
+  localFilesActive?: boolean;
   browserSessionId?: number;
   onBrowserToggle?: () => void;
+  onLocalFilesToggle?: () => void;
 }
 
 export interface SessionComposerPreferences {
@@ -1581,8 +1583,10 @@ export function SessionConversationView({
               onConsoleClick={observability.onConsoleClick}
               consoleActive={observability.consoleActive}
               browserActive={observability.browserActive}
+              localFilesActive={observability.localFilesActive}
               browserSessionId={observability.browserSessionId}
               onBrowserToggle={observability.onBrowserToggle}
+              onLocalFilesToggle={observability.onLocalFilesToggle}
             />
           ) : null}
         </div>

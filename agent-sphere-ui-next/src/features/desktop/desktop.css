@@ -2138,14 +2138,17 @@
 
 /* Native desktop browser hosted inside a floating chat window dock */
 .chat-floating-dock .floating-browser-dock,
-.chat-right-workspace .floating-browser-dock {
+.chat-right-workspace .floating-browser-dock,
+.chat-floating-dock .floating-local-files-dock,
+.chat-right-workspace .floating-local-files-dock {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
   min-height: 0;
 }
 
-.floating-browser-dock {
+.floating-browser-dock,
+.floating-local-files-dock {
   display: flex;
   flex-direction: column;
   padding: 4px 6px 6px;
@@ -2156,9 +2159,149 @@
 }
 
 .chat-floating-dock .floating-browser-dock,
-.chat-dock-drawer .floating-browser-dock {
+.chat-dock-drawer .floating-browser-dock,
+.chat-floating-dock .floating-local-files-dock,
+.chat-dock-drawer .floating-local-files-dock {
   border-radius: 0;
   box-shadow: none;
+}
+
+.floating-local-files-dock__tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 1px 2px 3px;
+  border-bottom: 1px solid #eef2f8;
+}
+
+.floating-local-files-dock__tabs-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.floating-local-files-dock__tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.floating-local-files-dock__tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 9px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+
+.floating-local-files-dock__tab:hover,
+.floating-local-files-dock__tab.is-active {
+  background: #eef1ff;
+}
+
+.floating-local-files-dock__tab-main {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.floating-local-files-dock__tab:hover .floating-local-files-dock__tab-main,
+.floating-local-files-dock__tab.is-active .floating-local-files-dock__tab-main {
+  color: var(--brand);
+}
+
+.floating-local-files-dock__tab-close {
+  width: 18px;
+  height: 18px;
+  display: none;
+  place-items: center;
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.floating-local-files-dock__tab-close:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.floating-local-files-dock__tab.is-active .floating-local-files-dock__tab-close,
+.floating-local-files-dock__tab:hover .floating-local-files-dock__tab-close,
+.floating-local-files-dock__tab:focus-within
+  .floating-local-files-dock__tab-close {
+  display: inline-grid;
+}
+
+.floating-local-files-dock__close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.floating-local-files-dock__close:hover {
+  background: #f1f4fa;
+  color: var(--ink);
+}
+
+.floating-local-files-dock__body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  padding-top: 4px;
+}
+
+.floating-local-files-dock__body > .desktop-directory,
+.floating-local-files-dock__body > .desktop-file-viewer {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.floating-local-files-dock .desktop-directory-side {
+  width: 210px;
+}
+
+.floating-local-files-dock__empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .floating-browser-dock__tabs {

@@ -45,6 +45,8 @@ const bridge: DesktopBridge = {
     createBrowser: (options) => ipcRenderer.invoke(IPC.tabsCreateBrowser, options),
     createLocalFile: () => ipcRenderer.invoke(IPC.tabsCreateLocalFile),
     createLocalDirectory: () => ipcRenderer.invoke(IPC.tabsCreateLocalDirectory),
+    openWorkspaceDirectory: (sessionId) =>
+      ipcRenderer.invoke(IPC.tabsOpenWorkspaceDirectory, sessionId),
     showAddMenu: () => ipcRenderer.invoke(IPC.tabsShowAddMenu),
     activate: (tabId, sessionId) => ipcRenderer.invoke(IPC.tabsActivate, tabId, sessionId),
     close: (tabId, sessionId) => ipcRenderer.invoke(IPC.tabsClose, tabId, sessionId),

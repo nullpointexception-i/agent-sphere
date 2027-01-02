@@ -108,7 +108,17 @@ jest.mock('antd', () => {
   App.useApp = () => ({
     message: { success: jest.fn(), warning: jest.fn(), error: jest.fn() },
   });
-  return { App, Button, ConfigProvider, Drawer, Input, Popover, Spin };
+  const Empty = () => React.createElement('div', { 'data-empty': 'true' });
+  return {
+    App,
+    Button,
+    ConfigProvider,
+    Drawer,
+    Empty,
+    Input,
+    Popover,
+    Spin,
+  };
 });
 
 jest.mock('@/contexts/AuthContext', () => ({
@@ -159,13 +169,26 @@ jest.mock('@/features/chat/components/SessionConversationView', () => {
       },
       props.observability
         ? React.createElement(
-            'button',
-            {
-              type: 'button',
-              'data-testid': `open-obs-${props.variant}`,
-              onClick: () => props.observability.onToggle('usage'),
-            },
-            'open-obs',
+            React.Fragment,
+            null,
+            React.createElement(
+              'button',
+              {
+                type: 'button',
+                'data-testid': `open-obs-${props.variant}`,
+                onClick: () => props.observability.onToggle('usage'),
+              },
+              'open-obs',
+            ),
+            React.createElement(
+              'button',
+              {
+                type: 'button',
+                'data-testid': `toggle-local-files-${props.variant}`,
+                onClick: () => props.observability.onLocalFilesToggle?.(),
+              },
+              'toggle-local-files',
+            ),
           )
         : null,
     );
@@ -310,6 +333,14 @@ function createMockDesktopBridge() {
     sessionId: 2,
     owner: 'USER',
   };
+  const directoryTab = {
+    id: 'workspace-dir',
+    kind: 'LOCAL_DIRECTORY',
+    title: 'workspace',
+    closable: true,
+    directoryId: 'dir-workspace',
+    directoryName: 'workspace',
+  };
   const tabs = [consoleTab, browserTab, browserTabB];
   const emit = () =>
     listener?.({
@@ -329,6 +360,16 @@ function createMockDesktopBridge() {
         return browserTab;
       }),
       createLocalDirectory: jest.fn(async () => null),
+      openWorkspaceDirectory: jest.fn(async (sessionId?: number) => {
+        if (!tabs.some((tab) => tab.id === directoryTab.id)) {
+          tabs.push(directoryTab);
+        }
+        active = directoryTab.id;
+        if (sessionId != null)
+          activeBySession[String(sessionId)] = directoryTab.id;
+        emit();
+        return directoryTab;
+      }),
       createLocalFile: jest.fn(async () => []),
       activate: jest.fn(async (id: string, sessionId?: number) => {
         active = id;
@@ -375,6 +416,24 @@ function createMockDesktopBridge() {
       forward: jest.fn(async () => undefined),
       reload: jest.fn(async () => undefined),
       stop: jest.fn(async () => undefined),
+    },
+    files: {
+      url: jest.fn(async () => 'as-local-file://file/1'),
+      open: jest.fn(async () => undefined),
+      listDirectory: jest.fn(async () => [
+        {
+          name: 'notes.txt',
+          path: 'notes.txt',
+          isDirectory: false,
+          fileId: 'file-notes',
+          fileName: 'notes.txt',
+          mime: 'text/plain',
+          size: 10,
+          lastModified: 1,
+          fileKind: 'text',
+        },
+      ]),
+      searchDirectory: jest.fn(async () => []),
     },
   };
 }
@@ -860,6 +919,57 @@ describe('SessionChat workspace integration', () => {
         screen.getByTestId('desktop-probe').getAttribute('data-host'),
       ).toBe('main');
       expect(document.querySelector('.floating-browser-dock')).toBeNull();
+    });
+    expect(mockDesktopBridge.tabs.activate).toHaveBeenCalledWith('console', 1);
+  });
+
+  test('opens the configured desktop workspace in the local files dock', async () => {
+    mockDesktopBridge = createMockDesktopBridge();
+    seedTabs([{ id: 1, title: 'S1' }]);
+    renderDesktopChat();
+    await screen.findByRole('tab', { name: 'S1' });
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('desktop-probe').getAttribute('data-active'),
+      ).toBe('console');
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    fireEvent.click(screen.getByTestId('toggle-local-files-docked'));
+    await waitFor(() => {
+      expect(
+        mockDesktopBridge.tabs.openWorkspaceDirectory,
+      ).toHaveBeenCalledWith(1);
+      expect(
+        screen.getByTestId('desktop-probe').getAttribute('data-host'),
+      ).toBe('chat');
+      expect(
+        document.querySelector(
+          '.chat-right-workspace .floating-local-files-dock',
+        ),
+      ).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector('.floating-local-files-dock .desktop-directory'),
+      ).toBeTruthy();
+      expect(mockDesktopBridge.files.listDirectory).toHaveBeenCalledWith(
+        'dir-workspace',
+      );
+    });
+
+    fireEvent.click(
+      document.querySelector(
+        '.floating-local-files-dock__close',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      expect(document.querySelector('.floating-local-files-dock')).toBeNull();
+      expect(
+        screen.getByTestId('desktop-probe').getAttribute('data-host'),
+      ).toBe('main');
     });
     expect(mockDesktopBridge.tabs.activate).toHaveBeenCalledWith('console', 1);
   });

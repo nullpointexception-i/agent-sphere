@@ -142,6 +142,7 @@ export interface DesktopTabsContextValue {
     sessionId?: number;
   }): Promise<DesktopBridgeTab | null>;
   createLocalDirectory(): Promise<DesktopBridgeTab | null>;
+  openWorkspaceDirectory(sessionId?: number): Promise<DesktopBridgeTab | null>;
   createLocalFile(): Promise<DesktopBridgeTab[]>;
   activateTab(tabId: string, sessionId?: number): Promise<void>;
   closeTab(tabId: string, sessionId?: number): Promise<void>;
@@ -175,6 +176,7 @@ const DISABLED_DESKTOP_TABS: DesktopTabsContextValue = {
   browserOccluded: false,
   createBrowserTab: async () => null,
   createLocalDirectory: async () => null,
+  openWorkspaceDirectory: async () => null,
   createLocalFile: async () => [],
   activateTab: async () => undefined,
   closeTab: async () => undefined,
@@ -430,6 +432,21 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
     }
   }, [enabled, tabsApi, applyOcclusion, message]);
 
+  const openWorkspaceDirectory = useCallback(
+    async (sessionId?: number) => {
+      if (!enabled || !tabsApi?.openWorkspaceDirectory) return null;
+      try {
+        const created = await tabsApi.openWorkspaceDirectory(sessionId);
+        applyOcclusion(false);
+        return created ?? null;
+      } catch (error) {
+        message.error(desktopErrorMessage(getIntl(), error));
+        return null;
+      }
+    },
+    [enabled, tabsApi, applyOcclusion, message],
+  );
+
   const createLocalFile = useCallback(async () => {
     if (!enabled || !tabsApi) return [];
     try {
@@ -552,6 +569,7 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
       browserOccluded,
       createBrowserTab,
       createLocalDirectory,
+      openWorkspaceDirectory,
       createLocalFile,
       activateTab,
       closeTab,
@@ -577,6 +595,7 @@ export function DesktopTabsProvider({ children }: { children: ReactNode }) {
       browserOccluded,
       createBrowserTab,
       createLocalDirectory,
+      openWorkspaceDirectory,
       createLocalFile,
       activateTab,
       closeTab,

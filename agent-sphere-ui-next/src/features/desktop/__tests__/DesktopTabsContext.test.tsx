@@ -49,6 +49,7 @@ const mockBridge = {
     })),
     createLocalFile: jest.fn(async () => []),
     createLocalDirectory: jest.fn(async () => directoryTab),
+    openWorkspaceDirectory: jest.fn(async () => directoryTab),
     activate: jest.fn(async (tabId: string) => {
       emitTabs?.({ tabs: mockTabs, activeTabId: tabId });
     }),
@@ -146,6 +147,7 @@ describe('DesktopTabsProvider', () => {
       const created = await result.current.createBrowserTab();
       expect(created?.id).toBe('new-tab');
       await result.current.createLocalDirectory();
+      await result.current.openWorkspaceDirectory(7);
       await result.current.createLocalFile();
       await result.current.activateTab('dir-tab');
       await result.current.closeTab('agent-tab');
@@ -153,6 +155,7 @@ describe('DesktopTabsProvider', () => {
 
     expect(mockBridge.tabs.createBrowser).toHaveBeenCalledTimes(1);
     expect(mockBridge.tabs.createLocalDirectory).toHaveBeenCalledTimes(1);
+    expect(mockBridge.tabs.openWorkspaceDirectory).toHaveBeenCalledWith(7);
     expect(mockBridge.tabs.createLocalFile).toHaveBeenCalledTimes(1);
     expect(mockBridge.tabs.activate).toHaveBeenCalledWith('dir-tab');
     expect(mockBridge.tabs.close).toHaveBeenCalledWith('agent-tab');

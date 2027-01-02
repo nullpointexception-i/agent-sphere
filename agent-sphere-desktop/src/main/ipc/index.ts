@@ -396,6 +396,12 @@ export function registerIpc(deps: IpcDependencies): void {
   trustedHandle(IPC.tabsCreateLocalDirectory, (event) =>
     deps.tabs.createLocalDirectoryTab(senderWindowId(event)),
   );
+  trustedHandle(IPC.tabsOpenWorkspaceDirectory, (event, raw: unknown) =>
+    deps.tabs.openWorkspaceDirectoryTab(
+      senderWindowId(event),
+      optionalSessionIdSchema.parse(raw ?? undefined),
+    ),
+  );
   trustedHandle(IPC.tabsShowAddMenu, () => {
     const win = deps.window();
     if (!win || win.isDestroyed()) return;

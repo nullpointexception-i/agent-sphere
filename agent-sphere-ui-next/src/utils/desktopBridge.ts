@@ -253,6 +253,9 @@ export interface DesktopBridge {
     }): Promise<DesktopBridgeTab>;
     createLocalFile(): Promise<DesktopBridgeTab[]>;
     createLocalDirectory(): Promise<DesktopBridgeTab | null>;
+    openWorkspaceDirectory?(
+      sessionId?: number,
+    ): Promise<DesktopBridgeTab | null>;
     showAddMenu?(): Promise<void>;
     activate(tabId: string, sessionId?: number): Promise<void>;
     close(tabId: string, sessionId?: number): Promise<void>;

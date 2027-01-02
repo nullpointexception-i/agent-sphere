@@ -46,6 +46,7 @@ export default {
   'chat.observability': 'Observability',
   'chat.consoleTab': 'Console',
   'chat.browserTab': 'Browser',
+  'chat.localFilesTab': 'Local files',
   'chat.contextTab': 'Context',
   'chat.toolsTab': 'Tool calls',
   'chat.usageTab': 'Usage',

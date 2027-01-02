@@ -1,6 +1,15 @@
 /** Small pure helpers for the desktop browser tab shell (kept away from React for unit tests). */
 
+import type { DesktopBridgeTab } from '@/utils/desktopBridge';
+
 export const DESKTOP_AUTH_ROUTE_PREFIX = '/user';
+
+/** Local file tabs are rendered by the desktop file explorer rather than the browser surface. */
+export function isLocalFilesTab(
+  tab?: Pick<DesktopBridgeTab, 'kind'> | null,
+): boolean {
+  return tab?.kind === 'LOCAL_DIRECTORY' || tab?.kind === 'LOCAL_FILE';
+}
 
 /**
  * Normalizes a URL for equality checks (bookmark matching): `https://example.com` and

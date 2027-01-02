@@ -46,6 +46,14 @@ const mockBridge = {
     })),
     createLocalFile: jest.fn(async () => []),
     createLocalDirectory: jest.fn(async () => null),
+    openWorkspaceDirectory: jest.fn(async () => ({
+      id: 'workspace-dir',
+      kind: 'LOCAL_DIRECTORY',
+      title: 'workspace',
+      closable: true,
+      directoryId: 'dir-workspace',
+      directoryName: 'workspace',
+    })),
     activate: jest.fn(async () => undefined),
     close: jest.fn(async () => undefined),
     setBrowserBounds: jest.fn(async () => undefined),
@@ -131,6 +139,9 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     expect(
       container.querySelector('.workspace-right-toolbar__browser'),
     ).toBeNull();
+    expect(
+      container.querySelector('.workspace-right-toolbar__files'),
+    ).toBeNull();
   });
 
   it('renders a single desktop browser toggle that expands the right dock', async () => {
@@ -171,6 +182,14 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     fireEvent.click(browserButton);
     expect(onBrowserToggle).toHaveBeenCalledTimes(1);
 
+    const localFilesButton = container.querySelector(
+      '.workspace-right-toolbar__files',
+    ) as HTMLButtonElement | null;
+    expect(localFilesButton).toBeTruthy();
+    expect(localFilesButton?.getAttribute('aria-label')).toBe(
+      'chat.localFilesTab',
+    );
+
     fireEvent.click(getByRole('button', { name: 'chat.usageTab' }));
     await waitFor(() => {
       expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console');
@@ -205,6 +224,57 @@ describe('ObservabilityToolbar unified right toolbar', () => {
     );
     await waitFor(() => {
       expect(mockBridge.tabs.activate).toHaveBeenCalledWith('console');
+    });
+  });
+
+  it('opens the desktop local files dock through the toolbar entry', async () => {
+    const { ObservabilityToolbar } = toolbarModule;
+    const { DesktopTabsProvider } = tabsContextModule;
+    const onLocalFilesToggle = jest.fn();
+    const { container } = render(
+      <DesktopTabsProvider>
+        <ObservabilityToolbar
+          {...baseProps()}
+          browserActive={false}
+          localFilesActive
+          onLocalFilesToggle={onLocalFilesToggle}
+        />
+      </DesktopTabsProvider>,
+    );
+
+    const localFilesButton = container.querySelector(
+      '.workspace-right-toolbar__files',
+    ) as HTMLButtonElement | null;
+    expect(localFilesButton).toBeTruthy();
+    expect(localFilesButton?.className).toContain('active');
+    expect(localFilesButton?.getAttribute('aria-label')).toBe(
+      'chat.localFilesTab',
+    );
+    fireEvent.click(localFilesButton as HTMLButtonElement);
+    expect(onLocalFilesToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the configured workspace through the default local files handler', async () => {
+    const { ObservabilityToolbar } = toolbarModule;
+    const { DesktopTabsProvider } = tabsContextModule;
+    const { container } = render(
+      <DesktopTabsProvider>
+        <ObservabilityToolbar {...baseProps()} browserActive={false} />
+      </DesktopTabsProvider>,
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('.workspace-right-toolbar__files'),
+      ).toBeTruthy();
+    });
+    fireEvent.click(
+      container.querySelector(
+        '.workspace-right-toolbar__files',
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      expect(mockBridge.tabs.openWorkspaceDirectory).toHaveBeenCalledTimes(1);
     });
   });
 });

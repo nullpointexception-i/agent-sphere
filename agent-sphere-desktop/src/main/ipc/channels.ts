@@ -40,6 +40,7 @@ export const IPC = {
   tabsCreateBrowser: 'tabs:create-browser',
   tabsCreateLocalFile: 'tabs:create-local-file',
   tabsCreateLocalDirectory: 'tabs:create-local-directory',
+  tabsOpenWorkspaceDirectory: 'tabs:open-workspace-directory',
   tabsShowAddMenu: 'tabs:show-add-menu',
   tabsActivate: 'tabs:activate',
   tabsClose: 'tabs:close',

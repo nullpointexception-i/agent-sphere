@@ -357,6 +357,7 @@ export interface DesktopBridge {
     createBrowser(options?: { url?: string; sessionId?: number }): Promise<DesktopTab>;
     createLocalFile(): Promise<DesktopTab[]>;
     createLocalDirectory(): Promise<DesktopTab | null>;
+    openWorkspaceDirectory(sessionId?: number): Promise<DesktopTab | null>;
     showAddMenu(): Promise<void>;
     activate(tabId: string, sessionId?: number): Promise<void>;
     close(tabId: string, sessionId?: number): Promise<void>;
