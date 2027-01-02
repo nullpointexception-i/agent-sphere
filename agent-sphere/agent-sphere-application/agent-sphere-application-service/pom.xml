@@ -19,5 +19,6 @@
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-superagent-spi</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-superagent-dtvo</artifactId></dependency>
         <dependency><groupId>com.buukle.agent</groupId><artifactId>agent-sphere-util</artifactId></dependency>
+        <dependency><groupId>com.github.ben-manes.caffeine</groupId><artifactId>caffeine</artifactId></dependency>
     </dependencies>
 </project>

@@ -1,5 +1,6 @@
 package com.buukle.agent.bootstrap.controller;
 
+
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -90,6 +91,8 @@ class CompletionsServiceTest {
     ApiKeySpi apiKeySpi;
     @Mock
     KernelLlmService llmService;
+    @Mock
+    com.buukle.agent.completions.service.impl.VisionCalls visionCalls;
     @Mock
     SsoIdentitySpi ssoIdentitySpi;
     @Mock

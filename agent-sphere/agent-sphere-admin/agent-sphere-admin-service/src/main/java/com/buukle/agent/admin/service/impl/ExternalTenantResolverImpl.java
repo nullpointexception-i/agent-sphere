@@ -64,6 +64,22 @@ public class ExternalTenantResolverImpl implements ExternalTenantResolver {
         return resolveMembership(binding.tenantId(), callerUserId);
     }
 
+    @Override
+    public ExternalTenantContext resolveForMember(Long tenantId, Long userId) {
+        if (tenantId == null || userId == null) {
+            throw new BizException(CommonErrorCode.FORBIDDEN);
+        }
+        ExternalTenantContext member = resolveMembership(tenantId, userId);
+        if (!tenantId.equals(member.enterpriseRootId())) {
+            SysTenant root = tenantMapper.selectById(member.enterpriseRootId());
+            if (root == null || !TenantConstants.STATUS_ACTIVE.equalsIgnoreCase(root.getStatus())
+                    || !TenantKind.ENTERPRISE.equals(TenantKind.normalize(root.getTenantKind()))) {
+                throw new BizException(CommonErrorCode.FORBIDDEN);
+            }
+        }
+        return member;
+    }
+
     private ExternalTenantContext resolveMembership(Long tenantId, Long callerUserId) {
         SysTenant tenant = tenantMapper.selectById(tenantId);
         if (tenant == null

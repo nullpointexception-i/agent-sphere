@@ -430,3 +430,27 @@ export const applicationManageApi = {
     );
   },
 };
+
+export interface ApplicationSigningInput {
+  enabled: boolean;
+  revision: number;
+  hmacSecret?: string;
+}
+
+export interface ApplicationSigning
+  extends Pick<ApplicationSigningInput, 'enabled' | 'revision'> {
+  serviceName: string;
+  tenantId: number;
+  credentialsConfigured: boolean;
+  encryptionAvailable: boolean;
+}
+
+const signingBasePath = (appId: number) => `${BASE}/application/manage/apps/${appId}/signing`;
+export const signingApi = {
+  reveal: (appId: number, credential: 'HMAC', revision: number) =>
+    request<{ value: string }>(`${signingBasePath(appId)}/credentials/${credential}/reveal`, { method: 'POST', params: { revision } }),
+  get: (appId: number) =>
+    request<ApplicationSigning>(signingBasePath(appId), { method: 'GET' }),
+  save: (appId: number, data: ApplicationSigningInput) =>
+    request<ApplicationSigning>(signingBasePath(appId), { method: 'PUT', data, skipErrorHandler: true }),
+};

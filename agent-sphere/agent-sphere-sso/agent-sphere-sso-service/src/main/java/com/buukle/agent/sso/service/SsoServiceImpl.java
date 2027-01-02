@@ -5,6 +5,7 @@ import com.buukle.agent.common.config.AgentRuntimeProperties;
 import com.buukle.agent.common.config.SystemConfigKeys;
 import com.buukle.agent.common.config.SystemConfigSpi;
 import com.buukle.agent.common.context.AuthContext;
+import com.buukle.agent.common.error.CommonErrorCode;
 import com.buukle.agent.common.exception.BizException;
 import com.buukle.agent.instance.dtvo.vo.UserVO;
 import com.buukle.agent.instance.spi.UserSpi;
@@ -91,6 +92,7 @@ public class SsoServiceImpl implements SsoService, SsoIdentitySpi {
     public List<SsoProviderOptionVO> listEnabledProviders() {
         List<IdentityProvider> providers = identityProviderMapper.selectList(
                 new LambdaQueryWrapper<IdentityProvider>()
+                        .eq(IdentityProvider::getType, SsoProviderType.OIDC.getValue())
                         .eq(IdentityProvider::getEnabled, Boolean.TRUE)
                         .eq(IdentityProvider::getStatus, SsoProviderEnum.STATUS_ACTIVE)
                         .orderByAsc(IdentityProvider::getCreatedAt));

@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class AuditEvent implements Serializable {
     private Long userId;
+    private Long tenantId;
     private String username;
     private String action;
     private String resourceType;

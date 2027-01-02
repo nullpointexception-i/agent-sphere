@@ -37,29 +37,37 @@ public class CryptoService {
             this.aesKey = new SecretKeySpec(keyBytes, "AES");
             return;
         }
-        byte[] keyBytes = Base64.getDecoder().decode(base64Key);
-        if (keyBytes.length != 16 && keyBytes.length != 24 && keyBytes.length != 32) {
-            throw new IllegalArgumentException("AES key must be 128, 192, or 256 bits (16/24/32 bytes)");
-        }
-        this.aesKey = new SecretKeySpec(keyBytes, "AES");
+        this.aesKey = decodeKey(base64Key);
     }
 
     public void setKey(String base64Key) {
+        this.aesKey = decodeKey(base64Key);
+    }
+
+    private static SecretKey decodeKey(String base64Key) {
         byte[] keyBytes = Base64.getDecoder().decode(base64Key);
         if (keyBytes.length != 16 && keyBytes.length != 24 && keyBytes.length != 32) {
             throw new IllegalArgumentException("AES key must be 128, 192, or 256 bits (16/24/32 bytes)");
         }
-        this.aesKey = new SecretKeySpec(keyBytes, "AES");
+        return new SecretKeySpec(keyBytes, "AES");
     }
 
     public String encrypt(String plaintext) {
+        return encrypt(plaintext, aesKey);
+    }
+
+    public String encryptWithKey(String plaintext, String base64Key) {
+        return encrypt(plaintext, decodeKey(base64Key));
+    }
+
+    private String encrypt(String plaintext, SecretKey key) {
         if (plaintext == null) return null;
         try {
             Cipher cipher = Cipher.getInstance(AES_GCM_NO_PADDING);
             byte[] iv = new byte[GCM_IV_LENGTH];
             secureRandom.nextBytes(iv);
             GCMParameterSpec spec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
-            cipher.init(Cipher.ENCRYPT_MODE, aesKey, spec);
+            cipher.init(Cipher.ENCRYPT_MODE, key, spec);
             byte[] ciphertext = cipher.doFinal(plaintext.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             byte[] combined = new byte[GCM_IV_LENGTH + ciphertext.length];
             System.arraycopy(iv, 0, combined, 0, GCM_IV_LENGTH);
@@ -71,6 +79,14 @@ public class CryptoService {
     }
 
     public String decrypt(String ciphertext) {
+        return decrypt(ciphertext, aesKey);
+    }
+
+    public String decryptWithKey(String ciphertext, String base64Key) {
+        return decrypt(ciphertext, decodeKey(base64Key));
+    }
+
+    private String decrypt(String ciphertext, SecretKey key) {
         if (ciphertext == null) return null;
         try {
             byte[] combined = Base64.getDecoder().decode(ciphertext);
@@ -79,7 +95,7 @@ public class CryptoService {
             }
             Cipher cipher = Cipher.getInstance(AES_GCM_NO_PADDING);
             GCMParameterSpec spec = new GCMParameterSpec(GCM_TAG_LENGTH, combined, 0, GCM_IV_LENGTH);
-            cipher.init(Cipher.DECRYPT_MODE, aesKey, spec);
+            cipher.init(Cipher.DECRYPT_MODE, key, spec);
             byte[] plaintext = cipher.doFinal(combined, GCM_IV_LENGTH, combined.length - GCM_IV_LENGTH);
             return new String(plaintext, java.nio.charset.StandardCharsets.UTF_8);
         } catch (Exception e) {

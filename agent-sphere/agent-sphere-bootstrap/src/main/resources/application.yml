@@ -73,6 +73,15 @@ buukle:
         service-token: ${INSIGHT_SERVICE_TOKEN:dev-service-token}
         hmac-secret: ${INSIGHT_HMAC_SECRET:dev-hmac-secret}
         clock-skew-seconds: 60
+    service-auth:
+      application-encryption-key: ${AS_APPLICATION_SIGNING_ENCRYPTION_KEY:}
+      clock-skew-seconds: ${buukle.agent.auth.introspect.clock-skew-seconds:60}
+      legacy-introspection-client: insight
+      clients:
+        insight:
+          introspection: true
+          service-token: ${buukle.agent.auth.introspect.service-token}
+          hmac-secret: ${buukle.agent.auth.introspect.hmac-secret}
     # ============================================================
     # Unified tool catalog: thresholds decide eager vs on-demand loading.
     # There is no enable switch or mode: raise both eager thresholds to load every tool.

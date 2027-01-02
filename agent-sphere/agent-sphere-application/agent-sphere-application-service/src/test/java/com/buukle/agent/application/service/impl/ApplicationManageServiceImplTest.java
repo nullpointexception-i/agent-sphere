@@ -12,6 +12,7 @@ import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
 import com.buukle.agent.application.service.ApplicationInstanceService;
 import com.buukle.agent.application.service.validation.SceneConfigValidator;
+import com.buukle.agent.application.service.support.ApplicationSigningCache;
 import com.buukle.agent.common.constant.PermissionCodes;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.TenantKind;
@@ -53,6 +54,8 @@ class ApplicationManageServiceImplTest {
 
     @Mock
     private BizApplicationMapper applicationMapper;
+    @Mock
+    private ApplicationSigningCache signingCache;
     @Mock
     private BizApplicationSceneMapper sceneMapper;
     @Mock
@@ -204,9 +207,22 @@ class ApplicationManageServiceImplTest {
     }
 
     @Test
+    void disablingExternalApplicationInvalidatesSigningCache() {
+        loginOrganizationAdmin();
+        BizApplication app = application(8L, ResourceScope.ORGANIZATION, ORGANIZATION_ID);
+        app.setAppType("EXTERNAL");
+        when(applicationMapper.selectById(8L)).thenReturn(app);
+
+        service.changeStatus(8L, "DISABLED");
+
+        verify(signingCache).invalidateOnCommit();
+    }
+
+    @Test
     void deleteApplicationCleansScenesMembersAndBindings() {
         loginEnterpriseAdmin(false);
         BizApplication app = application(3L, ResourceScope.USER, ENTERPRISE_ID);
+        app.setAppType("EXTERNAL");
         app.setOwnerUserId(USER_ID);
         app.setCreatedBy(USERNAME);
         when(applicationMapper.selectById(3L)).thenReturn(app);
@@ -218,6 +234,7 @@ class ApplicationManageServiceImplTest {
         verify(memberMapper).delete(any());
         verify(applicationInstanceService).archiveApplication(3L);
         verify(applicationMapper).deleteById(3L);
+        verify(signingCache).invalidateOnCommit();
     }
 
     @Test

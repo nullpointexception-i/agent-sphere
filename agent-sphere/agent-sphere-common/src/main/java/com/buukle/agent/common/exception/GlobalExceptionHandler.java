@@ -20,11 +20,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BizException.class)
     public ResponseEntity<ErrorResponse> handleBizException(BizException e) {
         log.warn("BizException: code={}, message={}", e.getErrorCode(), e.getMessage());
-        HttpStatus status = CommonErrorCode.FORBIDDEN.getCode().equals(e.getErrorCode())
-                ? HttpStatus.FORBIDDEN
-                : CommonErrorCode.CONFLICT.getCode().equals(e.getErrorCode())
-                    ? HttpStatus.CONFLICT
-                    : HttpStatus.BAD_REQUEST;
+        HttpStatus status = HttpStatus.BAD_REQUEST;
+        if (CommonErrorCode.FORBIDDEN.getCode().equals(e.getErrorCode())) {
+            status = HttpStatus.FORBIDDEN;
+        } else if (CommonErrorCode.CONFLICT.getCode().equals(e.getErrorCode())) {
+            status = HttpStatus.CONFLICT;
+        } else if (CommonErrorCode.SERVICE_UNAVAILABLE.getCode().equals(e.getErrorCode())) {
+            status = HttpStatus.SERVICE_UNAVAILABLE;
+        }
         return ResponseEntity.status(status)
                 .body(new ErrorResponse(e.getErrorCode(), e.getErrorNamespace(), e.getMessage(), e.getUserTip()));
     }

@@ -1,16 +1,21 @@
 package com.buukle.agent.bootstrap.controller;
 
+import com.buukle.agent.common.config.ApplicationSigningRegistry;
+import com.buukle.agent.common.config.ServiceAuthProperties;
+import com.buukle.agent.common.config.ServiceClients;
+import com.buukle.agent.completions.controller.CompletionRequestAuthenticator;
 import com.buukle.agent.completions.controller.CompletionsController;
 import com.buukle.agent.completions.dtvo.ChatCompletionsResp;
 import com.buukle.agent.completions.dtvo.CompletionsInput;
 import com.buukle.agent.completions.service.CompletionsService;
 import com.buukle.agent.sso.spi.CallerAuth;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
@@ -33,16 +38,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CompletionsControllerTest {
 
     MockMvc mockMvc;
-    ObjectMapper objectMapper = new ObjectMapper();
+    ObjectMapper objectMapper = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     @Mock
     CompletionsService completionsService;
 
-    @InjectMocks
     CompletionsController completionsController;
 
     @BeforeEach
     void setUp() {
+        ServiceAuthProperties properties = new ServiceAuthProperties();
+        completionsController = new CompletionsController(
+                completionsService,
+                objectMapper,
+                Validation.buildDefaultValidatorFactory().getValidator(),
+                new CompletionRequestAuthenticator(properties,
+                        new ServiceClients(properties, org.mockito.Mockito.mock(ApplicationSigningRegistry.class))));
         mockMvc = MockMvcBuilders.standaloneSetup(completionsController).build();
     }
 

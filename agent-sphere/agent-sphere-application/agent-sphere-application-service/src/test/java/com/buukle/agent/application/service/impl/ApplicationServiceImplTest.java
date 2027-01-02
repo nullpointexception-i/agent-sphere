@@ -7,6 +7,7 @@ import com.buukle.agent.application.repository.BizApplicationMapper;
 import com.buukle.agent.application.repository.BizApplicationMemberMapper;
 import com.buukle.agent.application.repository.BizApplicationSceneMapper;
 import com.buukle.agent.application.repository.SysI18nTextMapper;
+import com.buukle.agent.application.service.support.ApplicationSigningCache;
 import com.buukle.agent.common.constant.ResourceScope;
 import com.buukle.agent.common.constant.TenantKind;
 import com.buukle.agent.common.context.AuthContext;
@@ -49,6 +50,8 @@ class ApplicationServiceImplTest {
 
     @Mock
     private BizApplicationMapper applicationMapper;
+    @Mock
+    private ApplicationSigningCache signingCache;
     @Mock
     private BizApplicationSceneMapper sceneMapper;
     @Mock

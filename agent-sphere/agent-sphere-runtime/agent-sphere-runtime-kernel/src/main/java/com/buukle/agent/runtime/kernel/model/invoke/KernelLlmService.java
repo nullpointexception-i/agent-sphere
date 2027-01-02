@@ -222,6 +222,10 @@ public class KernelLlmService {
                     } else if (event instanceof LLMEvent.ReasoningDelta(String r)) {
                         reasoning.append(r);
                         merged.append(r);
+                    } else if (event instanceof LLMEvent.Error error && meta!=null && meta.isSensitive()) {
+                        String code=Integer.valueOf(429).equals(error.httpStatus()) ? "RATE_LIMIT"
+                                : error.retryable() ? "TEMPORARY" : "PROVIDER_ERROR";
+                        failRef.compareAndSet(null,new IllegalStateException(code));
                     } else if (event instanceof LLMEvent.Finish(String reason, Map<String, Object> usage)) {
                         finishReasonRef.set(reason);
                         if (usage != null) {
@@ -245,15 +249,17 @@ public class KernelLlmService {
             failRef.compareAndSet(null, new RuntimeException("LLM call interrupted", e));
         }
         // Same as stream(): wait for the provider thread to return before reading transport statistics, avoiding an onDone race.
+        if (meta != null && meta.isSensitive() && failRef.get() != null) providerThread.interrupt();
         joinQuietly(providerThread);
         Exception err = failRef.get();
         boolean success = err == null;
         String errorMessage = err == null ? null : err.getMessage();
 
         eventPublisher.publishEvent(new LlmInteractionEvent(
-                this, meta, modelName, JsonUtils.toJson(request), merged.toString(),
+                this, meta, modelName, meta != null && meta.isSensitive() ? "{}" : JsonUtils.toJson(request),
+                meta != null && meta.isSensitive() ? "" : merged.toString(),
                 null, null, TokenUsage.from(usageRef.get()),
-                System.currentTimeMillis() - start, success, errorMessage)
+                System.currentTimeMillis() - start, success, meta != null && meta.isSensitive() && !success ? "PROVIDER_ERROR" : errorMessage)
                 .withFinishReason(finishReasonRef.get())
                 .withStreamStats(streamStatsRef.get()));
 

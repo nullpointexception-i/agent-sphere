@@ -26,4 +26,7 @@ public interface ExternalTenantResolver {
      *         with {@code FORBIDDEN} when callerUserId is missing or not an active member
      */
     ExternalTenantContext resolveForCaller(String providerCode, Long callerUserId);
+
+    /** Resolves the exact active tenant for a verified application acting for a tenant member. */
+    ExternalTenantContext resolveForMember(Long tenantId, Long userId);
 }

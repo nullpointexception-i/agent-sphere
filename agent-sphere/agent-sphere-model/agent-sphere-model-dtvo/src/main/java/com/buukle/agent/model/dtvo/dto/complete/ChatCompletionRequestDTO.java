@@ -15,6 +15,8 @@ import java.util.Map;
 @Accessors(chain = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ChatCompletionRequestDTO implements Serializable {
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean sensitive;
     private String model;
     private boolean stream;
     private List<ChatMessageDTO> messages;
