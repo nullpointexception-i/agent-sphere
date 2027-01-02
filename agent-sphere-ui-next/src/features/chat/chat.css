@@ -2811,7 +2811,7 @@
     flex: none;
   }
 
-  .chat-background-all-btn span {
+  .chat-background-all-btn__label {
     display: none;
   }
 

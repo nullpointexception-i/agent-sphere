@@ -90,7 +90,10 @@ public interface AgentLlmInteractionRecordMapper extends BaseMapper<AgentLlmInte
                                             @Param("afterId") long afterId,
                                             @Param("limit") int limit);
 
-    /** Prompt tokens of the session's latest main Agent interaction of the given type (current context usage). */
+    /**
+     * Prompt tokens of the session's latest main Agent interaction of the given type with usage data
+     * (current context usage). Skip in-flight rows whose prompt_tokens has not been recorded yet.
+     */
     @Select("""
             SELECT prompt_tokens
             FROM agent_llm_interaction_record
@@ -98,6 +101,7 @@ public interface AgentLlmInteractionRecordMapper extends BaseMapper<AgentLlmInte
               AND interaction_type = #{interactionType}
               AND sub_agent_run_id IS NULL
               AND delete_flag = 0
+              AND prompt_tokens IS NOT NULL
             ORDER BY id DESC
             LIMIT 1
             """)

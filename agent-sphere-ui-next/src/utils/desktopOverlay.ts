@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 export const DESKTOP_OVERLAY_SOURCE = {
   IMAGE_LIGHTBOX: 'image-lightbox',
+  SESSION_LIST_PANEL: 'session-list-panel',
 } as const;
 
 const activeOverlaySources = new Set<string>();

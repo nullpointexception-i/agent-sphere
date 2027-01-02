@@ -114,7 +114,7 @@ function renderStrip(
     onManageInstances: jest.fn(),
     ...overrides,
   };
-  render(
+  const view = render(
     <workspaceModule.WorkspaceProvider
       namespace="strip-test"
       tenantId={2}
@@ -126,7 +126,7 @@ function renderStrip(
       <stripModule.SessionStrip {...(props as any)} />
     </workspaceModule.WorkspaceProvider>,
   );
-  return props;
+  return Object.assign(props, { unmount: view.unmount });
 }
 
 function mockStripRect(rect: {
@@ -188,6 +188,20 @@ describe('SessionStrip with workspace tab strip', () => {
     expect(props.onCloseSession).toHaveBeenCalledWith(SESSIONS[0]);
     // Closing is business-driven; the strip itself does not mutate workspace.
     expect(workspaceApi.tabs).toHaveLength(2);
+  });
+
+  test('occludes the desktop browser while the session list panel is open', () => {
+    const overlayModule =
+      require('@/utils/desktopOverlay') as typeof import('@/utils/desktopOverlay');
+    window.sessionStorage.setItem(
+      'agent-sphere-ui-next:session-list-open',
+      '1',
+    );
+    const props = renderStrip();
+    expect(screen.getByTestId('session-list-panel')).toBeTruthy();
+    expect(overlayModule.hasDesktopOverlayOcclusion()).toBe(true);
+    props.unmount();
+    expect(overlayModule.hasDesktopOverlayOcclusion()).toBe(false);
   });
 
   test('popout button delegates to the dedicated-window handler', () => {

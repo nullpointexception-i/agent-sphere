@@ -1613,7 +1613,7 @@ export function SessionConversationView({
               })}
             >
               {backgroundingAll ? <LoadingOutlined spin /> : <ExportOutlined />}
-              <span>
+              <span className="chat-background-all-btn__label">
                 {intl.formatMessage(
                   { id: 'chat.backgroundJob.moveAll' },
                   { count: backgroundableCount },

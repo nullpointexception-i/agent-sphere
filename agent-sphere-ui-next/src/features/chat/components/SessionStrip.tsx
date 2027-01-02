@@ -15,6 +15,10 @@ import { SessionListPanel } from '@/features/chat/components/SessionListPanel';
 import { sessionListTitle } from '@/features/chat/sessionDisplay';
 import type { WorkspaceTabDescriptor } from '@/features/workspace';
 import { WorkspaceTabStrip } from '@/features/workspace';
+import {
+  DESKTOP_OVERLAY_SOURCE,
+  setDesktopOverlayOcclusion,
+} from '@/utils/desktopOverlay';
 
 function readSessionListOpen(): boolean {
   if (typeof window === 'undefined') return false;
@@ -81,6 +85,20 @@ export function SessionStrip(props: SessionStripProps) {
     setListOpenState(false);
     persistSessionListOpen(false);
   }, [tenantId]);
+
+  useEffect(() => {
+    if (!listOpen) return;
+    setDesktopOverlayOcclusion(
+      DESKTOP_OVERLAY_SOURCE.SESSION_LIST_PANEL,
+      true,
+    );
+    return () => {
+      setDesktopOverlayOcclusion(
+        DESKTOP_OVERLAY_SOURCE.SESSION_LIST_PANEL,
+        false,
+      );
+    };
+  }, [listOpen]);
 
   const activeInstance = props.instances.find(
     (item) => item.id === props.activeInstanceId,
