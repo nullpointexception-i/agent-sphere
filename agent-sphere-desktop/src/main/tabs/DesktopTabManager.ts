@@ -1912,8 +1912,9 @@ export class DesktopTabManager {
   }
 
   /**
-   * Risk locks are scoped to a run (not the whole session): the current run must stop after a risk
-   * challenge, but a later run/retry in the same session should be allowed to try again.
+   * Risk locks only apply to risk challenges and are scoped to a run (not the whole session): the
+   * current run must stop after a risk challenge, but a later run/retry in the same session should
+   * be allowed to try again. Login walls are re-checked dynamically so completing login recovers.
    */
   private riskKey(command: BrowserCommand): string {
     if (command.sessionId != null) {
@@ -1936,6 +1937,23 @@ export class DesktopTabManager {
         }
       }
     }
+  }
+
+  /** Only risk challenges stay locked for the run; login walls must be recoverable after re-auth. */
+  private isStickyGate(gate: PageGate): boolean {
+    return gate.kind === 'risk_challenge';
+  }
+
+  private syncTabFromWebContents(tab: BrowserTabInternal): void {
+    const wc = tab.view?.webContents;
+    if (!wc || wc.isDestroyed()) return;
+    const currentUrl = wc.getURL();
+    if (currentUrl) {
+      tab.url = currentUrl;
+      tab.blank = !isHttpUrl(currentUrl);
+    }
+    const currentTitle = wc.getTitle();
+    if (currentTitle) tab.title = currentTitle;
   }
 
   private async onBrowserStreamEvent(event: Record<string, unknown>): Promise<void> {
@@ -1992,11 +2010,6 @@ export class DesktopTabManager {
     const riskKey = this.riskKey(command);
     let tab: BrowserTabInternal | null = null;
     try {
-      const locked = this.riskLocks.get(riskKey);
-      if (locked) {
-        await this.sendBrowserCallback(command, this.gateResult(tab, locked), now);
-        return;
-      }
       tab = await this.resolveAgentTab(command);
       if (!tab) {
         await this.sendBrowserCallback(command, {
@@ -2006,9 +2019,18 @@ export class DesktopTabManager {
         }, now);
         return;
       }
+      this.syncTabFromWebContents(tab);
+      const locked = this.riskLocks.get(riskKey);
+      if (locked) {
+        await this.sendBrowserCallback(command, this.gateResult(tab, locked), now);
+        return;
+      }
       const gateBefore = this.detectGate(tab.url || '', tab.title || '');
-      if (gateBefore) {
-        this.riskLocks.set(riskKey, gateBefore);
+      // A navigate command is how a run retries the target URL after the user re-authenticates.
+      // If login is still missing, the protected page will redirect back and be reported again.
+      const navigatesFromLogin = gateBefore?.kind === 'login_required' && command.action === 'navigate';
+      if (gateBefore && !navigatesFromLogin) {
+        if (this.isStickyGate(gateBefore)) this.riskLocks.set(riskKey, gateBefore);
         await this.sendBrowserCallback(command, this.gateResult(tab, gateBefore), now);
         return;
       }
@@ -2035,19 +2057,11 @@ export class DesktopTabManager {
       } finally {
         this.scheduleEndAgentOperation(activeTab);
       }
-      if (!wc.isDestroyed()) {
-        const currentUrl = wc.getURL();
-        if (currentUrl) {
-          activeTab.url = currentUrl;
-          activeTab.blank = !isHttpUrl(currentUrl);
-        }
-        const currentTitle = wc.getTitle();
-        if (currentTitle) activeTab.title = currentTitle;
-      }
+      this.syncTabFromWebContents(activeTab);
       if (result.success) {
         const gateAfter = this.detectGate(activeTab.url || '', activeTab.title || '');
         if (gateAfter) {
-          this.riskLocks.set(riskKey, gateAfter);
+          if (this.isStickyGate(gateAfter)) this.riskLocks.set(riskKey, gateAfter);
           Object.assign(result, this.gateResult(activeTab, gateAfter));
         }
       }
