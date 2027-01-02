@@ -5933,7 +5933,8 @@ textarea:not(.app-host-micro *) {
 
 .mcp-call-args {
   width: 100%;
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
 }
 
 .mcp-call-alert {

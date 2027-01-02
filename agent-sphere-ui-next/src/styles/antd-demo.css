@@ -245,7 +245,8 @@ textarea.ant-input {
   min-height: 54px;
   padding: 6px 2px;
   line-height: 1.55;
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
 }
 
 .ant-input-affix-wrapper .ant-input,

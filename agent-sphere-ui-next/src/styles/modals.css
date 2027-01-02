@@ -161,7 +161,8 @@
 .ant-modal .ant-form textarea.ant-input {
   padding: 9px 11px;
   line-height: 1.55;
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
 }
 
 .ant-modal-root

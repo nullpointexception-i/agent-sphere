@@ -1,15 +1,8 @@
 import {
-  ApartmentOutlined,
-  AppstoreOutlined,
-  ClockCircleOutlined,
-  CloseCircleOutlined,
   DownOutlined,
   ExportOutlined,
   LoadingOutlined,
-  QuestionCircleOutlined,
   RightOutlined,
-  SafetyCertificateOutlined,
-  ToolOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { useState } from 'react';
@@ -22,6 +15,7 @@ import {
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
 import { AutomationDetails } from '@/features/chat/components/AutomationDetails';
 import { TodoList } from '@/features/chat/components/TodoList';
+import { ToolIcon } from '@/features/chat/components/ToolIcon';
 import { ToolLibraryDetails } from '@/features/chat/components/ToolLibraryDetails';
 import { ToolRawPanel } from '@/features/chat/components/ToolRawPanel';
 import { ToolReason } from '@/features/chat/components/ToolReason';
@@ -35,9 +29,14 @@ import {
   isWaitToolContent,
   prettyRaw,
   stateTone,
-  toFiniteNumber,
   toolCallReason,
 } from '@/features/chat/toolModel';
+import {
+  buildToolPresentation,
+  type ToolVisualKey,
+  toolDurationMs,
+  toolVisualKeyFromContent,
+} from '@/features/chat/toolPresentation';
 import { DocumentToolResultCard } from '@/features/documents/components/DocumentToolResultCard';
 import { extractDocWriteView } from '@/features/documents/docwriteModel';
 import {
@@ -57,14 +56,18 @@ interface ToolCardProps {
   onBackgroundTool?: (row: TimelineRow) => Promise<void> | void;
 }
 
-function kindIcon(kind: string) {
-  if (kind === TIMELINE_KIND.BACKGROUND_JOB) return <ClockCircleOutlined />;
-  if (kind === TIMELINE_KIND.SUBAGENT) return <ApartmentOutlined />;
-  if (kind === TIMELINE_KIND.CLARIFICATION) return <QuestionCircleOutlined />;
-  if (kind === TIMELINE_KIND.TOOL_APPROVAL) {
-    return <SafetyCertificateOutlined />;
+function timelineVisualKey(
+  kind: string,
+  content: Record<string, any>,
+): ToolVisualKey {
+  if (kind === TIMELINE_KIND.ERROR) return 'error';
+  if (kind === TIMELINE_KIND.SUBAGENT) return 'subagent';
+  if (kind === TIMELINE_KIND.TOOL_APPROVAL) return 'approval';
+  if (kind === TIMELINE_KIND.CLARIFICATION) return 'clarification';
+  if (kind === TIMELINE_KIND.BACKGROUND_JOB) {
+    return toolVisualKeyFromContent(content, 'job');
   }
-  return <ToolOutlined />;
+  return toolVisualKeyFromContent(content);
 }
 
 export function ToolCard(props: ToolCardProps) {
@@ -77,20 +80,30 @@ export function ToolCard(props: ToolCardProps) {
   const automationFailed = automationView?.success === false;
   const toolLibraryView = extractToolLibraryView(content);
   const toolLibraryFailed = Boolean(toolLibraryView?.error);
-  const failedView = automationFailed || toolLibraryFailed;
+  const failedView =
+    automationFailed || toolLibraryFailed || Boolean(content.meta?.failed);
   const tone = failedView ? 'red' : stateTone(state);
   const stateText = failedView
     ? intl.formatMessage({ id: 'chat.toolStatus.failed' })
     : props.stateText;
   const active = !failedView && isActiveToolState(state);
   const summary = extractSummary(content, props.body);
+  const presentation = buildToolPresentation(content, (id, values) =>
+    intl.formatMessage({ id }, values),
+  );
+  const visual = timelineVisualKey(props.kind, content);
+  const showLegacySummary =
+    Boolean(summary) &&
+    summary !== props.title &&
+    summary !== presentation.summary &&
+    summary !== presentation.target;
   const todoView = extractTodoView(content);
   const docView = extractDocWriteView(content);
   const reason = toolCallReason(content);
   const argsText = prettyRaw(content.args);
   const artifactText = prettyRaw(content.artifact);
   const hasRaw = Boolean(argsText || artifactText);
-  const durationMs = toFiniteNumber(content.durationMs);
+  const durationMs = toolDurationMs(content);
   const duration = formatDuration(durationMs);
   const slowDuration = durationMs != null && durationMs >= TIMING.SLOW_TOOL_MS;
   const canBackground =
@@ -146,15 +159,7 @@ export function ToolCard(props: ToolCardProps) {
     >
       <div className="tool-card-head">
         <span className="tool-card-icon">
-          {props.kind === TIMELINE_KIND.ERROR || failedView ? (
-            <CloseCircleOutlined />
-          ) : automationView ? (
-            <ClockCircleOutlined />
-          ) : toolLibraryView ? (
-            <AppstoreOutlined />
-          ) : (
-            kindIcon(props.kind)
-          )}
+          <ToolIcon visual={visual} />
         </span>
         <strong>{props.title}</strong>
         {stateText ? (
@@ -188,6 +193,31 @@ export function ToolCard(props: ToolCardProps) {
           </span>
         ) : null}
       </div>
+      {presentation.summary || presentation.target ? (
+        <p className="tool-card-summary tool-card-summary--action">
+          {presentation.summary ? (
+            <span className="tool-card-summary-action">
+              {presentation.summary}
+            </span>
+          ) : null}
+          {presentation.target ? (
+            <span
+              className="tool-card-summary-target"
+              title={presentation.target}
+            >
+              {presentation.target}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      {presentation.details.length ? (
+        <p
+          className="tool-card-details"
+          title={presentation.details.join(' · ')}
+        >
+          {presentation.details.join(' · ')}
+        </p>
+      ) : null}
       <ToolReason reason={reason} />
       {automationView ? (
         <AutomationDetails view={automationView} />
@@ -197,7 +227,7 @@ export function ToolCard(props: ToolCardProps) {
         <TodoList view={todoView} />
       ) : docView ? (
         <DocumentToolResultCard view={docView} />
-      ) : summary && summary !== props.title ? (
+      ) : showLegacySummary ? (
         <p className="tool-card-summary" title={summary}>
           {summary}
         </p>

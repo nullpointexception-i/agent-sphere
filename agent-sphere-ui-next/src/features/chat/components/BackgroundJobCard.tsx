@@ -1,14 +1,8 @@
-import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
-  LoadingOutlined,
-  StopOutlined,
-} from '@ant-design/icons';
+import { LoadingOutlined, StopOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { useEffect, useState } from 'react';
 import { TIMING } from '@/constants/timing';
 import {
-  BACKGROUND_JOB_STATUS,
   backgroundJobCommand,
   backgroundJobElapsedMs,
   backgroundJobScreenshotImages,
@@ -19,7 +13,9 @@ import {
   isRunningBackgroundJob,
 } from '@/features/chat/backgroundJobModel';
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
+import { ToolIcon } from '@/features/chat/components/ToolIcon';
 import { dedupeTimelineImages } from '@/features/chat/timelineImageModel';
+import { toolVisualKeyFromContent } from '@/features/chat/toolPresentation';
 import { rowImages, type TimelineRow } from '@/models/timeline';
 
 interface BackgroundJobCardProps {
@@ -27,19 +23,6 @@ interface BackgroundJobCardProps {
   title: string;
   stopping?: boolean;
   onStop?: (jobId: string) => Promise<void> | void;
-}
-
-function jobStatusIcon(status: string) {
-  if (status === BACKGROUND_JOB_STATUS.RUNNING) {
-    return <LoadingOutlined spin />;
-  }
-  if (status === BACKGROUND_JOB_STATUS.SUCCEEDED) {
-    return <CheckCircleOutlined />;
-  }
-  if (status === BACKGROUND_JOB_STATUS.CANCELLED) {
-    return <StopOutlined />;
-  }
-  return <CloseCircleOutlined />;
 }
 
 export function BackgroundJobCard(props: BackgroundJobCardProps) {
@@ -86,7 +69,9 @@ export function BackgroundJobCard(props: BackgroundJobCardProps) {
       }`}
     >
       <div className="tool-card-head">
-        <span className="tool-card-icon">{jobStatusIcon(status)}</span>
+        <span className="tool-card-icon">
+          <ToolIcon visual={toolVisualKeyFromContent(content, 'job')} />
+        </span>
         <strong>{props.title}</strong>
         <span className={`timeline-state-pill ${tone}`}>{statusLabel}</span>
         {elapsed ? (

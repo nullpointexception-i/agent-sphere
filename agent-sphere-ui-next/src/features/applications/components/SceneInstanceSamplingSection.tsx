@@ -17,6 +17,7 @@ import {
   type SamplingFieldDef,
   type SamplingFieldIssue,
   SCENE_INSTANCE_LIMITS,
+  SCENE_INSTANCE_TEXTAREA_ROWS,
   samplingIssueMessage,
   updateSamplingFieldValue,
 } from '../sceneInstanceModel';
@@ -346,7 +347,7 @@ export function SceneInstanceSamplingSection({
                   value={parsed.text}
                   placeholder={INSTANCE_CONFIG_EXAMPLE}
                   maxLength={SCENE_INSTANCE_LIMITS.instanceConfig}
-                  autoSize={{ minRows: 4, maxRows: 12 }}
+                  rows={SCENE_INSTANCE_TEXTAREA_ROWS}
                   onChange={(event) => onTextChange(event.target.value)}
                 />
               </label>

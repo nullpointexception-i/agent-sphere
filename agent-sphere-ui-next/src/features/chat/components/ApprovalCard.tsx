@@ -5,7 +5,6 @@ import {
   DownOutlined,
   RightOutlined,
   SafetyCertificateOutlined,
-  ToolOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import { Button, Popconfirm } from 'antd';
@@ -18,6 +17,7 @@ import {
   buildApprovalResultRows,
   formatApprovalArguments,
 } from '@/features/chat/approvalModel';
+import { ToolIcon } from '@/features/chat/components/ToolIcon';
 import {
   APPROVAL_SCOPE_FALLBACK_LABEL_KEY,
   APPROVAL_SCOPE_LABEL_KEYS,
@@ -32,6 +32,7 @@ import {
   localizedToolName,
 } from '@/features/chat/model';
 import { stateTone } from '@/features/chat/toolModel';
+import { resolveToolVisualKey } from '@/features/chat/toolPresentation';
 import { rowState, type TimelineRow } from '@/models/timeline';
 
 export interface ApprovalDecisionInput {
@@ -66,9 +67,9 @@ export function ApprovalCard(props: ApprovalCardProps) {
   const interactive =
     pendingApproval && Boolean(props.onResolve) && pendingCalls.length > 0;
   const [decisions, setDecisions] = useState<Record<string, string>>({});
-  const [expandedCallIds, setExpandedCallIds] = useState<Record<string, boolean>>(
-    {},
-  );
+  const [expandedCallIds, setExpandedCallIds] = useState<
+    Record<string, boolean>
+  >({});
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -104,8 +105,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
   };
 
   const renderRow = (row: ApprovalResultRow) => {
-    const name =
-      localizedToolName(intl.locale, row.toolFields) || row.callId;
+    const name = localizedToolName(intl.locale, row.toolFields) || row.callId;
     const pending = row.pending && !row.decision;
     const resultTone = row.decision
       ? approvalDecisionTone(row.decision)
@@ -130,9 +130,8 @@ export function ApprovalCard(props: ApprovalCardProps) {
       );
     const argumentsText = formatApprovalArguments(row.arguments);
     const expanded = Boolean(expandedCallIds[row.callId]);
-    const options = interactive && pending
-      ? approvalDecisionOptions(row.approvalScope)
-      : [];
+    const options =
+      interactive && pending ? approvalDecisionOptions(row.approvalScope) : [];
     const securityKey =
       SECURITY_LEVEL_LABEL_KEYS[String(row.securityLevel || '')] ||
       (row.securityLevel === SECURITY_LEVEL.L2
@@ -142,7 +141,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
       <div className={`approval-result-row ${resultTone}`} key={row.callId}>
         <div className="approval-result-main">
           <div className="approval-result-tool">
-            <ToolOutlined />
+            <ToolIcon visual={resolveToolVisualKey({ ...row.toolFields })} />
             <span className="approval-result-name">{name}</span>
             {row.action ? (
               <span className="approval-result-action">{row.action}</span>
@@ -167,8 +166,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
                 }
               >
                 {intl.formatMessage({
-                  id:
-                    securityKey || SECURITY_LEVEL_FALLBACK_LABEL_KEY,
+                  id: securityKey || SECURITY_LEVEL_FALLBACK_LABEL_KEY,
                 })}
               </TagPill>
             ) : null}
@@ -187,7 +185,9 @@ export function ApprovalCard(props: ApprovalCardProps) {
                 }
               >
                 {expanded ? <DownOutlined /> : <RightOutlined />}
-                <span>{intl.formatMessage({ id: 'chat.approvalArguments' })}</span>
+                <span>
+                  {intl.formatMessage({ id: 'chat.approvalArguments' })}
+                </span>
               </button>
               {expanded ? (
                 <pre className="approval-arguments">{argumentsText}</pre>
@@ -204,9 +204,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
                     type="button"
                     className={`pending-decision-option ${
                       active ? 'is-active' : ''
-                    } ${
-                      option === TOOL_APPROVAL_DECISION.DENY ? 'deny' : ''
-                    }`}
+                    } ${option === TOOL_APPROVAL_DECISION.DENY ? 'deny' : ''}`}
                     disabled={submitting}
                     aria-pressed={active}
                     onClick={() =>

@@ -2,6 +2,7 @@ import { useIntl } from '@umijs/max';
 import { Button, Input, Select } from 'antd';
 import {
   SCENE_INSTANCE_LIMITS,
+  SCENE_INSTANCE_TEXTAREA_ROWS,
   type SceneInstanceFormAnalysis,
   type SceneInstanceFormValues,
   TEMPLATE_INSTANCE_NONE_VALUE,
@@ -134,7 +135,7 @@ export function SceneInstanceTemplatePanel({
           className="scene-agent-textarea"
           value={values.systemPrompt}
           maxLength={promptMax}
-          autoSize={{ minRows: 4, maxRows: 10 }}
+          rows={SCENE_INSTANCE_TEXTAREA_ROWS}
           placeholder={intl.formatMessage({
             id: 'apps.sceneInstance.promptPlaceholder',
           })}

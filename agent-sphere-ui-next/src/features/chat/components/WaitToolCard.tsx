@@ -1,6 +1,5 @@
 import {
   CheckCircleOutlined,
-  ClockCircleOutlined,
   CloseCircleOutlined,
   DownOutlined,
   RightOutlined,
@@ -9,6 +8,7 @@ import { useIntl } from '@umijs/max';
 import { useEffect, useState } from 'react';
 import { TIMING } from '@/constants/timing';
 import { AttachmentImage } from '@/features/chat/components/AttachmentImage';
+import { ToolIcon } from '@/features/chat/components/ToolIcon';
 import { ToolRawPanel } from '@/features/chat/components/ToolRawPanel';
 import { ToolReason } from '@/features/chat/components/ToolReason';
 import { WAIT_PROGRESS_MAX } from '@/features/chat/constants';
@@ -133,7 +133,7 @@ export function WaitToolCard(props: WaitToolCardProps) {
     ) : failed ? (
       <CloseCircleOutlined />
     ) : (
-      <ClockCircleOutlined />
+      <ToolIcon visual="wait" />
     );
 
   return (

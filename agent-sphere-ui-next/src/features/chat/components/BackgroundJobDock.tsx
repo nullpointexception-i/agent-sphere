@@ -1,11 +1,8 @@
 import {
   AppstoreOutlined,
-  CodeOutlined,
   DownOutlined,
-  GlobalOutlined,
   LoadingOutlined,
   StopOutlined,
-  ToolOutlined,
   UpOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
@@ -23,19 +20,14 @@ import {
   isRunningBackgroundJob,
   normalizeRunningBackgroundJobs,
 } from '@/features/chat/backgroundJobModel';
+import { ToolIcon } from '@/features/chat/components/ToolIcon';
 import { localizedToolName } from '@/features/chat/model';
+import { toolVisualKeyFromContent } from '@/features/chat/toolPresentation';
 
 interface BackgroundJobDockProps {
   jobs?: BackgroundJobLike[];
   stoppingJobIds?: Record<string, boolean>;
   onStop?: (jobId: string) => Promise<void> | void;
-}
-
-function jobIcon(job: BackgroundJobLike) {
-  const kind = backgroundJobKind(job);
-  if (kind === 'browser') return <GlobalOutlined />;
-  if (kind === 'shell') return <CodeOutlined />;
-  return <ToolOutlined />;
 }
 
 export function BackgroundJobDock(props: BackgroundJobDockProps) {
@@ -99,7 +91,7 @@ export function BackgroundJobDock(props: BackgroundJobDockProps) {
                 key={jobId || `job-${index}`}
               >
                 <span className="background-job-dock-row-icon">
-                  {jobIcon(job)}
+                  <ToolIcon visual={toolVisualKeyFromContent(job, 'job')} />
                 </span>
                 <span className="background-job-dock-row-main">
                   <span

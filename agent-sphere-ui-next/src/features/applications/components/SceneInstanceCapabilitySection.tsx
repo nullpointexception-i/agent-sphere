@@ -41,6 +41,7 @@ import {
   nextCapabilitySpecUid,
   removeCapabilitySpecItem,
   SCENE_INSTANCE_LIMITS,
+  SCENE_INSTANCE_TEXTAREA_ROWS,
   updateCapabilitySpecItem,
 } from '../sceneInstanceModel';
 
@@ -600,7 +601,7 @@ export function SceneInstanceCapabilitySection({
                   value={parsed.text}
                   placeholder={CAPABILITY_SPEC_EXAMPLE}
                   maxLength={SCENE_INSTANCE_LIMITS.capabilitySpecs}
-                  autoSize={{ minRows: 4, maxRows: 12 }}
+                  rows={SCENE_INSTANCE_TEXTAREA_ROWS}
                   onChange={(event) => onTextChange(event.target.value)}
                 />
               </label>

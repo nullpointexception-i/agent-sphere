@@ -937,7 +937,8 @@
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
-  resize: vertical;
+  overflow-y: auto;
+  resize: none;
 }
 
 .doc-collection {
